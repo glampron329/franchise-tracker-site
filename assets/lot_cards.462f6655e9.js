@@ -252,6 +252,15 @@
       ['pid', 'gid'].forEach(function (k) { if (o[k] != null && M.byId[o[k]]) state[k] = o[k]; });
       ['cmp', 'gcmp'].forEach(function (k) { if (o[k] === null || M.byId[o[k]]) state[k] = o[k]; });
     })();
+    // lien d'une autre page (Records de l'équipe, 2026-11-28) : cards.html?pid=<joueur>#player|goalie ; cards.html?season=<année>&gt=RS|PO#team
+    // (la saison demandée s'affiche dans la portée « Toute l'histoire », qui contient toutes les saisons)
+    (function () {
+      var q = ''; try { q = root.location && root.location.search || ''; } catch (e) { q = ''; } if (!q) return;
+      var m = /[?&]pid=(\d+)(&|$)/.exec(q), id = m ? +m[1] : null;
+      if (id != null && M.byId[id]) { if (M.P.v_goalie_season && M.P.v_goalie_season[id]) state.gid = id; else state.pid = id; }
+      var s = /[?&]season=(\d{4})(&|$)/.exec(q), g = /[?&]gt=(RS|PO)(&|$)/.exec(q);
+      if (s) { state.season = +s[1]; state.scope = 'all'; } if (g) state.gt = g[1];
+    })();
     function saveChoices() { var o = {}; CHO.forEach(function (k) { o[k] = state[k]; }); try { if (store && store.set) store.set(CHO_KEY, JSON.stringify(o)); } catch (e) { /* stockage bloqué : les choix valent pour la visite */ } }
     var PS = 'all';   // fiches Patineur et Gardien : portée fixe « Toute l'histoire » (filtre retiré, décision du 2026-11-27) ; state.scope ne sert qu'à la fiche Équipe
 

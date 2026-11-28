@@ -18,15 +18,7 @@ main.fc{display:block;max-width:1280px;margin:0;padding:var(--sp-4) var(--sp-5) 
 .fc .ft-cardhead h3{font-size:var(--fs-3)}
 
 /* ---------- 2. Barre de fiche collante : choix du joueur, comparaison, Saison/Séries, portée ; index des sections ---------- */
-.fc-tools{position:sticky;top:var(--ft-top-h,0px);z-index:40;margin:0 calc(-1 * var(--sp-5)) var(--sp-4);padding:var(--sp-2) var(--sp-5);
-  background:var(--bg);border-bottom:1px solid var(--line-strong)}
-.fc-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--sp-2) var(--sp-4)}
-.fc-fld{display:flex;flex-direction:column;gap:3px;font-size:var(--fs-1);color:var(--muted);min-width:0}
-.fc-fld>span{padding-left:2px}
-.fc-sel{font:inherit;font-size:var(--fs-2);height:34px;min-width:200px;max-width:100%;padding:0 30px 0 10px;border:1px solid var(--field-line);border-radius:var(--r-2);background:var(--panel);color:var(--fg)}
-.fc-sel.short{min-width:120px}
-.fc-tools .seg.page{height:34px;align-items:center}
-.fc-tools .seg.page button{height:28px;padding:0 10px}
+/* .fc-tools, .fc-row, .fc-fld, .fc-sel, .seg.page dans la barre : montés dans prototype/style.css (2026-11-28, partagés avec Records de l'équipe) */
 .seg.page button:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 5px var(--focus-halo)}
 .fc-who{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-size:var(--fs-1);color:var(--muted)}
 .fc-who i{display:inline-block;width:18px;height:10px;border-radius:2px;background:var(--c1);box-shadow:inset 0 0 0 1.5px var(--ink1)}
@@ -88,8 +80,6 @@ main.fc{display:block;max-width:1280px;margin:0;padding:var(--sp-4) var(--sp-5) 
 .fc-legend i.k-mark{width:10px;height:10px;border-radius:50%;background:var(--ink1)}
 .fc-legend i.k-sel{width:12px;height:12px;border-radius:2px;background:var(--ksel,var(--ink2));box-shadow:inset 0 0 0 1.5px var(--fg)}
 /* révision 4e (maquette 4e_revision, approuvée le 2026-11-27) : menu des ères, mention de l'ère, section Repêchage et « Comment lire » */
-.fc-sel.era{min-width:260px}
-.fc-erahint{margin:calc(-1 * var(--sp-2)) 0 var(--sp-3);font-size:var(--fs-1);color:var(--muted);max-width:90ch}
 .fc-draft .help{margin:0 0 var(--sp-3)}
 .fc-draft .help-bar .help-tg{margin-left:0}
 .fc-draft .help-body ul{columns:2 320px;column-gap:var(--sp-5)}
@@ -174,13 +164,10 @@ table.ft-stats.fc-hon td.n{font-size:var(--fs-3);font-weight:var(--w-bold)}
 
 @media (max-width:900px){
   main.fc{padding:var(--sp-3) var(--sp-3) 0}
-  .fc-tools{margin:0 calc(-1 * var(--sp-3)) var(--sp-3);padding:var(--sp-2) var(--sp-3)}
-  .fc-sel{min-width:170px}
   .fc-who{margin-left:0;flex-basis:100%}
   .fc-line>div{min-width:60px;padding-right:var(--sp-3);margin-right:var(--sp-3)}
   .fc-line .lead{flex-basis:100%;align-items:flex-start;margin-bottom:var(--sp-1)}
 }
-@media print{.fc-tools{position:static}}
 
 /* ===== Révision du 2026-11-26 (retours de Gabriel) ===== */
 /* infobulle commune [data-tip] : survol et focus clavier ; texte seulement */

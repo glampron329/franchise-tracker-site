@@ -982,3 +982,187 @@ table.ft-stats.pk2 tfoot .tc{margin-left:6px;font-weight:var(--w-reg);color:var(
 /* Titre de page et message de redirection : en tête du contenu, sur toute la largeur de la grille de la page */
 main>.ft-ptitle,main>.ft-redirect{grid-column:1/-1}
 main>.ft-redirect{margin:0;max-width:78ch}
+
+/* ===== Barre d'outils collante des pages de consultation (fiche Équipe, Records de l'équipe) : montée de cards/style_cards.css le 2026-11-28 ===== */
+.fc-tools{position:sticky;top:var(--ft-top-h,0px);z-index:40;margin:0 calc(-1 * var(--sp-5)) var(--sp-4);padding:var(--sp-2) var(--sp-5);
+  background:var(--bg);border-bottom:1px solid var(--line-strong)}
+.fc-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--sp-2) var(--sp-4)}
+.fc-fld{display:flex;flex-direction:column;gap:3px;font-size:var(--fs-1);color:var(--muted);min-width:0}
+.fc-fld>span{padding-left:2px}
+.fc-sel{font:inherit;font-size:var(--fs-2);height:34px;min-width:200px;max-width:100%;padding:0 30px 0 10px;border:1px solid var(--field-line);border-radius:var(--r-2);background:var(--panel);color:var(--fg)}
+.fc-sel.short{min-width:120px}
+.fc-tools .seg.page{height:34px;align-items:center}
+.fc-tools .seg.page button{height:28px;padding:0 10px}
+.fc-tools .seg.page button:focus-visible,.rc .seg.page button:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 5px var(--focus-halo)}
+.fc-sel.era{min-width:260px}
+.fc-erahint{margin:calc(-1 * var(--sp-2)) 0 var(--sp-3);font-size:var(--fs-1);color:var(--muted);max-width:90ch}
+@media (max-width:900px){.fc-tools{margin:0 calc(-1 * var(--sp-3)) var(--sp-3);padding:var(--sp-2) var(--sp-3)}.fc-sel{min-width:170px}}
+@media print{.fc-tools{position:static}}
+
+/* ===== Records de l'équipe (team_records.html, phase 4f ; maquette docs/maquettes/4f_records.*, approuvée le 2026-11-28) =====
+   Jetons existants seulement. Sélecteurs stables : [data-ctl][data-v], select[data-ctl], section.rc-board[data-stat], button.rc-chip[data-f], #rc-fpanel,
+   a.rc-pl[data-pid], a.rc-ss[data-season], th[data-sort] > button. */
+/* ---------- 1.1 Page : conteneur (les colonnes suivent la largeur du CONTENU, barre verticale ouverte ou non) ---------- */
+main.rc{display:block;max-width:1500px;margin:0;padding:var(--sp-4) var(--sp-5) var(--sp-5);container-type:inline-size}
+.rc .fc-tools{margin-bottom:var(--sp-3)}
+.rc .fc-row+.fc-row{margin-top:var(--sp-2)}
+.rc-sep{flex:none;align-self:stretch;width:1px;margin:2px 0;background:var(--line-strong)}
+
+/* ---------- 1.2 Filtres des joueurs : bouton avec nombre, résumé en pastilles retirables, panneau en ligne (jamais une fenêtre modale) ----------
+   button.rc-ftg[aria-expanded][aria-controls=rc-fpanel] ; ul.rc-chips > li > button.rc-chip[data-f] (retire le filtre) ; div#rc-fpanel.rc-fpanel[hidden] */
+.rc-ftg{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 10px 0 9px;border:1px solid var(--field-line);border-radius:var(--r-2);background:var(--panel);color:var(--fg);
+  font:inherit;font-size:var(--fs-2);font-weight:var(--w-semi);cursor:pointer}
+.rc-ftg svg{width:14px;height:14px;flex:none;color:var(--muted)}
+.rc-ftg .chev{width:10px;height:10px;transition:transform .15s ease}
+.rc-ftg[aria-expanded=true] .chev{transform:rotate(180deg)}
+.rc-ftg[aria-expanded=true]{box-shadow:inset 0 -2px 0 var(--ink1)}
+.rc-ftg .n{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:var(--r-pill);background:var(--fg);color:var(--panel);font-size:11px;font-weight:var(--w-bold)}
+.rc-ftg:hover{border-color:var(--fg)}
+.rc-chips{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;margin:0;padding:0;list-style:none;min-width:0}
+.rc-chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 6px 0 9px;border:1px solid var(--line-strong);border-radius:var(--r-pill);background:var(--panel);color:var(--fg);
+  font:inherit;font-size:var(--fs-1);cursor:pointer;white-space:nowrap}
+.rc-chip b{font-weight:var(--w-semi);color:var(--muted)}
+.rc-chip svg{width:9px;height:9px;flex:none;color:var(--muted)}
+.rc-chip:hover{border-color:var(--fg)}.rc-chip:hover svg{color:var(--fg)}
+.rc-chip.fr{border-style:dashed}   /* filtre qui limite aux joueurs du mode franchise : repère sans couleur, expliqué par le message */
+.rc-clear{height:26px;min-height:26px;padding:0 8px;font-size:var(--fs-1)}
+.rc-fpanel{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:var(--sp-2) var(--sp-4);margin:var(--sp-2) 0 0;padding:var(--sp-3) 0 var(--sp-1);border-top:1px dashed var(--line-strong)}
+.rc-fpanel[hidden]{display:none}
+.rc-fpanel .fc-sel{min-width:0;width:100%}
+.rc-fpanel .fc-fld>span .fr-mark{margin-left:4px;color:var(--muted);font-weight:var(--w-reg)}
+:is(.rc-ftg,.rc-chip):focus-visible{outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo)}
+@media (prefers-reduced-motion:reduce){.rc-ftg .chev{transition:none}}
+
+/* ---------- 1.3 Mentions : minimum, statistique suivie depuis, mode franchise seulement ---------- */
+.rc-note{display:flex;gap:6px;align-items:flex-start;margin:0;font-size:var(--fs-1);line-height:1.4;color:var(--muted)}
+.rc-note svg{width:12px;height:12px;flex:none;margin-top:2px}
+.rc-msg{margin:0 0 var(--sp-3)}
+
+/* ---------- 1.4 Rangée « tranche + légende » au-dessus des classements ---------- */
+.rc-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2) var(--sp-4);margin:0 0 var(--sp-3)}
+.rc-bar .fc-fld{flex-direction:row;align-items:center;gap:var(--sp-2)}
+.rc-key{display:flex;flex-wrap:wrap;gap:4px var(--sp-4);align-items:center;margin:0;font-size:var(--fs-1);color:var(--muted)}
+.rc-key>span{display:inline-flex;align-items:center;gap:6px}
+.rc-key .best,.rc-board .best,.rc-tcard .best,.rc-hl .best{display:inline-block;min-width:2ch;padding:0 6px;border-radius:3px;background:var(--best-bg);box-shadow:inset 0 -2px 0 var(--ink1);color:var(--fg);font-weight:var(--w-bold);line-height:22px}
+.rc table.ft-stats td>.best{margin-right:-6px}
+
+/* ---------- 1.5 Tableau d'honneur : 6 classements côte à côte (3 × 2 ; 2 × 3 à 900 px ; 1 colonne sous 620 px de contenu) ----------
+   section.rc-board[data-stat] > header.rc-bh (h3 + plaque du record + minimum) + div.ft-scroll > table.ft-stats.rc-t + p.rc-note (suivi) */
+.rc-boards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-4) var(--sp-3);align-items:start}
+@container (max-width:1180px){.rc-boards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (max-width:620px){.rc-boards{grid-template-columns:minmax(0,1fr)}}
+.rc-board{min-width:0;display:grid;gap:var(--sp-2);padding:var(--sp-3) var(--sp-3) var(--sp-2);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-3)}
+.rc-bh{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px var(--sp-3);align-items:end}
+.rc-bh h3{margin:0;font-size:var(--fs-3);font-weight:var(--w-bold);line-height:1.3}
+.rc-bh h3 abbr{text-decoration:none;color:var(--muted);font-weight:var(--w-semi);margin-left:6px;font-size:var(--fs-2)}
+.rc-bh .fc-sel{min-width:0;width:100%;height:30px;font-weight:var(--w-bold)}
+.rc-bh .rc-note{grid-column:1/-1}
+/* plaque du record (rang 1, quelle que soit la tranche affichée) : la seule « grosse » valeur de la page, filet --ink1 à gauche */
+.rc-plaque{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 var(--sp-2);align-items:baseline;grid-column:1/-1;margin:2px 0 0;padding:4px 0 4px 10px;box-shadow:inset 3px 0 0 var(--ink1)}
+.rc-plaque .v{font-size:var(--fs-4);font-weight:var(--w-bold);font-variant-numeric:tabular-nums;line-height:1.2}
+.rc-plaque .who{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-2)}
+.rc-plaque .who a{color:var(--fg)}
+.rc-plaque .yr{color:var(--muted);font-size:var(--fs-1);margin-left:4px}
+.rc-board .ft-scroll{max-height:none;border-color:var(--line);border-radius:var(--r-2)}
+table.rc-t{table-layout:fixed;min-width:360px}
+table.rc-t :is(th,td){padding:0 6px}
+table.rc-t col.c-r{width:34px}table.rc-t col.c-pos{width:40px}table.rc-t col.c-st{width:70px}table.rc-t col.c-y{width:66px}table.rc-t col.c-v{width:62px}
+table.rc-t.g col.c-st{width:72px}
+table.rc-t td.rk{color:var(--muted);text-align:right}
+table.rc-t td.rk.tie{color:var(--muted)}
+table.rc-t :is(th,td).nm{text-align:left;overflow:hidden;text-overflow:ellipsis}
+table.rc-t :is(th,td).tl{text-align:left}
+table.rc-t td.st{color:var(--muted);font-size:var(--fs-1)}
+table.rc-t td.y{color:var(--muted)}
+table.rc-t td.v{font-weight:var(--w-semi)}
+table.rc-t thead th:first-child{text-align:right}
+/* 1re colonne collante de .ft-stats : ici le rang (étroit) ; le nom reste lisible au défilement horizontal grâce au min-width du tableau */
+.rc-pl{color:var(--fg);text-decoration:none;font-weight:var(--w-semi)}
+.rc-pl:hover{color:var(--ink1);text-decoration:underline;text-underline-offset:3px}
+.rc-dag{margin-left:3px;color:var(--ink1);font-weight:var(--w-bold)}
+:is(.rc-pl,.rc-ss):focus-visible{outline:2px solid var(--focus);outline-offset:1px;border-radius:2px;box-shadow:0 0 0 4px var(--focus-halo)}
+.rc-board .rc-none{margin:0;padding:var(--sp-4) var(--sp-2);font-size:var(--fs-2);color:var(--muted);text-align:center;border:1px dashed var(--line-strong);border-radius:var(--r-2)}
+.rc-board>.rc-note{min-height:17px}
+
+/* ---------- 1.6 Faits saillants : meneurs de chaque saison (bande des saisons + tableau à barres), jalons ---------- */
+.rc-hl{display:grid;gap:var(--sp-4)}
+.rc-hl .card{margin:0}
+.rc-hl .ft-cardhead h3{font-size:var(--fs-3)}
+/* bande des saisons : une colonne par saison, trait pointillé = record de la portée, marques des ères ; SVG (aucune bibliothèque) */
+.rc-strip{display:block;width:100%;height:150px;margin:0 0 var(--sp-2)}
+.rc-strip .sb{fill:var(--c1)}
+.rc-strip .sb.r1{fill:var(--ink1);stroke:var(--fg);stroke-width:1}
+.rc-strip .rl{stroke:var(--fg);stroke-width:1.25;stroke-dasharray:5 4}
+.rc-strip .ax{stroke:var(--line-strong);stroke-width:1}
+.rc-strip .era{stroke:var(--line-strong);stroke-width:1;stroke-dasharray:2 3}
+.rc-strip text{fill:var(--muted);font-size:11px;font-family:var(--font)}
+.rc-strip text.rt{fill:var(--fg);font-weight:var(--w-bold)}
+.rc-strip .gap{fill:var(--hatch)}
+/* tableau des meneurs : barre = part du record (100 % = trait pointillé continu d'une ligne à l'autre) */
+.rc-lt-wrap{max-height:560px}
+table.rc-lt{table-layout:fixed;min-width:640px}
+table.rc-lt col.c-s{width:78px}table.rc-lt col.c-n{width:30%}table.rc-lt col.c-v{width:64px}table.rc-lt col.c-g{width:78px}
+table.rc-lt :is(th,td){padding:0 8px}
+table.rc-lt :is(th,td).nm{text-align:left;overflow:hidden;text-overflow:ellipsis}
+table.rc-lt td.bt{padding:0 20px 0 8px}
+.rc-track{position:relative;height:10px;border-radius:2px;background:var(--panel-2);box-shadow:inset 0 0 0 1px var(--line)}
+.rc-track>i{position:absolute;left:0;top:0;bottom:0;border-radius:2px 0 0 2px;background:var(--c1);box-shadow:inset 0 0 0 1px var(--ink1)}
+.rc-track>i.r1{background:var(--ink1);box-shadow:inset 0 0 0 1.5px var(--fg)}
+/* trait du record : à 100 % de la piste, prolongé sur toute la hauteur de la ligne pour former une seule ligne pointillée verticale */
+table.rc-lt td.bt{position:relative}
+table.rc-lt td.bt::after{content:"";position:absolute;top:0;bottom:0;right:20px;border-right:1.5px dashed var(--fg);opacity:.55;pointer-events:none}
+table.rc-lt th.bt{text-align:left}
+table.rc-lt td.gp{color:var(--muted)}
+table.rc-lt td.gp.r1{color:var(--fg);font-weight:var(--w-bold)}
+table.rc-lt tr.na td{color:var(--muted)}
+.rc-ms{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:var(--sp-4);align-items:start}
+@container (max-width:1180px){.rc-ms{grid-template-columns:minmax(0,1fr)}}
+.rc-ms-wrap{max-height:520px}
+table.rc-mt{table-layout:fixed;min-width:420px}
+table.rc-mt col.c-s{width:78px}table.rc-mt col.c-j{width:128px}table.rc-mt col.c-t{width:76px}
+table.rc-mt :is(th,td).nm{text-align:left;overflow:hidden;text-overflow:ellipsis}
+table.rc-mt tbody tr.s0:not(:first-child)>td{box-shadow:inset 0 1px 0 var(--line-strong)}
+table.rc-mt tbody tr.s0:not(:first-child)>td:first-child{box-shadow:inset 0 1px 0 var(--line-strong),inset -1px 0 0 var(--line-strong)}
+table.rc-mt td.sx{color:var(--muted)}
+.rc-ms-chip{display:inline-block;padding:0 7px;border-radius:var(--r-1);box-shadow:inset 0 0 0 1px var(--line-strong);font-size:var(--fs-1);font-weight:var(--w-semi);line-height:20px;white-space:nowrap}
+.rc-ms-chip.big{box-shadow:inset 0 0 0 1.5px var(--ink1)}
+table.rc-rt{min-width:620px}
+table.rc-rt :is(th,td).nm{text-align:left}
+table.rc-rt th[data-sort]>button{font:inherit;font-weight:var(--w-semi);color:inherit;background:none;border:0;padding:0;cursor:pointer;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+table.rc-rt th[data-sort]>button:hover{color:var(--fg)}
+table.rc-rt th[aria-sort]>button{color:var(--fg)}
+table.rc-rt th[data-sort]>button svg{width:8px;height:8px}
+table.rc-rt th[data-sort]>button:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 4px var(--focus-halo);border-radius:2px}
+table.rc-rt td.z{color:var(--muted)}
+table.rc-rt :is(th,td).gs{border-left:1px solid var(--line-strong)}
+
+/* ---------- 1.7 Équipe : 5 meilleures et 5 pires saisons par statistique, en 3 sections (titres de la fiche Équipe) ---------- */
+.rc-grp{margin:var(--sp-4) 0 0}
+.rc-grp-h{display:flex;align-items:center;gap:var(--sp-3);margin:0 0 var(--sp-2);font-size:var(--fs-3);font-weight:var(--w-bold);line-height:1.3}
+.rc-grp-h::after{content:"";flex:1 1 0;min-width:var(--sp-5);border-top:1px solid var(--line-strong)}
+.rc-tcards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-3)}
+@container (max-width:1180px){.rc-tcards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (max-width:700px){.rc-tcards{grid-template-columns:minmax(0,1fr)}}
+.rc-tcard{min-width:0;display:grid;gap:var(--sp-2);align-content:start;padding:var(--sp-3);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-3)}
+.rc-tcard h3{margin:0;font-size:var(--fs-3);font-weight:var(--w-bold);line-height:1.3}
+.rc-tcard h3 abbr{text-decoration:none;color:var(--muted);font-weight:var(--w-semi);margin-left:6px;font-size:var(--fs-2)}
+.rc-tpair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-3)}
+.rc-tpair h4{margin:0 0 2px;font-size:var(--fs-1);font-weight:var(--w-semi);color:var(--muted)}
+table.rc-tt{table-layout:fixed;font-size:var(--fs-2)}
+table.rc-tt :is(th,td){padding:0 4px;height:28px}
+table.rc-tt :is(th,td):first-child{position:static;box-shadow:none;background:transparent;text-align:right}
+table.rc-tt col.c-r{width:22px}table.rc-tt col.c-t{width:44px}
+table.rc-tt td.rk{color:var(--muted)}
+table.rc-tt td.s{text-align:left}
+table.rc-tt td.tot{color:var(--muted);font-size:var(--fs-1)}
+table.rc-tt tbody tr:last-child>td{border-bottom:0}
+table.rc-tt tbody tr:hover>*{background:transparent}
+.rc-ss{color:var(--ink1);font-weight:var(--w-semi);text-decoration:underline 1px var(--line-strong);text-underline-offset:3px}
+.rc-ss:hover{text-decoration-color:var(--ink1)}
+.rc-tcard .rc-note{min-height:0}
+.rc-tcard.na .rc-tpair{display:none}
+.rc-tcard.na{border-style:dashed;background:transparent}
+
+/* ---------- 1.8 Écran étroit (900 px et moins : barre repliée, la page ne défile jamais à l'horizontale) ---------- */
+@media (max-width:900px){main.rc{padding:var(--sp-3) var(--sp-3) var(--sp-4)}.rc .fc-tools{margin:0 calc(-1 * var(--sp-3)) var(--sp-3);padding:var(--sp-2) var(--sp-3)}}
+@container (max-width:860px){.rc .fc-sel.era{min-width:220px}.rc-sep{display:none}}
