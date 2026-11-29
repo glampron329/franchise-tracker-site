@@ -54,6 +54,11 @@
   --c1:color-mix(in srgb,var(--base1) 72%,#fff);--c2:color-mix(in srgb,var(--base2) 40%,#fff);--on-c1:var(--on-c1-dark,#fff);
   --ink1:color-mix(in srgb,var(--base1) 45%,#fff);--ink2:color-mix(in srgb,var(--base2) 45%,#fff);--focus:color-mix(in srgb,var(--base1) 45%,#fff);
   --tint1:color-mix(in srgb,var(--c1) 14%,var(--panel))}
+/* --best-bg : fond des sommets personnels et records d'équipe (révision 4e, approuvée le 2026-11-27) : --ink1 à 18 % sur le panneau en clair, 28 % en sombre ;
+   texte --fg 6,8:1 et plus pour les 32 équipes, filet --ink1 3,3:1 et plus contre ce fond (calcul de la maquette docs/maquettes/4e_revision.css, section 5). */
+:root{--best-bg:color-mix(in srgb,var(--ink1) 18%,var(--panel))}
+:root[data-theme="dark"]{--best-bg:color-mix(in srgb,var(--ink1) 28%,var(--panel))}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--best-bg:color-mix(in srgb,var(--ink1) 28%,var(--panel))}}
 /* Navigateurs récents : texte sur une couleur = blanc si la clarté oklch est sous 0,58, noir sinon (sécurité du premier affichage ;
    onColor, posé en style en ligne par le JS, l'emporte). Encre : vraie couleur de l'équipe tant qu'elle est assez foncée (clair) ou claire (sombre). */
 @supports (color:oklch(from red l c h)){
@@ -447,8 +452,8 @@ td.na{background:repeating-linear-gradient(135deg,transparent 0 5px,var(--hatch)
 
 /* ===================================================================================================
    Coquille de navigation (phase 4b ; maquettes docs/maquettes/nav_*.html, docs/NAVIGATION.md).
-   Sélecteurs produits par connect/ft_nav.js : nav.ft-groups, .ft-tabs[role=tablist], a.ft-pend, .ft-empty, footer.ft-foot,
-   main.ft-index, p.ft-redirect. Aucune couleur d'équipe en dur : aplat --base1 / --on-base1 (groupe actif), encre --ink1, focus commun.
+   Sélecteurs produits par connect/ft_shell.js : nav#ft-side.ft-side, a.ft-side-t[data-g][data-t], div.ft-ptitle, button.ft-menu, a.ft-pend, .ft-empty, footer.ft-foot,
+   main.ft-home (accueil en bento), button.ft-side-gb (groupe repliable), p.ft-redirect. Aucune couleur d'équipe en dur : aplat --base1 / --on-base1 (groupe actif), encre --ink1, focus commun.
    =================================================================================================== */
 
 /* Compteur global de saisies en attente (dans header.top) : caché à 0 ; le texte dit le nombre (pas la couleur seule) */
@@ -458,21 +463,8 @@ td.na{background:repeating-linear-gradient(135deg,transparent 0 5px,var(--hatch)
 .ft-pend:hover{box-shadow:inset 0 0 0 2px var(--on-base1)}
 .ft-pend[data-n="0"],.ft-pend:not([data-n]){display:none}
 
-/* Barre de groupes, sous l'en-tête : une rangée « Saisir », une rangée « Consulter » (une seule ligne sur un grand écran).
-   Le groupe actif est le seul aplat de couleur de la page ; un groupe sans onglet prêt est grisé, sans lien. */
-.ft-groups{display:flex;flex-wrap:wrap;gap:0 var(--sp-6);padding:6px var(--sp-5);background:var(--panel);border-bottom:1px solid var(--line)}
-.ft-gsec{display:flex;align-items:center;gap:var(--sp-2);min-width:0;padding:2px 0}
-.ft-gsec-l{display:inline-flex;align-items:center;gap:5px;flex:none;width:86px;font-size:var(--fs-1);font-weight:var(--w-semi);color:var(--muted)}
-.ft-gsec-l .ic{width:14px;height:14px}
-.ft-gsec ul{display:flex;flex-wrap:wrap;gap:0;margin:0;padding:0;list-style:none}
-.ft-g{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 8px;border-radius:var(--r-2);font-size:var(--fs-2);font-weight:var(--w-semi);color:var(--fg);text-decoration:none;white-space:nowrap}
-a.ft-g:hover{background:var(--panel-2)}
-.ft-g[aria-current=page]{background:var(--base1);color:var(--on-base1);box-shadow:inset 0 -3px 0 var(--base2)}
-a.ft-g[aria-current=page]:hover{background:var(--base1)}
-.ft-g[aria-disabled=true]{color:var(--muted);font-weight:var(--w-reg);cursor:default}
 .ft-cnt{display:inline-block;min-width:18px;height:18px;padding:0 5px;border-radius:var(--r-pill);font-size:11px;line-height:18px;font-weight:var(--w-bold);text-align:center;
   background:var(--ink1);color:var(--panel);font-variant-numeric:tabular-nums}
-.ft-g[aria-current=page] .ft-cnt{background:var(--on-base1);color:var(--base1)}
 
 /* Message de redirection (ancienne adresse) : information neutre, sous la barre de groupes */
 .ft-redirect{display:flex;align-items:flex-start;gap:var(--sp-2);max-width:min(78ch,calc(100% - 2 * var(--sp-5)));margin:var(--sp-3) var(--sp-5) 0;padding:var(--sp-2) var(--sp-3);
@@ -480,28 +472,63 @@ a.ft-g[aria-current=page]:hover{background:var(--base1)}
 .ft-redirect .ic{color:var(--st-info);margin-top:1px}
 .ft-redirect:empty{display:none}
 
-/* Onglets : role=tablist ; flèches gauche/droite, Début/Fin ; un seul arrêt de tabulation (l'onglet actif) */
-.ft-tabs{display:flex;flex-wrap:wrap;gap:2px;margin:0;padding:0;grid-column:1/-1;min-width:0}
-.ft-tab{font:inherit;font-size:var(--fs-2);font-weight:var(--w-semi);display:inline-flex;align-items:center;gap:6px;cursor:pointer;color:var(--muted);background:transparent;border:0;white-space:nowrap}
-.ft-tab[aria-selected=true]{color:var(--fg);font-weight:var(--w-bold)}
-/* « à venir » : visible, grisé, joignable au clavier ; ouvre un état vide (aria-disabled, jamais disabled) */
-.ft-tab[aria-disabled=true]{color:var(--muted);font-weight:var(--w-reg)}
 .ft-soon{font-size:11px;font-weight:var(--w-semi);line-height:16px;padding:0 6px;border-radius:var(--r-1);border:1px dashed var(--field-line);color:var(--muted)}
-/* Saisie : onglets « intercalaires » rattachés à la feuille qui suit (trait --ink1 en haut de l'onglet actif) */
-.ft-tabs[data-mode=enter]{position:relative;z-index:1;margin-bottom:-1px}
-.ft-tabs[data-mode=enter] .ft-tab{height:36px;padding:0 14px;border:1px solid transparent;border-bottom:0;border-radius:var(--r-2) var(--r-2) 0 0}
-.ft-tabs[data-mode=enter] .ft-tab:hover:not([aria-selected=true]){background:var(--panel-2);color:var(--fg)}
-.ft-tabs[data-mode=enter] .ft-tab[aria-selected=true]{background:var(--panel);border-color:var(--line);box-shadow:inset 0 3px 0 var(--ink1)}
-.ft-tabs[data-mode=enter] .ft-tab:focus-visible{outline-offset:-2px;box-shadow:inset 0 0 0 4px var(--focus-halo)}
-.ft-tabs[data-mode=enter] .ft-tab[aria-selected=true]:focus-visible{box-shadow:inset 0 3px 0 var(--ink1),inset 0 0 0 4px var(--focus-halo)}
-.ft-tabs[data-mode=enter]+:is(.card,.ft-sheet,.ft-empty){border-top-left-radius:0}
-.ft-sheet{background:var(--panel);border:1px solid var(--line);border-radius:0 var(--r-3) var(--r-3) var(--r-3);padding:var(--sp-3) var(--sp-4) var(--sp-4);min-width:0}
-/* Consultation : onglets soulignés sur le fond de page (le contenu est fait de cartes) */
-.ft-tabs[data-mode=view]{border-bottom:1px solid var(--line-strong);margin-bottom:var(--sp-4)}
-.ft-tabs[data-mode=view] .ft-tab{height:36px;padding:0 12px}
-.ft-tabs[data-mode=view] .ft-tab:hover:not([aria-selected=true]){color:var(--fg)}
-.ft-tabs[data-mode=view] .ft-tab[aria-selected=true]{box-shadow:inset 0 -3px 0 var(--ink1)}
-.ft-tabs[data-mode=view] .ft-tab:focus-visible{outline-offset:-2px}
+.ft-sheet{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-3);padding:var(--sp-3) var(--sp-4) var(--sp-4);min-width:0}
+
+/* Barre verticale (décision du 2026-11-26, maquette docs/maquettes/4e_nav.css) : remplace la barre de groupes et la rangée d'onglets.
+   Structure : header.top (bouton .ft-menu visible à 900 px et moins) > div.ft-layout > nav#ft-side.ft-side + div.ft-content
+   ===================================================================================================== */
+.ft-layout{display:grid;grid-template-columns:236px minmax(0,1fr);align-items:start;min-height:calc(100vh - var(--ft-top-h,64px))}
+.ft-content{min-width:0}
+.ft-side{position:sticky;top:var(--ft-top-h,0px);max-height:calc(100vh - var(--ft-top-h,0px));overflow-y:auto;overscroll-behavior:contain;
+  padding:var(--sp-3) var(--sp-2) var(--sp-5);background:var(--panel);border-right:1px solid var(--line);font-size:var(--fs-2)}
+.ft-side .ic{width:16px;height:16px;flex:none}
+.ft-side-home{display:flex;align-items:center;gap:var(--sp-2);height:34px;padding:0 var(--sp-2);border-radius:var(--r-2);color:var(--fg);font-weight:var(--w-bold);text-decoration:none}
+.ft-side-home:hover{background:var(--panel-2)}
+.ft-side-home[aria-current=page]{background:var(--base1);color:var(--on-base1)}
+/* titres de section : Saisir, Consulter */
+.ft-side-sec{margin-top:var(--sp-3);padding-top:var(--sp-3);border-top:1px solid var(--line)}
+.ft-side-sec>h2{display:flex;align-items:center;gap:6px;margin:0 0 var(--sp-1);padding:0 var(--sp-2);font-size:var(--fs-1);font-weight:var(--w-bold);color:var(--muted)}
+.ft-side-sec>h2 .ic{width:14px;height:14px}
+/* groupe : nom ; celui de la page ouverte est un titre simple, toujours déplié ; les autres sont des boutons repliables (button.ft-side-gb, plus bas) */
+.ft-side-g{margin:var(--sp-2) 0 0}
+.ft-side-gn{display:flex;align-items:center;gap:6px;margin:0;padding:2px var(--sp-2);font-size:var(--fs-2);font-weight:var(--w-bold);color:var(--fg)}
+.ft-side-g.soon .ft-side-gn{color:var(--muted);font-weight:var(--w-semi)}
+.ft-side-g ul{margin:0;padding:0;list-style:none}
+.ft-side-t{position:relative;display:flex;align-items:center;gap:var(--sp-2);min-height:30px;padding:3px var(--sp-2) 3px 14px;border-radius:var(--r-2);color:var(--fg);text-decoration:none;line-height:1.25}
+.ft-side-t .ic{color:var(--muted)}
+.ft-side-t .nm{flex:1 1 auto;min-width:0}
+a.ft-side-t:hover{background:var(--panel-2)}
+a.ft-side-t:hover .ic{color:var(--ink1)}
+/* onglet affiché : le seul aplat de couleur de la barre (comme le groupe actif d'avant) */
+.ft-side-t[aria-current=page]{background:var(--base1);color:var(--on-base1);font-weight:var(--w-bold);box-shadow:inset 4px 0 0 var(--base2)}
+.ft-side-t[aria-current=page] .ic{color:var(--on-base1)}
+.ft-side-t[aria-current=page] .ft-cnt{background:var(--on-base1);color:var(--base1)}
+.ft-side-t[aria-disabled=true]{color:var(--muted);cursor:default}
+.ft-side-t[aria-disabled=true] .ft-soon{font-size:10px;padding:0 4px}
+.ft-side :is(a,[tabindex]):focus-visible{outline:2px solid var(--focus);outline-offset:-2px;box-shadow:inset 0 0 0 4px var(--focus-halo)}
+.ft-side-foot{margin:var(--sp-4) 0 0;padding:var(--sp-3) var(--sp-2) 0;border-top:1px solid var(--line);font-size:var(--fs-1)}
+/* titre de page : groupe › onglet (remplace la rangée d'onglets) */
+.ft-ptitle{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px var(--sp-2);margin:0 0 var(--sp-3)}
+.ft-ptitle h1{margin:0;font-size:var(--fs-4);font-weight:var(--w-bold);display:flex;align-items:center;gap:var(--sp-2)}
+.ft-ptitle h1 .ic{width:20px;height:20px;color:var(--ink1)}
+.ft-ptitle .grp{font-size:var(--fs-2);color:var(--muted)}
+/* bouton de menu (bande du haut), caché sur grand écran */
+.ft-menu{display:none;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:var(--r-2);border:0;background:transparent;color:var(--on-base1);font:inherit;font-size:var(--fs-2);font-weight:var(--w-semi);cursor:pointer;
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--on-base1) 55%,transparent)}
+.ft-menu .ic{width:16px;height:16px}
+.ft-menu[aria-expanded=true]{background:var(--on-base1);color:var(--base1)}
+.ft-menu:focus-visible{outline:3px solid var(--on-base1);outline-offset:2px}
+.ft-side-scrim{position:fixed;inset:var(--ft-top-h,0px) 0 0 0;z-index:54;background:color-mix(in srgb,#000 40%,transparent)}
+/* repliée derrière le bouton Menu jusqu'à 1500 px (décision du 2026-11-26, seuil relevé de 1440 à 1500 px le 2026-11-29) : toute la largeur aux tableaux jusqu'à 1500 px ; au-delà, la barre laisse au moins 1180 px de contenu (3 classements par rangée dans les Records) */
+@media (max-width:1500px){
+  .ft-layout{grid-template-columns:minmax(0,1fr)}
+  .ft-menu{display:inline-flex}
+  .ft-side{position:fixed;z-index:55;top:var(--ft-top-h,0px);left:0;bottom:0;width:min(300px,86vw);max-height:none;transform:translateX(-102%);visibility:hidden;transition:transform .18s ease,visibility 0s linear .18s;box-shadow:var(--sh-2)}
+  .ft-side.open{transform:none;visibility:visible;transition:transform .18s ease}
+  html.ft-side-lock{overflow:hidden}
+}
+@media (prefers-reduced-motion:reduce){.ft-side{transition:none!important}}
 
 /* État vide (onglet à venir, liste vide) : dit ce qui se passe et propose une action */
 .ft-empty{display:grid;justify-items:start;gap:var(--sp-2);padding:var(--sp-5);border:1px dashed var(--field-line);border-radius:var(--r-3);background:var(--panel);max-width:62ch;grid-column:1/-1}
@@ -514,34 +541,59 @@ a.ft-g[aria-current=page]:hover{background:var(--base1)}
 .ft-foot>span{display:inline-flex;align-items:center;gap:6px}
 .ft-foot a{font-weight:var(--w-semi)}
 
-/* Index (sommaire en deux sections : Saisir, Consulter). Structure : main.ft-index > section.ft-isec[data-sec] > h2, p.ft-isub, div.ft-irow (enfants directs).
-   Ligne : nom du groupe (.ft-iname, lien ou texte) dans une colonne de 200 px, liens d'onglets (a.ft-ilink) et « à venir » (span.ft-isoon) dans la 2e colonne. */
-main.ft-index{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-5);max-width:1280px;margin:0 auto;padding:var(--sp-5) var(--sp-5) var(--sp-4)}
-@media (min-width:1360px){main.ft-index{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);align-items:start}}
-.ft-isec{min-width:0}
-.ft-isec>h2{display:flex;align-items:center;gap:var(--sp-2);margin:0 0 2px;font-size:var(--fs-4);font-weight:var(--w-bold);line-height:1.3}
-.ft-isec>h2 .ic{width:20px;height:20px;color:var(--ink1)}
-.ft-isub{margin:0 0 var(--sp-3);color:var(--muted);font-size:var(--fs-2);max-width:70ch}
-.ft-irow{position:relative;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px var(--sp-4);min-height:44px;padding:11px var(--sp-4) 11px calc(200px + 2 * var(--sp-4));
-  background:var(--panel);border:1px solid var(--line);border-top:0;font-size:var(--fs-2)}
-.ft-isec>.ft-irow:first-of-type{border-top:1px solid var(--line);border-radius:var(--r-3) var(--r-3) 0 0}
-.ft-isec>.ft-irow:last-of-type{border-radius:0 0 var(--r-3) var(--r-3)}
-.ft-isec>.ft-irow:only-of-type{border-radius:var(--r-3)}
-.ft-iname{position:absolute;left:var(--sp-4);top:9px;width:200px;display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-3);font-weight:var(--w-bold);line-height:1.4;color:var(--fg);text-decoration:none}
-a.ft-iname:hover{color:var(--ink1);text-decoration:underline;text-underline-offset:3px}
-.ft-irow.soon .ft-iname{color:var(--muted);font-weight:var(--w-semi)}
-.ft-ilink{color:var(--fg);font-weight:var(--w-semi);line-height:1.6;text-decoration:underline 1px var(--line-strong);text-underline-offset:4px;white-space:nowrap}
-.ft-ilink:hover{color:var(--ink1);text-decoration-color:var(--ink1)}
-.ft-isoon{display:inline-flex;align-items:center;gap:5px;color:var(--muted);line-height:1.6}
-.ft-isoon .ic{width:13px;height:13px}
-main.ft-index+.ft-foot,main.ft-index>.ft-foot{margin-top:var(--sp-2)}
-main.ft-index>.ft-foot{grid-column:1/-1;max-width:none;margin-left:0;margin-right:0;padding-left:0;padding-right:0}
+/* ---------- Accueil en bento (décision du 2026-11-27, maquette docs/maquettes/4e_revision.css, section 1) : une grande boîte « Saisir », une grande boîte « Consulter » ; une sous-boîte par groupe ----------
+   Structure : main.ft-home > section.ft-box[data-sec=enter|view] > h2 + div.ft-cells > section.ft-cell[data-g] > h3 + ul > li > a.ft-hl[data-g][data-t]
+   Hiérarchie des rayons : boîte --r-3, sous-boîte --r-2, lien --r-1. Les sous-boîtes coulent en colonnes (ordre du DOM = ordre de lecture, de haut en bas). */
+.ft-homewrap{container-type:inline-size}
+main.ft-home{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:var(--sp-4);align-items:start;max-width:1320px;margin:0;padding:var(--sp-5)}
+.ft-box{min-width:0;padding:var(--sp-3) var(--sp-4) var(--sp-4);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-3);box-shadow:inset 0 4px 0 var(--base1)}
+.ft-box[data-sec=view]{box-shadow:inset 0 4px 0 var(--base2)}
+.ft-box>h2{display:flex;align-items:center;gap:var(--sp-2);margin:var(--sp-1) 0 var(--sp-3);font-size:var(--fs-4);font-weight:var(--w-bold);line-height:1.3}
+.ft-box>h2 .ic{width:20px;height:20px;color:var(--ink1)}
+.ft-cells{columns:3 205px;column-gap:var(--sp-3)}
+.ft-box[data-sec=view] .ft-cells{columns:2 190px}
+.ft-cell{break-inside:avoid;display:block;margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-2) var(--sp-1);background:var(--bg);border:1px solid var(--line);border-radius:var(--r-2)}
+.ft-cell>h3{display:flex;align-items:center;gap:6px;margin:0 0 2px;padding:2px 6px;font-size:var(--fs-3);font-weight:var(--w-bold);line-height:1.35}
+.ft-cell>h3 a{color:var(--fg);text-decoration:none}
+.ft-cell>h3 a:hover{color:var(--ink1);text-decoration:underline;text-underline-offset:3px}
+.ft-cell.soon>h3{color:var(--muted);font-weight:var(--w-semi)}
+.ft-cell ul{margin:0;padding:0;list-style:none}
+.ft-hl{display:flex;align-items:center;gap:var(--sp-2);min-height:30px;padding:3px 6px;border-radius:var(--r-1);color:var(--fg);font-size:var(--fs-2);text-decoration:none;line-height:1.25}
+.ft-hl .tile{display:grid;place-items:center;flex:none;width:24px;height:24px;border-radius:var(--r-1);background:var(--panel);box-shadow:inset 0 0 0 1px var(--line);color:var(--ink1)}
+.ft-hl .tile .ic{width:16px;height:16px}
+.ft-hl .nm{flex:1 1 auto;min-width:0}
+a.ft-hl:hover{background:var(--panel)}
+a.ft-hl:hover .nm{text-decoration:underline;text-underline-offset:3px}
+.ft-hl[aria-disabled=true]{color:var(--muted);cursor:default}
+.ft-hl[aria-disabled=true] .tile{color:var(--muted);background:transparent;box-shadow:inset 0 0 0 1px var(--line),inset 0 0 0 30px var(--panel-2)}
+.ft-hl .ft-soon{flex:none;font-size:10px;padding:0 5px;white-space:nowrap}
+:is(.ft-hl,.ft-cell>h3 a):focus-visible{outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo)}
+@container (max-width:1060px){main.ft-home{grid-template-columns:minmax(0,1fr)}.ft-box[data-sec=view] .ft-cells{columns:3 200px}}
+@container (max-width:560px){main.ft-home{padding:var(--sp-3)}.ft-cells,.ft-box[data-sec=view] .ft-cells{columns:1}}
+
+/* ---------- Barre de navigation : groupes repliables (décision du 2026-11-27, maquette docs/maquettes/4e_revision.css, section 2) ----------
+   button.ft-side-gb[data-g][aria-expanded][aria-controls=ft-side-ul-<g>] ; le groupe de la page ouverte garde son titre simple (p.ft-side-gn), toujours déplié.
+   État mémorisé : localStorage ft_nav_fold_v1 = {"<groupe>": true (replié)}. */
+.ft-side-gb{display:flex;align-items:center;gap:6px;width:100%;min-height:28px;margin:0;padding:2px 6px 2px var(--sp-2);border:0;border-radius:var(--r-2);background:transparent;color:var(--fg);
+  font:inherit;font-size:var(--fs-2);font-weight:var(--w-bold);text-align:left;cursor:pointer}
+.ft-side-gb:hover{background:var(--panel-2)}
+.ft-side-gb .gnm{flex:1 1 auto;min-width:0}
+.ft-side-gb .chev{width:12px;height:12px;flex:none;color:var(--muted);transition:transform .15s ease}
+.ft-side-gb[aria-expanded=false] .chev{transform:rotate(-90deg)}
+.ft-side-gb[aria-expanded=false]{color:var(--muted)}
+.ft-side-gb[aria-expanded=false]:hover{color:var(--fg)}
+.ft-side-g.soon .ft-side-gb{color:var(--muted);font-weight:var(--w-semi)}
+.ft-side-gb:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;box-shadow:inset 0 0 0 4px var(--focus-halo)}
+.ft-side-g ul[hidden]{display:none}
+/* groupe de la page ouverte : titre simple, filet à gauche (il ne se replie pas) */
+.ft-side-g.on>.ft-side-gn{box-shadow:inset 3px 0 0 var(--ink1);border-radius:0}
+@media (prefers-reduced-motion:reduce){.ft-side-gb .chev{transition:none}}
+
 
 /* Écran étroit */
 @media (max-width:640px){
-  .ft-gsec-l{width:auto}.ft-groups,main.ft-index,.ft-foot{padding-left:var(--sp-3);padding-right:var(--sp-3)}
-  .ft-redirect{margin-left:var(--sp-3);margin-right:var(--sp-3);max-width:calc(100% - 2 * var(--sp-3))}
-  .ft-irow{padding-left:var(--sp-4)}.ft-iname{position:static;width:100%}}
+  .ft-foot{padding-left:var(--sp-3);padding-right:var(--sp-3)}
+  .ft-redirect{margin-left:var(--sp-3);margin-right:var(--sp-3);max-width:calc(100% - 2 * var(--sp-3))}}
 
 /* ===== Composants communs du système de design (docs/maquettes/design_system.css) prêts pour les phases suivantes ===== */
 /* Messages : bord gauche + icône + mot en gras ; l'état ne repose jamais sur la couleur seule */
@@ -560,7 +612,7 @@ main.ft-index>.ft-foot{grid-column:1/-1;max-width:none;margin-left:0;margin-righ
 .ft-team .tl{width:22px;height:22px;flex:none;border-radius:50%;background:var(--o1,var(--muted));box-shadow:inset 0 0 0 3px var(--o2,var(--line)),0 0 0 1px var(--line)}
 .ft-team .tl.logo{background:var(--logo-bg);padding:2px;box-shadow:0 0 0 1px var(--line)}.ft-team .tl img{width:100%;height:100%;object-fit:contain;display:block}
 .ft-team .code{font-size:var(--fs-1);color:var(--muted);font-weight:var(--w-reg)}
-/* Tableau de statistiques (consultation) : lignes de 30 px, chiffres tabulaires à droite, en-tête et 1re colonne collants, meilleure valeur soulignée en --ink1 */
+/* Tableau de statistiques (consultation) : lignes de 30 px, chiffres tabulaires à droite, en-tête et 1re colonne collants, meilleure valeur sur fond --best-bg */
 .ft-scroll{position:relative;overflow:auto;max-height:420px;border:1px solid var(--line);border-radius:var(--r-2)}
 table.ft-stats{border-collapse:separate;border-spacing:0;width:100%;font-size:var(--fs-2);font-variant-numeric:tabular-nums}
 table.ft-stats th,table.ft-stats td{height:var(--row-h);padding:0 10px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:right}
@@ -571,7 +623,11 @@ table.ft-stats thead th:first-child{z-index:3;background:var(--panel-2)}
 table.ft-stats tbody tr:hover>*{background:color-mix(in srgb,var(--fg) 3.5%,var(--panel))}
 table.ft-stats tr.sel>*{background:var(--tint1)}
 table.ft-stats th.ro{font-style:italic}
-table.ft-stats .best{font-weight:var(--w-bold);text-decoration:underline 2px var(--ink1);text-underline-offset:4px}
+/* meilleure valeur (sommet personnel, record d'équipe ; révision 4e, 2026-11-27) : fond --best-bg, gras, filet bas --ink1 ; la marge négative garde le chiffre aligné à droite */
+table.ft-stats .best:not(td){display:inline-block;min-width:2ch;margin-right:-6px;padding:0 6px;border-radius:3px;background:var(--best-bg);box-shadow:inset 0 -2px 0 var(--ink1);
+  color:var(--fg);font-weight:var(--w-bold);line-height:22px;text-decoration:none}
+/* cellule entière marquée (Repêchage › Sélections, td.best) : ancien style gardé, un td ne peut pas devenir une pastille */
+table.ft-stats td.best{font-weight:var(--w-bold);text-decoration:underline 2px var(--ink1);text-underline-offset:4px}
 table.ft-stats td.nil{color:var(--muted)}
 table.ft-stats tfoot td{font-weight:var(--w-bold);border-top:2px solid var(--line-strong);border-bottom:0;background:var(--panel)}
 
@@ -694,21 +750,23 @@ table.grid.ev.scale td.ci .rk{display:none}
 .ft-factline .ro{display:inline-flex;gap:6px;align-items:center;padding:3px 10px;border-radius:var(--r-1);background:var(--panel-2);font-style:italic}
 table.grid.ev.r0 td.ro.calc{font-style:italic;color:var(--fg);background:var(--panel-2)!important;min-width:84px}
 table.grid.ev.r0 th.ro{font-style:italic}
+/* Effectif de départ : prénom et nom entiers, sans coupure (décision du 2026-11-27, maquette docs/maquettes/4e_revision.css, section 7) :
+   largeur du TEXTE en ch (Prénom ~14 caractères, Nom ~18), plus le rembourrage et le contour de input.cell (6 + 6 + 2 × 1 px, input en border-box) */
+table.grid.ev.r0 input.cell[data-c="first"]{width:calc(14ch + 14px);min-width:calc(14ch + 14px)}
+table.grid.ev.r0 input.cell[data-c="last"]{width:calc(18ch + 14px);min-width:calc(18ch + 14px)}
 table.grid.ev.r0 tr.new>td,table.grid.ev.r0 tr.new>th{background:color-mix(in srgb,var(--st-warn) 8%,transparent)}
 table.grid.ev.r0 tr.new>td.na{background:repeating-linear-gradient(135deg,transparent 0 5px,var(--hatch) 5px 6px),color-mix(in srgb,var(--st-warn) 8%,transparent)}
 table.grid.ev.r0 tr.npx-row>td{height:auto;padding:4px 3px 10px 8px}
-/* Effectif de départ : profil complet + contrat (34 colonnes) ; Prénom et Nom collés à gauche au défilement horizontal */
-.r0-wrap{max-height:none}
-table.grid.ev.r0{border-collapse:separate;border-spacing:0}
-table.grid.ev.r0 thead tr.grp th{height:24px;padding:0 8px;font-size:var(--fs-1);font-weight:var(--w-semi);color:var(--muted);text-align:left;border-bottom:1px solid var(--line-strong);background:var(--panel-2)}
-table.grid.ev.r0 thead tr.grp th.g{border-left:1px solid var(--line-strong)}table.grid.ev.r0 thead tr.grp th.st12{border-left:0;box-shadow:inset -1px 0 0 var(--line-strong)}
-table.grid.ev.r0 :is(th,td).cs{border-left:2px solid var(--line-strong)}
-table.grid.ev.r0 :is(th,td).st1,table.grid.ev.r0 :is(th,td).st2,table.grid.ev.r0 th.st12{position:sticky;z-index:3;background:var(--panel)}
-table.grid.ev.r0 :is(th,td).st1,table.grid.ev.r0 th.st12{left:0}
-table.grid.ev.r0 :is(th,td).st2{left:112px;box-shadow:inset -1px 0 0 var(--line-strong)}
-table.grid.ev.r0 thead :is(th.st1,th.st2,th.st12){z-index:4;background:var(--panel-2)}
-table.grid.ev.r0 tr.new>td.st1,table.grid.ev.r0 tr.new>td.st2{background:color-mix(in srgb,var(--st-warn) 8%,var(--panel))}
-table.grid.ev.r0 select.cell{min-width:0}table.grid.ev.r0 input.cell[data-c="fn"]{width:104px}table.grid.ev.r0 input.cell[data-c="ln"]{width:122px}
+/* Effectif de départ : profil complet + contrat (32 colonnes) ; Prénom et Nom (1re et 2e colonnes du moteur, data-c="first" / "last") collés à gauche au défilement horizontal.
+   Décalage de la 2e colonne = largeur de la 1re (case Prénom + 2 × 4 px de rembourrage de la cellule), calculé une fois sur le tableau (police de la grille)
+   puis hérité tel quel par l'en-tête, dont la police est plus petite (@property : longueur calculée, pas recalculée en ch). */
+@property --r0-c1{syntax:'<length>';inherits:true;initial-value:144px}
+table.grid.ev.r0{border-collapse:separate;border-spacing:0;--r0-c1:calc(14ch + 14px + 8px)}
+table.grid.ev.r0 tbody tr[data-row]>td:is(:nth-child(1),:nth-child(2)){position:sticky;z-index:3;background:var(--panel)}
+table.grid.ev.r0 thead th:is(:nth-child(1),:nth-child(2)){position:sticky;top:0;z-index:5;background:var(--panel)}
+table.grid.ev.r0 :is(tbody tr[data-row]>td,thead th):nth-child(1){left:0}
+table.grid.ev.r0 :is(tbody tr[data-row]>td,thead th):nth-child(2){left:var(--r0-c1);box-shadow:inset -1px 0 0 var(--line-strong)}
+table.grid.ev.r0 select.cell{min-width:0}
 table.grid.ev.r0 select.cell:is([data-c="pos"],[data-c="pos2"]){width:62px}table.grid.ev.r0 input.cell[data-c="no"]{width:44px;text-align:center}
 table.grid.ev.r0 input.cell:is([data-c="ht"],[data-c="wt"]){width:56px;text-align:right}table.grid.ev.r0 input.cell[data-c="birth"]{width:104px}
 table.grid.ev.r0 select.cell[data-c="hand"]{width:84px}table.grid.ev.r0 select.cell[data-c="ptype"]{width:168px}
@@ -719,7 +777,7 @@ table.grid.ev.r0 select.cell[data-c="ev"]{width:222px}table.grid.ev.r0 select.ce
 table.grid.ev.r0 select.cell[data-c="years"]{width:52px}table.grid.ev.r0 select.cell[data-c="fs"]{width:86px}
 table.grid.ev.r0 input.cell[data-c="aav"]{width:104px;text-align:right}table.grid.ev.r0 select.cell[data-c^="cl"]{width:92px;font-size:12px}
 table.grid.ev.r0 td.ci.ed :is(input,select).cell{border-color:var(--st-warn);font-weight:var(--w-bold)}
-table.grid.ev.r0 td.ci.st1>.gi-tip,table.grid.ev.r0 td.ci.st2>.gi-tip{left:0;transform:none}
+table.grid.ev.r0 tr[data-row]>td.ci:is(:nth-child(1),:nth-child(2))>.gi-tip{left:0;transform:none}
 
 /* Choix de départ : années × rondes ; case « ton choix » cochée par défaut ; choix d'autres équipes : une liste d'abréviations par choix,
    « + équipe » ajoute une ligne sous l'année pour un 2e choix dans la même ronde */
@@ -923,6 +981,194 @@ table.ft-stats.pk2 tbody tr.y0:not(:first-child)>td:first-child{box-shadow:inset
 table.ft-stats.pk2 td.rep{color:var(--muted)}
 table.ft-stats.pk2 td.ro{color:var(--fg)}
 table.ft-stats.pk2 tfoot .tc{margin-left:6px;font-weight:var(--w-reg);color:var(--muted)}
+
+/* Titre de page et message de redirection : en tête du contenu, sur toute la largeur de la grille de la page */
+main>.ft-ptitle,main>.ft-redirect{grid-column:1/-1}
+main>.ft-redirect{margin:0;max-width:78ch}
+
+/* ===== Barre d'outils collante des pages de consultation (fiche Équipe, Records de l'équipe) : montée de cards/style_cards.css le 2026-11-28 ===== */
+.fc-tools{position:sticky;top:var(--ft-top-h,0px);z-index:40;margin:0 calc(-1 * var(--sp-5)) var(--sp-4);padding:var(--sp-2) var(--sp-5);
+  background:var(--bg);border-bottom:1px solid var(--line-strong)}
+.fc-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--sp-2) var(--sp-4)}
+.fc-fld{display:flex;flex-direction:column;gap:3px;font-size:var(--fs-1);color:var(--muted);min-width:0}
+.fc-fld>span{padding-left:2px}
+.fc-sel{font:inherit;font-size:var(--fs-2);height:34px;min-width:200px;max-width:100%;padding:0 30px 0 10px;border:1px solid var(--field-line);border-radius:var(--r-2);background:var(--panel);color:var(--fg)}
+.fc-sel.short{min-width:120px}
+.fc-tools .seg.page{height:34px;align-items:center}
+.fc-tools .seg.page button{height:28px;padding:0 10px}
+.fc-tools .seg.page button:focus-visible,.rc .seg.page button:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 5px var(--focus-halo)}
+.fc-sel.era{min-width:260px}
+.fc-erahint{margin:calc(-1 * var(--sp-2)) 0 var(--sp-3);font-size:var(--fs-1);color:var(--muted);max-width:90ch}
+@media (max-width:900px){.fc-tools{margin:0 calc(-1 * var(--sp-3)) var(--sp-3);padding:var(--sp-2) var(--sp-3)}.fc-sel{min-width:170px}}
+@media print{.fc-tools{position:static}}
+
+/* ===== Records de l'équipe (team_records.html, phase 4f ; maquette docs/maquettes/4f_records.*, approuvée le 2026-11-28) =====
+   Jetons existants seulement. Sélecteurs stables : [data-ctl][data-v], select[data-ctl], section.rc-board[data-stat], button.rc-chip[data-f], #rc-fpanel,
+   a.rc-pl[data-pid], a.rc-ss[data-season], th[data-sort] > button. */
+/* ---------- 1.1 Page : conteneur (les colonnes suivent la largeur du CONTENU, barre verticale ouverte ou non) ---------- */
+main.rc{display:block;max-width:1500px;margin:0;padding:var(--sp-4) var(--sp-5) var(--sp-5);container-type:inline-size}
+.rc .fc-tools{margin-bottom:var(--sp-3)}
+.rc .fc-row+.fc-row{margin-top:var(--sp-2)}
+.rc-sep{flex:none;align-self:stretch;width:1px;margin:2px 0;background:var(--line-strong)}
+
+/* ---------- 1.2 Filtres des joueurs : bouton avec nombre, résumé en pastilles retirables, panneau en ligne (jamais une fenêtre modale) ----------
+   button.rc-ftg[aria-expanded][aria-controls=rc-fpanel] ; ul.rc-chips > li > button.rc-chip[data-f] (retire le filtre) ; div#rc-fpanel.rc-fpanel[hidden] */
+.rc-ftg{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 10px 0 9px;border:1px solid var(--field-line);border-radius:var(--r-2);background:var(--panel);color:var(--fg);
+  font:inherit;font-size:var(--fs-2);font-weight:var(--w-semi);cursor:pointer}
+.rc-ftg svg{width:14px;height:14px;flex:none;color:var(--muted)}
+.rc-ftg .chev{width:10px;height:10px;transition:transform .15s ease}
+.rc-ftg[aria-expanded=true] .chev{transform:rotate(180deg)}
+.rc-ftg[aria-expanded=true]{box-shadow:inset 0 -2px 0 var(--ink1)}
+.rc-ftg .n{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 5px;border-radius:var(--r-pill);background:var(--fg);color:var(--panel);font-size:11px;font-weight:var(--w-bold)}
+.rc-ftg:hover{border-color:var(--fg)}
+.rc-chips{display:flex;flex-wrap:wrap;gap:4px 6px;align-items:center;margin:0;padding:0;list-style:none;min-width:0}
+.rc-chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 6px 0 9px;border:1px solid var(--line-strong);border-radius:var(--r-pill);background:var(--panel);color:var(--fg);
+  font:inherit;font-size:var(--fs-1);cursor:pointer;white-space:nowrap}
+.rc-chip b{font-weight:var(--w-semi);color:var(--muted)}
+.rc-chip svg{width:9px;height:9px;flex:none;color:var(--muted)}
+.rc-chip:hover{border-color:var(--fg)}.rc-chip:hover svg{color:var(--fg)}
+.rc-chip.fr{border-style:dashed}   /* filtre qui limite aux joueurs du mode franchise : repère sans couleur, expliqué par le message */
+.rc-clear{height:26px;min-height:26px;padding:0 8px;font-size:var(--fs-1)}
+.rc-fpanel{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:var(--sp-2) var(--sp-4);margin:var(--sp-2) 0 0;padding:var(--sp-3) 0 var(--sp-1);border-top:1px dashed var(--line-strong)}
+.rc-fpanel[hidden]{display:none}
+.rc-fpanel .fc-sel{min-width:0;width:100%}
+.rc-fpanel .fc-fld>span .fr-mark{margin-left:4px;color:var(--muted);font-weight:var(--w-reg)}
+:is(.rc-ftg,.rc-chip):focus-visible{outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo)}
+@media (prefers-reduced-motion:reduce){.rc-ftg .chev{transition:none}}
+
+/* ---------- 1.3 Mentions : minimum, statistique suivie depuis, mode franchise seulement ---------- */
+.rc-note{display:flex;gap:6px;align-items:flex-start;margin:0;font-size:var(--fs-1);line-height:1.4;color:var(--muted)}
+.rc-note svg{width:12px;height:12px;flex:none;margin-top:2px}
+.rc-msg{margin:0 0 var(--sp-3)}
+
+/* ---------- 1.4 Rangée « tranche + légende » au-dessus des classements ---------- */
+.rc-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2) var(--sp-4);margin:0 0 var(--sp-3)}
+.rc-bar .fc-fld{flex-direction:row;align-items:center;gap:var(--sp-2)}
+.rc-key{display:flex;flex-wrap:wrap;gap:4px var(--sp-4);align-items:center;margin:0;font-size:var(--fs-1);color:var(--muted)}
+.rc-key>span{display:inline-flex;align-items:center;gap:6px}
+.rc-key .best,.rc-board .best,.rc-tcard .best,.rc-hl .best{display:inline-block;min-width:2ch;padding:0 6px;border-radius:3px;background:var(--best-bg);box-shadow:inset 0 -2px 0 var(--ink1);color:var(--fg);font-weight:var(--w-bold);line-height:22px}
+.rc table.ft-stats td>.best{margin-right:-6px}
+
+/* ---------- 1.5 Tableau d'honneur : 6 classements côte à côte (3 × 2 ; 2 × 3 à 900 px ; 1 colonne sous 620 px de contenu) ----------
+   section.rc-board[data-stat] > header.rc-bh (h3 + plaque du record + minimum) + div.ft-scroll > table.ft-stats.rc-t + p.rc-note (suivi) */
+.rc-boards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-4) var(--sp-3);align-items:start}
+@container (max-width:1180px){.rc-boards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (max-width:620px){.rc-boards{grid-template-columns:minmax(0,1fr)}}
+.rc-board{min-width:0;display:grid;gap:var(--sp-2);padding:var(--sp-3) var(--sp-3) var(--sp-2);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-3)}
+.rc-bh{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px var(--sp-3);align-items:end}
+.rc-bh h3{margin:0;font-size:var(--fs-3);font-weight:var(--w-bold);line-height:1.3}
+.rc-bh h3 abbr{text-decoration:none;color:var(--muted);font-weight:var(--w-semi);margin-left:6px;font-size:var(--fs-2)}
+.rc-bh .fc-sel{min-width:0;width:100%;height:30px;font-weight:var(--w-bold)}
+.rc-bh .rc-note{grid-column:1/-1}
+/* plaque du record (rang 1, quelle que soit la tranche affichée) : la seule « grosse » valeur de la page, filet --ink1 à gauche */
+.rc-plaque{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 var(--sp-2);align-items:baseline;grid-column:1/-1;margin:2px 0 0;padding:4px 0 4px 10px;box-shadow:inset 3px 0 0 var(--ink1)}
+.rc-plaque .v{font-size:var(--fs-4);font-weight:var(--w-bold);font-variant-numeric:tabular-nums;line-height:1.2}
+.rc-plaque .who{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-2)}
+.rc-plaque .who a{color:var(--fg)}
+.rc-plaque .yr{color:var(--muted);font-size:var(--fs-1);margin-left:4px}
+.rc-board .ft-scroll{max-height:none;border-color:var(--line);border-radius:var(--r-2)}
+table.rc-t{table-layout:fixed;min-width:360px}
+table.rc-t :is(th,td){padding:0 6px}
+table.rc-t col.c-r{width:34px}table.rc-t col.c-pos{width:40px}table.rc-t col.c-st{width:70px}table.rc-t col.c-y{width:66px}table.rc-t col.c-v{width:70px}
+table.rc-t.g col.c-st{width:72px}
+table.rc-t td.rk{color:var(--muted);text-align:right}
+table.rc-t td.rk.tie{color:var(--muted)}
+table.rc-t :is(th,td).nm{text-align:left;overflow:hidden;text-overflow:ellipsis}
+table.rc-t :is(th,td).tl{text-align:left}
+table.rc-t td.st{color:var(--muted);font-size:var(--fs-1)}
+table.rc-t td.y{color:var(--muted)}
+table.rc-t td.v{font-weight:var(--w-semi)}
+table.rc-t thead th:first-child{text-align:right}
+/* 1re colonne collante de .ft-stats : ici le rang (étroit) ; le nom reste lisible au défilement horizontal grâce au min-width du tableau */
+.rc-pl{color:var(--fg);text-decoration:none;font-weight:var(--w-semi)}
+.rc-pl:hover{color:var(--ink1);text-decoration:underline;text-underline-offset:3px}
+.rc-dag{margin-left:3px;color:var(--ink1);font-weight:var(--w-bold)}
+:is(.rc-pl,.rc-ss):focus-visible{outline:2px solid var(--focus);outline-offset:1px;border-radius:2px;box-shadow:0 0 0 4px var(--focus-halo)}
+.rc-board .rc-none{margin:0;padding:var(--sp-4) var(--sp-2);font-size:var(--fs-2);color:var(--muted);text-align:center;border:1px dashed var(--line-strong);border-radius:var(--r-2)}
+.rc-board>.rc-note{min-height:17px}
+
+/* ---------- 1.6 Faits saillants : meneurs de chaque saison (bande des saisons + tableau à barres), jalons ---------- */
+.rc-hl{display:grid;gap:var(--sp-4)}
+.rc-hl .card{margin:0}
+.rc-hl .ft-cardhead h3{font-size:var(--fs-3)}
+/* bande des saisons : une colonne par saison, trait pointillé = record de la portée, marques des ères ; SVG (aucune bibliothèque) */
+.rc-strip{display:block;width:100%;height:150px;margin:0 0 var(--sp-2)}
+.rc-strip .sb{fill:var(--c1)}
+.rc-strip .sb.r1{fill:var(--ink1);stroke:var(--fg);stroke-width:1}
+.rc-strip .rl{stroke:var(--fg);stroke-width:1.25;stroke-dasharray:5 4}
+.rc-strip .ax{stroke:var(--line-strong);stroke-width:1}
+.rc-strip .era{stroke:var(--line-strong);stroke-width:1;stroke-dasharray:2 3}
+.rc-strip text{fill:var(--muted);font-size:11px;font-family:var(--font)}
+.rc-strip text.rt{fill:var(--fg);font-weight:var(--w-bold)}
+.rc-strip .gap{fill:var(--hatch)}
+/* tableau des meneurs : barre = part du record (100 % = trait pointillé continu d'une ligne à l'autre) */
+.rc-lt-wrap{max-height:560px}
+table.rc-lt{table-layout:fixed;min-width:640px}
+table.rc-lt col.c-s{width:78px}table.rc-lt col.c-n{width:30%}table.rc-lt col.c-v{width:64px}table.rc-lt col.c-g{width:78px}
+table.rc-lt :is(th,td){padding:0 8px}
+table.rc-lt :is(th,td).nm{text-align:left;overflow:hidden;text-overflow:ellipsis}
+table.rc-lt td.bt{padding:0 20px 0 8px}
+.rc-track{position:relative;height:10px;border-radius:2px;background:var(--panel-2);box-shadow:inset 0 0 0 1px var(--line)}
+.rc-track>i{position:absolute;left:0;top:0;bottom:0;border-radius:2px 0 0 2px;background:var(--c1);box-shadow:inset 0 0 0 1px var(--ink1)}
+.rc-track>i.r1{background:var(--ink1);box-shadow:inset 0 0 0 1.5px var(--fg)}
+/* trait du record : à 100 % de la piste, prolongé sur toute la hauteur de la ligne pour former une seule ligne pointillée verticale */
+table.rc-lt td.bt{position:relative}
+table.rc-lt td.bt::after{content:"";position:absolute;top:0;bottom:0;right:20px;border-right:1.5px dashed var(--fg);opacity:.55;pointer-events:none}
+table.rc-lt th.bt{text-align:left}
+table.rc-lt td.gp{color:var(--muted)}
+table.rc-lt td.gp.r1{color:var(--fg);font-weight:var(--w-bold)}
+table.rc-lt tr.na td{color:var(--muted)}
+.rc-ms{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:var(--sp-4);align-items:start}
+@container (max-width:1180px){.rc-ms{grid-template-columns:minmax(0,1fr)}}
+.rc-ms-wrap{max-height:520px}
+table.rc-mt{table-layout:fixed;min-width:420px}
+table.rc-mt col.c-s{width:78px}table.rc-mt col.c-j{width:128px}table.rc-mt col.c-t{width:76px}
+table.rc-mt :is(th,td).nm{text-align:left;overflow:hidden;text-overflow:ellipsis}
+table.rc-mt tbody tr.s0:not(:first-child)>td{box-shadow:inset 0 1px 0 var(--line-strong)}
+table.rc-mt tbody tr.s0:not(:first-child)>td:first-child{box-shadow:inset 0 1px 0 var(--line-strong),inset -1px 0 0 var(--line-strong)}
+table.rc-mt td.sx{color:var(--muted)}
+.rc-ms-chip{display:inline-block;padding:0 7px;border-radius:var(--r-1);box-shadow:inset 0 0 0 1px var(--line-strong);font-size:var(--fs-1);font-weight:var(--w-semi);line-height:20px;white-space:nowrap}
+.rc-ms-chip.big{box-shadow:inset 0 0 0 1.5px var(--ink1)}
+table.rc-rt{min-width:620px}
+table.rc-rt :is(th,td).nm{text-align:left}
+table.rc-rt th[data-sort]>button{font:inherit;font-weight:var(--w-semi);color:inherit;background:none;border:0;padding:0;cursor:pointer;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+table.rc-rt th[data-sort]>button:hover{color:var(--fg)}
+table.rc-rt th[aria-sort]>button{color:var(--fg)}
+table.rc-rt th[data-sort]>button svg{width:8px;height:8px}
+table.rc-rt th[data-sort]>button:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 4px var(--focus-halo);border-radius:2px}
+table.rc-rt td.z{color:var(--muted)}
+table.rc-rt :is(th,td).gs{border-left:1px solid var(--line-strong)}
+
+/* ---------- 1.7 Équipe : 5 meilleures et 5 pires saisons par statistique, en 3 sections (titres de la fiche Équipe) ---------- */
+.rc-grp{margin:var(--sp-4) 0 0}
+.rc-grp-h{display:flex;align-items:center;gap:var(--sp-3);margin:0 0 var(--sp-2);font-size:var(--fs-3);font-weight:var(--w-bold);line-height:1.3}
+.rc-grp-h::after{content:"";flex:1 1 0;min-width:var(--sp-5);border-top:1px solid var(--line-strong)}
+.rc-tcards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-3)}
+@container (max-width:1180px){.rc-tcards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@container (max-width:700px){.rc-tcards{grid-template-columns:minmax(0,1fr)}}
+.rc-tcard{min-width:0;display:grid;gap:var(--sp-2);align-content:start;padding:var(--sp-3);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-3)}
+.rc-tcard h3{margin:0;font-size:var(--fs-3);font-weight:var(--w-bold);line-height:1.3}
+.rc-tcard h3 abbr{text-decoration:none;color:var(--muted);font-weight:var(--w-semi);margin-left:6px;font-size:var(--fs-2)}
+.rc-tpair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-3)}
+.rc-tpair h4{margin:0 0 2px;font-size:var(--fs-1);font-weight:var(--w-semi);color:var(--muted)}
+table.rc-tt{table-layout:fixed;font-size:var(--fs-2)}
+table.rc-tt :is(th,td){padding:0 4px;height:28px}
+table.rc-tt :is(th,td):first-child{position:static;box-shadow:none;background:transparent;text-align:right}
+table.rc-tt col.c-r{width:22px}table.rc-tt col.c-t{width:44px}
+table.rc-tt td.rk{color:var(--muted)}
+table.rc-tt td.s{text-align:left}
+table.rc-tt td.tot{color:var(--muted);font-size:var(--fs-1)}
+table.rc-tt tbody tr:last-child>td{border-bottom:0}
+table.rc-tt tbody tr:hover>*{background:transparent}
+.rc-ss{color:var(--ink1);font-weight:var(--w-semi);text-decoration:underline 1px var(--line-strong);text-underline-offset:3px}
+.rc-ss:hover{text-decoration-color:var(--ink1)}
+.rc-tcard .rc-note{min-height:0}
+.rc-tcard.na .rc-tpair{display:none}
+.rc-tcard.na{border-style:dashed;background:transparent}
+
+/* ---------- 1.8 Écran étroit (900 px et moins : barre repliée, la page ne défile jamais à l'horizontale) ---------- */
+@media (max-width:900px){main.rc{padding:var(--sp-3) var(--sp-3) var(--sp-4)}.rc .fc-tools{margin:0 calc(-1 * var(--sp-3)) var(--sp-3);padding:var(--sp-2) var(--sp-3)}}
+@container (max-width:860px){.rc .fc-sel.era{min-width:220px}.rc-sep{display:none}}
 main.entry{max-width:1280px}main.entry .pick{margin-bottom:14px}
 .acts{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}
 /* (boutons : composant commun .btn de prototype/style.css) */
@@ -1368,9 +1614,13 @@ table.grid.ev.standings td.ro.own svg{width:11px;height:11px;flex:none;color:var
 /* phase 4d : colonne Poste secondaire dans Sélections ; les 13 colonnes tiennent dans la largeur */
 table.grid.ev.picks select.cell[data-c="pos"],table.grid.ev.picks select.cell[data-c="pos2"]{min-width:52px;max-width:60px}table.grid.ev.picks select.cell[data-c="ptype"],table.grid.ev.picks input.cell[data-c="ptype"]{min-width:140px;max-width:150px}table.grid.ev.picks th{white-space:normal;hyphens:auto}
 .trlist .trc.focus{outline:2px solid var(--ink1);outline-offset:2px}
+/* Onglet Étoiles : le logo noir et or des fiches (connect/ft_allstar.js) remplace le titre texte de chaque équipe ; texte alternatif sur le SVG (role=img).
+   72 px de large (décision de Gabriel, révision 4e approuvée le 2026-11-27 ; maquette docs/maquettes/4e_revision.css, section 6, à 60 px) */
+.lineup h4.as-logo{display:flex;justify-content:center;margin:0 0 10px;line-height:0}
+.lineup h4.as-logo .fc-as{width:72px;height:auto;filter:drop-shadow(0 2px 3px rgba(0,0,0,.3))}
 .fld{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);margin:10px 0;max-width:520px}.fld input{font:inherit;font-size:15px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg)}.ok{color:#1e8449;font-weight:600}.bad{color:#c0392b;font-weight:600}tr.badrow td{background:color-mix(in srgb,#c0392b 12%,transparent)}main.entry{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}</style></head>
 <body><div id="app"></div>
-<script id="cfg" type="application/json">{"url": "https://zbvpzklmbvvodnrlhumi.supabase.co", "key": "sb_publishable_7fo7NGJa5V5Tq9jc5ABsPQ_RNzdhCt5", "expected": {"award": 13, "franchise": 1, "historical_award_counts": 14, "label": 3732, "nhl_career_record_ref": 0, "player": 1257, "player_rating": 1554, "player_stint": 348, "position_change": 10, "projected_level": 44, "record_threshold": 6, "retirement": 384, "role_assignment": 648, "roster_move": 672, "salary_cap_season": 25, "schedule_game": 2050, "skater_season_stats": 5459, "stanley_cup_member": 575, "team": 39, "team_rating_param": 3, "team_rating_weight": 9, "team_season_stats": 50, "trade": 174, "trade_asset": 782, "all_star_selection": 300, "award_win": 334, "contract": 713, "contract_year": 1444, "data_issue": 606, "data_version": 0, "draft_lottery": 384, "draft_pick": 181, "draft_pick_initial": 182, "draft_pick_value": 224, "draft_top3": 72, "goalie_season_stats": 494, "nhl_career_record": 357, "offer_sheet": 0, "offer_sheet_pick": 0, "playoff_series": 375, "standing": 800, "stanley_cup_result": 25}, "views": ["v_contract_year_level", "v_radar_thresholds_ppg", "v_skater_season", "v_goalie_season", "v_team_season", "v_skater_career", "v_goalie_career", "v_team_career", "v_radar_goalie", "v_radar_thresholds_goalie"]}</script>
+<script id="cfg" type="application/json">{"url": "https://zbvpzklmbvvodnrlhumi.supabase.co", "key": "sb_publishable_7fo7NGJa5V5Tq9jc5ABsPQ_RNzdhCt5", "expected": {"award": 13, "franchise": 1, "historical_award_counts": 14, "label": 4660, "nhl_career_record_ref": 0, "player": 1257, "player_rating": 1554, "player_stint": 348, "position_change": 10, "projected_level": 44, "record_threshold": 7, "retirement": 384, "role_assignment": 648, "roster_move": 672, "salary_cap_season": 25, "schedule_game": 2050, "skater_season_stats": 5459, "stanley_cup_member": 575, "team": 39, "team_rating_param": 3, "team_rating_weight": 9, "team_season_stats": 50, "trade": 174, "trade_asset": 782, "all_star_selection": 300, "award_win": 334, "contract": 713, "contract_year": 1444, "data_issue": 610, "data_version": 0, "draft_lottery": 384, "draft_pick": 181, "draft_pick_initial": 182, "draft_pick_value": 224, "draft_success_rate": 11, "draft_top3": 72, "goalie_season_stats": 494, "hall_of_fame": 0, "historical_award_player": 471, "nhl_career_record": 357, "offer_sheet": 0, "offer_sheet_pick": 0, "playoff_series": 375, "standing": 800, "stanley_cup_result": 25}, "views": ["v_contract_year_level", "v_radar_thresholds_ppg", "v_skater_season", "v_goalie_season", "v_team_season", "v_skater_career", "v_goalie_career", "v_team_career", "v_radar_goalie", "v_radar_thresholds_goalie"]}</script>
 <script>/* Petit client Supabase sans dépendance : connexion par courriel, lecture, écriture, comptage. Utilise seulement fetch. */
 (function (root) {
   // Tables propres à une franchise : chaque lecture et chaque modification est filtrée sur la franchise active (franchise_id).
@@ -1379,7 +1629,12 @@ table.grid.ev.picks select.cell[data-c="pos"],table.grid.ev.picks select.cell[da
     'player_rating', 'schedule_game', 'position_change', 'role_assignment', 'draft_pick_initial', 'draft_pick_value', 'draft_pick', 'draft_lottery', 'draft_top3', 'retirement', 'franchise_league_team',
     'historical_award_counts', 'projected_level', 'v_contract_year_level', 'hr_job', 'v_player_career',
     'nhl_career_record', 'record_threshold', 'team_rating_param', 'team_rating_weight', 'v_skater_season', 'v_goalie_season', 'v_team_season', 'v_skater_career',
-    'v_goalie_career', 'v_team_career', 'v_radar_goalie', 'v_radar_thresholds_goalie'];   // migration 84 ; nhl_career_record_ref est globale (sans franchise_id)
+    'v_goalie_career', 'v_team_career', 'v_radar_goalie', 'v_radar_thresholds_goalie', 'hall_of_fame',   // migration 84 (86 : hall_of_fame) ; nhl_career_record_ref est globale (sans franchise_id)
+    // vues des fiches (migrations 85 à 87) : sans ce filtre, chaque vue calculait toutes les franchises du compte et mélangeait leurs lignes
+    'v_skater_season_rates', 'v_skater_career_rates', 'v_radar_skater_score', 'v_radar_thresholds_skater', 'v_radar_goalie_score', 'v_skater_record_compare',
+    'v_goalie_record_compare', 'v_skater_gp_streak', 'v_player_durability_season', 'v_player_durability', 'v_player_contract_season', 'v_player_contract_summary',
+    'v_player_role_season', 'v_player_role_summary', 'v_player_draft_result', 'v_player_awards', 'v_player_season_profile', 'v_team_league_compare',
+    'v_team_season_hist', 'v_player_season_peak', 'v_team_season_peak', 'v_card_cache_status', 'v_player_status', 'v_player_draft_team'];   // 91 : statut (Records de l'équipe) ; 94 : équipe de repêchage ; v_season_scope est globale
   // Tables enfants sans franchise_id : filtrées par leur parent (embarqué vide de PostgREST, « parent!inner() »)
   var CHILD = { contract_year: 'contract', trade_asset: 'trade' };
   var SCOPED_SET = {}; SCOPED.forEach(function (t) { SCOPED_SET[t] = 1; });

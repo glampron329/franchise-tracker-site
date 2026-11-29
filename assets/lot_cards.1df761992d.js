@@ -1,4 +1,8 @@
-/* Pays : nom anglais (tel qu'enregistré dans la base), nom français, code ISO pour le drapeau. */
+/* Pays : nom anglais (tel qu'enregistré dans la base), nom français, code ISO pour le drapeau.
+   Pays d'époque (HIST, migration 95) : lieux de naissance de Hockey-Reference pour les joueurs d'avant la franchise ; [nom anglais,
+   nom français, code de Hockey-Reference] ; sans drapeau ; absents des listes de saisie (options). Seule liste : db/make_supabase_scripts.py
+   la relit pour écrire public.hr_country (db/95_player_country.sql) : code de Hockey-Reference = code ISO en majuscules, ou celui de HIST ;
+   DE = West Germany pour une naissance avant le 3 octobre 1990, sinon Germany (règle écrite dans hr_country). */
 (function (root) {
   var LIST = [
     ['Argentina', 'Argentine', 'ar'], ['Armenia', 'Arménie', 'am'], ['Australia', 'Australie', 'au'], ['Austria', 'Autriche', 'at'], ['Bahamas', 'Bahamas', 'bs'], ['Belarus', 'Biélorussie', 'by'], ['Belgium', 'Belgique', 'be'], ['Bermuda', 'Bermudes', 'bm'],
@@ -10,11 +14,13 @@
     ['Russia', 'Russie', 'ru'], ['Serbia', 'Serbie', 'rs'], ['Slovakia', 'Slovaquie', 'sk'], ['Slovenia', 'Slovénie', 'si'], ['South Africa', 'Afrique du Sud', 'za'], ['South Korea', 'Corée du Sud', 'kr'], ['Spain', 'Espagne', 'es'], ['Sweden', 'Suède', 'se'],
     ['Switzerland', 'Suisse', 'ch'], ['Trinidad and Tobago', 'Trinité-et-Tobago', 'tt'], ['Turkey', 'Turquie', 'tr'], ['Ukraine', 'Ukraine', 'ua'], ['United States', 'États-Unis', 'us']
   ].map(function (c) { return { en: c[0], fr: c[1], iso: c[2] }; });
-  var BY = {}; LIST.forEach(function (c) { BY[c.en] = c; });
+  var HIST = [['Czechoslovakia', 'Tchécoslovaquie', 'CS'], ['East Germany', 'RDA', 'DD'], ['Soviet Union', 'URSS', 'SU'], ['West Germany', 'RFA', ''], ['Yugoslavia', 'Yougoslavie', 'YU']
+  ].map(function (c) { return { en: c[0], fr: c[1], iso: '', hr: c[2], hist: true }; });
+  var BY = {}; LIST.concat(HIST).forEach(function (c) { BY[c.en] = c; });
   function name(en, lang) { var c = BY[en]; return c ? (lang === 'fr' ? c.fr : c.en) : en; }
   function options(lang) { return LIST.slice().sort(function (a, b) { return (lang === 'fr' ? a.fr : a.en).localeCompare(lang === 'fr' ? b.fr : b.en, lang); }).map(function (c) { return [c.en, lang === 'fr' ? c.fr : c.en]; }); }
-  function flagURL(en) { var c = BY[en]; return c ? 'https://flagcdn.com/w40/' + c.iso + '.png' : ''; }
-  var api = { LIST: LIST, name: name, options: options, flagURL: flagURL };
+  function flagURL(en) { var c = BY[en]; return c && c.iso ? 'https://flagcdn.com/w40/' + c.iso + '.png' : ''; }
+  var api = { LIST: LIST, HIST: HIST, name: name, options: options, flagURL: flagURL };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTC = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -315,8 +321,11 @@
     function identity(p, kind, line) {
       var roles = CC.rows(M, 'v_player_role_season', p.id), lastRole = roles.length ? roles[roles.length - 1] : null, capt = lastRole ? lastRole.captaincy : null;
       var prof = CC.rows(M, 'v_player_season_profile', p.id).filter(function (r) { return r.kind === kind && r.age != null; }), lastProf = prof.length ? prof[prof.length - 1] : null;   // âge de la dernière saison (v_player_season_profile)
-      var dr = p.draft && p.draft.year ? t('card.draft_v', [p.draft.year, ordF(p.draft.round), ord(p.draft.pick), tname(p.draft.team)]) : p.draft && p.draft.team === 'Undrafted' ? t('card.undrafted') : '—';
-      var cl = FTC && p.country ? '<img class="fc-flag" alt="" src="' + esc(FTC.flagURL(p.country)) + '">' + esc(FTC.name(p.country, state.lang)) : esc(p.country || '—');
+      // repêchage : année, ronde, rang, équipe ; « Undrafted » ; équipe seule (joueur d'avant la franchise, migration 93 : année et rang inconnus)
+      var dr = p.draft && p.draft.year ? t('card.draft_v', [p.draft.year, ordF(p.draft.round), ord(p.draft.pick), tname(p.draft.team)]) : p.draft && p.draft.team === 'Undrafted' ? t('card.undrafted')
+        : p.draft && p.draft.team ? t('card.drafted_by_v', [tname(p.draft.team)]) : '—';
+      var flag = FTC && p.country ? FTC.flagURL(p.country) : '';   // pays d'époque (URSS, Tchécoslovaquie…) : sans drapeau
+      var cl = FTC && p.country ? (flag ? '<img class="fc-flag" alt="" src="' + esc(flag) + '">' : '') + esc(FTC.name(p.country, state.lang)) : esc(p.country || '—');
       var facts = [['col.position', esc(t('pc.' + (p.pos || p.grp), true))], ['ui.age', esc(lastProf ? nf(lastProf.age) : '—')],
         ['col.height', esc(p.h ? (state.lang === 'fr' ? t('card.height_cm', [nf(Math.round(p.h * 2.54))]) : t('card.height_v', [Math.floor(p.h / 12), p.h % 12])) : '—')],   // unités en consultation (décision du 2026-11-26)
         ['card.weight', esc(p.w ? (state.lang === 'fr' ? t('card.weight_kg', [nf(Math.round(p.w * 0.45359237))]) : t('card.weight_v', [nf(p.w)])) : '—')],
@@ -380,10 +389,13 @@
       return '<div class="help" data-help="card_draft"><div class="help-bar"><button type="button" class="help-tg" data-help-tg="open" aria-expanded="' + open + '" aria-controls="help-card_draft">' + IC.help + '<span class="help-tl">' + esc(t('card.dr_how')) + '</span>' + IC.chev + '</button></div>' +
         '<section class="help-body" id="help-card_draft" aria-label="' + esc(t('card.dr_how')) + '"' + (open ? '' : ' hidden') + '><ul>' + keys.map(function (k) { return '<li>' + txt(k) + '</li>'; }).join('') + '</ul></section></div>';
     }
-    function hasDraft(pid) { var dr = CC.one(M, 'v_player_draft_result', pid); return !!(dr && dr.draft_status !== 'unknown'); }   // repêchage inconnu (joueur d'avant la franchise) : pas de section
+    // repêchage inconnu : pas de section ; équipe connue sans année ni rang (joueur d'avant la franchise, migration 93) : section
+    // réduite au titre « Repêché par : {équipe} » (variante A de docs/maquettes/4f_fiche_repeche_par.html, Gabriel 2026-11-29)
+    function hasDraft(pid) { var dr = CC.one(M, 'v_player_draft_result', pid); return !!(dr && (dr.draft_status !== 'unknown' || dr.draft_team)); }
     function draftBlock(pid) {
       var dr = CC.one(M, 'v_player_draft_result', pid), cls = 's12 fc-draft';
-      if (!dr || dr.draft_status === 'unknown') return '';
+      if (!dr || (dr.draft_status === 'unknown' && !dr.draft_team)) return '';
+      if (dr.draft_status === 'unknown') return '<section class="card ' + cls + '" data-card="draft-team">' + cardHead(t('card.drafted_by', [tname(dr.draft_team)])) + '</section>';
       if (dr.draft_status !== 'drafted') return '<section class="card ' + cls + '">' + cardHead(t('card.dr_title_un'), t('card.dr_none')) + '</section>';
       var band = dr.pick_from == null ? t('card.undrafted') : dr.pick_to == null ? t('card.dr_band_open', [dr.pick_from]) : t('card.dr_band', [dr.pick_from, dr.pick_to]);
       var rowsT = [['regular', 'card.dr_regular'], ['impact', 'card.dr_impact'], ['star', 'card.dr_star']];

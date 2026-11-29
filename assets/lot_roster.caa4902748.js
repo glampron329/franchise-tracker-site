@@ -347,7 +347,11 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTPC = api;
 })(typeof window !== 'undefined' ? window : this);
 
-;/* Pays : nom anglais (tel qu'enregistré dans la base), nom français, code ISO pour le drapeau. */
+;/* Pays : nom anglais (tel qu'enregistré dans la base), nom français, code ISO pour le drapeau.
+   Pays d'époque (HIST, migration 95) : lieux de naissance de Hockey-Reference pour les joueurs d'avant la franchise ; [nom anglais,
+   nom français, code de Hockey-Reference] ; sans drapeau ; absents des listes de saisie (options). Seule liste : db/make_supabase_scripts.py
+   la relit pour écrire public.hr_country (db/95_player_country.sql) : code de Hockey-Reference = code ISO en majuscules, ou celui de HIST ;
+   DE = West Germany pour une naissance avant le 3 octobre 1990, sinon Germany (règle écrite dans hr_country). */
 (function (root) {
   var LIST = [
     ['Argentina', 'Argentine', 'ar'], ['Armenia', 'Arménie', 'am'], ['Australia', 'Australie', 'au'], ['Austria', 'Autriche', 'at'], ['Bahamas', 'Bahamas', 'bs'], ['Belarus', 'Biélorussie', 'by'], ['Belgium', 'Belgique', 'be'], ['Bermuda', 'Bermudes', 'bm'],
@@ -359,11 +363,13 @@
     ['Russia', 'Russie', 'ru'], ['Serbia', 'Serbie', 'rs'], ['Slovakia', 'Slovaquie', 'sk'], ['Slovenia', 'Slovénie', 'si'], ['South Africa', 'Afrique du Sud', 'za'], ['South Korea', 'Corée du Sud', 'kr'], ['Spain', 'Espagne', 'es'], ['Sweden', 'Suède', 'se'],
     ['Switzerland', 'Suisse', 'ch'], ['Trinidad and Tobago', 'Trinité-et-Tobago', 'tt'], ['Turkey', 'Turquie', 'tr'], ['Ukraine', 'Ukraine', 'ua'], ['United States', 'États-Unis', 'us']
   ].map(function (c) { return { en: c[0], fr: c[1], iso: c[2] }; });
-  var BY = {}; LIST.forEach(function (c) { BY[c.en] = c; });
+  var HIST = [['Czechoslovakia', 'Tchécoslovaquie', 'CS'], ['East Germany', 'RDA', 'DD'], ['Soviet Union', 'URSS', 'SU'], ['West Germany', 'RFA', ''], ['Yugoslavia', 'Yougoslavie', 'YU']
+  ].map(function (c) { return { en: c[0], fr: c[1], iso: '', hr: c[2], hist: true }; });
+  var BY = {}; LIST.concat(HIST).forEach(function (c) { BY[c.en] = c; });
   function name(en, lang) { var c = BY[en]; return c ? (lang === 'fr' ? c.fr : c.en) : en; }
   function options(lang) { return LIST.slice().sort(function (a, b) { return (lang === 'fr' ? a.fr : a.en).localeCompare(lang === 'fr' ? b.fr : b.en, lang); }).map(function (c) { return [c.en, lang === 'fr' ? c.fr : c.en]; }); }
-  function flagURL(en) { var c = BY[en]; return c ? 'https://flagcdn.com/w40/' + c.iso + '.png' : ''; }
-  var api = { LIST: LIST, name: name, options: options, flagURL: flagURL };
+  function flagURL(en) { var c = BY[en]; return c && c.iso ? 'https://flagcdn.com/w40/' + c.iso + '.png' : ''; }
+  var api = { LIST: LIST, HIST: HIST, name: name, options: options, flagURL: flagURL };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTC = api;
 })(typeof window !== 'undefined' ? window : this);
 

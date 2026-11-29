@@ -84,6 +84,7 @@ main.fc{display:block;max-width:1280px;margin:0;padding:var(--sp-4) var(--sp-5) 
 .fc-draft .help-bar .help-tg{margin-left:0}
 .fc-draft .help-body ul{columns:2 320px;column-gap:var(--sp-5)}
 .fc-draft .help-body li{break-inside:avoid}
+.fc .fc-draft>.ft-cardhead:last-child{margin-bottom:0}   /* section réduite au titre « Repêché par : {équipe} » (joueur d'avant la franchise, variante A, 2026-11-29) */
 .fc-note{margin:var(--sp-2) 0 0;font-size:var(--fs-1);color:var(--muted);max-width:90ch}
 
 /* ---------- 5. Radars côte à côte ; gardien sous le minimum : message à la place du radar ---------- */

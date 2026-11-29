@@ -113,7 +113,7 @@
     'v_skater_season_rates', 'v_skater_career_rates', 'v_radar_skater_score', 'v_radar_thresholds_skater', 'v_radar_goalie_score', 'v_skater_record_compare',
     'v_goalie_record_compare', 'v_skater_gp_streak', 'v_player_durability_season', 'v_player_durability', 'v_player_contract_season', 'v_player_contract_summary',
     'v_player_role_season', 'v_player_role_summary', 'v_player_draft_result', 'v_player_awards', 'v_player_season_profile', 'v_team_league_compare',
-    'v_team_season_hist', 'v_player_season_peak', 'v_team_season_peak', 'v_card_cache_status', 'v_player_status'];   // 91 : statut (Records de l'équipe) ; v_season_scope est globale
+    'v_team_season_hist', 'v_player_season_peak', 'v_team_season_peak', 'v_card_cache_status', 'v_player_status', 'v_player_draft_team'];   // 91 : statut (Records de l'équipe) ; 94 : équipe de repêchage ; v_season_scope est globale
   // Tables enfants sans franchise_id : filtrées par leur parent (embarqué vide de PostgREST, « parent!inner() »)
   var CHILD = { contract_year: 'contract', trade_asset: 'trade' };
   var SCOPED_SET = {}; SCOPED.forEach(function (t) { SCOPED_SET[t] = 1; });
@@ -382,6 +382,7 @@
   var RECORD_VIEWS = ['v_skater_season', 'v_skater_season_rates', 'v_goalie_season', 'v_team_season', 'v_skater_gp_streak'];
   CARD_VIEWS.forEach(function (v) { OPTIONAL.push([v[0], 'select=*' + (v[3] ? '&' + v[3] : '') + '&order=' + v[1], v[2], RECORD_VIEWS.indexOf(v[0]) >= 0 ? ['cards', 'team_records'] : ['cards']]); });
   OPTIONAL.push(['v_player_status', 'select=player_id,status&order=player_id', 1, ['team_records']]);   // 91 : actif ou retraité (seule définition)
+  OPTIONAL.push(['v_player_draft_team', 'select=player_id,draft_team_code&order=player_id', 1, ['team_records']]);   // 94 : équipe de repêchage → code actuel
   OPTIONAL.push(['v_season_scope', 'select=scope,ord,first_season,last_season,origin&order=ord', 0, ['team_records']]);   // 87 : portées (globale, sans franchise_id)
   var FTSBX = (function () { var S = typeof FTSB !== 'undefined' ? FTSB : (typeof require === 'function' ? require('./sb.js') : null); if (!S) return null; var set = {}; S.SCOPED.concat(Object.keys(S.CHILD), ['team']).forEach(function (t) { set[t] = 1; }); set.team = 0; return { isScoped: function (t) { return !!set[t]; } }; })();
   function pspan(n) { var P = typeof FTPERF !== 'undefined' ? FTPERF : root.FTPERF; return P ? P.span(n) : function () {}; }
@@ -399,7 +400,7 @@
   PAGE_TABLES.results = PAGE_TABLES.honors = PAGE_TABLES.preseason;
   // Repêchage (phase 4d) : choix de départ, échanges de choix, compensations, barème
   PAGE_TABLES.draft = PAGE_TABLES.preseason.concat(['draft_pick_initial', 'draft_pick_value', 'trade', 'trade_asset', 'offer_sheet', 'offer_sheet_pick']); PAGE_TABLES.start = PAGE_TABLES.draft; PAGE_TABLES.cards = PAGE_TABLES.analysis = PAGE_TABLES.player_card;
-  PAGE_TABLES.team_records = ['player', 'player_stint', 'record_threshold', 'v_player_status', 'v_season_scope', 'v_skater_season', 'v_skater_season_rates', 'v_goalie_season', 'v_team_season', 'v_skater_gp_streak'];
+  PAGE_TABLES.team_records = ['player', 'player_stint', 'record_threshold', 'v_player_status', 'v_player_draft_team', 'v_season_scope', 'v_skater_season', 'v_skater_season_rates', 'v_goalie_season', 'v_team_season', 'v_skater_gp_streak'];
   var COMMON = ['franchise', 'team', 'label', 'franchise_league_team'];
   function tableDefs() { return TABLES.map(function (t) { return { name: t[0], query: t[1], big: !!t[2], optional: false }; }).concat(OPTIONAL.map(function (t) { return { name: t[0], query: t[1], big: !!t[2], optional: true, pages: t[3] || null }; })); }
   // ordre de lecture : tables communes, tables de la page, puis le reste
@@ -433,6 +434,7 @@
     'hall_of_fame', 'draft_pick', 'draft_success_rate', 'record_threshold', 'franchise', 'card_cache'];   // card_cache (87) : montée à chaque recalcul du cache des fiches
   CARD_VIEWS.forEach(function (v) { VERSION_DEPS[v[0]] = CARD_DEPS; });
   VERSION_DEPS.v_player_status = ['player', 'retirement', 'skater_season_stats', 'goalie_season_stats', 'team_season_stats'];   // v_season_scope : sans version (7 lignes, relue à chaque chargement)
+  VERSION_DEPS.v_player_draft_team = ['player', 'team'];   // 94
   function qhash(q) { var h = 5381; for (var i = 0; i < q.length; i++) h = ((h * 33) ^ q.charCodeAt(i)) >>> 0; return h.toString(36); }
   async function loadVersions(client, fid) {
     var rows;
@@ -574,16 +576,16 @@
     ['gwg', 'gwg'], ['ppg', 'ppg'], ['ppa', 'ppa'], ['ppp', 'ppp'], ['shg', 'shg'], ['sha', 'sha'], ['shp', 'shp'], ['toi', 'toi_minutes'], ['fow', 'fow'], ['fot', 'fot'], ['hits', 'hits'], ['blocks', 'blocks'], ['gv', 'giveaways'], ['tk', 'takeaways'],
     ['t_s', 'shots_tracked'], ['t_toi', 'toi_tracked'], ['t_pm', 'pm_tracked'], ['t_fo', 'fo_tracked'], ['t_adv', 'adv_tracked'], ['t_gwg', 'gwg_tracked'], ['t_ppg', 'ppg_tracked'], ['t_ppa', 'ppa_tracked'], ['t_ppp', 'ppp_tracked'],
     ['t_shg', 'shg_tracked'], ['t_sha', 'sha_tracked'], ['t_shp', 'shp_tracked'], ['spn', 'shot_pct_num'], ['spd', 'shot_pct_den'], ['fon', 'fo_pct_num'], ['fod', 'fo_pct_den'], ['tpn', 'toi_per_gp_num'], ['tpd', 'toi_per_gp_den'],
-    ['t60', 'toi60_den', 1], ['ms_20g', 'ms_20g'], ['ms_30g', 'ms_30g'], ['ms_50g', 'ms_50g'], ['ms_50p', 'ms_50p'], ['ms_75p', 'ms_75p'], ['ms_100p', 'ms_100p'], ['ms_g05', 'ms_g05', 1], ['ms_a075', 'ms_a075', 1], ['ms_p1', 'ms_p1', 1], ['cgp']];
+    ['tden', 'toi_den', 1], ['ms_20g', 'ms_20g'], ['ms_30g', 'ms_30g'], ['ms_50g', 'ms_50g'], ['ms_50p', 'ms_50p'], ['ms_75p', 'ms_75p'], ['ms_100p', 'ms_100p'], ['ms_g05', 'ms_g05', 1], ['ms_a075', 'ms_a075', 1], ['ms_p1', 'ms_p1', 1], ['cgp']];
   var REC_GK = [['pid', 'player_id'], ['season', 'season'], ['gt', 'game_type'], ['fr'], ['exp'], ['gp', 'gp'], ['w', 'w'], ['l', 'l'], ['otl', 'otl'], ['so', 'so'], ['saves', 'saves'], ['sa', 'shots_against'], ['ga', 'goals_against'],
     ['min', 'minutes'], ['pim', 'pim'], ['g', 'g'], ['a', 'a'], ['pts', 'pts'], ['ptsn', 'pts_pct_num'], ['ptsd', 'pts_pct_den'], ['svn', 'sv_num'], ['svd', 'sv_den'], ['svgp', 'sv_gp'], ['gan', 'gaa60_num'], ['gad', 'gaa_den'], ['gagp', 'gaa_gp'],
-    ['san', 'sa60_num'], ['sad', 'sa60_den'], ['sagp', 'sa60_gp'], ['ms_20w', 'ms_20w'], ['ms_30w', 'ms_30w'], ['ms_40w', 'ms_40w']];
+    ['san', 'sa60_num'], ['sad', 'sa60_den'], ['sagp', 'sa60_gp'], ['ms_20w', 'ms_20w'], ['ms_30w', 'ms_30w'], ['ms_40w', 'ms_40w'], ['ms_wins', 'ms_wins']];   // ms_wins : migration 92
   var REC_TM = ['season', 'gt', 'fr', 'gp', 'points', 'pts_per_gp', 'pts_pct', 'w', 'w_per_gp', 'l', 'l_per_gp', 'gf', 'gf_per_gp', 'ga', 'ga_per_gp', 'pp_pct', 'pk_pct', 'home_pts_pct', 'away_pts_pct', 'ppg_share', 'shg_share', 'gf_5v5_share'];
   var REC_THR = ['season', 'playoffs', 'career_season', 'career_playoffs', 'career_season_short', 'career_playoffs_short'];
   function nz(v) { return v === undefined ? null : v; }
   function assembleRecords(R) {
-    var f = franchise(R), code = {}, st = {}, stints = {}, rate = {}, streak = {};
-    (R.team || []).forEach(function (t) { code[t.name_en] = t.code; });
+    var f = franchise(R), dcode = {}, st = {}, stints = {}, rate = {}, streak = {};
+    (R.v_player_draft_team || []).forEach(function (d) { dcode[d.player_id] = d.draft_team_code; });   // db/94 : seule correspondance nom → code (sans 94 : nom tel quel)
     (R.v_player_status || []).forEach(function (s) { st[s.player_id] = s.status; });
     sortBy(R.player_stint || [], function (s) { return [s.player_id, s.acquired_on || '']; }).forEach(function (s) { (stints[s.player_id] = stints[s.player_id] || []).push(s); });
     (R.v_skater_season_rates || []).forEach(function (x) { rate[x.player_id + '|' + x.season + '|' + x.game_type] = x; });
@@ -592,7 +594,7 @@
     var pl = sortBy(R.player || [], function (p) { return [p.id]; }).map(function (p) {
       var fr = p.origin === 'franchise', ss = stints[p.id] || [], dt = p.draft_team;
       return [p.id, p.full_name, p.position_current || p.position_original || null, p.position_group || null, fr ? 1 : 0, nz(st[p.id]), fr && ss.some(function (s) { return s.departed_on == null; }) ? 1 : 0,
-        fr ? nz(p.country) : null, fr ? (dt == null || dt === 'Undrafted' ? 'UND' : code[dt] || dt) : null, fr && ss.length ? nz(REC_VIA[ss[0].acquired_via]) : null];
+        nz(p.country), dt === 'Undrafted' || (dt == null && fr) ? 'UND' : dt == null ? null : dcode[p.id] || dt, fr && ss.length ? nz(REC_VIA[ss[0].acquired_via]) : null];
     });
     var sk = sortBy(R.v_skater_season || [], function (r) { return [r.player_id, r.game_type, r.season]; }).map(function (r) {
       var k = r.player_id + '|' + r.season + '|' + r.game_type, x = rate[k] || {};
@@ -1088,7 +1090,7 @@
       if (x && x.id !== S.tab) { S.tab = x.id; lsSet('ft_tab_' + gid, x.id); try { root.history.replaceState(null, '', root.location.pathname + root.location.search + '#' + x.id); } catch (e) { /* ignore */ } }
     }
     html = html.replace(/(<header class="top">[\s\S]*?<div class="sub">)[^<]*(<\/div>)/, function (m, x, y) { return x + esc(lbl(L, 'nav.g.' + gid)) + y; });   // sous-titre : le groupe
-    // bande du haut : bouton Menu (barre repliée à 1440 px et moins) et compteur des saisies en attente ; l'accueil est en tête de la barre verticale
+    // bande du haut : bouton Menu (barre repliée à 1500 px et moins) et compteur des saisies en attente ; l'accueil est en tête de la barre verticale
     html = html.replace('<div class="ctl">', '<div class="ctl">' + menuButton(L) + pendBadge(L, pend, qs));
     var top = (S.soon ? '' : pageTitle(L, gid, S.tab)) + (S.moved ? movedMsg(L, S.moved.g, S.moved.t) : '');
     if (S.soon) html = html.replace(/<main[\s\S]*<\/main>/, soonMain(L, gid, S.soon));
@@ -1099,7 +1101,7 @@
   }
 
   // ---- évènements : onglets (clic, clavier), « Aller à », retour arrière, sortie de l'application ----
-  // menu replié (1440 px et moins) : l'état survit aux dessins (le rendu remplace innerHTML) ; le focus va à l'onglet affiché, puis revient au bouton
+  // menu replié (1500 px et moins) : l'état survit aux dessins (le rendu remplace innerHTML) ; le focus va à l'onglet affiché, puis revient au bouton
   function menuApply(focus) {
     var doc = root.document; if (!doc || typeof doc.querySelector !== 'function') return;
     var b = doc.querySelector('.ft-menu'), sd = doc.getElementById('ft-side'), sc = doc.querySelector('.ft-side-scrim'), v = !!S.menu; if (!b || !sd) return;
@@ -1143,7 +1145,7 @@
       var gt = t.closest('[data-go-tab]'); if (gt) { e.preventDefault(); e.stopPropagation(); go(gt.getAttribute('data-go-tab'), true, false); return; }
       var a = t.closest('a[href]'); if (a && a.target !== '_blank') { try { var u = new URL(a.getAttribute('href'), root.location.href); if (u.origin === root.location.origin || (u.protocol === 'file:' && root.location.protocol === 'file:')) { S.leaving = true; setTimeout(function () { S.leaving = false; }, 2000); } } catch (x2) { /* ignore */ } }
     }, true);
-    // barre verticale : Entrée sur un onglet « À venir » du groupe courant ; Échap ferme le menu replié (1440 px et moins)
+    // barre verticale : Entrée sur un onglet « À venir » du groupe courant ; Échap ferme le menu replié (1500 px et moins)
     on(doc, 'keydown', function (e) {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       var sp = e.target && e.target.closest ? e.target.closest('span.ft-side-t[data-navtab]') : null; if (!sp) return;

@@ -1,4 +1,8 @@
-/* Pays : nom anglais (tel qu'enregistré dans la base), nom français, code ISO pour le drapeau. */
+/* Pays : nom anglais (tel qu'enregistré dans la base), nom français, code ISO pour le drapeau.
+   Pays d'époque (HIST, migration 95) : lieux de naissance de Hockey-Reference pour les joueurs d'avant la franchise ; [nom anglais,
+   nom français, code de Hockey-Reference] ; sans drapeau ; absents des listes de saisie (options). Seule liste : db/make_supabase_scripts.py
+   la relit pour écrire public.hr_country (db/95_player_country.sql) : code de Hockey-Reference = code ISO en majuscules, ou celui de HIST ;
+   DE = West Germany pour une naissance avant le 3 octobre 1990, sinon Germany (règle écrite dans hr_country). */
 (function (root) {
   var LIST = [
     ['Argentina', 'Argentine', 'ar'], ['Armenia', 'Arménie', 'am'], ['Australia', 'Australie', 'au'], ['Austria', 'Autriche', 'at'], ['Bahamas', 'Bahamas', 'bs'], ['Belarus', 'Biélorussie', 'by'], ['Belgium', 'Belgique', 'be'], ['Bermuda', 'Bermudes', 'bm'],
@@ -10,11 +14,13 @@
     ['Russia', 'Russie', 'ru'], ['Serbia', 'Serbie', 'rs'], ['Slovakia', 'Slovaquie', 'sk'], ['Slovenia', 'Slovénie', 'si'], ['South Africa', 'Afrique du Sud', 'za'], ['South Korea', 'Corée du Sud', 'kr'], ['Spain', 'Espagne', 'es'], ['Sweden', 'Suède', 'se'],
     ['Switzerland', 'Suisse', 'ch'], ['Trinidad and Tobago', 'Trinité-et-Tobago', 'tt'], ['Turkey', 'Turquie', 'tr'], ['Ukraine', 'Ukraine', 'ua'], ['United States', 'États-Unis', 'us']
   ].map(function (c) { return { en: c[0], fr: c[1], iso: c[2] }; });
-  var BY = {}; LIST.forEach(function (c) { BY[c.en] = c; });
+  var HIST = [['Czechoslovakia', 'Tchécoslovaquie', 'CS'], ['East Germany', 'RDA', 'DD'], ['Soviet Union', 'URSS', 'SU'], ['West Germany', 'RFA', ''], ['Yugoslavia', 'Yougoslavie', 'YU']
+  ].map(function (c) { return { en: c[0], fr: c[1], iso: '', hr: c[2], hist: true }; });
+  var BY = {}; LIST.concat(HIST).forEach(function (c) { BY[c.en] = c; });
   function name(en, lang) { var c = BY[en]; return c ? (lang === 'fr' ? c.fr : c.en) : en; }
   function options(lang) { return LIST.slice().sort(function (a, b) { return (lang === 'fr' ? a.fr : a.en).localeCompare(lang === 'fr' ? b.fr : b.en, lang); }).map(function (c) { return [c.en, lang === 'fr' ? c.fr : c.en]; }); }
-  function flagURL(en) { var c = BY[en]; return c ? 'https://flagcdn.com/w40/' + c.iso + '.png' : ''; }
-  var api = { LIST: LIST, name: name, options: options, flagURL: flagURL };
+  function flagURL(en) { var c = BY[en]; return c && c.iso ? 'https://flagcdn.com/w40/' + c.iso + '.png' : ''; }
+  var api = { LIST: LIST, HIST: HIST, name: name, options: options, flagURL: flagURL };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTC = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -22,7 +28,9 @@
    Données : lignes de saison des vues SQL (migration 91 : v_skater_season, v_skater_season_rates, v_goalie_season, v_team_season,
    v_player_status, v_season_scope, record_threshold), au format compact de connect/live_data.js:assembleRecords (= records/build_records_data.py).
    Règle (DECISIONS.md, 2026-11-28) : les vues donnent les valeurs de saison et les numérateurs / dénominateurs ; ce module FILTRE, SOMME
-   (Σ num ÷ Σ den), TRIE et CLASSE. Aucune constante de calcul (le × 60 est dans les vues : sa60_num, gaa60_num, toi60_den).
+   (Σ num ÷ Σ den), TRIE et CLASSE. Aucune constante de calcul (le × 60 est dans les vues : sa60_num, gaa60_num), sauf le par 60 min
+   des patineurs : Σ statistique × 60 ÷ Σ tden (toi_den, TOI retenu en minutes, migration 92 ; même forme que *_per_60 : les égalités
+   exactes restent égales, ce que Σ statistique ÷ Σ toi60_den cassait).
    Égalités : rang de compétition sur la valeur exacte (1, 2, 2, 4). null = non suivi : la saison sort du classement de cette statistique.
    o (réglages) : { scope, gt: 'RS'|'PO', rt: 'career'|'season', st: 'total'|'gp'|'60', f: { fs, fd, fp, fe, fa, fc } } */
 (function (root) {
@@ -40,6 +48,9 @@
     if (M.firstFr == null) M.TM.concat(M.SK).forEach(function (r) { if (r.fr && (M.firstFr == null || r.season < M.firstFr)) M.firstFr = r.season; });
     M.empty = !M.SK.length && !M.GK.length && !M.TM.length;
     M.missing = !!D.missing;
+    // Nationalité des joueurs d'avant la franchise (importation « joueurs seulement », migration 95) : tant qu'aucun n'en a, le
+    // filtre ne garde que le mode franchise (règle d'avant) ; dès qu'un en a, il porte sur tous les joueurs (pays vide : écarté)
+    M.histCountry = Object.keys(M.PL).some(function (id) { var p = M.PL[id]; return !p.fr && !!p.country; });
     return M;
   }
   function scopeOf(M, id) { for (var i = 0; i < M.scopes.length; i++) if (M.scopes[i][0] === id) return M.scopes[i]; return M.scopes[0] || ['all', null, null, null]; }
@@ -85,12 +96,15 @@
   function tracked(def, r) { if (!def.trk) return true; var v = r[def.trk]; return v != null && v > 0; }
 
   // ---------- filtres ----------
-  // Repêché par, Acquis par, Nationalité : connus pour les joueurs du mode franchise seulement (option B, 2026-11-28) ; Statut : tous (v_player_status)
-  var FR_FILTERS = ['fd', 'fa', 'fc'];
-  function frOnly(o) { var f = o.f || {}; return FR_FILTERS.some(function (k) { return !!f[k]; }); }
+  // Acquis par : connu pour les joueurs du mode franchise seulement (option B, 2026-11-28) ; Nationalité : aussi, tant qu'aucun joueur
+  // d'avant la franchise n'a de pays (M.histCountry) ; Repêché par (migration 93 : repêchage de l'Excel ; 94 : code de l'équipe
+  // actuelle) et Statut (v_player_status) : tous les joueurs, un renseignement vide écarte le joueur
+  var FR_FILTERS = ['fa', 'fc'];
+  function frFilters(M) { return FR_FILTERS.filter(function (k) { return k !== 'fc' || !(M && M.histCountry); }); }
+  function frOnly(M, o) { var f = o.f || {}; return frFilters(M).some(function (k) { return !!f[k]; }); }
   function passPlayer(M, o, p) {
     var f = o.f || {}; if (!p) return false;
-    if (frOnly(o) && !p.fr) return false;
+    if (frOnly(M, o) && !p.fr) return false;
     if (f.fs && p.status !== f.fs) return false;
     if (f.fd) { if (f.fd === 'other') { if (!p.draft || p.draft === 'UND' || p.draft === M.home) return false; } else if (p.draft !== f.fd) return false; }
     if (f.fa && p.via !== f.fa) return false;
@@ -124,7 +138,7 @@
       if (def.kind === 'max') { if (r[def.f] != null) { u.any = true; if (u.max == null || r[def.f] > u.max) u.max = r[def.f]; } return; }
       if (r[def.f] == null) return;
       u.any = true; u.n += r[def.f]; u.gpT += r.gp;
-      if (r.t60 != null && r.t60 > 0) { u.n60 += r[def.f]; u.d60 += r.t60; u.gp60 += r.gp; }
+      if (r.tden != null && r.tden > 0) { u.n60 += r[def.f]; u.d60 += r.tden; u.gp60 += r.gp; }   // tden : TOI retenu en minutes (v_skater_season_rates.toi_den, migration 92)
     });
     var out = [];
     Object.keys(units).forEach(function (k) {
@@ -132,7 +146,7 @@
       if (def.kind === 'ratio') { if (!u.d) return; v = u.n / u.d; base = u.b; }
       else if (def.kind === 'max') v = u.max;
       else if (per === 'gp') { if (!u.gpT) return; v = u.n / u.gpT; base = u.gpT; }
-      else if (per === '60') { if (!u.d60) return; v = u.n60 / u.d60; base = u.gp60; }
+      else if (per === '60') { if (!u.d60) return; v = u.n60 * 60 / u.d60; base = u.gp60; }   // Σ stat × 60 ÷ Σ TOI (même forme que *_per_60 : égalités exactes gardées)
       else { v = u.n; base = u.gpT; }
       if (v == null) return; if (mn && mn.n != null && base < mn.n) return;
       out.push({ pid: u.pid, last: u.last, grp: u.grp, v: v, base: base });
@@ -158,7 +172,7 @@
     return onlyFr ? { key: 'rec.fr_seasons', season: M.firstFr } : { key: 'rec.since', season: first };
   }
   // première saison au temps de jeu suivi (mention du mode Par 60 min)
-  function toiSince(rows) { var s = null; rows.forEach(function (r) { if (r.t60 != null && r.t60 > 0 && (s == null || r.season < s)) s = r.season; }); return s; }
+  function toiSince(rows) { var s = null; rows.forEach(function (r) { if (r.tden != null && r.tden > 0 && (s == null || r.season < s)) s = r.season; }); return s; }
   // groupe de poste principal d'une unité (patineur) : celui du plus grand nombre de matchs
   function mainGrp(u) { var best = null; Object.keys(u.grp || {}).forEach(function (g) { if (best == null || u.grp[g] > u.grp[best]) best = g; }); return best; }
 
@@ -207,10 +221,24 @@
   }
   var MK_SK = [['ms_20g', 'rec.nhl.cat.seasons_g20', 'g'], ['ms_30g', 'rec.nhl.cat.seasons_g30', 'g'], ['ms_50g', 'rec.nhl.cat.seasons_g50', 'g'], ['ms_50p', 'rec.nhl.cat.seasons_p50', 'p'], ['ms_75p', 'rec.nhl.cat.seasons_p75', 'p'], ['ms_100p', 'rec.nhl.cat.seasons_p100', 'p'],
                ['ms_g05', 'rec.nhl.cat.seasons_gpg050', 'm'], ['ms_a075', 'rec.nhl.cat.seasons_apg075', 'm'], ['ms_p1', 'rec.nhl.cat.seasons_ppg100', 'm']];
-  var MK_GK = [['ms_20w', 'rec.nhl.cat.seasons_w20', 'w'], ['ms_30w', 'rec.nhl.cat.seasons_w30', 'w'], ['ms_40w', 'rec.nhl.cat.seasons_w40', 'w']];
+  // gardiens : « C. 30W » (ms_c30w) = plus longue suite de saisons consécutives avec ms_30w, calculée ici sur les saisons de la portée ;
+  // « Win. S. » (ms_wins) = drapeau de saison de v_goalie_season (migration 92). Définitions tranchées par Gabriel le 2026-11-29.
+  var MK_GK = [['ms_20w', 'rec.nhl.cat.seasons_w20', 'w'], ['ms_30w', 'rec.nhl.cat.seasons_w30', 'w'], ['ms_40w', 'rec.nhl.cat.seasons_w40', 'w'],
+               ['ms_c30w', 'rec.nhl.cat.streak_w30', 'w', 'streak'], ['ms_wins', 'rec.nhl.cat.seasons_winning', 'w']];
+  // plus longue suite d'années consécutives (saison n, n + 1…) ; une saison sans 30 V coupe la suite, sauf 2004-05 (lock-out, aucun
+  // match : 2003 puis 2005 se suivent ; Gabriel, 2026-11-29) ; une saison en double (deux lignes) ne compte qu'une fois
+  var NO_SEASON = [2004];
+  function streak30(seasons) {
+    var L = seasons.slice().sort(function (a, b) { return a - b; }).filter(function (y, i, a) { return i === 0 || y !== a[i - 1]; }), best = 0, cur = 0;
+    var next = function (y) { var n = y + 1; while (NO_SEASON.indexOf(n) >= 0) n++; return n; };
+    for (var i = 0; i < L.length; i++) { cur = i > 0 && L[i] === next(L[i - 1]) ? cur + 1 : 1; if (cur > best) best = cur; }
+    return best;
+  }
   function marks(M, o, isG, sortKey) {
     var sc = scopeOf(M, o.scope), cols = isG ? MK_GK : MK_SK, by = {};
-    (isG ? M.GK : M.SK).forEach(function (r) { if (r.gt !== o.gt || !inScope(sc, r.season, r.fr)) return; cols.forEach(function (c) { if (r[c[0]]) { var x = by[r.pid] || (by[r.pid] = { pid: r.pid }); x[c[0]] = (x[c[0]] || 0) + 1; } }); });
+    var y30 = {};   // saisons à 30 V par joueur (pour la suite « C. 30W »)
+    (isG ? M.GK : M.SK).forEach(function (r) { if (r.gt !== o.gt || !inScope(sc, r.season, r.fr)) return; cols.forEach(function (c) { if (!c[3] && r[c[0]]) { var x = by[r.pid] || (by[r.pid] = { pid: r.pid }); x[c[0]] = (x[c[0]] || 0) + 1; } }); if (isG && r.ms_30w) (y30[r.pid] = y30[r.pid] || []).push(r.season); });
+    if (isG) Object.keys(y30).forEach(function (pid) { var x = by[pid] || (by[pid] = { pid: +pid }); x.ms_c30w = streak30(y30[pid]); });
     var sk = sortKey && cols.some(function (c) { return c[0] === sortKey; }) ? sortKey : (isG ? 'ms_30w' : 'ms_100p'), order = [sk].concat(cols.map(function (c) { return c[0]; }).reverse());
     var nm = function (x) { var p = M.PL[x.pid]; return p ? p.name : ''; };
     var list = Object.keys(by).map(function (k) { return by[k]; }).filter(function (x) { return x[sk]; });
@@ -252,8 +280,8 @@
   }
 
   var api = { table: table, index: index, scopeOf: scopeOf, inScope: inScope, thr: thr, SKS: SKS, GKS: GKS, SK_FIX: SK_FIX, SK_CHOICE: SK_CHOICE, GK_FIX: GK_FIX, GK_CHOICE: GK_CHOICE,
-    FR_FILTERS: FR_FILTERS, frOnly: frOnly, passPlayer: passPlayer, rowsFor: rowsFor, minFor: minFor, rank: rank, competition: competition, trackNote: trackNote, toiSince: toiSince, mainGrp: mainGrp,
-    HL_SK: HL_SK, HL_GK: HL_GK, leaders: leaders, MS: MS, crossings: crossings, MK_SK: MK_SK, MK_GK: MK_GK, marks: marks, TS: TS, topN: topN, teamRows: teamRows, team: team };
+    FR_FILTERS: FR_FILTERS, frFilters: frFilters, frOnly: frOnly, passPlayer: passPlayer, rowsFor: rowsFor, minFor: minFor, rank: rank, competition: competition, trackNote: trackNote, toiSince: toiSince, mainGrp: mainGrp,
+    HL_SK: HL_SK, HL_GK: HL_GK, leaders: leaders, MS: MS, crossings: crossings, MK_SK: MK_SK, MK_GK: MK_GK, marks: marks, streak30: streak30, TS: TS, topN: topN, teamRows: teamRows, team: team };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTREC = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -335,17 +363,19 @@
     function scopeSel() { return sel('scope', t('card.scope'), M.scopes.map(function (s) { return [s[0], t(SCOPE_LBL[s[0]] || s[0])]; }), state.scope, 'era'); }
     function gtSeg() { return seg('gt', t('card.game_type'), [['RS', t('ui.regular_season')], ['PO', t('ui.playoffs', true)]], state.gt); }
     function viewSeg() { return seg('view', t('rec.view'), [['records', t('rec.view_records')], ['highlights', t('rec.view_hl')]], state.view); }
-    // filtres des joueurs [clé, libellé, options, limité au mode franchise, infobulle]
+    // filtres des joueurs [clé, libellé, options, limité au mode franchise (RC.frFilters : Acquis par ; Nationalité tant qu'aucun
+    // joueur d'avant la franchise n'a de pays), infobulle]
     function filterDefs() {
+      var frk = RC.frFilters(M), fr = function (k) { return frk.indexOf(k) >= 0; };
       var draftTeams = {}, countries = {};
       Object.keys(M.PL).forEach(function (id) { var p = M.PL[id]; if (p.draft && p.draft !== 'UND' && p.draft !== M.home) draftTeams[p.draft] = 1; if (p.country) countries[p.country] = 1; });
       var defs = [
         ['fs', 'rec.f.status', [['', t('pl.all')], ['active', t('rec.nhl.status.active')], ['retired', t('rec.nhl.status.retired')]], false, t('rec.f.status_hint', [sl(LAST_HIST)])],
-        ['fd', 'rec.f.draft', [['', t('pl.all')], [M.home || '', tname(M.home)], ['other', t('rec.f.draft_other')], ['UND', t('pl.undrafted')]].concat(Object.keys(draftTeams).sort(function (a, b) { return tname(a).localeCompare(tname(b), loc()); }).map(function (c) { return [c, tname(c)]; })), true],
+        ['fd', 'rec.f.draft', [['', t('pl.all')], [M.home || '', tname(M.home)], ['other', t('rec.f.draft_other')], ['UND', t('pl.undrafted')]].concat(Object.keys(draftTeams).sort(function (a, b) { return tname(a).localeCompare(tname(b), loc()); }).map(function (c) { return [c, tname(c)]; })), fr('fd')],
         ['fp', 'col.position', [['', t('pl.all_pos')], ['F', t('cup.grp_F')], ['D', t('cup.grp_D')]], false],
         ['fe', 'rec.f.exp', [['', t('rec.f.exp_all')], ['R', t('pl.st_rookie')], ['V', t('pl.st_veteran')]], false],
-        ['fa', 'rec.f.via', [['', t('pl.all')], ['start', t('via.start')], ['draft', t('via.draft')], ['free_agent', t('via.free_agent')], ['trade', t('via.trade')], ['waivers', t('via.waivers')]], true],
-        ['fc', 'ui.country', [['', t('pl.all')]].concat(Object.keys(countries).map(function (c) { return [c, FTC ? FTC.name(c, state.lang) : c]; }).sort(function (a, b) { return a[1].localeCompare(b[1], loc()); })), true]
+        ['fa', 'rec.f.via', [['', t('pl.all')], ['start', t('via.start')], ['draft', t('via.draft')], ['free_agent', t('via.free_agent')], ['trade', t('via.trade')], ['waivers', t('via.waivers')]], fr('fa')],
+        ['fc', 'ui.country', [['', t('pl.all')]].concat(Object.keys(countries).map(function (c) { return [c, FTC ? FTC.name(c, state.lang) : c]; }).sort(function (a, b) { return a[1].localeCompare(b[1], loc()); })), fr('fc')]
       ];
       return state.tab === 'goalies' ? defs.filter(function (d) { return d[0] !== 'fp'; }) : defs;
     }
@@ -372,7 +402,7 @@
         (state.scope !== 'all' && state.scope !== 'franchise' ? '<p class="fc-erahint">' + esc(t('card.era_hint')) + '</p>' : '');
     }
     function frMsg() {
-      if (!RC.frOnly(o())) return '';
+      if (!RC.frOnly(M, o())) return '';
       return '<div class="ft-msg rc-msg" role="status" data-state="fr-only">' + IC.msg + '<div><b>' + esc(t('rec.fr_only_lead')) + '</b> ' + esc(t('rec.fr_only_body', [sl(M.firstFr)])) + '</div></div>';
     }
     function howTo() {
