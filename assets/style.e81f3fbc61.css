@@ -1066,7 +1066,7 @@ main.rc{display:block;max-width:1500px;margin:0;padding:var(--sp-4) var(--sp-5) 
 .rc-board .ft-scroll{max-height:none;border-color:var(--line);border-radius:var(--r-2)}
 table.rc-t{table-layout:fixed;min-width:360px}
 table.rc-t :is(th,td){padding:0 6px}
-table.rc-t col.c-r{width:34px}table.rc-t col.c-pos{width:40px}table.rc-t col.c-st{width:70px}table.rc-t col.c-y{width:66px}table.rc-t col.c-v{width:62px}
+table.rc-t col.c-r{width:34px}table.rc-t col.c-pos{width:40px}table.rc-t col.c-st{width:70px}table.rc-t col.c-y{width:66px}table.rc-t col.c-v{width:70px}
 table.rc-t.g col.c-st{width:72px}
 table.rc-t td.rk{color:var(--muted);text-align:right}
 table.rc-t td.rk.tie{color:var(--muted)}

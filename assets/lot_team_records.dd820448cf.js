@@ -283,13 +283,28 @@
   var SCOPE_LBL = { all: 'rec.scope_all', founding: 'card.era.founding', original6: 'card.era.original6', expansion: 'card.era.expansion', deadpuck: 'card.era.deadpuck', modern: 'card.era.modern', franchise: 'rec.scope_franchise' };
   var TABS = ['skaters', 'goalies', 'team'], FILTERS = ['fs', 'fd', 'fp', 'fe', 'fa', 'fc'];
 
-  function makeApp(DATA) {
+  function makeApp(DATA, store) {
     var M = RC.index(DATA), FTC = root.FTC || null;
     var sync = { user: null, busy: false, msg: '', level: '' };
     var state = { lang: 'fr', tab: 'skaters', view: 'records', scope: 'all', gt: 'RS', rt: 'career', st: 'total', rg: 1, s6: null, fo: false,
       f: { fs: '', fd: '', fp: '', fe: '', fa: '', fc: '' }, hs: null, mk: 'all', so: null };
     var STRIP = null;
     var LAST_HIST = null; M.TM.forEach(function (r) { if (!r.fr && r.gt === 'RS' && (LAST_HIST == null || r.season > LAST_HIST)) LAST_HIST = r.season; });
+    // choix gardés d'une visite à l'autre (Gabriel, 2026-11-29, comme les fiches ft_cards_v1_f<id>) : sous-vue, portée, type de match,
+    // type et mesure de record, les 6 filtres et les menus de classement (s6, hs, mk, so). Une clé par franchise ; une valeur inconnue est ignorée.
+    // Non gardés : l'onglet (la coquille le garde déjà : ft_tab_team_records), la page de rangs (rg) et le panneau de filtres ouvert (fo).
+    var CHO_KEY = 'ft_records_v1_f' + ((store && store.franchiseId) || (DATA.franchise || {}).id || 0),   // franchiseId : magasin de live_mount.js (assembleRecords ne donne pas d'id)
+       CHO = ['view', 'scope', 'gt', 'rt', 'st', 's6', 'hs', 'mk', 'so', 'f'];
+    var CHO_OK = { view: ['records', 'highlights'], gt: ['RS', 'PO'], rt: ['career', 'season'], st: ['total', 'gp', '60'] };
+    function restoreChoices() {   // appelée en fin de makeApp : filterDefs() a besoin de TEAMS et des libellés
+      var o = null; try { o = JSON.parse(store && store.get ? store.get(CHO_KEY) || 'null' : 'null'); } catch (e) { o = null; }
+      if (!o || typeof o !== 'object') return;
+      Object.keys(CHO_OK).forEach(function (k) { if (CHO_OK[k].indexOf(o[k]) >= 0) state[k] = o[k]; });
+      if (M.scopes.some(function (s) { return s[0] === o.scope; })) state.scope = o.scope;
+      ['s6', 'hs', 'mk', 'so'].forEach(function (k) { if (typeof o[k] === 'string') state[k] = o[k]; });   // validés au rendu (repli sur le choix par défaut)
+      if (o.f && typeof o.f === 'object') filterDefs().forEach(function (d) { var v = o.f[d[0]]; if (typeof v === 'string' && d[2].some(function (x) { return x[0] === v; })) state.f[d[0]] = v; });
+    }
+    function saveChoices() { var x = {}; CHO.forEach(function (k) { x[k] = state[k]; }); try { if (store && store.set) store.set(CHO_KEY, JSON.stringify(x)); } catch (e) { /* stockage bloqué : les choix valent pour la visite */ } }
 
     // ---------- libellés et mise en forme ----------
     function raw(k) { var e = (DATA.labels || {})[k]; if (!e) return null; return e[state.lang] || e.fr || e.en || null; }
@@ -536,7 +551,9 @@
       if (FILTERS.indexOf(ctl) >= 0) { state.f[ctl] = value || ''; state.rg = 1; return 'select[data-ctl="' + ctl + '"]'; }
       return null;
     }
-    return { sync: sync, state: state, view: view, act: act, choose: choose, t: t, M: M, strip: function () { return STRIP; }, sl: sl, nf: nf, fmtHL: fmtHL };
+    restoreChoices();
+    function keep(fn) { return function (a, b) { var r = fn(a, b); if (r) saveChoices(); return r; }; }   // un choix qui change quelque chose est gardé
+    return { sync: sync, state: state, view: view, act: keep(act), choose: keep(choose), t: t, M: M, strip: function () { return STRIP; }, sl: sl, nf: nf, fmtHL: fmtHL };
   }
 
   // =====================================================================================================
@@ -565,7 +582,7 @@
   if (typeof document !== 'undefined' && document.getElementById('data') && root.FTLM && root.FT_PAGE && root.FT_PAGE.group === 'team_records') {
     var DATA = JSON.parse(document.getElementById('data').textContent), rootEl = document.getElementById('app'), CFG0 = JSON.parse(document.getElementById('cfg').textContent);
     var ls = { get: function (k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { window.localStorage.setItem(k, v); } };
-    var host = FTLM.run({ DATA0: DATA, store: ls, cfg: CFG0, rootEl: rootEl, makeApp: function (d) { return makeApp(d); }, assemble: FTLIVE.assembleRecords });
+    var host = FTLM.run({ DATA0: DATA, store: ls, cfg: CFG0, rootEl: rootEl, makeApp: function (d, st) { return makeApp(d, st || ls); }, assemble: FTLIVE.assembleRecords });
     var app = function () { return host.app(); };
     var pending = false;
     if (root.MutationObserver) new MutationObserver(function () { if (pending) return; pending = true; setTimeout(function () { pending = false; drawStrip(document, app()); }, 0); }).observe(rootEl, { childList: true });
