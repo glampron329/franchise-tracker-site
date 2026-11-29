@@ -239,7 +239,8 @@
     // choix des fiches gardés d'une visite à l'autre (décision du 2026-11-27) : type de match, portée de la fiche Équipe, mode du tableau,
     // patineur, gardien et comparaisons ; jamais la saison affichée (une nouvelle saison saisie s'affiche sans action). Une clé par franchise
     // (identifiants de joueurs propres à la franchise) ; une valeur inconnue ou un joueur absent est ignoré.
-    var CHO_KEY = 'ft_cards_v1_f' + ((DATA.franchise || {}).id || 0), CHO = ['gt', 'scope', 'mode', 'pid', 'cmp', 'gid', 'gcmp'];
+    var CHO_KEY = 'ft_cards_v1_f' + ((store && store.franchiseId) || (DATA.franchise || {}).id || 0),   // franchiseId : magasin de live_mount.js (assembleCards ne donne pas d'id ; corrigé le 2026-11-29)
+      CHO = ['gt', 'scope', 'mode', 'pid', 'cmp', 'gid', 'gcmp'];
     // portées de la fiche Équipe (migration 87, v_season_scope ; décision du 2026-11-27) : [valeur, libellé] dans l'ordre du menu
     var TEAM_SCOPES = [['all', 'rec.scope_all'], ['founding', 'card.era.founding'], ['original6', 'card.era.original6'], ['expansion', 'card.era.expansion'], ['deadpuck', 'card.era.deadpuck'], ['modern', 'card.era.modern'], ['franchise', 'rec.scope_franchise']];
     var SCOPES = TEAM_SCOPES.map(function (x) { return x[0]; });
