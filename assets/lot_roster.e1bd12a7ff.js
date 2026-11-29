@@ -361,7 +361,7 @@
     ['Italy', 'Italie', 'it'], ['Jamaica', 'Jamaïque', 'jm'], ['Japan', 'Japon', 'jp'], ['Kazakhstan', 'Kazakhstan', 'kz'], ['Latvia', 'Lettonie', 'lv'], ['Lithuania', 'Lituanie', 'lt'], ['Luxembourg', 'Luxembourg', 'lu'], ['Mexico', 'Mexique', 'mx'],
     ['Moldova', 'Moldavie', 'md'], ['Netherlands', 'Pays-Bas', 'nl'], ['New Zealand', 'Nouvelle-Zélande', 'nz'], ['Nigeria', 'Nigeria', 'ng'], ['Norway', 'Norvège', 'no'], ['Poland', 'Pologne', 'pl'], ['Portugal', 'Portugal', 'pt'], ['Romania', 'Roumanie', 'ro'],
     ['Russia', 'Russie', 'ru'], ['Serbia', 'Serbie', 'rs'], ['Slovakia', 'Slovaquie', 'sk'], ['Slovenia', 'Slovénie', 'si'], ['South Africa', 'Afrique du Sud', 'za'], ['South Korea', 'Corée du Sud', 'kr'], ['Spain', 'Espagne', 'es'], ['Sweden', 'Suède', 'se'],
-    ['Switzerland', 'Suisse', 'ch'], ['Trinidad and Tobago', 'Trinité-et-Tobago', 'tt'], ['Turkey', 'Turquie', 'tr'], ['Ukraine', 'Ukraine', 'ua'], ['United States', 'États-Unis', 'us']
+    ['Switzerland', 'Suisse', 'ch'], ['Taiwan', 'Taïwan', 'tw'], ['Trinidad and Tobago', 'Trinité-et-Tobago', 'tt'], ['Turkey', 'Turquie', 'tr'], ['Ukraine', 'Ukraine', 'ua'], ['United States', 'États-Unis', 'us'], ['Venezuela', 'Venezuela', 've']
   ].map(function (c) { return { en: c[0], fr: c[1], iso: c[2] }; });
   var HIST = [['Czechoslovakia', 'Tchécoslovaquie', 'CS'], ['East Germany', 'RDA', 'DD'], ['Soviet Union', 'URSS', 'SU'], ['West Germany', 'RFA', ''], ['Yugoslavia', 'Yougoslavie', 'YU']
   ].map(function (c) { return { en: c[0], fr: c[1], iso: '', hr: c[2], hist: true }; });
