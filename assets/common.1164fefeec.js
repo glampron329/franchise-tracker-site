@@ -96,7 +96,15 @@
     return Math.round(x * 1000) / 1000;
   }
 
-  var api = { svPct: svPct, careerSvPct: careerSvPct, fmtSvPct: fmtSvPct, parseSvPct: parseSvPct };
+  // Âge au 31 décembre de l'année « year » (saison qui commence en « year ») : year − année de naissance, exact (le 31 décembre est le
+  // dernier jour de l'année : l'anniversaire est toujours passé). null si la date de naissance n'est pas une date AAAA-MM-JJ.
+  // Même règle que ft_private.chl_eligible (migration 103, « moins de 20 ans au 31 décembre ») ; jamais l'âge approché ÷ 365,25 (E21).
+  function ageAtDec31(birth, year) {
+    var b = String(birth == null ? '' : birth), y = num(year);
+    return /^\d{4}-\d{2}-\d{2}$/.test(b) && y !== null ? y - +b.slice(0, 4) : null;
+  }
+
+  var api = { ageAtDec31: ageAtDec31, svPct: svPct, careerSvPct: careerSvPct, fmtSvPct: fmtSvPct, parseSvPct: parseSvPct };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTSTATS = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -333,7 +341,7 @@
     ['all_star_selection', 'select=season,team_level,position,player_id,player_key,team_code&order=id'],
     ['roster_move', 'select=id,season,moved_on,player_id,move,injury_return_on,games_missed,waiver_claimed&order=id', 1],
     ['player_stint', 'select=player_id,acquired_on,acquired_via,status_at_acquisition,rookie_gp_current,rookie_gp_previous,jersey_number,departed_on,departed_via&order=player_id,acquired_on', 1],
-    ['contract', 'select=id,signed_on,player_id,event_type,contract_type,years,aav,first_season,start_on,end_on&order=id', 1],
+    ['contract', 'select=id,signed_on,player_id,event_type,contract_type,years,aav,first_season,start_on,end_on,chl_contract&order=id', 1],   // chl_contract : migration 103
     ['contract_year', 'select=contract_id,season,clause&order=contract_id,season', 1],
     ['position_change', 'select=id,changed_on,player_id,from_primary,from_secondary,to_primary,to_secondary&order=id'],
     ['trade', 'select=id,traded_on,partner_team_code&order=id'],
@@ -344,7 +352,7 @@
     ['draft_lottery', 'select=draft_year,pick,pre_lottery_rank,team_code&order=draft_year,pick'],
     ['draft_pick', 'select=draft_year,round,original_team_code,overall_pick,selected_player_id,selected_player_key,status&order=id'],
     ['draft_pick_initial', 'select=draft_year,round,original_team_code,owned&order=draft_year,round,original_team_code'],   // choix de départ (Point de départ, Repêchage)
-    ['v_contract_year_level', 'select=contract_id,player_id,season,cap_hit,contract_type,level,basis&order=contract_id,season', 1],
+    ['v_contract_year_level', 'select=contract_id,player_id,season,cap_hit,contract_type,level,basis,chl_eligible&order=contract_id,season', 1],   // chl_eligible : migration 103
     ['role_assignment', 'select=season,slot,player_id&order=id'],
     ['player_rating', 'select=player_id,season,oa&order=player_id,season', 1],
     ['schedule_game', 'select=season,game_no,game_date,opponent_code&order=season,game_no', 1],
@@ -391,7 +399,7 @@
   var PAGE_TABLES = {
     player_card: ['player', 'skater_season_stats', 'contract_year', 'v_contract_year_level', 'award', 'standing', 'draft_top3', 'draft_lottery', 'draft_pick', 'award_win', 'all_star_selection', 'roster_move', 'salary_cap_season', 'team_season_stats'],
     entry: ['player', 'skater_season_stats', 'goalie_season_stats', 'team_season_stats', 'v_contract_year_level', 'player_rating'],
-    events: ['player', 'v_player_career', 'contract_year', 'trade_asset', 'salary_cap_season', 'player_stint', 'position_change', 'schedule_game', 'roster_move', 'contract', 'offer_sheet', 'offer_sheet_pick', 'trade'],
+    events: ['player', 'v_player_career', 'contract_year', 'trade_asset', 'salary_cap_season', 'player_stint', 'position_change', 'schedule_game', 'roster_move', 'contract', 'offer_sheet', 'offer_sheet_pick', 'trade', 'role_assignment'],   // role_assignment : clé lineup (FTV.inChlAt)
     history_edit: ['player', 'v_player_career', 'skater_season_stats', 'goalie_season_stats'], setup: []
   };
   PAGE_TABLES.preseason = PAGE_TABLES.offseason = ['award', 'player', 'v_player_career', 'standing', 'role_assignment', 'player_rating', 'stanley_cup_result', 'skater_season_stats', 'team_season_stats', 'playoff_series', 'historical_award_counts', 'salary_cap_season', 'goalie_season_stats', 'schedule_game', 'draft_lottery', 'draft_top3', 'draft_pick', 'award_win', 'all_star_selection', 'retirement', 'stanley_cup_member', 'contract'];
@@ -531,7 +539,7 @@
   var AN_TABLES = [['player', 'id,first_name,last_name,full_name,position_group,position_original,position_secondary_original,origin,draft_year'],
     ['player_stint', 'player_id,acquired_on,acquired_via,departed_on,jersey_number'], ['player_rating', 'player_id,season,oa'], ['role_assignment', 'season,slot,player_id'],
     ['roster_move', 'id,player_id,moved_on,move,injury_return_on'], ['position_change', 'id,player_id,changed_on,to_primary,to_secondary'],
-    ['contract', 'id,player_id,signed_on,event_type,contract_type,aav'], ['contract_year', 'contract_id,season,clause'], ['v_contract_year_level', 'contract_id,season,player_id,cap_hit,level'],
+    ['contract', 'id,player_id,signed_on,event_type,contract_type,aav,chl_contract'], ['contract_year', 'contract_id,season,clause'], ['v_contract_year_level', 'contract_id,season,player_id,cap_hit,level,chl_eligible'],
     ['salary_cap_season', 'season,cap,floor,ahl_exemption'], ['trade', 'id,traded_on'], ['trade_asset', 'trade_id,direction,retained_salary,retained_years'],
     ['draft_pick', 'draft_year,selected_player_id,status'], ['draft_lottery', 'draft_year,pick'], ['skater_season_stats', 'player_id,season,oa_end'], ['goalie_season_stats', 'player_id,season,oa_end'],
     ['team_rating_param', 'grp,substractor,multiplier,addition,global_weight', 1], ['team_rating_weight', 'grp,slot,internal_weight', 1]];
@@ -673,11 +681,18 @@
       schedule: (function () { var o = {}; R.schedule_game.slice().sort(function (a, b) { return a.season - b.season || a.game_no - b.game_no; }).forEach(function (g) { (o[String(g.season)] = o[String(g.season)] || []).push(g.game_date); }); return o; })(),
       base: {
         mv: sortBy(R.roster_move.filter(function (m) { return m.player_id != null; }), function (m) { return [m.moved_on]; }).map(function (m) { return [m.season, m.moved_on, m.player_id, m.move, m.injury_return_on, m.games_missed, b01(m.waiver_claimed), m.id]; }),
-        ct: sortBy(R.contract, function (c) { return [c.signed_on]; }).map(function (c) { return [c.id, c.signed_on, c.player_id, c.event_type, c.contract_type, c.years, c.aav, c.first_season, c.start_on, c.end_on, firstClause[c.id] === undefined ? null : firstClause[c.id], c.years && c.first_season != null ? Array.apply(null, Array(+c.years)).map(function (_, k) { return (clauseBy[c.id] || {})[c.first_season + k] || ''; }) : []]; }),
+        ct: sortBy(R.contract, function (c) { return [c.signed_on]; }).map(function (c) { return [c.id, c.signed_on, c.player_id, c.event_type, c.contract_type, c.years, c.aav, c.first_season, c.start_on, c.end_on, firstClause[c.id] === undefined ? null : firstClause[c.id], c.years && c.first_season != null ? Array.apply(null, Array(+c.years)).map(function (_, k) { return (clauseBy[c.id] || {})[c.first_season + k] || ''; }) : [], b01(c.chl_contract)]; }),   // [12] case « Contrat LCH » 0/1 (migration 103)
         os: (R.offer_sheet || []).map(function (o) { return { id: o.id, date: o.signed_on, pid: o.player_id, event: o.event_type, comp: b01(o.compensation), picks: (R.offer_sheet_pick || []).filter(function (x) { return x.offer_sheet_id === o.id; }).map(function (x) { return [x.team_code, x.pick_year, x.pick_round]; }) }; }),
         tr: sortBy(R.trade, function (t) { return [t.traded_on]; }).filter(function (t) { return assetsBy[t.id]; }).map(function (t) { return { id: t.id, date: t.traded_on, partner: t.partner_team_code, assets: assetsBy[t.id].map(function (a) { return [a.direction, a.asset_type, a.player_id, a.pick_year, a.pick_round, tc[a.pick_original_team_id] || null, a.retained_salary, a.retained_years]; }) }; }),
         pc: sortBy(R.position_change, function (p) { return [p.changed_on]; }).map(function (p) { return [p.changed_on, p.player_id, p.from_primary, p.from_secondary, p.to_primary, p.to_secondary]; })
-      }, labels: labels(R) };
+      },
+      // saisons où le joueur est admissible à la LCH ({ joueur: [saisons croissantes] }, v_contract_year_level.chl_eligible, migration 103 ; aucune formule ici)
+      chl: (function () { var o = {}; (R.v_contract_year_level || []).forEach(function (v) { if (!v.chl_eligible) return; var a = o[String(v.player_id)] = o[String(v.player_id)] || []; if (a.indexOf(v.season) < 0) a.push(v.season); });
+        Object.keys(o).forEach(function (k) { o[k].sort(function (a, b) { return a - b; }); }); return o; })(),
+      // saisons où le joueur est dans l'alignement LNH ({ joueur: [saisons croissantes] }, role_assignment) : point de départ LNH de FTV.inChlAt
+      lineup: (function () { var o = {}; (R.role_assignment || []).forEach(function (r) { if (r.player_id == null) return; var a = o[String(r.player_id)] = o[String(r.player_id)] || []; if (a.indexOf(r.season) < 0) a.push(r.season); });
+        Object.keys(o).forEach(function (k) { o[k].sort(function (a, b) { return a - b; }); }); return o; })(),
+      labels: labels(R) };
   }
 
   // ---------- repêchage (phase 4d) : données brutes des onglets Choix de départ, Choix détenus, Ordre et Analyse ----------

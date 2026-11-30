@@ -166,6 +166,7 @@
 (function (root) {
   var CORE = root.FT || (typeof require !== 'undefined' ? require('../prototype/core.js') : null);
 
+  var CONTRACT_MAX = 50;                               // contrats par saison, LNH + LAH (LCH et Droits exclus) ; avertissement seulement (Gabriel, 2026-11-30)
   var ROSTER_MAX = 23;                                  // effectif actif (blessés exclus), décision du 2026-11-30
   var ROSTER_MIN = { F: 12, D: 6, G: 2 };               // minimums par groupe (Parameters « Roster per position », Minimum)
   var RIGHTS_YEARS = 3;                                 // droits de repêchage : 3 ans, jusqu'au 30 juin (année du repêchage + 3)
@@ -293,7 +294,9 @@
     var s = seasonOf(d), CI = opts.CI || contractIndex(S), RI = opts.RI || ratingsIndex(S);
     var lineup = lineupOf(S, s), start = iso(s, 7, 1), lv = {};
     // joueurs sous contrat pour la saison s, présents dans l'équipe à un moment de la saison jusqu'à d
-    function base(pid) { var e = CI.bySeason[pid + '|' + s]; return e && e.v.level === 'JUNIOR' ? 'CHL' : 'AHL'; }
+    // admissible à la LCH pour la saison : v_contract_year_level.chl_eligible (migration 103, seule définition : case « Contrat LCH » + moins de 20 ans au 31 décembre)
+    function elig(pid) { return chlEligible(CI, pid, s); }
+    function base(pid) { return elig(pid) ? 'CHL' : 'AHL'; }
     Object.keys(CI.bySeason).forEach(function (k) {
       var pid = +k.split('|')[0]; if (+k.split('|')[1] !== s) return;
       lv[pid] = lineup[pid] ? 'NHL' : base(pid);
@@ -316,12 +319,13 @@
     ev.forEach(function (e) {
       if (!CI.bySeason[e.pid + '|' + s]) return;        // sans contrat pour la saison : groupe Droits (règle 7)
       if (e.kind === 'call_up' || e.kind === 'waiver_claim' || e.kind === 'injury') lv[e.pid] = 'NHL';
-      else if (e.kind === 'send_down') lv[e.pid] = 'AHL';
+      else if (e.kind === 'send_down') lv[e.pid] = elig(e.pid) ? 'CHL' : 'AHL';   // admissible renvoyé : LCH jusqu'à la fin de la saison (sauf mouvement plus récent)
+      else if (e.kind === 'arrive' && !lineup[e.pid] && elig(e.pid)) lv[e.pid] = 'CHL';   // admissible reçu : déjà dans son équipe junior
       else if (e.kind === 'arrive' && !lineup[e.pid]) {
         var c = CI.bySeason[e.pid + '|' + s];
         if (!c) return;                                  // reçu sans contrat : groupe Droits (plus bas)
         if (c.c.contract_type === 'one_way') lv[e.pid] = 'NHL';
-        else lv[e.pid] = !rosterFull(e.on, e.pid) ? 'NHL' : (c.v.level === 'JUNIOR' ? 'CHL' : 'AHL');
+        else lv[e.pid] = !rosterFull(e.on, e.pid) ? 'NHL' : 'AHL';
       }
     });
     var out = [];
@@ -373,7 +377,7 @@
       if (st.length && st.every(function (x) { return x.departed_on && x.departed_on <= d; })) return;   // parti à la date
       var e = CI.bySeason[k], p = S.P[pid] || {}, grp = p.position_group || 'F';
       var tier = now[pid] === 'NHL' ? 1 : e.c.contract_type === 'one_way' ? 2 : 3;
-      var junior = e.c.event_type === 'entry_level' && (now[pid] === 'CHL' || now[pid] == null || now[pid] === 'RIGHTS');
+      var junior = chlEligible(CI, pid, nxt);            // admissible : peut gagner une place LNH, sinon LCH (Gabriel, 2026-11-30)
       cand.push({ pid: pid, grp: grp, tier: tier, rank: rankRating(RI, pid, cur), junior: junior, e: e });
     });
     cand.sort(function (a, b) { return a.tier - b.tier || (b.rank == null ? -1 : a.rank == null ? 1 : b.rank - a.rank) || a.pid - b.pid; });
@@ -412,6 +416,7 @@
     });
     return t;
   }
+  function chlEligible(CI, pid, s) { var e = CI.bySeason[pid + '|' + s]; return !!(e && (e.v.chl_eligible === true || e.v.chl_eligible === 1)); }
   // rows : lignes de levelsAt ou de projection ; s : saison de la masse
   function summary(S, rows, s) {
     var cnt = { NHL: { S: 0, G: 0 }, AHL: { S: 0, G: 0 }, CHL: { S: 0, G: 0 } }, pay = { S: 0, G: 0 };
@@ -423,7 +428,8 @@
       else if (r.ctype === 'one_way') pay[k] += Math.max(0, (r.aav || 0) - ex);   // enfoui : AAV − exemption LAH ; deux volets : 0
     });
     var dead = retainedFor(S, s);
-    return { count: cnt, payroll: { S: pay.S, G: pay.G, dead: dead, total: pay.S + pay.G + dead }, cap: cap };
+    var n50 = cnt.NHL.S + cnt.NHL.G + cnt.AHL.S + cnt.AHL.G;   // limite de 50 : LCH et Droits exclus
+    return { count: cnt, payroll: { S: pay.S, G: pay.G, dead: dead, total: pay.S + pay.G + dead }, cap: cap, limit: { n: n50, max: CONTRACT_MAX, over: Math.max(0, n50 - CONTRACT_MAX) } };
   }
 
   // ---------- Match d'ouverture ----------
@@ -490,7 +496,7 @@
     return { start: start, s0: S0, seasons: seasons, grid: grid, caps: caps, dead: seasons.map(function (y) { return retainedFor(S, y); }) };
   }
 
-  var api = { ROSTER_MAX: ROSTER_MAX, ROSTER_MIN: ROSTER_MIN, POS: POS, seasonOf: seasonOf, scope: scope, defaultDate: defaultDate, positionAt: positionAt,
+  var api = { CONTRACT_MAX: CONTRACT_MAX, chlEligible: chlEligible, ROSTER_MAX: ROSTER_MAX, ROSTER_MIN: ROSTER_MIN, POS: POS, seasonOf: seasonOf, scope: scope, defaultDate: defaultDate, positionAt: positionAt,
               ratingsIndex: ratingsIndex, ratingFor: ratingFor, contractIndex: contractIndex, rightsYears: rightsYears, injuredAt: injuredAt,
               autoMode: autoMode, levelsAt: levelsAt, projection: projection, projectionChain: projectionChain, summary: summary, opening: opening, ratingParams: ratingParams,
               capRow: capRow, retainedFor: retainedFor, contractGrid: contractGrid };
@@ -641,14 +647,17 @@
     function chip(r, dd) {
       var moved = !!state.sec[r.pid] && !!r.sec, name = r.name || short(r);
       var oaT = r.oa_from === 'prev_end' ? t('an.oa_prev_end', [sl(dd.season - 1), sl(dd.season)]) : r.oa_from === 'prev_start' ? t('an.oa_prev_start', [sl(dd.season - 1), sl(dd.season)]) : t('pre.col_oa');
-      var fl = '';
+      // Variante A (2026-11-30) : « Non signé » et « poste secondaire » ne sont lus que par les lecteurs d'écran (.vh) ;
+      // la rangée de bande dit déjà « Non signés », le contour tireté (li.sec) et le bouton ⇄ enfoncé marquent le poste secondaire.
+      var mv = moved ? '<span class="ae-moved vh">' + esc(t('an.dp.sec_moved')) + '</span>' : '', rights = r.level === 'RIGHTS';
+      var fl = rights ? '<span class="vh">' + esc(t('an.unsigned')) + '</span>' + mv : '';
       if (r.injured) fl += '<span class="ae-inj" title="' + esc(t('an.injured')) + '">' + IC.inj + '<span class="vh">' + esc(t('an.injured')) + '</span></span>';
-      if (r.level === 'RIGHTS' && r.rights) fl += '<span class="ae-rt" data-y="' + r.rights + '" title="' + esc(pl('an.rights_tip', r.rights, [r.rights, dd.season + r.rights])) + '">' + esc(pl('an.rights', r.rights, [r.rights])) + '</span>';
+      if (rights && r.rights) fl += '<span class="ae-rt" data-y="' + r.rights + '" title="' + esc(pl('an.rights_tip', r.rights, [r.rights, dd.season + r.rights])) + '">' + esc(pl('an.rights', r.rights, [r.rights])) + '</span>';
       if (r.sec) { var tip = moved ? t('an.dp.sec_back', [name, pcl(r.pos)]) : t('an.dp.sec_to', [name, pcl(r.sec)]);
         fl += '<button type="button" class="ae-secb" data-sec-pid="' + r.pid + '" aria-pressed="' + moved + '" aria-label="' + esc(tip) + '" title="' + esc(tip) + '">' + IC.swap + esc(pc(moved ? r.pos : r.sec)) + '</button>'; }
-      return '<li class="ae-dp' + (r.injured ? ' inj' : '') + '" data-pid="' + r.pid + '"><span class="lv-bar" aria-hidden="true"></span><span class="nm" title="' + esc(name) + '">' + esc(short(r)) + '</span>' +
+      return '<li class="ae-dp' + (r.injured ? ' inj' : '') + (moved ? ' sec' : '') + '" data-pid="' + r.pid + '"><span class="lv-bar" aria-hidden="true"></span><span class="nm" title="' + esc(name) + '">' + esc(short(r)) + '</span>' +
         '<span class="oa' + (r.oa_from && r.oa_from !== 'season' ? ' prev' : '') + '" title="' + esc(oaT) + '">' + (r.oa == null ? '—' : esc(r.oa)) + '</span>' +
-        '<span class="sal">' + (r.level === 'RIGHTS' ? esc(t('an.unsigned')) : esc(money(r.aav))) + (moved ? ' <span class="ae-moved" title="' + esc(t('an.dp.sec_moved')) + '">' + esc(t('an.dp.sec_moved', true)) + '</span>' : '') + '</span><span class="fl">' + fl + '</span></li>';
+        (rights ? '' : '<span class="sal">' + esc(money(r.aav)) + (moved ? ' ' + mv : '') + '</span>') + '<span class="fl">' + fl + '</span></li>';
     }
     function depthView() {
       var dd = depthData(), h = '';
@@ -665,16 +674,22 @@
       }).join('');
       h += '<div class="ae-dc-wrap"><table class="ae-dc" data-season="' + dd.season + '">' + th + body + '</table></div>';
       h += '<p class="ae-legend">' + LV.map(function (l) { return '<span class="lv-' + l + '"><i class="sw lv-bar"></i>' + esc(lvName(l)) + '</span>'; }).join('') +
-        '<span>' + IC.inj + esc(t('an.injured')) + '</span><span><i style="font-style:italic">88</i> ' + esc(t('an.dp.legend_oa')) + '</span><span>' + IC.swap + esc(t('an.dp.legend_sec')) + '</span></p>';
+        '<span>' + IC.inj + esc(t('an.injured')) + '</span><span><i style="font-style:italic">88</i> ' + esc(t('an.dp.legend_oa')) + '</span><span>' + IC.swap + esc(t('an.dp.legend_sec')) + '</span><span><i class="ae-sw-sec" aria-hidden="true"></i>' + esc(t('an.dp.sec_moved')) + '</span></p>';
       if (dd.proj) h += note(t('an.dp.proj_note', [sl(dd.season)]));
       return h + depthSummary(dd);
+    }
+    // limite de 50 contrats par saison (LNH + LAH, LCH exclus) : compte et avertissement seulement (Gabriel, 2026-11-30)
+    function limitLine(L) {
+      if (!L) return '';
+      return '<p class="ae-limit' + (L.over ? ' ae-bad' : '') + '" data-limit="' + L.n + '" title="' + esc(t('an.ct.limit_hint')) + '">' + esc(t('an.ct.limit_count', [L.n])) +
+        (L.over ? ' ' + IC.warnS + ' <span>' + esc(pl('an.ct.over_limit', L.over, [L.over])) + '</span>' : '') + '</p>';
     }
     function depthSummary(dd) {
       var c = dd.sum.count, p = dd.sum.payroll, cap = dd.sum.cap, tot = function (l) { return c[l].S + c[l].G; };
       var cnt = '<section aria-labelledby="h-cnt" data-sum="count"><h3 id="h-cnt">' + esc(t('an.dp.contracts')) + '</h3><table class="ae-mini"><thead><tr><th scope="col"><span class="vh">' + esc(t('ui.player')) + '</span></th>' +
         LV3.map(function (l) { return '<th scope="col">' + esc(lvName(l)) + '</th>'; }).join('') + '</tr></thead><tbody>' +
         [['S', 'hist.skaters'], ['G', 'hist.goalies']].map(function (k) { return '<tr><th scope="row">' + esc(t(k[1])) + '</th>' + LV3.map(function (l) { return '<td class="ro">' + c[l][k[0]] + '</td>'; }).join('') + '</tr>'; }).join('') +
-        '<tr class="tot"><th scope="row">' + esc(t('ui.total')) + '</th>' + LV3.map(function (l) { return '<td class="ro">' + tot(l) + '</td>'; }).join('') + '</tr></tbody></table></section>';
+        '<tr class="tot"><th scope="row">' + esc(t('ui.total')) + '</th>' + LV3.map(function (l) { return '<td class="ro">' + tot(l) + '</td>'; }).join('') + '</tr></tbody></table>' + limitLine(dd.sum.limit) + '</section>';
       var pay = '<section aria-labelledby="h-pay" data-sum="payroll"><h3 id="h-pay">' + esc(t('an.payroll')) + ' (' + esc(sl(dd.season)) + ')</h3><table class="ae-mini"><tbody>' +
         [['hist.skaters', p.S], ['hist.goalies', p.G], ['an.dead', p.dead]].map(function (k) { return '<tr><th scope="row">' + esc(t(k[0])) + '</th><td class="ro">' + esc(m1(k[1])) + '</td></tr>'; }).join('') +
         '<tr class="tot"><th scope="row">' + esc(t('ui.total')) + '</th><td class="ro" data-total="' + p.total + '">' + esc(m1(p.total)) + '</td></tr></tbody></table></section>';
@@ -804,6 +819,7 @@
           ['', t('an.ct.vs_floor'), function (b) { if (b.floor == null) return cell('—'); var d = b.pay - b.floor; return cell('<span class="' + (d < 0 ? 'ae-warn' : '') + '">' + (d > 0 ? '+' : '') + esc(sgnM(d)) + '</span>'); }, 'vs_floor']])
         .concat(LV3.map(function (l, i) { return [i === 0 ? 'sp' : '', t('an.ct.n_of', [lvName(l)]), function (b) { return cell(b.n[l] || 0); }, 'n_' + l]; }))
         .concat([['k', t('an.ct.n_total'), function (b) { return cell(b.n.NHL + b.n.AHL + b.n.CHL); }, 'n_total']])
+        .concat([['', t('an.ct.n_limit'), function (b) { var n = b.n.NHL + b.n.AHL, o = n > FR.CONTRACT_MAX; return cell('<span class="' + (o ? 'ae-bad' : '') + '" title="' + esc(t('an.ct.limit_hint')) + '">' + n + ' / ' + FR.CONTRACT_MAX + (o ? ' ' + IC.warnS : '') + '</span>'); }, 'n_limit']])
         .concat(POS.map(function (p, i) { return [i === 0 ? 'sp' : '', t('an.ct.n_of', [pc(p)]), function (b) { return cell(b.np[p] || 0); }, 'n_' + p]; }));
       h += '<section class="ae-sec" aria-labelledby="h-bilan"><h3 class="ae-h" id="h-bilan">' + esc(t('an.ct.sum')) + '<span class="sub">' + esc(chartTitle(B)) + '</span></h3>' + chart(B) +
         '<div class="ft-scroll ae-hsync" style="max-height:none" tabindex="0" role="region" aria-labelledby="h-bilan"><table class="ft-stats ae-ct sum">' + col + '<thead><tr><th scope="col"><span class="vh">' + esc(t('an.ct.sum')) + '</span> ' + esc(t('an.musd', [''])).trim() + '</th>' + C.seasons.map(function (s) { return '<th scope="col">' + sl(s) + '</th>'; }).join('') + '</tr></thead><tbody>' +

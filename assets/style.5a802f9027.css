@@ -1271,15 +1271,24 @@ table.ae-dc tbody:first-of-type tr.band th{border-top:0}
 table.ae-dc td{vertical-align:top;padding:var(--sp-1);border-bottom:0}
 table.ae-dc ol{display:grid;gap:3px;margin:0;padding:0;list-style:none}
 table.ae-dc td.none{color:var(--muted);text-align:center;font-size:var(--fs-1);padding:var(--sp-2)}
-/* Hauteur fixe (2026-11-30) : toutes les tuiles font 46 px, avec ou sans marques (⇄, droits, blessé, « poste 2 ») ; la 2e rangée a la hauteur du bouton ⇄. */
-.ae-dp{position:relative;box-sizing:border-box;height:46px;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:18px 20px;grid-template-areas:"nm oa" "sal fl";gap:2px 6px;align-items:center;padding:3px 6px 3px 10px;border-radius:var(--r-1);background:var(--lvb);box-shadow:inset 0 0 0 1px var(--line);line-height:1.3}
+/* Hauteur fixe (2026-11-30) : toutes les tuiles font 46 px, avec ou sans marques (⇄, droits, blessé, poste secondaire).
+   Variante A (2026-11-30, maquette docs/maquettes/analyse_effectif_tuiles.html approuvée) : deux rangées flex indépendantes
+   (nom + cote ; salaire + marques), coupées par ::after ; la largeur des marques ne retire plus de place au nom.
+   Droits : pas de salaire (« Non signé » réservé aux lecteurs d'écran, la bande le dit), la pastille d'années ouvre la rangée 2, ⇄ à droite.
+   Poste secondaire : contour tireté neutre (--muted, jamais une couleur d'équipe ni de statut) + bouton ⇄ enfoncé ; la mention est en .vh. */
+.ae-dp{position:relative;box-sizing:border-box;height:46px;display:flex;flex-wrap:wrap;align-content:center;column-gap:4px;row-gap:0;padding:3px 6px 3px 10px;border-radius:var(--r-1);background:var(--lvb);box-shadow:inset 0 0 0 1px var(--line);line-height:1.3}
+.ae-dp::after{content:"";order:2;flex-basis:100%;height:0}
 .ae-dp>.lv-bar{position:absolute;left:0;top:0;bottom:0;width:3px;border-radius:var(--r-1) 0 0 var(--r-1)}
 .lv-RIGHTS .ae-dp{background:transparent;box-shadow:inset 0 0 0 1px var(--line-strong)}
-.ae-dp .nm{grid-area:nm;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--w-semi)}
-.ae-dp .oa{grid-area:oa;font-weight:var(--w-bold);text-align:right}
+.ae-dp .nm{order:1;flex:1 1 0;min-width:0;height:18px;line-height:18px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--w-semi)}
+.ae-dp .oa{order:1;flex:none;height:18px;line-height:18px;font-weight:var(--w-bold);text-align:right}
 .ae-dp .oa.prev{font-weight:var(--w-semi);font-style:italic;color:var(--muted)}
-.ae-dp .sal{grid-area:sal;min-width:0;font-size:var(--fs-1);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.ae-dp .fl{grid-area:fl;display:flex;gap:3px;align-items:center;justify-content:flex-end;height:20px}
+.ae-dp .sal{order:3;flex:1 1 0;min-width:0;height:20px;line-height:20px;font-size:var(--fs-1);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ae-dp .fl{order:3;flex:none;display:flex;gap:3px;align-items:center;justify-content:flex-end;height:20px}
+.lv-RIGHTS .ae-dp .fl{flex:1 1 0;min-width:0;justify-content:flex-start}
+.lv-RIGHTS .ae-dp .ae-secb{margin-left:auto}
+.ae-dp.sec{outline:1.5px dashed var(--muted);outline-offset:-1.5px}
+.ae-sw-sec{display:inline-block;width:18px;height:12px;border-radius:2px;outline:1.5px dashed var(--muted);outline-offset:-1.5px}
 .ae-inj{display:inline-flex;align-items:center;color:var(--st-err)}
 .ae-inj svg{width:13px;height:13px}
 .ae-dp.inj .nm{text-decoration:none}
@@ -1290,7 +1299,6 @@ table.ae-dc td.none{color:var(--muted);text-align:center;font-size:var(--fs-1);p
 .ae-secb:hover{color:var(--fg);border-color:var(--fg)}
 .ae-secb[aria-pressed=true]{color:var(--ink1);border-color:var(--ink1);background:var(--tint1)}
 .ae-secb:focus-visible{outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo)}
-.ae-moved{font-size:11px;color:var(--ink1);font-weight:var(--w-semi)}
 .ae-legend{display:flex;flex-wrap:wrap;gap:4px var(--sp-4);align-items:center;margin:var(--sp-2) 0 0;font-size:var(--fs-1);color:var(--muted)}
 .ae-legend>span{display:inline-flex;align-items:center;gap:6px}
 .ae-legend .sw{display:inline-block;width:4px;height:14px;border-radius:1px}
@@ -1381,3 +1389,6 @@ table.ae-ct.sum tbody tr.part>td{color:var(--ink2);font-weight:var(--w-semi)}
 
 table.ae-ct td.ae-none{color:var(--muted)}
 /* ===== fin de l'Analyse de l'effectif ===== */
+/* Analyse de l'effectif : compte de la limite de 50 contrats sous la Hiérarchie (2026-11-30) */
+.ae-limit { margin: .4rem 0 0; font-size: .9em; color: var(--muted); }
+.ae-limit.ae-bad { color: var(--st-err-ink); font-weight: 600; }

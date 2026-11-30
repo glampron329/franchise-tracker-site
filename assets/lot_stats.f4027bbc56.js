@@ -212,13 +212,17 @@
 
   function cellSel(r, c) { return '.cell[data-r="' + r + '"][data-c="' + String(c).replace(/"/g, '\\"') + '"]'; }
   // valeur affichée au dernier dessin : sert à savoir si la case a vraiment été modifiée
+  // case à cocher de la grille : valeur « 1 » (cochée) ou « » (vide), comparée à son état au dernier dessin (defaultChecked)
+  function isChk(el) { return el.tagName === 'INPUT' && el.type === 'checkbox'; }
+  function valueOf(el) { return isChk(el) ? (el.checked ? '1' : '') : el.value; }
   function committed(el) {
+    if (isChk(el)) return el.defaultChecked ? '1' : '';
     if (el.tagName === 'SELECT') { for (var i = 0; i < el.options.length; i++) if (el.options[i].defaultSelected) return el.options[i].value; return el.options.length ? el.options[0].value : ''; }
     if (el.dataset && el.dataset.giRaw !== undefined) return el.dataset.giRaw;   // texte refusé remis dans la case : déjà traité, pas « en cours de frappe »
     return el.defaultValue;
   }
-  function dirty(el) { return !C.same(el.value, committed(el)); }
-  function markCommitted(el) { if (el.tagName === 'SELECT') { for (var i = 0; i < el.options.length; i++) el.options[i].defaultSelected = el.options[i].selected; } else el.defaultValue = el.value; }
+  function dirty(el) { return !C.same(valueOf(el), committed(el)); }
+  function markCommitted(el) { if (isChk(el)) { el.defaultChecked = el.checked; return; } if (el.tagName === 'SELECT') { for (var i = 0; i < el.options.length; i++) el.options[i].defaultSelected = el.options[i].selected; } else el.defaultValue = el.value; }
 
   var IC = {
     warn: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 1.5 15.2 14H.8L8 1.5Zm-.8 4.3v4.4h1.6V5.8H7.2Zm0 5.6v1.6h1.6v-1.6H7.2Z"/></svg>',
@@ -279,7 +283,7 @@
     function commit(el) {
       if (!dirty(el)) return null;
       checkApp(); var before = snap();
-      return write(el, +el.dataset.r, el.dataset.c, el.value, before);
+      return write(el, +el.dataset.r, el.dataset.c, valueOf(el), before);
     }
 
     on(rootEl, 'change', function (e) {
@@ -367,8 +371,8 @@
         var i = key.indexOf('|'), r = key.slice(0, i), c = key.slice(i + 1), el = rootEl.querySelector(cellSel(r, c)), x = m[key]; if (!el) return;
         var td = el.closest ? (el.closest('td,.lcell') || el.parentNode) : null,   // case de tableau, ou étiquette d'un champ (carte d'échange)
            id = 'gi-tip-' + r + '-' + String(c).replace(/[^\w-]/g, '_');
-        if (el.tagName !== 'SELECT' && el.dataset.giRaw === undefined && el.value !== x.raw && el.value === el.defaultValue) el.value = x.raw;   // case fraîchement dessinée : on remet le texte tapé
-        if (el.tagName !== 'SELECT' && el.value === x.raw) el.dataset.giRaw = x.raw;
+        if (el.tagName !== 'SELECT' && !isChk(el) && el.dataset.giRaw === undefined && el.value !== x.raw && el.value === el.defaultValue) el.value = x.raw;   // case fraîchement dessinée : on remet le texte tapé
+        if (el.tagName !== 'SELECT' && !isChk(el) && el.value === x.raw) el.dataset.giRaw = x.raw;
         el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', id);
         if (!td || td.querySelector('.gi-tip')) return;
         td.classList.add('err', 'rej'); if (td.tagName !== 'TD') td.classList.add('gi-host');

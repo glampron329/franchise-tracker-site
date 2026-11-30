@@ -414,6 +414,7 @@
 ;/* Événements de la saison : règles de validation et valeurs calculées (sans interface, testable avec Node). */
 (function (root) {
   var HO = root.FTHOMO || (typeof require !== 'undefined' ? require('../connect/homonym_ui.js') : null);   // joueurs homonymes
+  var ST = root.FTSTATS || (typeof require !== 'undefined' ? require('../connect/ft_stats.js') : null);   // âge au 31 décembre (ageAtDec31)
   var POS = ['C', 'LW', 'RW', 'LD', 'RD', 'G'];
   // types de joueur par groupe de poste (mêmes listes que l'entrée des joueurs repêchés) et clé de libellé
   var PTYPES = { F: ['Power Forward', '2 Way Forward', 'Grinder', 'Sniper', 'Playmaker', 'Enforcer'], D: ['Enforcer', '2 Way Defenseman', 'Offensive Defenseman', 'Defensive Defenseman'], G: ['Butterfly', 'Hybrid', 'Stand-up'] };
@@ -427,6 +428,9 @@
   var EVENTS = ['entry_level', 'rfa_extension', 'ufa_extension', 'free_agent', 'acquired', 'traded_for', 'buy_out', 'release'];
   var NO_TERMS = ['buy_out', 'release'];                     // rachat et libération : pas de type, de nombre d'années, de première saison, de salaire ni de clause
   var ACTIVE_ONLY = ['rfa_extension', 'ufa_extension', 'buy_out', 'release'];   // événements qui visent un joueur déjà avec l'équipe
+  // case « Contrat LCH » permise seulement pour ces types (même liste que ft_private.chl_contract_allowed, migration 103 ; acquired :
+  // joueur de l'effectif de départ, décision du 2026-11-30) et seulement sur un contrat à deux volets : un volet ou type vide → val.chl_one_way
+  var CHL_TYPES = ['entry_level', 'traded_for', 'acquired'], CHL_AGE = 20, MAX_CONTRACTS = 50;
   var NTC_N = [4, 8, 10, 12, 16, 20, 24, 29];
   // clauses possibles pour chaque année d'un contrat à un volet : NMC, NTC, M-NTC-n, et les combinaisons NMC | M-NTC-n
   var CLAUSES = ['NMC', 'NTC'].concat(NTC_N.map(function (n) { return 'M-NTC-' + n; })).concat(NTC_N.map(function (n) { return 'NMC | M-NTC-' + n; }));
@@ -434,6 +438,7 @@
   function seasonOf(d) { var y = +d.slice(0, 4), m = +d.slice(5, 7); return m >= 7 ? y : y - 1; }
   function num(v) { return v === null || v === undefined || v === '' || isNaN(v) ? null : +v; }
   function A(c, level, k, p) { return { c: c, level: level, k: k, p: p || [] }; }
+  function sl(y) { return y + '-' + String((y + 1) % 100).padStart(2, '0'); }
   function addDays(d, n) { var t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
 
   // ---- mouvements et blessures ----
@@ -466,7 +471,38 @@
       }
     }
     if (isDate(r.date) && ctx.currentSeason !== undefined && Math.abs(seasonOf(r.date) - ctx.currentSeason) > 1) out.push(A('date', 'warn', 'val.date_far'));
+    // rappel ou blessure d'un joueur actuellement en LCH (inChlAt) : avertissement seulement, le mouvement reste possible (décision du 2026-11-30)
+    // (un admissible aligné en LNH dès l'ouverture n'est pas en LCH : pas d'avertissement)
+    if ((r.move === 'call_up' || r.move === 'injury') && r.pid && isDate(r.date) && ctx.inChl && ctx.inChl(r.pid, r.date, r.id)) out.push(A('pid', 'warn', 'val.chl_recall'));
     return out;
+  }
+  // ---- LCH (migration 103) ----
+  // admissible à la LCH la saison A : case cochée, naissance connue, moins de 20 ans au 31 décembre A (copie de ft_private.chl_eligible,
+  // utilisée seulement pour les contrats saisis et pas encore envoyés ; les contrats enregistrés : clé chl des données, v_contract_year_level)
+  function chlEligible(chl, birth, season) { var a = ST.ageAtDec31(birth, season); return !!chl && a !== null && a < CHL_AGE; }
+  // joueur en LCH à une date d (mêmes règles que analysis/roster_core.js:levelsAt) : admissible pour la saison S de la date (seasons : ses
+  // saisons admissibles) ; point de départ de la saison : LNH s'il est dans l'alignement de S (lineup : ses saisons dans role_assignment,
+  // clé lineup des données), sinon LCH ; puis, parmi ses rappels (call_up) et cessions (send_down) de S datés strictement avant d, le
+  // plus récent décide (rappel : LNH ; cession : LCH jusqu'à la fin de la saison, sauf rappel plus récent).
+  function inChlAt(seasons, moves, pid, d, selfId, lineup) {
+    if (!isDate(d)) return false; var S = seasonOf(d); if ((seasons || []).indexOf(S) < 0) return false;
+    var last = null;
+    (moves || []).forEach(function (m) { if (m.pid !== pid || (selfId != null && m.id === selfId) || !isDate(m.date) || m.date >= d || seasonOf(m.date) !== S || (m.move !== 'call_up' && m.move !== 'send_down')) return; if (!last || m.date >= last.date) last = m; });
+    return last ? last.move === 'send_down' : (lineup || []).indexOf(S) < 0;
+  }
+  // limite de 50 contrats pour la saison S : définition de référence analysis/roster_core.js:summary().limit (contrats des joueurs au
+  // niveau LNH ou LAH ; LCH et Droits exclus). Ici, à la saisie : contrats avec termes dont la 1re saison est S ou avant et qui sont
+  // encore en vigueur à la date de référence ref (fin, bornée au départ, le ref ou après ; ref = 1er juillet de S par défaut) ;
+  // un joueur admissible (o.chl : ses saisons admissibles) n'est exclu que s'il est EN LCH à ref selon inChlAt (o.pid, opts.moves :
+  // rappels et cessions, saisis compris ; opts.lineup : { joueur: [saisons alignées] }) ; un joueur compte une fois (key).
+  // list : [{ key, pid, first, years, end, chl }]. Renvoie { n, keys }.
+  function contractsIn(list, S, ref, opts) {
+    ref = ref || S + '-07-01'; opts = opts || {}; var keys = {}, n = 0, lu = opts.lineup || {};
+    (list || []).forEach(function (o) { var f = num(o.first), y = num(o.years); if (f === null || y === null || y < 1 || f > S) return;
+      var end = o.end || (f + y) + '-06-30'; if (end < ref || keys[o.key]) return;
+      if ((o.chl || []).indexOf(S) >= 0 && inChlAt(o.chl, o.pid != null ? opts.moves : [], o.pid, ref, null, o.pid != null ? lu[String(o.pid)] : null)) return;
+      keys[o.key] = 1; n++; });
+    return { n: n, keys: keys };
   }
 
   // ---- contrats ----
@@ -482,6 +518,16 @@
     if (!r.event) out.push(A('event', 'err', 'val.required'));
     // joueur déjà avec l'équipe à la date : prolongations, rachat et libération
     if (r.pid && isDate(r.date) && ACTIVE_ONLY.indexOf(r.event) >= 0 && ctx.stints && !activeAt(ctx.stints, r.pid, r.date)) out.push(A('pid', 'err', 'val.player_not_active'));
+    // case « Contrat LCH » : permise pour un contrat d'entrée, un joueur reçu par transaction ou de l'effectif de départ, jamais sur un
+    // contrat à un volet ni sans type « un ou deux volets » (sinon refusée par ft_save_contracts, 23514)
+    var chl = !!r.chl && r.chl !== '0';
+    if (chl && r.event && CHL_TYPES.indexOf(r.event) < 0) out.push(A('chl', 'err', 'val.chl_type'));
+    else if (chl && r.event && NO_TERMS.indexOf(r.event) < 0 && r.ctype !== 'two_way') out.push(A('chl', 'err', 'val.chl_one_way'));
+    else if (chl && (r.np || (r.pid && ctx.birthOf))) {
+      var birth = r.np ? r.np.birth : ctx.birthOf(r.pid);
+      if (!birth || !isDate(birth)) out.push(A('chl', 'warn', 'val.chl_no_birth'));
+      else if (first !== null && ST.ageAtDec31(birth, first) >= CHL_AGE) out.push(A('chl', 'warn', 'val.chl_too_old', [CHL_AGE, first]));
+    }
     if (!terms) {
       ['ctype', 'years', 'first', 'aav'].forEach(function (c) { if (r[c] !== '' && r[c] != null) out.push(A(c, 'err', 'val.not_applicable')); });
       return out;
@@ -510,6 +556,14 @@
       var others = ctx.contractsOf(r.pid, r.id), start = first + '-07-01';
       var overlap = others.filter(function (o) { return o.end && o.end >= addDays(start, 1) && o.start && o.start < start; });
       if (r.event.indexOf('extension') < 0 && r.event && overlap.length && r.event !== 'traded_for' && r.event !== 'acquired') out.push(A('pid', 'warn', 'val.contract_overlap'));
+    }
+    // limite de 50 contrats par saison (LNH + LAH, LCH exclus ; contractsIn, référence roster_core.js:summary) : avertissement à la saisie (r.entered), pour la 1re saison du contrat qui dépasse
+    if (r.entered && ctx.countIn && first !== null && years !== null && years >= 1 && years <= 8) {
+      var key = r.pid != null && r.pid !== '' ? 'p' + r.pid : String(r.id), ds = isDate(r.date) ? seasonOf(r.date) : null;
+      for (var S = first; S < first + years; S++) {
+        var ref = S === ds && r.date > S + '-07-01' ? r.date : S + '-07-01', cn = ctx.countIn(S, ref);
+        if (cn.keys[key] && cn.n > MAX_CONTRACTS) { out.push(A('first', 'warn', 'val.contracts_over_50', [sl(S), cn.n])); break; }
+      }
     }
     return out;
   }
@@ -600,7 +654,7 @@
     return out;
   }
 
-  var api = { PTYPES: PTYPES, PTSLUG: PTSLUG, GROUP_OF: GROUP_OF, secondaryOptions: secondaryOptions, viaFrom: viaFrom, validateOffer: validateOffer, CLAUSES: CLAUSES, NO_TERMS: NO_TERMS, ACTIVE_ONLY: ACTIVE_ONLY, activeAt: activeAt, missedGames: missedGames, POS: POS, MOVES: MOVES, EVENTS: EVENTS, isDate: isDate, seasonOf: seasonOf, num: num, addDays: addDays, contractDerived: contractDerived,
+  var api = { CHL_TYPES: CHL_TYPES, MAX_CONTRACTS: MAX_CONTRACTS, chlEligible: chlEligible, inChlAt: inChlAt, contractsIn: contractsIn, PTYPES: PTYPES, PTSLUG: PTSLUG, GROUP_OF: GROUP_OF, secondaryOptions: secondaryOptions, viaFrom: viaFrom, validateOffer: validateOffer, CLAUSES: CLAUSES, NO_TERMS: NO_TERMS, ACTIVE_ONLY: ACTIVE_ONLY, activeAt: activeAt, missedGames: missedGames, POS: POS, MOVES: MOVES, EVENTS: EVENTS, isDate: isDate, seasonOf: seasonOf, num: num, addDays: addDays, contractDerived: contractDerived,
               validateMove: validateMove, validateContract: validateContract, tradeGroups: tradeGroups, validateTradeRow: validateTradeRow, validateTradeGroup: validateTradeGroup,
               validatePosChange: validatePosChange, validateNewPlayer: validateNewPlayer };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTV = api;
@@ -1743,13 +1797,17 @@
 
   function cellSel(r, c) { return '.cell[data-r="' + r + '"][data-c="' + String(c).replace(/"/g, '\\"') + '"]'; }
   // valeur affichée au dernier dessin : sert à savoir si la case a vraiment été modifiée
+  // case à cocher de la grille : valeur « 1 » (cochée) ou « » (vide), comparée à son état au dernier dessin (defaultChecked)
+  function isChk(el) { return el.tagName === 'INPUT' && el.type === 'checkbox'; }
+  function valueOf(el) { return isChk(el) ? (el.checked ? '1' : '') : el.value; }
   function committed(el) {
+    if (isChk(el)) return el.defaultChecked ? '1' : '';
     if (el.tagName === 'SELECT') { for (var i = 0; i < el.options.length; i++) if (el.options[i].defaultSelected) return el.options[i].value; return el.options.length ? el.options[0].value : ''; }
     if (el.dataset && el.dataset.giRaw !== undefined) return el.dataset.giRaw;   // texte refusé remis dans la case : déjà traité, pas « en cours de frappe »
     return el.defaultValue;
   }
-  function dirty(el) { return !C.same(el.value, committed(el)); }
-  function markCommitted(el) { if (el.tagName === 'SELECT') { for (var i = 0; i < el.options.length; i++) el.options[i].defaultSelected = el.options[i].selected; } else el.defaultValue = el.value; }
+  function dirty(el) { return !C.same(valueOf(el), committed(el)); }
+  function markCommitted(el) { if (isChk(el)) { el.defaultChecked = el.checked; return; } if (el.tagName === 'SELECT') { for (var i = 0; i < el.options.length; i++) el.options[i].defaultSelected = el.options[i].selected; } else el.defaultValue = el.value; }
 
   var IC = {
     warn: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 1.5 15.2 14H.8L8 1.5Zm-.8 4.3v4.4h1.6V5.8H7.2Zm0 5.6v1.6h1.6v-1.6H7.2Z"/></svg>',
@@ -1810,7 +1868,7 @@
     function commit(el) {
       if (!dirty(el)) return null;
       checkApp(); var before = snap();
-      return write(el, +el.dataset.r, el.dataset.c, el.value, before);
+      return write(el, +el.dataset.r, el.dataset.c, valueOf(el), before);
     }
 
     on(rootEl, 'change', function (e) {
@@ -1898,8 +1956,8 @@
         var i = key.indexOf('|'), r = key.slice(0, i), c = key.slice(i + 1), el = rootEl.querySelector(cellSel(r, c)), x = m[key]; if (!el) return;
         var td = el.closest ? (el.closest('td,.lcell') || el.parentNode) : null,   // case de tableau, ou étiquette d'un champ (carte d'échange)
            id = 'gi-tip-' + r + '-' + String(c).replace(/[^\w-]/g, '_');
-        if (el.tagName !== 'SELECT' && el.dataset.giRaw === undefined && el.value !== x.raw && el.value === el.defaultValue) el.value = x.raw;   // case fraîchement dessinée : on remet le texte tapé
-        if (el.tagName !== 'SELECT' && el.value === x.raw) el.dataset.giRaw = x.raw;
+        if (el.tagName !== 'SELECT' && !isChk(el) && el.dataset.giRaw === undefined && el.value !== x.raw && el.value === el.defaultValue) el.value = x.raw;   // case fraîchement dessinée : on remet le texte tapé
+        if (el.tagName !== 'SELECT' && !isChk(el) && el.value === x.raw) el.dataset.giRaw = x.raw;
         el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', id);
         if (!td || td.querySelector('.gi-tip')) return;
         td.classList.add('err', 'rej'); if (td.tagName !== 'TD') td.classList.add('gi-host');
