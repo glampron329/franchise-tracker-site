@@ -1166,3 +1166,217 @@ table.rc-tt tbody tr:hover>*{background:transparent}
 /* ---------- 1.8 Écran étroit (900 px et moins : barre repliée, la page ne défile jamais à l'horizontale) ---------- */
 @media (max-width:900px){main.rc{padding:var(--sp-3) var(--sp-3) var(--sp-4)}.rc .fc-tools{margin:0 calc(-1 * var(--sp-3)) var(--sp-3);padding:var(--sp-2) var(--sp-3)}}
 @container (max-width:860px){.rc .fc-sel.era{min-width:220px}.rc-sep{display:none}}
+
+/* ===== Analyse de l'effectif (analysis.html : Match d'ouverture, Hiérarchie, Contrats ; analysis/analysis_ui.js) — maquette docs/maquettes/analyse_effectif.*, approuvée le 2026-11-30 =====
+   Couleurs de l'équipe : seulement --ink1, --ink2, --c1, --c2, --tint1. Jetons de niveau --lv-* (clair et sombre) : ni couleur d'équipe ni couleur de statut ;
+   le niveau n'est jamais porté par la couleur seule (rangée titrée, motif du filet, texte caché). Préfixe ae- (les noms .who, .rec, .bar sont déjà pris). */
+/* ---------- 1.1 Jetons de niveau (NOUVEAUX) : LNH, LAH, LCH ; Droits = sans teinte, contour pointillé ----------
+   Ni couleur d'équipe ni couleur de statut : bleu (LNH, comme l'Excel), violet (LAH ; le rouge de l'Excel se confondrait avec --st-err), sarcelle (LCH).
+   --lv-*     : filet et repère (3:1 et plus contre --panel, clair et sombre) ;
+   --lv-*-ink : texte du nom de niveau (4,5:1 et plus contre --panel et contre la teinte --lv-*-bg) ;
+   --lv-*-bg  : teinte de cellule (le texte posé dessus reste --fg, 12:1 et plus).
+   Le niveau n'est jamais porté par la couleur seule : rangée titrée (Hiérarchie), motif du filet (plein, rayé, pointillé) et texte caché (Contrats). */
+:root{
+  --lv-nhl:#2d62b0;--lv-nhl-ink:#1f4a8a;--lv-ahl:#7a4cb8;--lv-ahl-ink:#5e3596;--lv-chl:#167a80;--lv-chl-ink:#0f5f64;--lv-rt:var(--field-line);--lv-rt-ink:var(--muted);
+  --lv-nhl-bg:color-mix(in srgb,var(--lv-nhl) 9%,var(--panel));--lv-ahl-bg:color-mix(in srgb,var(--lv-ahl) 9%,var(--panel));--lv-chl-bg:color-mix(in srgb,var(--lv-chl) 9%,var(--panel))}
+:root[data-theme="dark"]{
+  --lv-nhl:#6f9fe6;--lv-nhl-ink:#9cc0f2;--lv-ahl:#a987e0;--lv-ahl-ink:#c6aef0;--lv-chl:#4fb8be;--lv-chl-ink:#86d3d7;
+  --lv-nhl-bg:color-mix(in srgb,var(--lv-nhl) 15%,var(--panel));--lv-ahl-bg:color-mix(in srgb,var(--lv-ahl) 15%,var(--panel));--lv-chl-bg:color-mix(in srgb,var(--lv-chl) 15%,var(--panel))}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --lv-nhl:#6f9fe6;--lv-nhl-ink:#9cc0f2;--lv-ahl:#a987e0;--lv-ahl-ink:#c6aef0;--lv-chl:#4fb8be;--lv-chl-ink:#86d3d7;
+  --lv-nhl-bg:color-mix(in srgb,var(--lv-nhl) 15%,var(--panel));--lv-ahl-bg:color-mix(in srgb,var(--lv-ahl) 15%,var(--panel));--lv-chl-bg:color-mix(in srgb,var(--lv-chl) 15%,var(--panel))}}
+.lv-NHL{--lv:var(--lv-nhl);--lvi:var(--lv-nhl-ink);--lvb:var(--lv-nhl-bg)}
+.lv-AHL{--lv:var(--lv-ahl);--lvi:var(--lv-ahl-ink);--lvb:var(--lv-ahl-bg)}
+.lv-CHL{--lv:var(--lv-chl);--lvi:var(--lv-chl-ink);--lvb:var(--lv-chl-bg)}
+.lv-RIGHTS{--lv:var(--lv-rt);--lvi:var(--lv-rt-ink);--lvb:var(--panel)}
+/* filet de niveau : plein (LNH), rayé (LAH), pointillé (LCH), tirets (Droits) : lisible sans la couleur */
+.lv-bar{background:var(--lv)}
+.lv-AHL .lv-bar,.lv-AHL.lv-bar{background:repeating-linear-gradient(180deg,var(--lv) 0 5px,transparent 5px 7px)}
+.lv-CHL .lv-bar,.lv-CHL.lv-bar{background:radial-gradient(circle,var(--lv) 1.3px,transparent 1.6px) 0 0/3px 5px repeat-y}
+.lv-RIGHTS .lv-bar,.lv-RIGHTS.lv-bar{background:repeating-linear-gradient(180deg,var(--lv) 0 3px,transparent 3px 6px)}
+
+/* ---------- 1.2 Page ---------- */
+main.ae{display:block;max-width:1500px;margin:0;padding:var(--sp-4) var(--sp-5) var(--sp-5);container-type:inline-size}
+.ae .fc-tools{margin-bottom:var(--sp-3)}
+.ae-sep{flex:none;align-self:stretch;width:1px;margin:2px 0;background:var(--line-strong)}
+.ae-date{font:inherit;font-size:var(--fs-2);height:34px;padding:0 8px;border:1px solid var(--field-line);border-radius:var(--r-2);background:var(--panel);color:var(--fg);font-variant-numeric:tabular-nums}
+.ae-datebox{display:flex;gap:6px;align-items:center}
+.ae-date{width:11ch;box-sizing:content-box}
+.ae-dlong{font-size:var(--fs-2);color:var(--fg);white-space:nowrap}
+.ae-date[aria-invalid=true]{border-color:var(--st-err);box-shadow:inset 0 0 0 1px var(--st-err)}
+.ae-derr{display:flex;gap:4px;align-items:center;font-size:var(--fs-1);color:var(--st-err-ink)}
+.ae-msg{margin:0 0 var(--sp-3)}
+.ae-msg .ic{width:16px;height:16px}
+.ae-sec{margin:var(--sp-4) 0 0}
+.ae-h{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px var(--sp-3);margin:0 0 var(--sp-2);font-size:var(--fs-3);font-weight:var(--w-bold);line-height:1.3}
+.ae-h .sub{font-size:var(--fs-2);font-weight:var(--w-reg);color:var(--muted)}
+.ae-ic{width:14px;height:14px;flex:none;vertical-align:-2px}
+
+/* ---------- 1.3 Match d'ouverture ----------
+   .ae-score (note d'équipe et notes F, D, G) ; .ae-op = alignement (gauche) + capitanat et réservistes (droite) ;
+   .ae-unit = une ligne ou une paire : étiquette et moyenne, puis une tuile .ae-slot par poste. Le numéro de chandail est l'élément fort de la page. */
+.ae-score{display:grid;grid-template-columns:minmax(220px,1.3fr) repeat(3,minmax(0,1fr));gap:0;margin:0 0 var(--sp-4);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-3);overflow:hidden}
+.ae-score>div{padding:var(--sp-3) var(--sp-4);min-width:0}
+.ae-score>div+div{border-left:1px solid var(--line)}
+.ae-score .k{margin:0;font-size:var(--fs-2);color:var(--muted)}
+.ae-score .v{margin:2px 0 0;font-size:var(--fs-4);font-weight:var(--w-bold);font-variant-numeric:tabular-nums;line-height:1.2}
+.ae-score .w{margin:2px 0 0;font-size:var(--fs-1);color:var(--muted)}
+.ae-score .team{box-shadow:inset 4px 0 0 var(--ink1)}
+.ae-score .team .k{color:var(--fg);font-weight:var(--w-semi)}
+.ae-score .team .v{font-size:var(--fs-5);color:var(--ink1)}
+.ae-score .meter{position:relative;height:6px;margin:8px 0 0;border-radius:3px;background:var(--panel-2);box-shadow:inset 0 0 0 1px var(--line)}
+.ae-score .meter>i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--c1);box-shadow:inset 0 0 0 1px var(--ink1)}
+.ae-score .na{color:var(--muted)}
+@container (max-width:760px){.ae-score{grid-template-columns:repeat(3,minmax(0,1fr))}.ae-score .team{grid-column:1/-1}.ae-score>div+div{border-left:0}.ae-score>div:nth-child(n+3){border-left:1px solid var(--line)}.ae-score>div:nth-child(n+2){border-top:1px solid var(--line)}}
+
+.ae-op{display:grid;grid-template-columns:minmax(0,1fr) minmax(240px,300px);gap:var(--sp-4);align-items:start}
+@container (max-width:980px){.ae-op{grid-template-columns:minmax(0,1fr)}}
+.ae-grp{margin:0 0 var(--sp-4);padding:var(--sp-3) var(--sp-3) var(--sp-2);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-3)}
+.ae-grp>.ae-h{margin-bottom:var(--sp-2)}
+.ae-grp .ae-h .score{margin-left:auto;font-size:var(--fs-2);font-weight:var(--w-semi);color:var(--muted)}
+.ae-grp .ae-h .score b{color:var(--fg);font-variant-numeric:tabular-nums}
+.ae-unit{display:grid;grid-template-columns:92px repeat(var(--n,3),minmax(0,1fr));gap:var(--sp-2);align-items:stretch;padding:var(--sp-1) 0}
+.ae-unit+.ae-unit{border-top:1px solid var(--line)}
+.ae-unit .lab{display:flex;flex-direction:column;justify-content:center;gap:0;padding-left:2px}
+.ae-unit .lab b{font-size:var(--fs-2)}
+.ae-unit .lab span{font-size:var(--fs-1);color:var(--muted);font-variant-numeric:tabular-nums}
+.ae-unit .lab span b{font-size:var(--fs-3);color:var(--fg)}
+.ae-slot{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:0 var(--sp-2);min-height:46px;padding:0 var(--sp-2) 0 0;border:1px solid var(--line);border-radius:var(--r-2);background:var(--panel)}
+.ae-slot .num{align-self:stretch;display:grid;place-items:center;border-right:1px solid var(--line);font-size:var(--fs-4);font-weight:var(--w-bold);color:var(--ink1);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.ae-slot .num.none{color:var(--muted);font-weight:var(--w-reg);font-size:var(--fs-2)}
+.ae-slot .pn{min-width:0;display:flex;flex-direction:column;line-height:1.25}
+.ae-slot .pn .pos{font-size:var(--fs-1);color:var(--muted);background:none;padding:0;font-weight:var(--w-reg)}
+.ae-slot .pn .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-2);font-weight:var(--w-semi)}
+.ae-slot .oa{font-size:var(--fs-3);font-weight:var(--w-bold);font-variant-numeric:tabular-nums}
+.ae-slot .oa.miss{display:inline-flex;align-items:center;gap:3px;color:var(--st-warn-ink);font-weight:var(--w-semi)}
+.ae-slot.miss{border-color:var(--st-warn);border-style:dashed}
+.ae-slot.empty{border-style:dashed;background:transparent;color:var(--muted);font-size:var(--fs-2);grid-template-columns:1fr;padding:0 var(--sp-3)}
+.ae-cap{display:inline-grid;place-items:center;width:18px;height:18px;margin-left:5px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--ink1);color:var(--ink1);font-size:11px;font-weight:var(--w-bold);vertical-align:1px}
+@container (max-width:640px){.ae-unit{grid-template-columns:minmax(0,1fr)}.ae-unit .lab{flex-direction:row;gap:var(--sp-2);align-items:baseline}}
+.ae-side .ae-unit{grid-template-columns:minmax(0,1fr)}
+.ae-side .ae-slot .pn .pos{order:-1}
+
+/* ---------- 1.4 Hiérarchie : tableau 6 colonnes (AG C AD DG DD G) × 4 rangées de niveau (LNH, LAH, LCH, Droits) ----------
+   table.ae-dc > thead (postes) ; tbody.lv-<NIVEAU> > tr.band (th colspan=6 : nom du niveau, compte) + tr (6 td > ol > li.ae-dp[data-pid]) */
+.ae-dc-wrap{max-height:none;overflow-x:auto;overflow-y:visible;border:1px solid var(--line);border-radius:var(--r-3);background:var(--panel)}
+table.ae-dc{width:100%;min-width:840px;border-collapse:separate;border-spacing:0;table-layout:fixed;font-size:var(--fs-2);font-variant-numeric:tabular-nums}
+table.ae-dc thead th{position:sticky;top:0;z-index:2;height:34px;padding:0 var(--sp-2);background:var(--panel-2);border-bottom:1px solid var(--line-strong);text-align:left;font-size:var(--fs-2);font-weight:var(--w-bold);color:var(--fg)}
+table.ae-dc thead th abbr{text-decoration:none;cursor:help}
+table.ae-dc thead th .n{float:right;font-weight:var(--w-reg);color:var(--muted);font-size:var(--fs-1)}
+table.ae-dc :is(th,td)+:is(th,td){border-left:1px solid var(--line)}
+table.ae-dc tr.band th{position:relative;height:30px;padding:0 var(--sp-3) 0 var(--sp-4);text-align:left;background:var(--lvb);border-top:1px solid var(--line-strong);border-bottom:1px solid var(--line);font-weight:var(--w-reg);color:var(--muted)}
+table.ae-dc tr.band th .lv-bar{position:absolute;left:0;top:0;bottom:0;width:5px}
+table.ae-dc tr.band th b{margin-right:var(--sp-2);color:var(--lvi);font-size:var(--fs-3);font-weight:var(--w-bold)}
+table.ae-dc tbody:first-of-type tr.band th{border-top:0}
+table.ae-dc td{vertical-align:top;padding:var(--sp-1);border-bottom:0}
+table.ae-dc ol{display:grid;gap:3px;margin:0;padding:0;list-style:none}
+table.ae-dc td.none{color:var(--muted);text-align:center;font-size:var(--fs-1);padding:var(--sp-2)}
+.ae-dp{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"nm oa" "sal fl";gap:0 6px;align-items:center;padding:3px 6px 3px 10px;border-radius:var(--r-1);background:var(--lvb);box-shadow:inset 0 0 0 1px var(--line);line-height:1.3}
+.ae-dp>.lv-bar{position:absolute;left:0;top:0;bottom:0;width:3px;border-radius:var(--r-1) 0 0 var(--r-1)}
+.lv-RIGHTS .ae-dp{background:transparent;box-shadow:inset 0 0 0 1px var(--line-strong)}
+.ae-dp .nm{grid-area:nm;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--w-semi)}
+.ae-dp .oa{grid-area:oa;font-weight:var(--w-bold);text-align:right}
+.ae-dp .oa.prev{font-weight:var(--w-semi);font-style:italic;color:var(--muted)}
+.ae-dp .sal{grid-area:sal;min-width:0;font-size:var(--fs-1);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ae-dp .fl{grid-area:fl;display:flex;gap:3px;align-items:center;justify-content:flex-end}
+.ae-inj{display:inline-flex;align-items:center;color:var(--st-err)}
+.ae-inj svg{width:13px;height:13px}
+.ae-dp.inj .nm{text-decoration:none}
+.ae-rt{display:inline-block;padding:0 6px;border-radius:var(--r-pill);box-shadow:inset 0 0 0 1px var(--field-line);font-size:11px;font-weight:var(--w-semi);line-height:17px;color:var(--fg);white-space:nowrap}
+.ae-rt[data-y="1"]{box-shadow:inset 0 0 0 1.5px var(--st-warn);color:var(--st-warn-ink)}   /* dernière année : le joueur devient autonome le 1er juillet */
+.ae-secb{display:inline-flex;align-items:center;gap:2px;height:20px;padding:0 4px;border:1px solid var(--line-strong);border-radius:var(--r-1);background:var(--panel);color:var(--muted);font:inherit;font-size:11px;font-weight:var(--w-semi);cursor:pointer}
+.ae-secb svg{width:11px;height:11px}
+.ae-secb:hover{color:var(--fg);border-color:var(--fg)}
+.ae-secb[aria-pressed=true]{color:var(--ink1);border-color:var(--ink1);background:var(--tint1)}
+.ae-secb:focus-visible{outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo)}
+.ae-moved{font-size:11px;color:var(--ink1);font-weight:var(--w-semi)}
+.ae-legend{display:flex;flex-wrap:wrap;gap:4px var(--sp-4);align-items:center;margin:var(--sp-2) 0 0;font-size:var(--fs-1);color:var(--muted)}
+.ae-legend>span{display:inline-flex;align-items:center;gap:6px}
+.ae-legend .sw{display:inline-block;width:4px;height:14px;border-radius:1px}
+
+/* bilan sous le tableau : contrats signés, masse salariale LNH, jauge plafond / plancher */
+.ae-sum{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(0,1.3fr);gap:var(--sp-3);margin:var(--sp-3) 0 0}
+@container (max-width:980px){.ae-sum{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.ae-sum .ae-gauge{grid-column:1/-1}}
+@container (max-width:560px){.ae-sum{grid-template-columns:minmax(0,1fr)}}
+.ae-sum>section{min-width:0;padding:var(--sp-3);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-3)}
+.ae-sum h3{margin:0 0 var(--sp-2);font-size:var(--fs-2)}
+table.ae-mini{width:100%;border-collapse:collapse;font-size:var(--fs-2);font-variant-numeric:tabular-nums}
+table.ae-mini :is(th,td){height:26px;padding:0 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+table.ae-mini :is(th,td):first-child{text-align:left}
+table.ae-mini thead th{font-size:var(--fs-1);color:var(--muted);font-weight:var(--w-semi);border-bottom-color:var(--line-strong)}
+table.ae-mini tbody th{font-weight:var(--w-reg)}
+table.ae-mini tr.tot :is(th,td){font-weight:var(--w-bold);border-top:1px solid var(--line-strong);border-bottom:0}
+table.ae-mini td.ro{background:var(--panel-2);font-style:italic}
+.ae-gauge .big{margin:0;font-size:var(--fs-4);font-weight:var(--w-bold);font-variant-numeric:tabular-nums}
+.ae-gauge .big small{font-size:var(--fs-2);font-weight:var(--w-reg);color:var(--muted)}
+.ae-track{position:relative;height:14px;margin:var(--sp-3) 0 var(--sp-1);border-radius:3px;background:var(--panel-2);box-shadow:inset 0 0 0 1px var(--line)}
+.ae-track>i{position:absolute;left:0;top:0;bottom:0;border-radius:3px 0 0 3px;background:var(--c1);box-shadow:inset 0 0 0 1px var(--ink1)}
+.ae-track>i.over{background:repeating-linear-gradient(135deg,var(--c1) 0 6px,var(--st-err) 6px 8px)}
+.ae-track>.fl{position:absolute;top:-4px;bottom:-4px;width:0;border-left:2px dashed var(--fg)}
+.ae-track>.cp{position:absolute;top:-4px;bottom:-4px;right:0;width:0;border-left:2px solid var(--fg)}
+.ae-scale{position:relative;height:16px;font-size:var(--fs-1);color:var(--muted);font-variant-numeric:tabular-nums}
+.ae-scale span{position:absolute;top:0;white-space:nowrap;transform:translateX(calc(-100% - 4px))}
+.ae-scale span.r{right:0;transform:none}
+.ae-gauge p.note{margin:var(--sp-2) 0 0;color:var(--muted)}
+.ae-ok{color:var(--st-ok-ink)}.ae-bad{color:var(--st-err-ink)}.ae-warn{color:var(--st-warn-ink)}
+
+/* ---------- 1.5 Contrats : grille 8 saisons, bilan aligné sur les mêmes colonnes, graphique SVG ---------- */
+.ae-ct-wrap{max-height:620px}
+table.ae-ct{table-layout:fixed;min-width:calc(200px + 8 * 112px)}
+table.ae-ct col.c-pl{width:200px}table.ae-ct col.c-s{width:112px}
+table.ae-ct :is(th,td){padding:0 8px}
+table.ae-ct thead th{text-align:right;line-height:1.15}
+table.ae-ct thead th .p{display:block;font-weight:var(--w-reg);font-style:italic;font-size:11px}
+table.ae-ct thead th:first-child{text-align:left}
+table.ae-ct td.pl{text-align:left}
+.ae-pl{display:flex;align-items:center;gap:6px;min-width:0}
+.ae-pl .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--w-semi)}
+.ae-pl .ps{flex:none;margin-left:auto;min-width:26px;padding:0 4px;border-radius:var(--r-1);background:var(--panel-2);font-size:11px;font-weight:var(--w-semi);line-height:18px;text-align:center;color:var(--fg)}
+table.ae-ct td.y{position:relative;background:var(--lvb)}
+table.ae-ct tbody tr:hover>td.y{background:color-mix(in srgb,var(--fg) 4%,var(--lvb))}
+table.ae-ct td.y>.lv-bar{position:absolute;left:0;top:2px;bottom:2px;width:3px}
+table.ae-ct td.y{padding:0 6px 0 9px}
+table.ae-ct td.y .in{display:flex;align-items:center;justify-content:flex-end;gap:4px}
+table.ae-ct td.y .cl{margin-right:auto;padding:0 4px;border-radius:var(--r-1);box-shadow:inset 0 0 0 1px var(--line-strong);background:var(--panel);font-size:10px;font-weight:var(--w-semi);line-height:16px;color:var(--fg);white-space:nowrap;letter-spacing:-.01em}
+table.ae-ct td.y .cl.nmc{box-shadow:inset 0 0 0 1.5px var(--fg)}
+table.ae-ct td.y.p .amt{font-style:italic}
+table.ae-ct td.na{color:var(--muted)}
+table.ae-ct tr.gh>th{position:sticky;left:0;height:28px;padding:0 var(--sp-3);text-align:left;background:var(--lvb);border-top:1px solid var(--line-strong);font-weight:var(--w-reg);color:var(--muted);box-shadow:none}
+table.ae-ct tr.gh>th b{color:var(--lvi);font-weight:var(--w-bold);margin-right:var(--sp-2)}
+table.ae-ct tr.gh>th .lv-bar{display:inline-block;width:4px;height:14px;margin-right:8px;vertical-align:-2px;border-radius:1px}
+table.ae-ct td.rtc{text-align:left;color:var(--muted)}
+/* bilan : mêmes colonnes que la grille (alignement des saisons) ; valeurs calculées en lecture seule (cellRO) */
+table.ae-ct.sum{min-width:calc(200px + 8 * 112px)}
+table.ae-ct.sum tbody th{position:sticky;left:0;z-index:1;text-align:left;font-weight:var(--w-reg);background:var(--panel);box-shadow:inset -1px 0 0 var(--line-strong)}
+table.ae-ct.sum tbody tr.k>*{font-weight:var(--w-bold)}
+table.ae-ct.sum tbody tr.sp>*{border-top:2px solid var(--line-strong)}
+table.ae-ct.sum td{background:var(--panel-2);font-style:italic}
+table.ae-ct.sum td.carried{font-style:italic;color:var(--muted)}
+table.ae-ct.sum td sup{font-size:10px;margin-left:1px}
+table.ae-ct.sum tbody tr.sub>th{padding-left:22px;color:var(--muted)}
+.ae-chart{display:block;width:100%;height:190px;margin:0 0 var(--sp-2)}
+.ae-chart .pay{fill:var(--c1);stroke:var(--ink1);stroke-width:1}
+.ae-chart .pay.p{fill:color-mix(in srgb,var(--c1) 35%,var(--panel))}
+.ae-chart .part{fill:var(--c2);stroke:var(--ink2);stroke-width:1}   /* part de la sélection filtrée : couleur 2 de l'équipe (retours de Gabriel du 2026-11-30) */
+.ae-chart .part.p{fill:color-mix(in srgb,var(--c2) 55%,var(--panel))}
+.ae-chart text.pv{fill:var(--ink2);font-weight:var(--w-bold)}
+table.ae-ct.sum tbody tr.part>th{color:var(--ink2);font-weight:var(--w-semi)}
+table.ae-ct.sum tbody tr.part>td{color:var(--ink2);font-weight:var(--w-semi)}
+.ae-chart .cap{stroke:var(--fg);stroke-width:1.5}
+.ae-chart .cap.rec{stroke-dasharray:6 4}
+.ae-chart .flr{stroke:var(--muted);stroke-width:1.5;stroke-dasharray:2 3}
+.ae-chart .ax{stroke:var(--line-strong)}
+.ae-chart .gl{stroke:var(--line)}
+.ae-chart text{fill:var(--muted);font-size:11px;font-family:var(--font);font-variant-numeric:tabular-nums}
+.ae-chart text.v{fill:var(--fg);font-weight:var(--w-semi)}
+.ae-chart text.lg{fill:var(--fg)}
+.ae-note{display:flex;gap:6px;align-items:flex-start;margin:var(--sp-2) 0 0;font-size:var(--fs-1);line-height:1.4;color:var(--muted);max-width:110ch}
+.ae-note svg{width:12px;height:12px;flex:none;margin-top:2px}
+
+/* ---------- 1.6 Écran étroit (900 px et moins) : la page ne défile jamais à l'horizontale ; les tableaux larges défilent dans leur cadre ---------- */
+@media (max-width:900px){main.ae{padding:var(--sp-3) var(--sp-3) var(--sp-4)}.ae .fc-tools{margin:0 calc(-1 * var(--sp-3)) var(--sp-3);padding:var(--sp-2) var(--sp-3)}
+  .ae-dc-wrap{overflow-x:auto}}
+@container (max-width:860px){.ae-sep{display:none}}
+
+table.ae-ct td.ae-none{color:var(--muted)}
+/* ===== fin de l'Analyse de l'effectif ===== */

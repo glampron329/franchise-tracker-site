@@ -1197,7 +1197,7 @@ table.grid.ev td.ci input.cell:hover,table.grid.ev td.ci select.cell:hover{borde
 table.grid.ev td.ci input.cell:focus,table.grid.ev td.ci select.cell:focus{border-color:var(--focus);background:var(--panel)}
 table.grid.ev td.ci.err input.cell,table.grid.ev td.ci.err select.cell{border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 14%,var(--panel))}table.grid.ev td.ci.warn input.cell,table.grid.ev td.ci.warn select.cell{border-color:var(--st-warn);background:color-mix(in srgb,var(--st-warn) 14%,var(--panel))}
 table.grid.ev th.d,table.grid.ev td.d{text-align:center}
-/* alignement : groupes (capitaine et assistants, trios, paires, gardiens, surnuméraires) */
+/* alignement : groupes (capitaine et assistants, trios, paires, gardiens, réservistes) */
 /* une nuance de gris par type de rôle (audit M2 : plus de teintes en dur qui se lisent comme des couleurs d'équipe) ; le titre du groupe dit le rôle */
 tr.g-lead{--kc:color-mix(in srgb,var(--fg) 80%,var(--panel))}tr.g-fwd{--kc:color-mix(in srgb,var(--fg) 60%,var(--panel))}tr.g-def{--kc:color-mix(in srgb,var(--fg) 42%,var(--panel))}tr.g-gk{--kc:color-mix(in srgb,var(--fg) 28%,var(--panel))}tr.g-ext{--kc:var(--line-strong)}
 table.roles tr[data-row] th.pl{border-left:5px solid var(--kc,transparent)}
@@ -1228,7 +1228,7 @@ table.imp-prev{border-collapse:collapse;font-size:13px;margin:8px 0}table.imp-pr
 /* sélecteurs de la zone de choix : largeur raisonnable sur les pages de saison */
 main.entry .pick label{flex:0 0 auto}main.entry .pick select{min-width:190px}
 
-/* ===== Panneaux côte à côte : alignement (trios | paires, gardiens | surnuméraires) et cotes (attaquants | défenseurs et gardiens) ===== */
+/* ===== Panneaux côte à côte : alignement (trios | paires, gardiens | réservistes) et cotes (attaquants | défenseurs et gardiens) ===== */
 .panels{display:grid;gap:18px 32px;align-items:start;margin-top:8px}.panel h4{margin:0 0 6px;font-size:var(--fs-2);font-weight:700;color:var(--fg)}.panel .scroll{max-width:100%;overflow-x:auto}
 table.grid.ev.roles th.pl{min-width:128px}table.grid.ev.roles input.cell.player{width:200px}table.grid.ev.roles tbody tr:first-child>th,table.grid.ev.roles tbody tr:first-child>td{border-top:0}
 table.grid.ev.ratings th.pl{min-width:200px}

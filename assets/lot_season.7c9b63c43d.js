@@ -2137,7 +2137,7 @@
       }
       var all = []; for (var i = 0; i < n; i++) { total += (al[i] || []).length; if (!vis || vis.indexOf(i) >= 0) all.push(i); }
       if (!tb.panels || tb.mode === 'log') return { html: tableOf(all, 'grid'), alerts: total };
-      // panneaux côte à côte (alignement : trios | paires, gardiens | surnuméraires ; cotes : attaquants | défenseurs et gardiens)
+      // panneaux côte à côte (alignement : trios | paires, gardiens | réservistes ; cotes : attaquants | défenseurs et gardiens)
       var panels = tb.panels(rs, H()).map(function (p) { return { id: p.id, key: p.key, idx: p.idx.filter(function (i) { return all.indexOf(i) >= 0; }) }; }).filter(function (p) { return p.idx.length; });
       return { html: '<div class="panels ' + (tb.tableClass || '') + '">' + panels.map(function (p, k) { return '<section class="panel p-' + p.id + '"><h4>' + esc(t(p.key)) + '</h4>' + tableOf(p.idx, k ? 'grid-' + p.id : 'grid') + '</section>'; }).join('') + '</div>', alerts: total };
     }
