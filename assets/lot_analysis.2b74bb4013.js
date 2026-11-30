@@ -546,7 +546,7 @@
     var state = { lang: 'fr', tab: 'opening', season: OP_DEF, date: D0, dateTxt: D0, dateErr: false, mode: null, cs: null, el: 'aav', fp: '', fa: '', so: 'sal', sec: sec };
     (function restore() {
       var c = null; try { c = JSON.parse(sget(CHOKEY) || 'null'); } catch (e) { c = null; } if (!c || typeof c !== 'object') return;
-      if (c.el === 'aav' || c.el === 'cap') state.el = c.el; if (POS.indexOf(c.fp) >= 0) state.fp = c.fp; if (LV3.indexOf(c.fa) >= 0) state.fa = c.fa; if (['sal', 'lvl', 'pos'].indexOf(c.so) >= 0) state.so = c.so;
+      if (c.el === 'aav' || c.el === 'cap') state.el = c.el; if (POS.indexOf(c.fp) >= 0) state.fp = c.fp; if (LV.indexOf(c.fa) >= 0) state.fa = c.fa; if (['sal', 'lvl', 'pos'].indexOf(c.so) >= 0) state.so = c.so;
     })();
     function saveChoices() { sset(CHOKEY, JSON.stringify({ el: state.el, fp: state.fp, fa: state.fa, so: state.so })); }
     var memo = {};
@@ -816,7 +816,7 @@
         seg('el', t('an.ct.el'), [['aav', t('col.aav', true), t('col.aav')], ['cap', t('ui.cap_hit'), t('ui.cap_hit')]], state.el) +
         sel('so', t('an.ct.sort'), [['sal', t('an.ct.sort_sal')], ['lvl', t('ui.level')], ['pos', t('col.position')]], state.so, 'short') + '</div><div class="fc-row" style="margin-top:var(--sp-2)">' +
         seg('fp', t('col.position'), [['', t('pl.all')]].concat(POS.map(function (p) { return [p, pc(p), pcl(p)]; })), state.fp) +
-        seg('fa', t('an.ct.aff'), [['', t('pl.all')]].concat(LV3.map(function (l) { return [l, lvName(l)]; })), state.fa) + '</div></div>';
+        seg('fa', t('an.ct.aff'), [['', t('pl.all')]].concat(LV.map(function (l) { return [l, lvName(l)]; })), state.fa) + '</div></div>';
     }
 
     // =================== page ===================
@@ -850,7 +850,7 @@
       if (c === 'mode') { if (v !== 'date' && v !== 'proj') return null; state.mode = v; return '[data-ctl="mode"][data-v="' + v + '"]'; }
       if (c === 'el') { if (v !== 'aav' && v !== 'cap') return null; state.el = v; saveChoices(); return '[data-ctl="el"][data-v="' + v + '"]'; }
       if (c === 'fp') { if (v && POS.indexOf(v) < 0) return null; state.fp = v || ''; saveChoices(); return '[data-ctl="fp"][data-v="' + (v || '') + '"]'; }
-      if (c === 'fa') { if (v && LV3.indexOf(v) < 0) return null; state.fa = v || ''; saveChoices(); return '[data-ctl="fa"][data-v="' + (v || '') + '"]'; }
+      if (c === 'fa') { if (v && LV.indexOf(v) < 0) return null; state.fa = v || ''; saveChoices(); return '[data-ctl="fa"][data-v="' + (v || '') + '"]'; }
       return null;
     }
     function choose(ctl, value) {
