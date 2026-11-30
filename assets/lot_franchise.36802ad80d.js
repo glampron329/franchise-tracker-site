@@ -66,7 +66,7 @@
     ['franchise', 'franchise', 'id', ['-owner_id']], ['team', 'team', 'id', ['-logo']], ['franchise_league_team', 'franchise_league_team', 'id', ['-logo', 'T:team_code']],
     ['player', 'player', 'id', []], ['player_stint', 'player_stint', 'id', ['P']], ['position_change', 'position_change', 'id', ['P']],
     ['skater_season_stats', 'skater_season_stats', 'id', ['P']], ['goalie_season_stats', 'goalie_season_stats', 'id', ['P']],
-    ['player_rating', 'player_rating', 'player_id,season', ['P']], ['projected_level', 'projected_level', 'player_id,season', ['P']],
+    ['player_rating', 'player_rating', 'player_id,season', ['P']],   // projected_level : table supprimée (db/105, niveau calculé en JS)
     ['role_assignment', 'role_assignment', 'id', ['P']], ['roster_move', 'roster_move', 'id', ['P']], ['team_season_stats', 'team_season_stats', 'id', []],
     ['standing', 'standing', 'id', ['T:team_code']], ['schedule_game', 'schedule_game', 'season,game_no', ['T:opponent_code']],
     ['playoff_series', 'playoff_series', 'id', ['T:team_a_code', 'T:team_b_code', 'I:winner_team_id']],

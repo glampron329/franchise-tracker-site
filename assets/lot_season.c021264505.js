@@ -471,36 +471,26 @@
       }
     }
     if (isDate(r.date) && ctx.currentSeason !== undefined && Math.abs(seasonOf(r.date) - ctx.currentSeason) > 1) out.push(A('date', 'warn', 'val.date_far'));
-    // rappel ou blessure d'un joueur actuellement en LCH (inChlAt) : avertissement seulement, le mouvement reste possible (décision du 2026-11-30)
+    // rappel ou blessure d'un joueur actuellement en LCH (ctx.inChl : analysis/roster_core.js:levelMap) : avertissement seulement, le mouvement reste possible (décision du 2026-11-30)
     // (un admissible aligné en LNH dès l'ouverture n'est pas en LCH : pas d'avertissement)
     if ((r.move === 'call_up' || r.move === 'injury') && r.pid && isDate(r.date) && ctx.inChl && ctx.inChl(r.pid, r.date, r.id)) out.push(A('pid', 'warn', 'val.chl_recall'));
     return out;
   }
   // ---- LCH (migration 103) ----
   // admissible à la LCH la saison A : case cochée, naissance connue, moins de 20 ans au 31 décembre A (copie de ft_private.chl_eligible,
-  // utilisée seulement pour les contrats saisis et pas encore envoyés ; les contrats enregistrés : clé chl des données, v_contract_year_level)
+  // utilisée seulement pour les contrats saisis et pas encore envoyés ; les contrats enregistrés : v_contract_year_level.chl_eligible, clé t des données)
   function chlEligible(chl, birth, season) { var a = ST.ageAtDec31(birth, season); return !!chl && a !== null && a < CHL_AGE; }
-  // joueur en LCH à une date d (mêmes règles que analysis/roster_core.js:levelsAt) : admissible pour la saison S de la date (seasons : ses
-  // saisons admissibles) ; point de départ de la saison : LNH s'il est dans l'alignement de S (lineup : ses saisons dans role_assignment,
-  // clé lineup des données), sinon LCH ; puis, parmi ses rappels (call_up) et cessions (send_down) de S datés strictement avant d, le
-  // plus récent décide (rappel : LNH ; cession : LCH jusqu'à la fin de la saison, sauf rappel plus récent).
-  function inChlAt(seasons, moves, pid, d, selfId, lineup) {
-    if (!isDate(d)) return false; var S = seasonOf(d); if ((seasons || []).indexOf(S) < 0) return false;
-    var last = null;
-    (moves || []).forEach(function (m) { if (m.pid !== pid || (selfId != null && m.id === selfId) || !isDate(m.date) || m.date >= d || seasonOf(m.date) !== S || (m.move !== 'call_up' && m.move !== 'send_down')) return; if (!last || m.date >= last.date) last = m; });
-    return last ? last.move === 'send_down' : (lineup || []).indexOf(S) < 0;
-  }
   // limite de 50 contrats pour la saison S : définition de référence analysis/roster_core.js:summary().limit (contrats des joueurs au
   // niveau LNH ou LAH ; LCH et Droits exclus). Ici, à la saisie : contrats avec termes dont la 1re saison est S ou avant et qui sont
-  // encore en vigueur à la date de référence ref (fin, bornée au départ, le ref ou après ; ref = 1er juillet de S par défaut) ;
-  // un joueur admissible (o.chl : ses saisons admissibles) n'est exclu que s'il est EN LCH à ref selon inChlAt (o.pid, opts.moves :
-  // rappels et cessions, saisis compris ; opts.lineup : { joueur: [saisons alignées] }) ; un joueur compte une fois (key).
-  // list : [{ key, pid, first, years, end, chl }]. Renvoie { n, keys }.
+  // encore en vigueur à la date de référence ref (fin, bornée au départ, le ref ou après ; ref = 1er juillet de S par défaut) ; un joueur
+  // en LCH à ref n'est pas compté : opts.inChl(joueur, ref, S) donne son niveau (seule règle : analysis/roster_core.js:levelMap, appelée par
+  // events_ui.js) ; sans joueur lié (nouveau joueur) ou sans opts.inChl : règle de base de levelMap, en LCH s'il est admissible pour S
+  // (o.chl : ses saisons admissibles). Un joueur compte une fois (key). list : [{ key, pid, first, years, end, chl }]. Renvoie { n, keys }.
   function contractsIn(list, S, ref, opts) {
-    ref = ref || S + '-07-01'; opts = opts || {}; var keys = {}, n = 0, lu = opts.lineup || {};
+    ref = ref || S + '-07-01'; opts = opts || {}; var keys = {}, n = 0;
     (list || []).forEach(function (o) { var f = num(o.first), y = num(o.years); if (f === null || y === null || y < 1 || f > S) return;
       var end = o.end || (f + y) + '-06-30'; if (end < ref || keys[o.key]) return;
-      if ((o.chl || []).indexOf(S) >= 0 && inChlAt(o.chl, o.pid != null ? opts.moves : [], o.pid, ref, null, o.pid != null ? lu[String(o.pid)] : null)) return;
+      if (o.pid != null && opts.inChl ? opts.inChl(o.pid, ref, S) : (o.chl || []).indexOf(S) >= 0) return;
       keys[o.key] = 1; n++; });
     return { n: n, keys: keys };
   }
@@ -654,7 +644,7 @@
     return out;
   }
 
-  var api = { CHL_TYPES: CHL_TYPES, MAX_CONTRACTS: MAX_CONTRACTS, chlEligible: chlEligible, inChlAt: inChlAt, contractsIn: contractsIn, PTYPES: PTYPES, PTSLUG: PTSLUG, GROUP_OF: GROUP_OF, secondaryOptions: secondaryOptions, viaFrom: viaFrom, validateOffer: validateOffer, CLAUSES: CLAUSES, NO_TERMS: NO_TERMS, ACTIVE_ONLY: ACTIVE_ONLY, activeAt: activeAt, missedGames: missedGames, POS: POS, MOVES: MOVES, EVENTS: EVENTS, isDate: isDate, seasonOf: seasonOf, num: num, addDays: addDays, contractDerived: contractDerived,
+  var api = { CHL_TYPES: CHL_TYPES, MAX_CONTRACTS: MAX_CONTRACTS, chlEligible: chlEligible, contractsIn: contractsIn, PTYPES: PTYPES, PTSLUG: PTSLUG, GROUP_OF: GROUP_OF, secondaryOptions: secondaryOptions, viaFrom: viaFrom, validateOffer: validateOffer, CLAUSES: CLAUSES, NO_TERMS: NO_TERMS, ACTIVE_ONLY: ACTIVE_ONLY, activeAt: activeAt, missedGames: missedGames, POS: POS, MOVES: MOVES, EVENTS: EVENTS, isDate: isDate, seasonOf: seasonOf, num: num, addDays: addDays, contractDerived: contractDerived,
               validateMove: validateMove, validateContract: validateContract, tradeGroups: tradeGroups, validateTradeRow: validateTradeRow, validateTradeGroup: validateTradeGroup,
               validatePosChange: validatePosChange, validateNewPlayer: validateNewPlayer };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTV = api;

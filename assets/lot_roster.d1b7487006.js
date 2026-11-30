@@ -58,36 +58,26 @@
       }
     }
     if (isDate(r.date) && ctx.currentSeason !== undefined && Math.abs(seasonOf(r.date) - ctx.currentSeason) > 1) out.push(A('date', 'warn', 'val.date_far'));
-    // rappel ou blessure d'un joueur actuellement en LCH (inChlAt) : avertissement seulement, le mouvement reste possible (décision du 2026-11-30)
+    // rappel ou blessure d'un joueur actuellement en LCH (ctx.inChl : analysis/roster_core.js:levelMap) : avertissement seulement, le mouvement reste possible (décision du 2026-11-30)
     // (un admissible aligné en LNH dès l'ouverture n'est pas en LCH : pas d'avertissement)
     if ((r.move === 'call_up' || r.move === 'injury') && r.pid && isDate(r.date) && ctx.inChl && ctx.inChl(r.pid, r.date, r.id)) out.push(A('pid', 'warn', 'val.chl_recall'));
     return out;
   }
   // ---- LCH (migration 103) ----
   // admissible à la LCH la saison A : case cochée, naissance connue, moins de 20 ans au 31 décembre A (copie de ft_private.chl_eligible,
-  // utilisée seulement pour les contrats saisis et pas encore envoyés ; les contrats enregistrés : clé chl des données, v_contract_year_level)
+  // utilisée seulement pour les contrats saisis et pas encore envoyés ; les contrats enregistrés : v_contract_year_level.chl_eligible, clé t des données)
   function chlEligible(chl, birth, season) { var a = ST.ageAtDec31(birth, season); return !!chl && a !== null && a < CHL_AGE; }
-  // joueur en LCH à une date d (mêmes règles que analysis/roster_core.js:levelsAt) : admissible pour la saison S de la date (seasons : ses
-  // saisons admissibles) ; point de départ de la saison : LNH s'il est dans l'alignement de S (lineup : ses saisons dans role_assignment,
-  // clé lineup des données), sinon LCH ; puis, parmi ses rappels (call_up) et cessions (send_down) de S datés strictement avant d, le
-  // plus récent décide (rappel : LNH ; cession : LCH jusqu'à la fin de la saison, sauf rappel plus récent).
-  function inChlAt(seasons, moves, pid, d, selfId, lineup) {
-    if (!isDate(d)) return false; var S = seasonOf(d); if ((seasons || []).indexOf(S) < 0) return false;
-    var last = null;
-    (moves || []).forEach(function (m) { if (m.pid !== pid || (selfId != null && m.id === selfId) || !isDate(m.date) || m.date >= d || seasonOf(m.date) !== S || (m.move !== 'call_up' && m.move !== 'send_down')) return; if (!last || m.date >= last.date) last = m; });
-    return last ? last.move === 'send_down' : (lineup || []).indexOf(S) < 0;
-  }
   // limite de 50 contrats pour la saison S : définition de référence analysis/roster_core.js:summary().limit (contrats des joueurs au
   // niveau LNH ou LAH ; LCH et Droits exclus). Ici, à la saisie : contrats avec termes dont la 1re saison est S ou avant et qui sont
-  // encore en vigueur à la date de référence ref (fin, bornée au départ, le ref ou après ; ref = 1er juillet de S par défaut) ;
-  // un joueur admissible (o.chl : ses saisons admissibles) n'est exclu que s'il est EN LCH à ref selon inChlAt (o.pid, opts.moves :
-  // rappels et cessions, saisis compris ; opts.lineup : { joueur: [saisons alignées] }) ; un joueur compte une fois (key).
-  // list : [{ key, pid, first, years, end, chl }]. Renvoie { n, keys }.
+  // encore en vigueur à la date de référence ref (fin, bornée au départ, le ref ou après ; ref = 1er juillet de S par défaut) ; un joueur
+  // en LCH à ref n'est pas compté : opts.inChl(joueur, ref, S) donne son niveau (seule règle : analysis/roster_core.js:levelMap, appelée par
+  // events_ui.js) ; sans joueur lié (nouveau joueur) ou sans opts.inChl : règle de base de levelMap, en LCH s'il est admissible pour S
+  // (o.chl : ses saisons admissibles). Un joueur compte une fois (key). list : [{ key, pid, first, years, end, chl }]. Renvoie { n, keys }.
   function contractsIn(list, S, ref, opts) {
-    ref = ref || S + '-07-01'; opts = opts || {}; var keys = {}, n = 0, lu = opts.lineup || {};
+    ref = ref || S + '-07-01'; opts = opts || {}; var keys = {}, n = 0;
     (list || []).forEach(function (o) { var f = num(o.first), y = num(o.years); if (f === null || y === null || y < 1 || f > S) return;
       var end = o.end || (f + y) + '-06-30'; if (end < ref || keys[o.key]) return;
-      if ((o.chl || []).indexOf(S) >= 0 && inChlAt(o.chl, o.pid != null ? opts.moves : [], o.pid, ref, null, o.pid != null ? lu[String(o.pid)] : null)) return;
+      if (o.pid != null && opts.inChl ? opts.inChl(o.pid, ref, S) : (o.chl || []).indexOf(S) >= 0) return;
       keys[o.key] = 1; n++; });
     return { n: n, keys: keys };
   }
@@ -241,10 +231,442 @@
     return out;
   }
 
-  var api = { CHL_TYPES: CHL_TYPES, MAX_CONTRACTS: MAX_CONTRACTS, chlEligible: chlEligible, inChlAt: inChlAt, contractsIn: contractsIn, PTYPES: PTYPES, PTSLUG: PTSLUG, GROUP_OF: GROUP_OF, secondaryOptions: secondaryOptions, viaFrom: viaFrom, validateOffer: validateOffer, CLAUSES: CLAUSES, NO_TERMS: NO_TERMS, ACTIVE_ONLY: ACTIVE_ONLY, activeAt: activeAt, missedGames: missedGames, POS: POS, MOVES: MOVES, EVENTS: EVENTS, isDate: isDate, seasonOf: seasonOf, num: num, addDays: addDays, contractDerived: contractDerived,
+  var api = { CHL_TYPES: CHL_TYPES, MAX_CONTRACTS: MAX_CONTRACTS, chlEligible: chlEligible, contractsIn: contractsIn, PTYPES: PTYPES, PTSLUG: PTSLUG, GROUP_OF: GROUP_OF, secondaryOptions: secondaryOptions, viaFrom: viaFrom, validateOffer: validateOffer, CLAUSES: CLAUSES, NO_TERMS: NO_TERMS, ACTIVE_ONLY: ACTIVE_ONLY, activeAt: activeAt, missedGames: missedGames, POS: POS, MOVES: MOVES, EVENTS: EVENTS, isDate: isDate, seasonOf: seasonOf, num: num, addDays: addDays, contractDerived: contractDerived,
               validateMove: validateMove, validateContract: validateContract, tradeGroups: tradeGroups, validateTradeRow: validateTradeRow, validateTradeGroup: validateTradeGroup,
               validatePosChange: validatePosChange, validateNewPlayer: validateNewPlayer };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTV = api;
+})(typeof window !== 'undefined' ? window : this);
+
+;/* Analyse de l'effectif : calculs communs des onglets Match d'ouverture, Hiérarchie et Contrats (sans DOM).
+   Contrat de la vue : docs/maquettes/analyse_effectif_gabarit.md (règles de Gabriel du 2026-11-30).
+   Entrée : R = tables brutes de FTLIVE.loadAll (déjà lues pour la franchise active) ; chaque table est filtrée ici par franchise_id.
+   Niveaux : NHL, AHL, CHL (junior sous contrat, dans son équipe junior), RIGHTS (non signé, droits de repêchage).
+   var + IIFE, globale FTROSTER + module.exports. */
+(function (root) {
+  var CORE = root.FT || (typeof require !== 'undefined' ? require('../prototype/core.js') : null);
+
+  var CONTRACT_MAX = 50;                               // contrats par saison, LNH + LAH (LCH et Droits exclus) ; avertissement seulement (Gabriel, 2026-11-30)
+  var ROSTER_MAX = 23;                                  // effectif actif (blessés exclus), décision du 2026-11-30
+  var ROSTER_MIN = { F: 12, D: 6, G: 2 };               // minimums par groupe (Parameters « Roster per position », Minimum)
+  var RIGHTS_YEARS = 3;                                 // droits de repêchage : 3 ans, jusqu'au 30 juin (année du repêchage + 3)
+  var POS = ['LW', 'C', 'RW', 'LD', 'RD', 'G'];
+
+  // ---------- outils de dates (chaînes ISO 'AAAA-MM-JJ', comparables telles quelles) ----------
+  function seasonOf(d) { var y = +d.slice(0, 4), m = +d.slice(5, 7); return m >= 7 ? y : y - 1; }   // saison = année de début
+  function iso(y, m, dd) { return y + '-' + String(m).padStart(2, '0') + '-' + String(dd).padStart(2, '0'); }
+  function maxDate(a, b) { return !a ? b : !b ? a : (a > b ? a : b); }
+  function grpOfPos(p) { return p === 'G' ? 'G' : (p === 'LD' || p === 'RD' || p === 'D') ? 'D' : 'F'; }
+  function prevDay(d) { var t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() - 1); return t.toISOString().slice(0, 10); }
+  // tables compactes { c: colonnes, r: lignes } (analysis_data.json, clé t des pages Saisie et Effectif) → lignes objets
+  function expand(T) {
+    var R = {}; Object.keys(T || {}).forEach(function (n) { var c = T[n].c || []; R[n] = (T[n].r || []).map(function (row) { var o = {}; c.forEach(function (k, i) { o[k] = row[i]; }); return o; }); });
+    return R;
+  }
+
+  // ---------- tables de la franchise ----------
+  function scope(R, fid) {
+    function f(t) { return (R[t] || []).filter(function (r) { return r.franchise_id == null || r.franchise_id === fid; }); }
+    var S = {};
+    ['player', 'player_stint', 'player_rating', 'role_assignment', 'roster_move', 'position_change', 'contract', 'v_contract_year_level',
+      'salary_cap_season', 'trade', 'draft_pick', 'draft_lottery', 'skater_season_stats', 'goalie_season_stats', 'schedule_game',
+      'team_rating_param', 'team_rating_weight'].forEach(function (t) { S[t] = f(t); });
+    // contract_year et trade_asset n'ont pas de franchise_id : rattachés par leur parent
+    var cids = {}; S.contract.forEach(function (c) { cids[c.id] = 1; });
+    S.contract_year = (R.contract_year || []).filter(function (y) { return cids[y.contract_id]; });
+    var tids = {}; S.trade.forEach(function (t) { tids[t.id] = t; });
+    S.trade_asset = (R.trade_asset || []).filter(function (a) { return tids[a.trade_id]; });
+    S.tradeById = tids;
+    S.P = {}; S.player.forEach(function (p) { S.P[p.id] = p; });
+    return S;
+  }
+  // index par joueur (séjours, mouvements) et bornes du calendrier par saison, calculés une fois par portée (propriété non énumérable)
+  function index(S) {
+    if (S._ix) return S._ix;
+    var ix = { st: {}, mv: {}, sched: {}, memo: {} };
+    S.player_stint.forEach(function (x) { (ix.st[x.player_id] = ix.st[x.player_id] || []).push(x); });
+    S.roster_move.forEach(function (m) { if (m.player_id != null) (ix.mv[m.player_id] = ix.mv[m.player_id] || []).push(m); });
+    (S.schedule_game || []).forEach(function (g) {
+      if (!g.game_date) return; var b = ix.sched[g.season];
+      if (!b) ix.sched[g.season] = [g.game_date, g.game_date]; else { if (g.game_date < b[0]) b[0] = g.game_date; if (g.game_date > b[1]) b[1] = g.game_date; }
+    });
+    Object.defineProperty(S, '_ix', { value: ix, enumerable: false, configurable: true });
+    return ix;
+  }
+  // premier et dernier match de la saison régulière s : min et max de schedule_game.game_date ; saison sans calendrier : 1er octobre et
+  // 20 avril (même repli que le salaire imputé, ft_private.cap_hit_prorata ; règle de niveau unique, décisions de Gabriel du 2026-11-30)
+  function seasonBounds(S, s) {
+    var b = index(S).sched[s];
+    return b ? { first: b[0], last: b[1], schedule: true } : { first: iso(s, 10, 1), last: iso(s + 1, 4, 20), schedule: false };
+  }
+
+  // ---------- date par défaut : comme Parameters!Active date ----------
+  function defaultDate(S, fr) {
+    var d = iso(fr.first_season_start_year, 9, 14);
+    S.contract.forEach(function (c) { d = maxDate(d, c.signed_on); });
+    S.trade.forEach(function (t) { d = maxDate(d, t.traded_on); });
+    S.position_change.forEach(function (p) { d = maxDate(d, p.changed_on); });
+    S.roster_move.forEach(function (m) { d = maxDate(d, m.moved_on); });
+    var ly = 0; S.draft_lottery.forEach(function (l) { if (l.draft_year > ly) ly = l.draft_year; });
+    if (ly) d = maxDate(d, iso(ly, 6, 23));
+    return d;
+  }
+
+  // date de référence des pages (Analyse, Saisie, Effectif) : date par défaut s'il y a des contrats ou un alignement, sinon 14 septembre de la saison en cours
+  function referenceDate(S, first, current) {
+    return S.contract.length || S.role_assignment.length ? defaultDate(S, { first_season_start_year: first || 2000 }) : iso(current || first || 2000, 9, 14);
+  }
+
+  // ---------- poste à une date (position_change, sinon poste d'origine) ----------
+  function positionAt(S, pid, d) {
+    var p = S.P[pid] || {}, prim = p.position_original, sec = p.position_secondary_original || null, last = null;
+    S.position_change.forEach(function (c) { if (c.player_id === pid && c.changed_on <= d && (!last || c.changed_on > last.changed_on)) last = c; });
+    if (last) { prim = last.to_primary || prim; sec = last.to_secondary || null; }
+    return { primary: prim, secondary: sec && sec !== prim ? sec : null };
+  }
+
+  // ---------- cotes ----------
+  function ratingsIndex(S) {
+    var start = {}, end = {};
+    S.player_rating.forEach(function (r) { start[r.player_id + '|' + r.season] = r.oa; });
+    S.skater_season_stats.concat(S.goalie_season_stats).forEach(function (r) {
+      if (r.game_type && r.game_type !== 'RS' && r.game_type !== 'regular') return;
+      if (r.oa_end != null) end[r.player_id + '|' + r.season] = r.oa_end;
+      if (r.oa_start != null && start[r.player_id + '|' + r.season] == null) start[r.player_id + '|' + r.season] = r.oa_start;
+    });
+    return { start: start, end: end };
+  }
+  // cote affichée pour la saison s : cote de la saison ; sinon fin de la saison précédente ; sinon début de la précédente
+  function ratingFor(RI, pid, s) {
+    var k = pid + '|' + s, k0 = pid + '|' + (s - 1);
+    if (RI.start[k] != null) return { oa: RI.start[k], from: 'season' };
+    if (RI.end[k0] != null) return { oa: RI.end[k0], from: 'prev_end' };
+    if (RI.start[k0] != null) return { oa: RI.start[k0], from: 'prev_start' };
+    return { oa: null, from: null };
+  }
+  // cote de classement de la projection : fin de la saison s si connue, sinon début
+  // saison sans cote (projection enchaînée) : dernière cote connue avant
+  function rankRating(RI, pid, s) {
+    for (var y = s; y >= s - 3; y--) { var e = RI.end[pid + '|' + y]; if (e != null) return e; if (RI.start[pid + '|' + y] != null) return RI.start[pid + '|' + y]; }
+    return null;
+  }
+
+  // ---------- contrats ----------
+  function contractIndex(S) {
+    var byId = {}; S.contract.forEach(function (c) { byId[c.id] = c; });
+    var bySeason = {};          // pid|season -> ligne de v_contract_year_level (saisons comptées) + contrat
+    S.v_contract_year_level.forEach(function (v) {
+      var c = byId[v.contract_id]; if (!c) return;
+      var k = v.player_id + '|' + v.season, cur = bySeason[k];
+      if (!cur || c.signed_on > cur.c.signed_on) bySeason[k] = { v: v, c: c };
+    });
+    var clause = {}; S.contract_year.forEach(function (y) { if (y.clause) clause[y.contract_id + '|' + y.season] = y.clause; });
+    return { byId: byId, bySeason: bySeason, clause: clause };
+  }
+  function signedBy(S, pid, d) { return S.contract.some(function (c) { return c.player_id === pid && c.contract_type && c.signed_on <= d; }); }
+
+  // présent à la date : arrivé au plus tard ce jour, pas encore parti (un joueur cédé quitte la vue le jour de son départ)
+  function activeAt(S, pid, d) { return (index(S).st[pid] || []).some(function (s) { return (!s.acquired_on || s.acquired_on <= d) && (!s.departed_on || d < s.departed_on); }); }
+  function stintAt(S, pid, d) { var o = null; (index(S).st[pid] || []).forEach(function (s) { if ((!s.acquired_on || s.acquired_on <= d) && (!s.departed_on || d <= s.departed_on)) o = s; }); return o; }
+
+  // ---------- droits de repêchage ----------
+  function draftYearOf(S, pid) {
+    var y = null; S.draft_pick.forEach(function (p) { if (p.selected_player_id === pid && p.status === 'selected') y = p.draft_year; });
+    if (y == null && S.P[pid] && S.P[pid].draft_year) y = S.P[pid].draft_year;
+    return y;
+  }
+  // années restantes à la date d (null : pas sous droits) ; repêché le 25 juin 2027 → 3, 2, 1 en 2027-28, 2028-29, 2029-30
+  function rightsYears(S, pid, d) {
+    var y = draftYearOf(S, pid); if (y == null) return null;
+    if (d > iso(y + RIGHTS_YEARS, 6, 30)) return null;
+    return Math.max(1, Math.min(RIGHTS_YEARS, y + RIGHTS_YEARS - seasonOf(d)));
+  }
+
+  // ---------- blessure à la date ----------
+  function injuredAt(S, pid, d) {
+    return (index(S).mv[pid] || []).some(function (m) { return m.move === 'injury' && m.moved_on <= d && (!m.injury_return_on || m.injury_return_on > d); });
+  }
+
+  function lineupOf(S, s) { var o = {}; S.role_assignment.forEach(function (r) { if (r.season === s && r.player_id != null) o[r.player_id] = r.slot; }); return o; }
+  function hasLineup(S, s) { return S.role_assignment.some(function (r) { return r.season === s && r.player_id != null; }); }
+  function lotteryOn(S, y) { return S.draft_lottery.some(function (l) { return l.draft_year === y; }) ? iso(y, 6, 23) : null; }
+
+  // Mode automatique à la date d : projection de la saison Y dès la loterie Y (23 juin) et tant que l'alignement de Y n'est pas saisi.
+  function autoMode(S, d) {
+    var y = +d.slice(0, 4), lot = lotteryOn(S, y);
+    if (lot && d >= lot && !hasLineup(S, y)) return { mode: 'projection', season: y };
+    return { mode: 'date', season: seasonOf(d) };
+  }
+
+  // ---------- niveau à la date (règles 1 à 8 du gabarit) ----------
+  // levelMap : { joueur: niveau } de tous les joueurs sous contrat pour la saison de d (présents ou non à d) ; levelsAt : lignes des joueurs présents à d.
+  // Alignement de la saison saisi : les événements datés avant le premier match (calendrier, seasonBounds) sont ignorés pour le niveau
+  // (l'alignement d'ouverture les remplace ; décision 3 de la règle de niveau unique, Gabriel, 2026-11-30).
+  // opts.before : niveau juste avant les événements du jour d (événements datés strictement avant d ; avertissement LCH de la page Effectif).
+  function levelMap(S, d, opts) {
+    opts = opts || {};
+    var s = seasonOf(d), CI = opts.CI || contractIndex(S);
+    var lineup = lineupOf(S, s), start = iso(s, 7, 1), lv = {};
+    if (hasLineup(S, s)) { var f = seasonBounds(S, s).first; if (f > start) start = f; }
+    // joueurs sous contrat pour la saison s, présents dans l'équipe à un moment de la saison jusqu'à d
+    // admissible à la LCH pour la saison : v_contract_year_level.chl_eligible (migration 103, seule définition : case « Contrat LCH » + moins de 20 ans au 31 décembre)
+    function elig(pid) { return chlEligible(CI, pid, s); }
+    function base(pid) { return elig(pid) ? 'CHL' : 'AHL'; }
+    Object.keys(CI.bySeason).forEach(function (k) {
+      var pid = +k.split('|')[0]; if (+k.split('|')[1] !== s) return;
+      lv[pid] = lineup[pid] ? 'NHL' : base(pid);
+    });
+    // événements de la saison, dans l'ordre : arrivées (agent libre, transaction, ballottage) et mouvements
+    var ev = [];
+    S.player_stint.forEach(function (st) {
+      if (!st.acquired_on || st.acquired_on < start || st.acquired_on > d || (opts.before && st.acquired_on >= d)) return;
+      if (st.acquired_via === 'Free Agent' || st.acquired_via === 'Trade') ev.push({ on: st.acquired_on, pid: st.player_id, kind: 'arrive' });
+    });
+    // une blessure saisie place le joueur en LNH (seules les blessures LNH sont saisies ; décision du 2026-11-30)
+    S.roster_move.forEach(function (m) { if (m.player_id != null && m.moved_on >= start && m.moved_on <= d && !(opts.before && m.moved_on >= d)) ev.push({ on: m.moved_on, pid: m.player_id, kind: m.move, claimed: m.waiver_claimed }); });
+    ev.sort(function (a, b) { return a.on < b.on ? -1 : a.on > b.on ? 1 : 0; });
+    // effectif plein : 23 joueurs LNH en santé, sauf si le groupe du joueur est sous son minimum (12 A / 6 D / 2 G)
+    function rosterFull(on, pid) {
+      var n = 0, g = (S.P[pid] || {}).position_group || 'F', ng = 0;
+      Object.keys(lv).forEach(function (p) { if (lv[p] === 'NHL' && activeAt(S, +p, on) && !injuredAt(S, +p, on)) { n++; if ((S.P[p] || {}).position_group === g) ng++; } });
+      return n >= ROSTER_MAX && ng >= ROSTER_MIN[g];
+    }
+    ev.forEach(function (e) {
+      if (!CI.bySeason[e.pid + '|' + s]) return;        // sans contrat pour la saison : groupe Droits (règle 7)
+      if (e.kind === 'call_up' || e.kind === 'waiver_claim' || e.kind === 'injury') lv[e.pid] = 'NHL';
+      else if (e.kind === 'send_down') lv[e.pid] = elig(e.pid) ? 'CHL' : 'AHL';   // admissible renvoyé : LCH jusqu'à la fin de la saison (sauf mouvement plus récent)
+      else if (e.kind === 'arrive' && !lineup[e.pid] && elig(e.pid)) lv[e.pid] = 'CHL';   // admissible reçu : déjà dans son équipe junior
+      else if (e.kind === 'arrive' && !lineup[e.pid]) {
+        var c = CI.bySeason[e.pid + '|' + s];
+        if (!c) return;                                  // reçu sans contrat : groupe Droits (plus bas)
+        if (c.c.contract_type === 'one_way') lv[e.pid] = 'NHL';
+        else lv[e.pid] = !rosterFull(e.on, e.pid) ? 'NHL' : 'AHL';
+      }
+    });
+    return lv;
+  }
+  function levelsAt(S, d, opts) {
+    opts = opts || {};
+    var s = seasonOf(d), CI = opts.CI || contractIndex(S), RI = opts.RI || ratingsIndex(S), lv = levelMap(S, d, { CI: CI });
+    var out = [];
+    Object.keys(lv).forEach(function (k) {
+      var pid = +k; if (!activeAt(S, pid, d)) return;
+      var e = CI.bySeason[pid + '|' + s];
+      out.push(row(S, CI, RI, pid, d, s, lv[k], e));
+    });
+    rightsRows(S, CI, RI, d, s, out);
+    return out;
+  }
+
+  function row(S, CI, RI, pid, d, s, level, e) {
+    var p = S.P[pid] || {}, pos = positionAt(S, pid, d), r = ratingFor(RI, pid, s), st = stintAt(S, pid, d);
+    return { pid: pid, first: p.first_name, last: p.last_name, name: p.full_name || ((p.first_name || '') + ' ' + (p.last_name || '')).trim(),
+             pos: pos.primary, sec: pos.secondary, grp: p.position_group || grpOfPos(pos.primary), level: level,
+             aav: e ? e.c.aav : null, cap_hit: e ? e.v.cap_hit : null, ctype: e ? e.c.contract_type : null,
+             clause: e ? (CI.clause[e.c.id + '|' + s] || null) : null, oa: r.oa, oa_from: r.from,
+             injured: level !== 'RIGHTS' && injuredAt(S, pid, d), jersey: st ? st.jersey_number : null, rights: null };
+  }
+  // non signés sous droits, présents dans l'équipe à la date
+  function rightsRows(S, CI, RI, d, s, out) {
+    var seen = {}; out.forEach(function (r) { seen[r.pid] = 1; });
+    S.player.forEach(function (p) {
+      if (seen[p.id] || p.origin === 'historical' || !activeAt(S, p.id, d) || signedBy(S, p.id, d)) return;
+      var y = rightsYears(S, p.id, d); if (y == null) return;
+      var r = row(S, CI, RI, p.id, d, s, 'RIGHTS', null); r.rights = y; out.push(r);
+    });
+  }
+
+  // ---------- projection de la saison suivante (ordre d'attribution du gabarit) ----------
+  // cur : saison en cours S (projection de S+1) ; d : date de référence (effectif LNH de S à cette date)
+  function projection(S, d, opts) {
+    opts = opts || {};
+    var CI = opts.CI || contractIndex(S), RI = opts.RI || ratingsIndex(S);
+    var cur = opts.season != null ? opts.season - 1 : seasonOf(d), nxt = cur + 1;
+    var now = opts.now;
+    var dNow = d > iso(cur + 1, 6, 30) ? iso(cur + 1, 6, 30) : d;   // après le 1er juillet : fin de la saison cur
+    if (!now) { now = {}; levelsAt(S, dNow, { CI: CI, RI: RI }).forEach(function (r) { now[r.pid] = r.level; }); }
+    // gardiens : 2 au plus si l'alignement de la saison en cours en a 2 (projection enchaînée : nombre de gardiens LNH projetés)
+    var gPrev = 0;
+    if (hasLineup(S, cur)) { var lineupPrev = lineupOf(S, cur); Object.keys(lineupPrev).forEach(function (p) { if (/^G_/.test(lineupPrev[p])) gPrev++; }); }
+    else Object.keys(now).forEach(function (p) { if (now[p] === 'NHL' && (S.P[p] || {}).position_group === 'G') gPrev++; });
+    var gMax = gPrev === 2 ? 2 : Infinity;
+    var dn = iso(nxt, 10, 1), cand = [];
+    Object.keys(CI.bySeason).forEach(function (k) {
+      var pid = +k.split('|')[0]; if (+k.split('|')[1] !== nxt) return;
+      var st = S.player_stint.filter(function (x) { return x.player_id === pid; });
+      if (st.length && st.every(function (x) { return x.departed_on && x.departed_on <= d; })) return;   // parti à la date
+      var e = CI.bySeason[k], p = S.P[pid] || {}, grp = p.position_group || 'F';
+      var tier = now[pid] === 'NHL' ? 1 : e.c.contract_type === 'one_way' ? 2 : 3;
+      var junior = chlEligible(CI, pid, nxt);            // admissible : peut gagner une place LNH, sinon LCH (Gabriel, 2026-11-30)
+      cand.push({ pid: pid, grp: grp, tier: tier, rank: rankRating(RI, pid, cur), junior: junior, e: e });
+    });
+    cand.sort(function (a, b) { return a.tier - b.tier || (b.rank == null ? -1 : a.rank == null ? 1 : b.rank - a.rank) || a.pid - b.pid; });
+    var nhl = {}, n = 0, byG = { F: 0, D: 0, G: 0 };
+    ['F', 'D', 'G'].forEach(function (g) {
+      cand.forEach(function (c) { if (c.grp === g && byG[g] < Math.min(ROSTER_MIN[g], g === 'G' ? gMax : Infinity) && !nhl[c.pid]) { nhl[c.pid] = 1; byG[g]++; n++; } });
+    });
+    cand.forEach(function (c) { if (n < ROSTER_MAX && !nhl[c.pid] && !(c.grp === 'G' && byG.G >= gMax)) { nhl[c.pid] = 1; byG[c.grp]++; n++; } });
+    var out = cand.map(function (c) {
+      var r = row(S, CI, RI, c.pid, dn, nxt, nhl[c.pid] ? 'NHL' : (c.junior ? 'CHL' : 'AHL'), c.e);
+      var rr = rankRating(RI, c.pid, cur); if (rr != null) { r.oa = rr; r.oa_from = RI.end[c.pid + '|' + cur] != null ? 'prev_end' : RI.start[c.pid + '|' + cur] != null ? 'prev_start' : 'older'; }
+      r.injured = false; r.tier = c.tier; return r;
+    });
+    rightsRows(S, CI, RI, iso(nxt, 7, 1) > d ? iso(nxt, 7, 1) : d, nxt, out);
+    return { season: nxt, rows: out };
+  }
+  // projection enchaînée sur n saisons après la saison de d (Contrats, décision du 2026-11-30) : chaque saison part des niveaux projetés de la précédente
+  function projectionChain(S, d, n, opts) {
+    opts = opts || {};
+    var CI = opts.CI || contractIndex(S), RI = opts.RI || ratingsIndex(S), out = [], now = null, s0 = seasonOf(d);
+    for (var i = 1; i <= n; i++) {
+      var p = projection(S, d, { CI: CI, RI: RI, season: s0 + i, now: now });
+      out.push(p); now = {}; p.rows.forEach(function (r) { now[r.pid] = r.level; });
+    }
+    return out;
+  }
+
+  // ---------- bilan : nombre de contrats et masse salariale LNH ----------
+  function capRow(S, s) { var best = null; S.salary_cap_season.forEach(function (c) { if (c.season <= s && (!best || c.season > best.season)) best = c; }); return best; }
+  function retainedFor(S, s) {
+    var t = 0;
+    S.trade_asset.forEach(function (a) {
+      if (a.direction !== 'out' || !a.retained_salary) return;
+      var tr = S.tradeById[a.trade_id], s0 = seasonOf(tr.traded_on), n = a.retained_years || 1;
+      if (s >= s0 && s < s0 + n) t += +a.retained_salary;
+    });
+    return t;
+  }
+  function chlEligible(CI, pid, s) { var e = CI.bySeason[pid + '|' + s]; return !!(e && (e.v.chl_eligible === true || e.v.chl_eligible === 1)); }
+  // rows : lignes de levelsAt ou de projection ; s : saison de la masse
+  function summary(S, rows, s) {
+    var cnt = { NHL: { S: 0, G: 0 }, AHL: { S: 0, G: 0 }, CHL: { S: 0, G: 0 } }, pay = { S: 0, G: 0 };
+    var cap = capRow(S, s), ex = cap && cap.ahl_exemption != null ? +cap.ahl_exemption : 0;
+    rows.forEach(function (r) {
+      if (r.level === 'RIGHTS' || !r.ctype) return;
+      var k = r.grp === 'G' ? 'G' : 'S'; cnt[r.level][k]++;
+      if (r.level === 'NHL') pay[k] += r.aav || 0;
+      else if (r.ctype === 'one_way') pay[k] += Math.max(0, (r.aav || 0) - ex);   // enfoui : AAV − exemption LAH ; deux volets : 0
+    });
+    var dead = retainedFor(S, s);
+    var n50 = cnt.NHL.S + cnt.NHL.G + cnt.AHL.S + cnt.AHL.G;   // limite de 50 : LCH et Droits exclus
+    return { count: cnt, payroll: { S: pay.S, G: pay.G, dead: dead, total: pay.S + pay.G + dead }, cap: cap, limit: { n: n50, max: CONTRACT_MAX, over: Math.max(0, n50 - CONTRACT_MAX) } };
+  }
+
+  // ---------- Match d'ouverture ----------
+  function ratingParams(S) {
+    if (!S.team_rating_param.length || !CORE) return CORE ? CORE.TEAM_RATING_DEFAULT : null;
+    var P = JSON.parse(JSON.stringify(CORE.TEAM_RATING_DEFAULT));
+    S.team_rating_param.forEach(function (r) { var g = P[r.grp]; if (!g) return; g.substractor = +r.substractor; g.multiplier = +r.multiplier; g.addition = +r.addition; g.global = +r.global_weight; });
+    ['F', 'D', 'G'].forEach(function (g) {
+      var w = S.team_rating_weight.filter(function (r) { return r.grp === g; }).sort(function (a, b) { return a.slot - b.slot; });
+      if (w.length) P[g].weights = w.map(function (r) { return +r.internal_weight; });
+    });
+    return P;
+  }
+  function opening(S, s) {
+    var RI = ratingsIndex(S), slots = {};
+    S.role_assignment.forEach(function (r) { if (r.season === s) slots[r.slot] = r.player_id; });
+    function cell(slot) {
+      var pid = slots[slot]; if (pid == null) return undefined;
+      var p = S.P[pid] || {}, oa = RI.start[pid + '|' + s];
+      var st = null; S.player_stint.forEach(function (x) { if (x.player_id === pid && (!st || (x.acquired_on || '') > (st.acquired_on || ''))) st = x; });
+      return { slot: slot, pid: pid, name: p.full_name, first: p.first_name, last: p.last_name, jersey: st ? st.jersey_number : null, oa: oa == null ? null : oa };
+    }
+    var F = [1, 2, 3, 4].map(function (i) { return ['LW', 'C', 'RW'].map(function (x) { return cell('L' + i + '_' + x); }); });
+    var D = [1, 2, 3].map(function (i) { return ['LD', 'RD'].map(function (x) { return cell('P' + i + '_' + x); }); });
+    var G = [[cell('G_STARTER')], [cell('G_BACKUP')]];
+    function oas(u) { return u.map(function (c) { return c === undefined ? undefined : c.oa; }); }
+    var tr = CORE ? CORE.teamRating({ F: F.map(oas), D: D.map(oas), G: G.map(oas) }, ratingParams(S)) : null;
+    function avg(u) { var v = u.filter(function (c) { return c && c.oa != null; }); return v.length ? v.reduce(function (a, c) { return a + c.oa; }, 0) / v.length : null; }
+    return { season: s, F: F, D: D, G: G, extras: ['X1', 'X2', 'X3'].map(cell), captains: ['CAPTAIN', 'A1', 'A2', 'A3'].map(cell),
+             unitAvg: { F: F.map(avg), D: D.map(avg), G: G.map(avg) }, rating: tr,
+             seasons: Array.from(new Set(S.role_assignment.map(function (r) { return r.season; }))).sort(),
+             noRatings: !S.player_rating.some(function (r) { return r.season === s; }) };
+  }
+
+  // ---------- niveau de chaque joueur pour chaque saison sous contrat : seule définition (règle de niveau unique, décisions de Gabriel du 2026-11-30) ----------
+  // d0 : date de référence (saison S0). Clés : les saisons comptées de v_contract_year_level (contractIndex). Retour : { '<joueur>|<saison>': niveau }
+  // (NHL, AHL, CHL ; jamais lu de la vue, qui n'a plus de colonne level).
+  //  - saison passée (< S0) : niveau (levelsAt) au dernier match du calendrier de la saison régulière (seasonBounds ; sans calendrier : 20 avril) ;
+  //  - saison en cours (S0) : niveau à d0 ;
+  //  - dans les deux cas, joueur parti avant cette date : niveau la veille de son départ ; arrivé après : niveau le jour de son arrivée ;
+  //  - saisons futures (> S0) : projection enchaînée (projectionChain, à partir de d0) ; joueur absent de la projection : règle de base (LCH si
+  //    admissible, sinon LAH).
+  function levelsBySeason(S, d0, opts) {
+    opts = opts || {};
+    var ix = index(S), memo = ix.memo['sl|' + d0]; if (memo) return memo;
+    var CI = opts.CI || contractIndex(S), RI = opts.RI || ratingsIndex(S), S0 = seasonOf(d0), out = {}, maps = {}, maxS = S0, chain = [];
+    // intersaison (loterie Y saisie, alignement Y pas encore) : la saison Y est projetée, comme la Hiérarchie (autoMode ; Gabriel, 2026-11-30)
+    var am = autoMode(S, d0), P0 = am.mode === 'projection' && am.season === S0 ? S0 : S0 + 1;
+    function at(d) { return maps[d] || (maps[d] = levelMap(S, d, { CI: CI })); }
+    function base(pid, s) { return chlEligible(CI, pid, s) ? 'CHL' : 'AHL'; }
+    Object.keys(CI.bySeason).forEach(function (k) {
+      var pid = +k.split('|')[0], s = +k.split('|')[1];
+      if (s >= P0) { if (s > maxS) maxS = s; return; }
+      var ref = s < S0 ? seasonBounds(S, s).last : d0, lo = iso(s, 7, 1), hi = iso(s + 1, 6, 30), d = ref, st = null, later = null;
+      (ix.st[pid] || []).forEach(function (x) {
+        if (x.departed_on && x.departed_on <= lo) return;                      // séjour terminé avant la saison
+        if (!x.acquired_on || x.acquired_on <= ref) { if (!st || (x.acquired_on || '') > (st.acquired_on || '')) st = x; }
+        else if (x.acquired_on <= hi && (!later || x.acquired_on < later)) later = x.acquired_on;
+      });
+      if (st && st.departed_on && st.departed_on <= ref) d = prevDay(st.departed_on);   // parti avant : la veille de son départ
+      else if (!st && later) d = later;                                                  // arrivé après : le jour de son arrivée
+      if (d < lo) d = lo;
+      out[k] = at(d)[pid] || base(pid, s);
+    });
+    if (maxS >= P0) {
+      var now = null;
+      for (var y = P0; y <= maxS; y++) {
+        var pj = projection(S, d0, { CI: CI, RI: RI, season: y, now: now });
+        chain.push(pj); now = {}; pj.rows.forEach(function (r) { now[r.pid] = r.level; });
+      }
+      chain.forEach(function (p) { p.rows.forEach(function (r) { var k = r.pid + '|' + p.season; if (CI.bySeason[k] && r.level !== 'RIGHTS') out[k] = r.level; }); });
+    }
+    Object.keys(CI.bySeason).forEach(function (k) { if (!(k in out)) out[k] = base(+k.split('|')[0], +k.split('|')[1]); });
+    return (ix.memo['sl|' + d0] = { levels: out, chain: chain, s0: S0 });
+  }
+  function seasonLevels(S, d0, opts) { return levelsBySeason(S, d0, opts).levels; }
+
+  // ---------- grille des Contrats : 8 saisons à partir de start (ajout de l'intégration du 2026-11-30, logique de la maquette approuvée) ----------
+  // d0 : date de référence (date choisie, saison S0). Niveau de chaque cellule : seasonLevels (saison passée au dernier match, saison en cours à d0,
+  // saisons futures projetées et enchaînées). Joueurs retenus : présents à la date de référence de la 1re saison (d0 pour S0, dernier match pour une
+  // saison passée ; projection pour une saison future), plus ceux sous contrat dans une saison suivante de la grille (projetés pour une saison future).
+  // Retour : { start, seasons, grid: [{ pid, first, last, name, pos, grp, rights, oa, years: [{ aav, cap_hit, ctype, clause, level, proj } | null] }], caps, dead }
+  function contractGrid(S, start, d0, opts) {
+    opts = opts || {};
+    var CI = opts.CI || contractIndex(S), RI = opts.RI || ratingsIndex(S), S0 = seasonOf(d0), past = start <= S0, N = 8;
+    var SL = levelsBySeason(S, d0, { CI: CI, RI: RI }), L = SL.levels, proj = {};
+    SL.chain.forEach(function (p) { var m = {}; p.rows.forEach(function (r) { m[r.pid] = r; }); proj[p.season] = m; });
+    var ref = start < S0 ? seasonBounds(S, start).last : d0;
+    var lv0 = {}; if (past) levelsAt(S, ref, { CI: CI, RI: RI }).forEach(function (r) { lv0[r.pid] = r; });
+    if (!past && !proj[start]) { var extra = projectionChain(S, d0, start - S0, { CI: CI, RI: RI }); extra.forEach(function (p) { if (!proj[p.season]) { var m = {}; p.rows.forEach(function (r) { m[r.pid] = r; }); proj[p.season] = m; } }); }
+    var seasons = []; for (var i = 0; i < N; i++) seasons.push(start + i);
+    var l0 = past ? lv0 : proj[start] || {}, pids = {};
+    Object.keys(CI.bySeason).forEach(function (k) {
+      var p = +k.split('|')[0], y = +k.split('|')[1];
+      if (y < start || y >= start + N) return;
+      if (y > S0 ? (proj[y] || {})[p] : y === start ? lv0[p] : true) pids[p] = 1;
+    });
+    Object.keys(l0).forEach(function (p) { if (l0[p].level === 'RIGHTS') pids[p] = 1; });
+    function refOf(y) { return y < S0 ? seasonBounds(S, y).last : y === S0 ? d0 : iso(y, 10, 1); }
+    var grid = Object.keys(pids).map(Number).sort(function (a, b) { return a - b; }).map(function (pid) {
+      var p = S.P[pid] || {}, base = l0[pid] || seasons.map(function (y) { return (proj[y] || {})[pid]; }).filter(Boolean)[0];
+      if (!base) { var y1 = seasons.filter(function (y) { return CI.bySeason[pid + '|' + y]; })[0]; base = row(S, CI, RI, pid, refOf(y1), y1, null, CI.bySeason[pid + '|' + y1]); }
+      return { pid: pid, first: p.first_name, last: p.last_name, name: p.full_name, pos: base.pos || p.position_original, grp: p.position_group,
+        rights: base.level === 'RIGHTS' ? base.rights : null, oa: base.oa == null ? null : base.oa,
+        years: seasons.map(function (y) {
+          var e = CI.bySeason[pid + '|' + y]; if (!e) return null;
+          return { aav: e.c.aav, cap_hit: e.v.cap_hit, ctype: e.c.contract_type, clause: CI.clause[e.c.id + '|' + y] || null, level: L[pid + '|' + y], proj: y > S0 };
+        }) };
+    });
+    var caps = seasons.map(function (y) { var c = capRow(S, y); return c && { season: y, cap: c.cap, floor: c.floor, ahl_exemption: c.ahl_exemption, from: c.season }; });
+    return { start: start, s0: S0, seasons: seasons, grid: grid, caps: caps, dead: seasons.map(function (y) { return retainedFor(S, y); }) };
+  }
+
+  var api = { CONTRACT_MAX: CONTRACT_MAX, chlEligible: chlEligible, ROSTER_MAX: ROSTER_MAX, ROSTER_MIN: ROSTER_MIN, POS: POS, seasonOf: seasonOf, scope: scope, defaultDate: defaultDate, positionAt: positionAt,
+              ratingsIndex: ratingsIndex, ratingFor: ratingFor, contractIndex: contractIndex, rightsYears: rightsYears, injuredAt: injuredAt,
+              autoMode: autoMode, levelsAt: levelsAt, projection: projection, projectionChain: projectionChain, summary: summary, opening: opening, ratingParams: ratingParams,
+              capRow: capRow, retainedFor: retainedFor, contractGrid: contractGrid, seasonLevels: seasonLevels, seasonBounds: seasonBounds, levelMap: levelMap, expand: expand, referenceDate: referenceDate };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTROSTER = api;
 })(typeof window !== 'undefined' ? window : this);
 
 ;/* Choix d'une équipe : liste déroulante (datalist) + saisie au clavier avec remplissage automatique.
@@ -757,6 +1179,8 @@
   var PC = root.FTPC || (typeof require !== 'undefined' ? require('../connect/player_combo.js') : null);   // choix d'un joueur avec saisie libre
   var GIC = root.FTGIC || (typeof require !== 'undefined' ? require('../connect/grid_input_core.js') : null);   // nombres selon la langue (num)
   var V = root.FTV || (typeof require !== 'undefined' ? require('./events_core.js') : null);
+  // niveau d'un joueur (LNH, LAH, LCH) : seule règle, analysis/roster_core.js (chargé avant ce fichier dans la page)
+  var FR = root.FTROSTER || (typeof require !== 'undefined' ? require('../analysis/roster_core.js') : null);
   var FTP = root.FTP || (typeof require !== 'undefined' ? require('../connect/sync_panel.js') : null);
   var HO = root.FTHOMO || (typeof require !== 'undefined' ? require('../connect/homonym_ui.js') : null);   // question « Même joueur ? »
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -993,18 +1417,34 @@
     var chlRefK = 'val.chl_type';   // motif du dernier refus de la case (message de refusal)
     // saisons admissibles d'un contrat saisi ou modifié, pas encore envoyé (case, naissance, âge au 31 décembre : V.chlEligible)
     function pendingChl(r) { var out = [], f = V.num(r.first), y = V.num(r.years), b = r.np && r.pid == null ? r.np.birth : birthOf(r.pid); if (!+r.chl || !chlAllowed(r) || f === null || y === null) return out; for (var S = f; S < f + y; S++) if (V.chlEligible(1, b, S)) out.push(S); return out; }
-    // saisons où le joueur est admissible : données enregistrées (clé chl, v_contract_year_level.chl_eligible) et contrats en attente cochés
-    function chlSeasons(pid) { var l = ((DATA.chl || {})[String(pid)] || []).slice(); entries.ct.concat(entries.ctx.map(function (ed) { var b = DATA.base.ct.filter(function (c) { return c[0] === ed.id; })[0]; return b ? ctRowOf(b) : {}; })).forEach(function (r) { if (r.pid === pid) pendingChl(r).forEach(function (S) { if (l.indexOf(S) < 0) l.push(S); }); }); return l; }
-    // rappels et cessions pour V.inChlAt : enregistrés (toutes saisons, modifications comprises) et saisis
-    function chlMoves() { var l = DATA.base.mv.map(function (b) { var ed = mvEdit(b[7]); return { id: b[7], pid: ed && ed.pid != null ? ed.pid : b[2], date: ed && ed.date != null ? ed.date : b[1], move: ed && ed.move != null ? ed.move : b[3] }; }); entries.mv.forEach(function (r, i) { l.push({ id: 'n' + i, pid: r.pid, date: r.date, move: r.move }); }); return l; }
-    // saisons où le joueur est dans l'alignement LNH (clé lineup, role_assignment) : point de départ LNH de V.inChlAt
-    function lineupOf(pid) { return (DATA.lineup || {})[String(pid)] || []; }
+    // ---- niveau d'un joueur (avertissement LCH, limite de 50) : FTROSTER.levelMap sur les tables enregistrées (clé t) complétées par les saisies
+    // en attente : mouvements et blessures (enregistrés avec leurs modifications, puis nouveaux) ; contrats modifiés ou nouveaux (saisons du contrat,
+    // admissibilité LCH de V.chlEligible : pendingChl, seulement pour ces contrats non envoyés). Une portée par contrôle (rosterLevels).
+    function rosterScope() {
+      var R = FR.expand(DATA.t || {});
+      R.roster_move = DATA.base.mv.map(function (b) { var ed = mvEdit(b[7]), g = function (k, d) { return ed && ed[k] != null ? ed[k] : d; };
+        return { id: b[7], player_id: g('pid', b[2]), moved_on: g('date', b[1]), move: g('move', b[3]), injury_return_on: g('ret', b[4]) || null }; });
+      entries.mv.forEach(function (r, i) { if (r.pid != null && r.pid !== '' && V.isDate(r.date) && r.move) R.roster_move.push({ id: 'n' + i, player_id: +r.pid, moved_on: r.date, move: r.move, injury_return_on: V.isDate(r.ret) ? r.ret : null }); });
+      R.contract = R.contract || []; R.v_contract_year_level = R.v_contract_year_level || [];
+      function put(id, r) {   // contrat modifié ou nouveau : ses saisons remplacent celles qui sont enregistrées
+        R.v_contract_year_level = R.v_contract_year_level.filter(function (v) { return v.contract_id !== id; }); R.contract = R.contract.filter(function (c) { return c.id !== id; });
+        var f = V.num(r.first), y = V.num(r.years); if (r.pid == null || r.pid === '' || V.NO_TERMS.indexOf(r.event) >= 0 || f === null || y === null || y < 1) return;
+        var el = pendingChl(r);
+        R.contract.push({ id: id, player_id: +r.pid, signed_on: V.isDate(r.date) ? r.date : '', event_type: r.event, contract_type: r.ctype || null, aav: V.num(r.aav) });
+        for (var S = f; S < f + y; S++) R.v_contract_year_level.push({ contract_id: id, player_id: +r.pid, season: S, cap_hit: V.num(r.aav), chl_eligible: el.indexOf(S) >= 0 });
+      }
+      entries.ctx.forEach(function (ed) { var b = DATA.base.ct.filter(function (c) { return c[0] === ed.id; })[0]; if (b) put(b[0], ctRowOf(b)); });
+      entries.ct.forEach(function (r, i) { put('n' + i, r); });
+      return FR.scope(R, null);
+    }
+    // en LCH juste avant les événements du jour d (événements datés strictement avant d : le mouvement contrôlé et ceux du même jour ne comptent pas)
+    function rosterLevels() { var S = null, m = {}; return { inChl: function (pid, d) { if (!V.isDate(d)) return false; S = S || rosterScope(); m[d] = m[d] || FR.levelMap(S, d, { before: true }); return m[d][pid] === 'CHL'; } }; }
     // contrats pour la limite de 50 (définition de référence : analysis/roster_core.js:summary) : enregistrés (fin bornée au départ, saisons
-    // admissibles de la clé chl) et saisis ; un admissible n'est exclu que s'il est en LCH à la date de référence (V.contractsIn) ; un joueur = une clé
+    // et saisis ; un joueur n'est exclu que s'il est en LCH à la date de référence (V.contractsIn, rosterLevels) ; un joueur = une clé
     function countList() {
       var l = [];
       DATA.base.ct.forEach(function (c) {
-        var ed = ctEdit(c[0]); if (!ed) { if (c[5]) l.push({ key: c[2] != null ? 'p' + c[2] : 'b' + c[0], pid: c[2], first: c[7], years: c[5], end: c[9], chl: (DATA.chl || {})[String(c[2])] || [] }); return; }
+        var ed = ctEdit(c[0]); if (!ed) { if (c[5]) l.push({ key: c[2] != null ? 'p' + c[2] : 'b' + c[0], pid: c[2], first: c[7], years: c[5], end: c[9] }); return; }
         var r = ctRowOf(c); if (V.NO_TERMS.indexOf(r.event) >= 0) return; var same = +r.first === c[7] && +r.years === c[5];
         l.push({ key: r.pid != null ? 'p' + r.pid : 'b' + c[0], pid: r.pid, first: r.first, years: r.years, end: same ? c[9] : V.contractDerived(r).end, chl: pendingChl(r) });
       });
@@ -1012,9 +1452,9 @@
       return l;
     }
     function ctx() {
-      var list = contractList(), cl = null, cc = {}, co = null;
+      var list = contractList(), cl = null, cc = {}, co = null, lv = rosterLevels();
       return { cap: capBy, currentSeason: DATA.franchise.current, homoCands: npCands, birthOf: birthOf,
-               countIn: function (S, ref) { cl = cl || countList(); var k = S + '|' + ref; co = co || { moves: chlMoves(), lineup: DATA.lineup || {} }; return cc[k] || (cc[k] = V.contractsIn(cl, S, ref, co)); },
+               countIn: function (S, ref) { cl = cl || countList(); var k = S + '|' + ref; co = co || { inChl: lv.inChl }; return cc[k] || (cc[k] = V.contractsIn(cl, S, ref, co)); },
                contractsOf: function (pid, id) { return list.filter(function (o) { return o.pid === pid && o.id !== id; }); },
                aavAt: function (pid, d) { var c = list.filter(function (o) { return o.pid === pid && o.start <= d && o.end >= d; })[0]; return c ? c.aav : null; } };
     }
@@ -1055,8 +1495,8 @@
       var cx = ctx(), inj = []; cx.currentSeason = state.season; mvAll().forEach(function (it) { if (it.r.move === 'injury' && it.r.pid && V.isDate(it.r.date)) inj.push({ id: it.kind === 'base' ? it.id : 'n' + it.i, pid: it.r.pid, date: it.r.date, ret: it.r.ret || null }); });
       cx.stints = DATA.stints || null; cx.scheduleOf = scheduleOf; cx.gamesPerSeason = DATA.franchise.games || 82;
       cx.injuriesOf = function (pid, id) { return inj.filter(function (o) { return o.pid === pid && o.id !== id; }); };
-      // rappel ou blessure d'un joueur en LCH (V.inChlAt) : alignement LNH de la saison (clé lineup), rappels et cessions enregistrés et saisis
-      var mvs = null; cx.inChl = function (pid, d, id) { mvs = mvs || chlMoves(); return V.inChlAt(chlSeasons(pid), mvs, pid, d, id, lineupOf(pid)); };
+      // rappel ou blessure d'un joueur en LCH (FTROSTER.levelMap juste avant la date du mouvement, saisies en attente comprises)
+      cx.inChl = rosterLevels().inChl;
       return cx;
     }
     function mvAlerts(all) {   // all : les deux onglets (envoi commun) ; sinon les lignes de l'onglet affiché
