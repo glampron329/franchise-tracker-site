@@ -2540,9 +2540,9 @@
     function merged(tab, year, fn) { return fn; }
     // date de référence « sous contrat » : le 15 octobre de la saison, ou la date du premier match si elle est plus tôt (décision du 2026-11-16)
     function refDate() {
-      var d = y + '-10-15', g = ((DATA.base || {}).schedule || {})[String(y)] || [];
+      var g = ((DATA.base || {}).schedule || {})[String(y)] || [];
       var first = g.filter(function (x) { return x && x[0] === 1 && x[1]; })[0];
-      return first && first[1] < d ? first[1] : d;
+      return FSTAT.contractRefDate(y, first ? first[1] : null);   // seule définition : connect/ft_stats.js
     }
     return {
       homo: DATA.homo || [], myCode: DATA.franchise.code, season: y, lang: c.lang, franchiseFirst: DATA.franchise.first, franchiseCurrent: DATA.franchise.current,

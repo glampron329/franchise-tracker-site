@@ -114,7 +114,11 @@
     return a < 0 ? null : a;   // naissance après la date : null (DATEDIF donne #NUM!)
   }
 
-  var api = { ageAtDec31: ageAtDec31, ageOn: ageOn, svPct: svPct, careerSvPct: careerSvPct, fmtSvPct: fmtSvPct, parseSvPct: parseSvPct };
+  // Date de référence « sous contrat » d'une saison (année de début y) : le 15 octobre, ou la date du premier match si elle est plus tôt
+  // (décision du 2026-11-16, unifiée le 2026-12-01). first : date du premier match du calendrier (AAAA-MM-JJ) ou null.
+  // Seule définition : Début de saison (season/screens_cfg.js:refDate) et Contrats (analysis/roster_core.js:contractGrid().nFirst).
+  function contractRefDate(y, first) { var d = y + '-10-15'; return first && first < d ? first : d; }
+  var api = { ageAtDec31: ageAtDec31, ageOn: ageOn, contractRefDate: contractRefDate, svPct: svPct, careerSvPct: careerSvPct, fmtSvPct: fmtSvPct, parseSvPct: parseSvPct };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTSTATS = api;
 })(typeof window !== 'undefined' ? window : this);
 
