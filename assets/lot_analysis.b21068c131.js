@@ -627,7 +627,23 @@
     });
     var caps = seasons.map(function (y) { var c = capRow(S, y); return c && { season: y, cap: c.cap, floor: c.floor, ahl_exemption: c.ahl_exemption, from: c.season }; });
     var dd = seasons.map(function (y) { return deadFor(S, y); });   // grille : tous les rachats et retenues connus (règle 4 du 2026-12-01)
-    return { start: start, s0: S0, seasons: seasons, grid: grid, caps: caps, dead: dd.map(function (x) { return x.total; }), deadDetail: dd };
+    // joueurs sous contrat au premier match de chaque saison (Gabriel, 2026-12-01) : saison passée ou en cours = contrat compté pour la saison
+    // et avec l'équipe le jour du premier match du calendrier (seasonBounds) ; saison projetée = joueurs sous contrat projetés (hors Droits)
+    // contrat signé au plus tard le jour du premier match, sauf un joueur acquis par transaction (traded_for), dont le contrat peut être daté
+    // après son arrivée (Gabriel, 2026-12-01)
+    var nFirst = seasons.map(function (y) {
+      var n = 0, f = seasonBounds(S, y).first, pr = proj[y], signed = {};
+      if (!pr) S.v_contract_year_level.forEach(function (v) {
+        var c = CI.byId[v.contract_id]; if (v.season !== y || !c) return;
+        if (c.event_type === 'traded_for' || (c.signed_on && c.signed_on <= f)) signed[v.player_id] = 1;
+      });
+      Object.keys(CI.bySeason).forEach(function (k) {
+        var pid = +k.split('|')[0]; if (+k.split('|')[1] !== y) return;
+        if (pr ? (pr[pid] && pr[pid].level !== 'RIGHTS') : (signed[pid] && activeAt(S, pid, f))) n++;
+      });
+      return n;
+    });
+    return { start: start, s0: S0, seasons: seasons, grid: grid, caps: caps, dead: dd.map(function (x) { return x.total; }), deadDetail: dd, nFirst: nFirst };
   }
 
   var api = { CONTRACT_MAX: CONTRACT_MAX, chlEligible: chlEligible, ROSTER_MAX: ROSTER_MAX, ROSTER_MIN: ROSTER_MIN, POS: POS, seasonOf: seasonOf, scope: scope, defaultDate: defaultDate, positionAt: positionAt,
@@ -953,6 +969,7 @@
           ['', t('an.ct.vs_floor'), function (b) { if (b.floor == null) return cell('—'); var d = b.pay - b.floor; return cell('<span class="' + (d < 0 ? 'ae-warn' : '') + '">' + (d > 0 ? '+' : '') + esc(sgnM(d)) + '</span>'); }, 'vs_floor']])
         .concat(LV3.map(function (l, i) { return [i === 0 ? 'sp' : '', t('an.ct.n_of', [lvName(l)]), function (b) { return cell(b.n[l] || 0); }, 'n_' + l]; }))
         .concat([['k', t('an.ct.n_total'), function (b) { return cell(b.n.NHL + b.n.AHL + b.n.CHL); }, 'n_total']])
+        .concat([['', t('an.ct.n_first_game'), function (b, i) { return cell('<span title="' + esc(t('an.ct.n_first_game_tip')) + '">' + (C.nFirst ? C.nFirst[i] : '—') + '</span>'); }, 'n_first_game']])   // joueurs sous contrat au 1er match (Gabriel, 2026-12-01)
         .concat([['', t('an.ct.n_limit'), function (b) { var n = b.n.NHL + b.n.AHL, o = n > FR.CONTRACT_MAX; return cell('<span class="' + (o ? 'ae-bad' : '') + '" title="' + esc(t('an.ct.limit_hint')) + '">' + n + ' / ' + FR.CONTRACT_MAX + (o ? ' ' + IC.warnS : '') + '</span>'); }, 'n_limit']])
         .concat(POS.map(function (p, i) { return [i === 0 ? 'sp' : '', t('an.ct.n_of', [pc(p)]), function (b) { return cell(b.np[p] || 0); }, 'n_' + p]; }));
       h += '<section class="ae-sec" aria-labelledby="h-bilan"><h3 class="ae-h" id="h-bilan">' + esc(t('an.ct.sum')) + '<span class="sub">' + esc(chartTitle(B)) + '</span></h3>' + chart(B) +
