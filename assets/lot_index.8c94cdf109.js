@@ -16,7 +16,7 @@
     { id: 'cards', sec: 'view', tabs: [{ id: 'player', app: 'player' }, { id: 'goalie', app: 'goalie' }, { id: 'team', app: 'team' }] },
     { id: 'team_records', sec: 'view', tabs: [{ id: 'skaters', app: 'skaters' }, { id: 'goalies', app: 'goalies' }, { id: 'team', app: 'team' }] },   // phase 4f (2026-11-28)
     { id: 'league_records', sec: 'view', tabs: [{ id: 'players', soon: 1 }, { id: 'teams', soon: 1 }, { id: 'hof', soon: 1 }] },
-    { id: 'analysis', sec: 'view', tabs: [{ id: 'opening', app: 'opening' }, { id: 'depth', app: 'depth' }, { id: 'contracts', app: 'contracts' }, { id: 'evolution', soon: 1 }, { id: 'makeup', soon: 1 }, { id: 'trades', soon: 1 }] }   // opening, depth, contracts : 2026-11-30 (analysis/analysis_ui.js)
+    { id: 'analysis', sec: 'view', tabs: [{ id: 'opening', app: 'opening' }, { id: 'depth', app: 'depth' }, { id: 'contracts', app: 'contracts' }, { id: 'evolution', app: 'evolution' }, { id: 'makeup', app: 'makeup' }, { id: 'trades', app: 'trades' }] }   // opening, depth, contracts : 2026-11-30 ; evolution, makeup, trades : 2026-12-01 (analysis/analysis_ui.js, analysis/history_ui.js)
   ];
   GROUPS.forEach(function (g) { g.tabs.forEach(function (x) { if (!x.kind) x.kind = g.sec; if (!x.pane) x.pane = 'main'; }); });
   // anciennes pages → groupe et onglet (les fichiers restent publiés, réduits à une redirection)

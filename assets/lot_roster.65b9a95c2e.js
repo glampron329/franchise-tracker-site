@@ -291,8 +291,8 @@
   function index(S) {
     if (S._ix) return S._ix;
     var ix = { st: {}, mv: {}, sched: {}, memo: {} };
-    S.player_stint.forEach(function (x) { (ix.st[x.player_id] = ix.st[x.player_id] || []).push(x); });
-    S.roster_move.forEach(function (m) { if (m.player_id != null) (ix.mv[m.player_id] = ix.mv[m.player_id] || []).push(m); });
+    (S.player_stint || []).forEach(function (x) { (ix.st[x.player_id] = ix.st[x.player_id] || []).push(x); });
+    (S.roster_move || []).forEach(function (m) { if (m.player_id != null) (ix.mv[m.player_id] = ix.mv[m.player_id] || []).push(m); });
     (S.schedule_game || []).forEach(function (g) {
       if (!g.game_date) return; var b = ix.sched[g.season];
       if (!b) ix.sched[g.season] = [g.game_date, g.game_date]; else { if (g.game_date < b[0]) b[0] = g.game_date; if (g.game_date > b[1]) b[1] = g.game_date; }
@@ -536,12 +536,19 @@
   function capRow(S, s) { var best = null; S.salary_cap_season.forEach(function (c) { if (c.season <= s && (!best || c.season > best.season)) best = c; }); return best; }
   // salaire retenu sur les joueurs cédés (trade_asset out) pour la saison s ; d (facultatif) : seules les transactions datées au plus tard à d
   // (règle 4 du cap mort, Gabriel, 2026-12-01 : Hiérarchie à une date ; projection et grille : toutes)
+  // dernière saison d'un contrat : saison de planned_end_on (glissement d'un contrat d'entrée compris) ; sans planned_end_on : first_season + years − 1.
+  // Seule définition (cap mort d'un rachat, Analyse › Transactions).
+  function contractEnd(c) { return c.planned_end_on ? seasonOf(c.planned_end_on) : (c.first_season != null && c.years != null ? +c.first_season + +c.years - 1 : null); }
+  // saison d'une transaction : celle de sa date, ou la SUIVANTE si elle est faite après le dernier match de la saison régulière
+  // (seasonBounds : calendrier, sinon 20 avril). Seule définition (décision de Gabriel du 2026-12-01) : salaire retenu (Contrats, cap mort,
+  // Hiérarchie) et Analyse › Transactions (analysis/trades_core.js).
+  function tradeSeason(S, d) { var s = seasonOf(d); return d > seasonBounds(S, s).last ? s + 1 : s; }
   function retainedFor(S, s, d) {
     var t = 0;
     S.trade_asset.forEach(function (a) {
       if (a.direction !== 'out' || !a.retained_salary) return;
       var tr = S.tradeById[a.trade_id]; if (!tr || (d && tr.traded_on > d)) return;
-      var s0 = seasonOf(tr.traded_on), n = a.retained_years || 1;
+      var s0 = tradeSeason(S, tr.traded_on), n = a.retained_years || 1;
       if (s >= s0 && s < s0 + n) t += +a.retained_salary;
     });
     return t;
@@ -565,7 +572,7 @@
     var p = S.P[pid] || {}, ST = stats(), age = ST ? ST.ageOn(p.birth_date, d) : null;
     if (age == null) { o.reason = 'no_birth'; return o; }
     var k = age >= 26 ? 2 : 1, b0 = +d.slice(0, 4);
-    var end = c.planned_end_on ? seasonOf(c.planned_end_on) : (c.first_season != null && c.years != null ? +c.first_season + +c.years - 1 : null);
+    var end = contractEnd(c);
     o.age = age; o.f = k / 3; o.n = end == null ? null : end - b0 + 1;
     if (o.n == null || o.n <= 0) { o.reason = 'no_years'; return o; }
     o.amount = Math.round(o.aav * k / 6);              // aav × f / 2, en entiers (f = k / 3)
@@ -735,7 +742,7 @@
   var api = { CONTRACT_MAX: CONTRACT_MAX, chlEligible: chlEligible, ROSTER_MAX: ROSTER_MAX, ROSTER_MIN: ROSTER_MIN, POS: POS, seasonOf: seasonOf, scope: scope, defaultDate: defaultDate, positionAt: positionAt,
               ratingsIndex: ratingsIndex, ratingFor: ratingFor, contractIndex: contractIndex, rightsYears: rightsYears, injuredAt: injuredAt,
               autoMode: autoMode, levelsAt: levelsAt, projection: projection, projectionChain: projectionChain, summary: summary, opening: opening, ratingParams: ratingParams,
-              capRow: capRow, retainedFor: retainedFor, buyoutOf: buyoutOf, buyoutFor: buyoutFor, deadFor: deadFor, contractGrid: contractGrid, seasonLevels: seasonLevels, seasonBounds: seasonBounds, levelMap: levelMap, expand: expand, referenceDate: referenceDate };
+              capRow: capRow, contractEnd: contractEnd, tradeSeason: tradeSeason, retainedFor: retainedFor, buyoutOf: buyoutOf, buyoutFor: buyoutFor, deadFor: deadFor, contractGrid: contractGrid, seasonLevels: seasonLevels, seasonBounds: seasonBounds, levelMap: levelMap, expand: expand, referenceDate: referenceDate };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTROSTER = api;
 })(typeof window !== 'undefined' ? window : this);
 

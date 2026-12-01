@@ -774,6 +774,14 @@
     return function (round, team) { var r = rk[team] != null ? n + 1 - rk[team] : null; return r != null ? { overall: (round - 1) * n + r, basis: 'projected' } : { overall: (round - 1) * n + Math.floor(n / 2), basis: 'middle' }; };
   }
 
+  // Rang global d'un choix (seule définition ; Choix détenus et Analyse de l'effectif › Transactions) : rang réel du choix exercé
+  // (rec = draft_pick.overall_pick, rang du jeu, quel que soit le statut) ; sinon l'ordre calculé (order : draftOrder) ; sinon le rang projeté
+  // (project : projectFn). basis : 'recorded' | 'exact' | 'projected' | 'middle' ; computed : rang calculé (anomalie order_vs_recorded).
+  function pickRank(rec, order, project, round, team) {
+    var ov = order ? overallOf(order, round, team) : null, pr = rec == null && ov == null ? project(round, team) : null;
+    return { overall: rec != null ? rec : ov != null ? ov : pr.overall, basis: rec != null ? 'recorded' : ov != null ? 'exact' : pr.basis, computed: ov };
+  }
+
   // ---- Analyse (DraftBoard) ----
   // Choix de l'équipe (joueurs repêchés par elle, draft_team) et carrière en saison régulière avec l'équipe : P = B + A ; gardiens :
   // SV% et MBA par entry_core.goalieDerived (null sans tirs ou sans minutes ; l'Excel affiche 0, IFERROR).
@@ -882,10 +890,9 @@
     // rang global : celui du choix exercé (draft_pick.overall_pick, rang réel du jeu) s'il existe ; sinon l'ordre calculé ; sinon le rang
     // projeté. Rang calculé ≠ rang enregistré : anomalie order_vs_recorded (séries en base à vérifier).
     var owned = L.held.map(function (p) {
-      var o = orders[p.year], ov = o ? overallOf(o, p.round, p.team) : null, x = exercised[key(p.year, p.round, p.team)], rec = x && x[2] != null ? x[2] : null;
+      var x = exercised[key(p.year, p.round, p.team)], rec = x && x[2] != null ? x[2] : null, rk = pickRank(rec, orders[p.year], project, p.round, p.team), ov = rk.computed;
       if (rec != null && ov != null && rec !== ov) issues.push({ kind: 'order_vs_recorded', year: p.year, round: p.round, team: p.team, overall: rec, computed: ov });
-      var pr = rec == null && ov == null ? project(p.round, p.team) : null, use = rec != null ? rec : ov != null ? ov : pr.overall;
-      return Object.assign({}, p, { overall: use, basis: rec != null ? 'recorded' : ov != null ? 'exact' : pr.basis, computed_overall: ov, value: val(use),
+      return Object.assign({}, p, { overall: rk.overall, basis: rk.basis, computed_overall: ov, value: val(rk.overall),
         status: x ? x[4] : null, player_id: x ? x[x.length - 1] : null });
     });
     var ordersOut = {}; Object.keys(orders).forEach(function (y) { var o = orders[y]; ordersOut[y] = { status: o.status, picks: o.picks.map(function (p) { var h = p.team ? holder(+y, p.round, p.team) : { team: null, mine: false }; return { overall: p.overall, round: p.round, rank: p.rank, team: p.team, holder: h.team, mine: h.mine, value: val(p.overall) }; }) }; });
@@ -894,7 +901,7 @@
              owned: owned, lost: L.lost, issues: issues, orders: ordersOut, values: values, board: { top3: (D.base && D.base.top3) || {}, picks: boardPicks(D) } };
   }
 
-  var api = { SEASONS: SEASONS, ROUNDS: ROUNDS, draftYears: draftYears, pickValueDefault: pickValueDefault, valueOf: valueOf, playoffRanks: playoffRanks, draftOrder: draftOrder, overallOf: overallOf, ledger: ledger, boardPicks: boardPicks, boardSummary: boardSummary, boardRows: boardRows, validateInitial: validateInitial, pickTimeline: pickTimeline, assemble: assemble };
+  var api = { SEASONS: SEASONS, ROUNDS: ROUNDS, draftYears: draftYears, pickValueDefault: pickValueDefault, valueOf: valueOf, playoffRanks: playoffRanks, draftOrder: draftOrder, overallOf: overallOf, projectFn: projectFn, pickRank: pickRank, ledger: ledger, boardPicks: boardPicks, boardSummary: boardSummary, boardRows: boardRows, validateInitial: validateInitial, pickTimeline: pickTimeline, assemble: assemble };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTDRAFT = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -931,7 +938,7 @@
 
   // ---- petites aides d'affichage ----
   function nf(x, d, lang) { return x == null || isNaN(x) ? '—' : new Intl.NumberFormat(lang === 'en' ? 'en-CA' : 'fr-CA', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }).format(x); }
-  function ordL(c, n) { var k = c.lang === 'en' ? (n % 100 >= 11 && n % 100 <= 13 ? 'n' : n % 10 === 1 ? 1 : n % 10 === 2 ? 2 : n % 10 === 3 ? 3 : 'n') : (n === 1 ? 1 : 'n'); return c.fmt('ui.ord_' + k, [n]); }
+  function ordL(c, n, fem) { var k = c.lang === 'en' ? (n % 100 >= 11 && n % 100 <= 13 ? 'n' : n % 10 === 1 ? 1 : n % 10 === 2 ? 2 : n % 10 === 3 ? 3 : 'n') : (n === 1 ? (fem ? '1f' : 1) : 'n'); return c.fmt('ui.ord_' + k, [n]); }
   function roundShort(c, r) { return c.t('dft.round_n', true).replace('{0}', r); }
   function dateL(c, d) { if (!d) return ''; var p = String(d).split('-'); return new Intl.DateTimeFormat(c.lang === 'en' ? 'en-CA' : 'fr-CA', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(Date.UTC(+p[0], +p[1] - 1, +p[2])); }
   function tname(c, code) { var x = derived(c.DATA).teams[code]; return x ? (c.lang === 'en' ? x.en : x.fr || x.en) : code; }
@@ -965,7 +972,18 @@
   }
   function legendChip(c, st, team, extra) { return chip(c, Object.assign({ team: team, mine: team === c.DATA.franchise.code, hist: [], round: 1 }, st, extra || {}), 'short'); }
   function ownedView(c) {
-    var X = derived(c.DATA), vs = c.vs, view = vs.view || 'held', moves = view === 'moves', open = vs.open || {}, code = c.DATA.franchise.code;
+    var X = derived(c.DATA), vs = c.vs, code = c.DATA.franchise.code;
+    // choix demandé par l'adresse (draft.html?pick=AAAA-R-ÉQ#owned, lien d'Analyse › Transactions, 2026-12-01) : lu une fois ; année ouverte,
+    // vue « Mouvements » si le choix n'est plus détenu, défilement jusqu'à sa carte, mise en évidence jusqu'à « Retirer la mise en évidence »
+    if (vs.hl === undefined) {
+      vs.hl = null;
+      var q0 = vs.hlReq != null ? '?pick=' + vs.hlReq : root.location && root.location.search ? decodeURIComponent(root.location.search) : '';   // hlReq : tests
+      var m0 = /[?&]pick=(\d{4})-(\d)-([A-Za-z]{2,4})(?:&|$)/.exec(q0);
+      var hp = m0 ? X.T.filter(function (p) { return p.year === +m0[1] && p.round === +m0[2] && p.team === m0[3].toUpperCase(); })[0] : null;
+      if (hp) { vs.hl = hp.year + '-' + hp.round + '-' + hp.team; vs.open = vs.open || {}; vs.open[hp.year] = true; if (!isHeld(hp)) vs.view = 'moves'; vs.hlScroll = true; }
+    }
+    var view = vs.view || 'held', moves = view === 'moves', open = vs.open || {}, hl = vs.hl;
+    var isHl = function (p) { return hl && p.year + '-' + p.round + '-' + p.team === hl; };
     var by = {}; X.T.forEach(function (p) { (by[p.year] = by[p.year] || []).push(p); });
     var years = Object.keys(by).map(Number).sort(function (a, b) { return b - a; });
     var noInitial = !((c.DATA.draft && c.DATA.draft.initial) || []).length;
@@ -973,6 +991,11 @@
     var h = '<section class="card wide"><div class="ft-cardhead"><p class="sub lead">' + c.esc(c.fmt('dft.own_sub', [X.first, years[0] || X.first])) + '</p>' +
       '<div class="acts"><div class="ft-seg" role="group" aria-label="' + c.esc(c.t('dft.own_view')) + '">' + vbtn('held', 'dft.own_view_held') + vbtn('moves', 'dft.own_view_moves') + '</div>' +
       '<a class="btn" href="start.html#picks0">' + c.esc(c.t('dft.own_go_start')) + '</a></div></div>';
+    if (hl) { var hq = hl.split('-');
+      h += '<div class="ft-msg" role="status" data-state="hl">' + IC.info + '<span><b>' + c.esc(c.fmt('dft.own_hl_lead', [c.fmt('ah.tr.pick_name', [hq[0], ordL(c, +hq[1], true), hq[2]])])) + '</b> ' + c.esc(c.t('dft.own_hl_body')) + '</span>' +
+        '<span><button type="button" class="btn" data-vact="hlclear">' + c.esc(c.t('dft.own_hl_clear')) + '</button></span></div>';
+      if (vs.hlScroll && root.setTimeout && root.document) { vs.hlScroll = false; root.setTimeout(function () { var el = root.document.querySelector('.pk-det li.pk-hl'); if (el && el.scrollIntoView) el.scrollIntoView({ block: 'center' }); }, 60); }
+    }
     if (noInitial) h += '<div class="ft-msg" role="note">' + IC.info + '<span><b>' + c.esc(c.t('dft.own_empty_lead')) + '</b> ' + c.esc(c.t('dft.own_empty_body')) + '</span><span></span></div>';
     var lg = [['dft.own_lg_own', { held: true }, code], ['dft.own_lg_acq', { held: true }, 'CHI'], ['dft.own_lg_used', { used: true, overall: 47, player: 'Jean Tremblay' }, code]];
     if (moves) lg.push(['dft.own_lg_out', { hist: [{ dir: 'out', who: 'CBJ' }] }, code]);
@@ -992,16 +1015,16 @@
         // « détenus seulement » : choix détenus ou exercés ; « mouvements » : plus ton choix cédé, et le compte des choix de passage
         var shown = cell.filter(function (p) { return isHeld(p) || (moves && p.mine); }).sort(function (a, b) { return (isHeld(b) ? 1 : 0) - (isHeld(a) ? 1 : 0) || (a.mine ? -1 : 1); });
         var tr = moves ? cell.filter(function (p) { return !isHeld(p) && !p.mine; }).length : 0;
-        h += '<td data-round="' + r + '"' + (shown.length || tr ? '' : ' class="empty"') + '>' + shown.map(function (p) { return chip(c, p, op ? 'det' : 'short'); }).join('') +
+        h += '<td data-round="' + r + '"' + (shown.length || tr ? '' : ' class="empty"') + '>' + shown.map(function (p) { var ch = chip(c, p, op ? 'det' : 'short'); return isHl(p) ? ch.replace('<span class="dpk"', '<span class="dpk pk-hl"') : ch; }).join('') +
           (tr ? '<span class="dpk" data-st="transit" title="' + c.esc(c.fmt('dft.own_transit', [tr])) + '"><span class="o">' + c.esc(c.t('dft.own_transit', true).replace('{0}', tr)) + '</span></span>' : '') + '</td>';
       }
       var dlt = held - ROUNDS;
       h += '<td class="num">' + held + (dlt ? '<span class="d">' + (dlt > 0 ? '+' : '−') + Math.abs(dlt) + '</span>' : '') + '</td></tr>';
-      if (op) h += detailRow(c, y, list, moves);
+      if (op) h += detailRow(c, y, list, moves, hl);
     });
     return h + '</tbody></table></div><p class="ft-keys">' + c.esc(c.t('dft.own_keys')) + '</p></section>';
   }
-  function detailRow(c, y, list, moves) {
+  function detailRow(c, y, list, moves, hl) {
     var src = moves ? list : list.filter(isHeld);
     var items = src.slice().sort(function (a, b) { return a.round - b.round || (a.mine ? -1 : 1); }).map(function (p) {
       // les étapes restent du texte ; les liens vont dans le coin supérieur droit de la carte (pk-go).
@@ -1012,21 +1035,24 @@
       if (p.used) steps.push({ t: c.fmt('dft.own_det_used', [ordL(c, p.overall), p.player || '']) });
       else if (p.held) steps.push({ t: c.t('dft.own_det_held') });
       steps.forEach(function (s, i) { s.n = i + 1; });
-      return '<li class="' + (isHeld(p) ? 'hi' : '') + '" data-pk="' + p.year + '-' + p.round + '-' + p.team + '"><div class="pk-top"><span class="h"><span class="r">' + c.esc(roundShort(c, p.round)) + '</span>' + chip(c, p, 'det') + '</span>' + cardLinks(c, p, steps) + '</div>' +
-        '<p class="pk-from">' + c.esc(c.fmt('dft.own_det_pick', [tname(c, p.team)])) + '</p><ol class="pk-steps">' + steps.map(function (s) { return '<li' + (s.via ? ' class="tx"' : '') + ' value="' + s.n + '">' + c.esc(s.t) + '</li>'; }).join('') + '</ol></li>';
+      var pk = p.year + '-' + p.round + '-' + p.team, on = hl === pk;
+      return '<li class="' + (isHeld(p) ? 'hi' : '') + (on ? ' pk-hl' : '') + '" data-pk="' + pk + '"><div class="pk-top"><span class="h"><span class="r">' + c.esc(roundShort(c, p.round)) + '</span>' + chip(c, p, 'det') + '</span>' + cardLinks(c, p, steps) + '</div>' +
+        '<p class="pk-from"' + (on ? ' data-hl="' + c.esc(c.t('dft.own_hl_tag')) + '"' : '') + '>' + c.esc(c.fmt('dft.own_det_pick', [tname(c, p.team)])) + '</p><ol class="pk-steps">' + steps.map(function (s) { return '<li' + (s.via ? ' class="tx"' : '') + ' value="' + s.n + '">' + c.esc(s.t) + '</li>'; }).join('') + '</ol></li>';
     });
     return '<tr class="pk-detail" data-year="' + y + '" id="pk-det-' + y + '"><td colspan="9"><h4 class="help-sh">' + c.esc(c.fmt(moves ? 'dft.own_det_title' : 'dft.own_det_title_held', [y])) + '</h4>' +
       (items.length ? '<ul class="pk-det">' + items.join('') + '</ul>' : '<p class="muted">' + c.esc(c.t('dft.own_det_none')) + '</p>') + '</td></tr>';
   }
   // liens d'une carte. Cibles : onglet Transactions (ou Offres hostiles) d'Effectif et fiche du joueur.
-  // Lien direct vers UNE transaction ou UN joueur : pas encore pris en charge par la coquille (question à Gabriel) ; la maquette passe ?tr= et ?player=.
+  // Transaction : Analyse de l'effectif › Transactions, ouverte sur cette transaction (analysis.html?tr=<id>#trades, décision du 2026-12-01) ;
+  // offre hostile : Effectif › Offres hostiles ; joueur : sa fiche (cards.html?pid=<id>, #goalie pour un gardien ; corrige ?player=, que la fiche ne lit pas).
+  function isGoalie(c, pid) { var b = ((c.DATA.draft && c.DATA.draft.board) || []).filter(function (x) { return x[0] === pid; })[0]; if (b) return b[4] === 'G'; var q = (c.DATA.players || []).filter(function (x) { return x.id === pid; })[0]; return !!q && q.pos === 'G'; }
   function cardLinks(c, p, steps) {
     var tx = steps.filter(function (s) { return s.via; }), out = [];
-    var href = function (s) { return s.via === 'offer_sheet' ? 'roster.html' + (s.id != null ? '?os=' + s.id : '') + '#offers' : 'roster.html' + (s.id != null ? '?tr=' + s.id : '') + '#trades'; };   // lien direct (Gabriel, 2026-11-23)
+    var href = function (s) { return s.via === 'offer_sheet' ? 'roster.html' + (s.id != null ? '?os=' + s.id : '') + '#offers' : 'analysis.html' + (s.id != null ? '?tr=' + s.id : '') + '#trades'; };   // lien direct (Gabriel, 2026-11-23 ; Analyse › Transactions, 2026-12-01)
     var aria = function (s) { return c.fmt(s.via === 'offer_sheet' ? 'dft.own_go_offer_step' : 'dft.own_go_step', [s.n, s.t]); };
     if (tx.length === 1) out.push('<a class="pk-go" href="' + href(tx[0]) + '" data-go="tr" data-n="' + tx[0].n + '" aria-label="' + c.esc(aria(tx[0])) + '" title="' + c.esc(aria(tx[0])) + '">' + IC.trade + '<span>' + c.esc(c.t(tx[0].via === 'offer_sheet' ? 'dft.own_go_offer' : 'dft.own_go_trade', true)) + '</span></a>');
     else if (tx.length > 1) out.push('<span class="pk-go multi">' + IC.trade + '<span aria-hidden="true">' + c.esc(c.t('dft.own_go_trades', true)) + '</span>' + tx.map(function (s) { return '<a class="sn" href="' + href(s) + '" data-go="tr" data-n="' + s.n + '" aria-label="' + c.esc(aria(s)) + '" title="' + c.esc(aria(s)) + '">' + s.n + '</a>'; }).join('') + '</span>');
-    if (p.used) out.push('<a class="pk-go" href="cards.html?player=' + p.player_id + '#player" data-go="player" aria-label="' + c.esc(c.fmt('dft.own_go_player_n', [p.player || ''])) + '" title="' + c.esc(c.fmt('dft.own_go_player_n', [p.player || ''])) + '">' + IC.card + '<span>' + c.esc(c.t('dft.own_go_player', true)) + '</span></a>');
+    if (p.used) out.push('<a class="pk-go" href="cards.html?pid=' + p.player_id + '#' + (isGoalie(c, p.player_id) ? 'goalie' : 'player') + '" data-go="player" aria-label="' + c.esc(c.fmt('dft.own_go_player_n', [p.player || ''])) + '" title="' + c.esc(c.fmt('dft.own_go_player_n', [p.player || ''])) + '">' + IC.card + '<span>' + c.esc(c.t('dft.own_go_player', true)) + '</span></a>');
     return out.length ? '<span class="pk-links">' + out.join('') + '</span>' : '';
   }
   var owned = {
@@ -1035,6 +1061,7 @@
     act: function (vs, ds) {
       if (ds.vact === 'view') { vs.view = ds.v === 'moves' ? 'moves' : 'held'; return true; }
       if (ds.vact === 'year') { vs.open = vs.open || {}; vs.open[ds.year] = !vs.open[ds.year]; return true; }
+      if (ds.vact === 'hlclear') { vs.hl = null; return true; }
       return false;
     }
   };
