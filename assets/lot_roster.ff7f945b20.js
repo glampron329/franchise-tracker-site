@@ -107,6 +107,12 @@
     }
     if (!terms) {
       ['ctype', 'years', 'first', 'aav'].forEach(function (c) { if (r[c] !== '' && r[c] != null) out.push(A(c, 'err', 'val.not_applicable')); });
+      // rachat : cap mort non calculable (calcul : analysis/roster_core.js:buyoutOf, fourni par la page ; décisions de Gabriel du 2026-12-01) → avertissement
+      if (r.event === 'buy_out' && r.pid && isDate(r.date) && ctx.buyoutOf) {
+        var bo = ctx.buyoutOf(r), nm = ctx.nameOf ? ctx.nameOf(r.pid) || '' : '';
+        if (bo && bo.reason === 'no_contract') out.push(A('date', 'warn', 'val.buyout_no_contract', [nm]));
+        else if (bo && bo.reason === 'no_birth') out.push(A('pid', 'warn', 'val.buyout_no_birth', [nm]));
+      }
       return out;
     }
     if (!r.ctype) out.push(A('ctype', 'err', 'val.required'));
@@ -244,6 +250,8 @@
    var + IIFE, globale FTROSTER + module.exports. */
 (function (root) {
   var CORE = root.FT || (typeof require !== 'undefined' ? require('../prototype/core.js') : null);
+  // âge en années révolues (connect/ft_stats.js:ageOn) : lu à l'appel (ordre de chargement des scripts de la page indifférent)
+  function stats() { return root.FTSTATS || (typeof require !== 'undefined' ? require('../connect/ft_stats.js') : null); }
 
   var CONTRACT_MAX = 50;                               // contrats par saison, LNH + LAH (LCH et Droits exclus) ; avertissement seulement (Gabriel, 2026-11-30)
   var ROSTER_MAX = 23;                                  // effectif actif (blessés exclus), décision du 2026-11-30
@@ -526,18 +534,62 @@
 
   // ---------- bilan : nombre de contrats et masse salariale LNH ----------
   function capRow(S, s) { var best = null; S.salary_cap_season.forEach(function (c) { if (c.season <= s && (!best || c.season > best.season)) best = c; }); return best; }
-  function retainedFor(S, s) {
+  // salaire retenu sur les joueurs cédés (trade_asset out) pour la saison s ; d (facultatif) : seules les transactions datées au plus tard à d
+  // (règle 4 du cap mort, Gabriel, 2026-12-01 : Hiérarchie à une date ; projection et grille : toutes)
+  function retainedFor(S, s, d) {
     var t = 0;
     S.trade_asset.forEach(function (a) {
       if (a.direction !== 'out' || !a.retained_salary) return;
-      var tr = S.tradeById[a.trade_id], s0 = seasonOf(tr.traded_on), n = a.retained_years || 1;
+      var tr = S.tradeById[a.trade_id]; if (!tr || (d && tr.traded_on > d)) return;
+      var s0 = seasonOf(tr.traded_on), n = a.retained_years || 1;
       if (s >= s0 && s < s0 + n) t += +a.retained_salary;
     });
     return t;
   }
+
+  // ---------- cap mort d'un rachat (décisions de Gabriel du 2026-12-01 ; gabarit, « Cap mort des rachats » ; formules.md, « Cap mort d'un rachat ») ----------
+  // b : ligne de rachat (contract, event_type 'buy_out' : player_id, signed_on). Contrat racheté : dernier contrat du joueur avec termes
+  // (contract_type non nul, hors rachat et libération) signé strictement avant le rachat. Âge : années révolues à la date du rachat (FTSTATS.ageOn).
+  // f = 2/3 à 26 ans et plus, sinon 1/3. B0 = année civile de la date du rachat ; n = saison de fin (planned_end_on, glissement d'un contrat
+  // d'entrée compris ; sans planned_end_on : first_season + years − 1) − B0 + 1 ; montant round(aav × f / 2) pendant 2n saisons (B0 à B0 + 2n − 1).
+  // Retour : { pid, buyout_id, date, contract_id, aav, age, f, first, last, n, amount, reason } ; reason : null, 'no_contract', 'no_birth' ou
+  // 'no_years' (n ≤ 0), avec amount 0, first et last null.
+  function buyoutOf(S, b) {
+    var pid = b.player_id, d = b.signed_on, c = null;
+    S.contract.forEach(function (x) {
+      if (x.player_id !== pid || !x.contract_type || x.event_type === 'buy_out' || x.event_type === 'release' || !x.signed_on || !(x.signed_on < d)) return;
+      if (!c || x.signed_on > c.signed_on || (x.signed_on === c.signed_on && +x.id > +c.id)) c = x;
+    });
+    var o = { pid: pid, buyout_id: b.id, date: d, contract_id: c ? c.id : null, aav: c ? +c.aav || 0 : null, age: null, f: null, first: null, last: null, n: null, amount: 0, reason: null };
+    if (!c) { o.reason = 'no_contract'; return o; }
+    var p = S.P[pid] || {}, ST = stats(), age = ST ? ST.ageOn(p.birth_date, d) : null;
+    if (age == null) { o.reason = 'no_birth'; return o; }
+    var k = age >= 26 ? 2 : 1, b0 = +d.slice(0, 4);
+    var end = c.planned_end_on ? seasonOf(c.planned_end_on) : (c.first_season != null && c.years != null ? +c.first_season + +c.years - 1 : null);
+    o.age = age; o.f = k / 3; o.n = end == null ? null : end - b0 + 1;
+    if (o.n == null || o.n <= 0) { o.reason = 'no_years'; return o; }
+    o.amount = Math.round(o.aav * k / 6);              // aav × f / 2, en entiers (f = k / 3)
+    o.first = b0; o.last = b0 + 2 * o.n - 1;
+    return o;
+  }
+  // rachats qui pèsent sur la saison s : { total, items } ; d (facultatif) : seuls les rachats datés au plus tard à d (règle 4)
+  function buyoutFor(S, s, d) {
+    var items = [];
+    S.contract.forEach(function (b) {
+      if (b.event_type !== 'buy_out' || !b.signed_on || (d && b.signed_on > d)) return;
+      var o = buyoutOf(S, b); if (o.amount && s >= o.first && s <= o.last) items.push(o);
+    });
+    return { total: items.reduce(function (a, o) { return a + o.amount; }, 0), items: items };
+  }
+  // cap mort de la saison s : rachats + salaire retenu ; d : comme buyoutFor et retainedFor
+  function deadFor(S, s, d) {
+    var r = retainedFor(S, s, d), b = buyoutFor(S, s, d).total;
+    return { retained: r, buyout: b, total: r + b };
+  }
   function chlEligible(CI, pid, s) { var e = CI.bySeason[pid + '|' + s]; return !!(e && (e.v.chl_eligible === true || e.v.chl_eligible === 1)); }
-  // rows : lignes de levelsAt ou de projection ; s : saison de la masse
-  function summary(S, rows, s) {
+  // rows : lignes de levelsAt ou de projection ; s : saison de la masse ; d : date de référence (lignes de levelsAt : cap mort daté au plus tard
+  // à d, règle 4 du 2026-12-01) ; sans d (projection) : tous les rachats et retenues connus
+  function summary(S, rows, s, d) {
     var cnt = { NHL: { S: 0, G: 0 }, AHL: { S: 0, G: 0 }, CHL: { S: 0, G: 0 } }, pay = { S: 0, G: 0 };
     var cap = capRow(S, s), ex = cap && cap.ahl_exemption != null ? +cap.ahl_exemption : 0;
     rows.forEach(function (r) {
@@ -546,9 +598,9 @@
       if (r.level === 'NHL') pay[k] += r.aav || 0;
       else if (r.ctype === 'one_way') pay[k] += Math.max(0, (r.aav || 0) - ex);   // enfoui : AAV − exemption LAH ; deux volets : 0
     });
-    var dead = retainedFor(S, s);
+    var dd = deadFor(S, s, d), dead = dd.total;
     var n50 = cnt.NHL.S + cnt.NHL.G + cnt.AHL.S + cnt.AHL.G;   // limite de 50 : LCH et Droits exclus
-    return { count: cnt, payroll: { S: pay.S, G: pay.G, dead: dead, total: pay.S + pay.G + dead }, cap: cap, limit: { n: n50, max: CONTRACT_MAX, over: Math.max(0, n50 - CONTRACT_MAX) } };
+    return { count: cnt, payroll: { S: pay.S, G: pay.G, dead: dead, dead_buyout: dd.buyout, dead_retained: dd.retained, total: pay.S + pay.G + dead }, cap: cap, limit: { n: n50, max: CONTRACT_MAX, over: Math.max(0, n50 - CONTRACT_MAX) } };
   }
 
   // ---------- Match d'ouverture ----------
@@ -630,7 +682,7 @@
   // d0 : date de référence (date choisie, saison S0). Niveau de chaque cellule : seasonLevels (saison passée au dernier match, saison en cours à d0,
   // saisons futures projetées et enchaînées). Joueurs retenus : présents à la date de référence de la 1re saison (d0 pour S0, dernier match pour une
   // saison passée ; projection pour une saison future), plus ceux sous contrat dans une saison suivante de la grille (projetés pour une saison future).
-  // Retour : { start, seasons, grid: [{ pid, first, last, name, pos, grp, rights, oa, years: [{ aav, cap_hit, ctype, clause, level, proj } | null] }], caps, dead }
+  // Retour : { start, seasons, grid: [{ pid, first, last, name, pos, grp, rights, oa, years: [{ aav, cap_hit, ctype, clause, level, proj } | null] }], caps, dead, deadDetail }
   function contractGrid(S, start, d0, opts) {
     opts = opts || {};
     var CI = opts.CI || contractIndex(S), RI = opts.RI || ratingsIndex(S), S0 = seasonOf(d0), past = start <= S0, N = 8;
@@ -659,13 +711,14 @@
         }) };
     });
     var caps = seasons.map(function (y) { var c = capRow(S, y); return c && { season: y, cap: c.cap, floor: c.floor, ahl_exemption: c.ahl_exemption, from: c.season }; });
-    return { start: start, s0: S0, seasons: seasons, grid: grid, caps: caps, dead: seasons.map(function (y) { return retainedFor(S, y); }) };
+    var dd = seasons.map(function (y) { return deadFor(S, y); });   // grille : tous les rachats et retenues connus (règle 4 du 2026-12-01)
+    return { start: start, s0: S0, seasons: seasons, grid: grid, caps: caps, dead: dd.map(function (x) { return x.total; }), deadDetail: dd };
   }
 
   var api = { CONTRACT_MAX: CONTRACT_MAX, chlEligible: chlEligible, ROSTER_MAX: ROSTER_MAX, ROSTER_MIN: ROSTER_MIN, POS: POS, seasonOf: seasonOf, scope: scope, defaultDate: defaultDate, positionAt: positionAt,
               ratingsIndex: ratingsIndex, ratingFor: ratingFor, contractIndex: contractIndex, rightsYears: rightsYears, injuredAt: injuredAt,
               autoMode: autoMode, levelsAt: levelsAt, projection: projection, projectionChain: projectionChain, summary: summary, opening: opening, ratingParams: ratingParams,
-              capRow: capRow, retainedFor: retainedFor, contractGrid: contractGrid, seasonLevels: seasonLevels, seasonBounds: seasonBounds, levelMap: levelMap, expand: expand, referenceDate: referenceDate };
+              capRow: capRow, retainedFor: retainedFor, buyoutOf: buyoutOf, buyoutFor: buyoutFor, deadFor: deadFor, contractGrid: contractGrid, seasonLevels: seasonLevels, seasonBounds: seasonBounds, levelMap: levelMap, expand: expand, referenceDate: referenceDate };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTROSTER = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -1427,10 +1480,13 @@
       entries.mv.forEach(function (r, i) { if (r.pid != null && r.pid !== '' && V.isDate(r.date) && r.move) R.roster_move.push({ id: 'n' + i, player_id: +r.pid, moved_on: r.date, move: r.move, injury_return_on: V.isDate(r.ret) ? r.ret : null }); });
       R.contract = R.contract || []; R.v_contract_year_level = R.v_contract_year_level || [];
       function put(id, r) {   // contrat modifié ou nouveau : ses saisons remplacent celles qui sont enregistrées
+        var old = R.contract.filter(function (c) { return c.id === id; })[0];
         R.v_contract_year_level = R.v_contract_year_level.filter(function (v) { return v.contract_id !== id; }); R.contract = R.contract.filter(function (c) { return c.id !== id; });
         var f = V.num(r.first), y = V.num(r.years); if (r.pid == null || r.pid === '' || V.NO_TERMS.indexOf(r.event) >= 0 || f === null || y === null || y < 1) return;
         var el = pendingChl(r);
-        R.contract.push({ id: id, player_id: +r.pid, signed_on: V.isDate(r.date) ? r.date : '', event_type: r.event, contract_type: r.ctype || null, aav: V.num(r.aav) });
+        // fin prévue (cap mort d'un rachat, FTROSTER.buyoutOf) : celle de la base si la saison et la durée n'ont pas changé (glissement compris), sinon (1re saison + années)-06-30
+        var planned = old && +old.first_season === f && +old.years === y && old.planned_end_on ? old.planned_end_on : V.contractDerived(r).end;
+        R.contract.push({ id: id, player_id: +r.pid, signed_on: V.isDate(r.date) ? r.date : '', event_type: r.event, contract_type: r.ctype || null, aav: V.num(r.aav), first_season: f, years: y, planned_end_on: planned });
         for (var S = f; S < f + y; S++) R.v_contract_year_level.push({ contract_id: id, player_id: +r.pid, season: S, cap_hit: V.num(r.aav), chl_eligible: el.indexOf(S) >= 0 });
       }
       entries.ctx.forEach(function (ed) { var b = DATA.base.ct.filter(function (c) { return c[0] === ed.id; })[0]; if (b) put(b[0], ctRowOf(b)); });
@@ -1451,9 +1507,12 @@
       entries.ct.forEach(function (r, i) { if (V.NO_TERMS.indexOf(r.event) < 0) l.push({ key: r.pid != null ? 'p' + r.pid : 'n' + i, pid: r.pid, first: r.first, years: r.years, end: V.contractDerived(r).end, chl: pendingChl(r) }); });
       return l;
     }
+    // cap mort d'un rachat saisi ou enregistré (ligne r de la grille) : FTROSTER.buyoutOf sur les tables enregistrées complétées par les saisies
+    // (rosterScope) ; seule définition : analysis/roster_core.js (décisions de Gabriel du 2026-12-01). null si ce n'est pas un rachat complet.
+    function buyoutLazy() { var S = null; return function (r) { if (!FR || r.event !== 'buy_out' || r.pid == null || r.pid === '' || !V.isDate(r.date)) return null; S = S || rosterScope(); return FR.buyoutOf(S, { id: r.id, player_id: +r.pid, signed_on: r.date }); }; }
     function ctx() {
       var list = contractList(), cl = null, cc = {}, co = null, lv = rosterLevels();
-      return { cap: capBy, currentSeason: DATA.franchise.current, homoCands: npCands, birthOf: birthOf,
+      return { cap: capBy, currentSeason: DATA.franchise.current, homoCands: npCands, birthOf: birthOf, buyoutOf: buyoutLazy(), nameOf: nameOf,
                countIn: function (S, ref) { cl = cl || countList(); var k = S + '|' + ref; co = co || { inChl: lv.inChl }; return cc[k] || (cc[k] = V.contractsIn(cl, S, ref, co)); },
                contractsOf: function (pid, id) { return list.filter(function (o) { return o.pid === pid && o.id !== id; }); },
                aavAt: function (pid, d) { var c = list.filter(function (o) { return o.pid === pid && o.start <= d && o.end >= d; })[0]; return c ? c.aav : null; } };
@@ -1596,15 +1655,21 @@
     function selTD(c, ri, a, opts, val) { return '<td class="ci' + cellClass(a, c) + '"' + cellTitle(a, c) + '><select class="cell" data-r="' + ri + '" data-c="' + c + '" aria-label="' + esc(t((SCHEMA[state.tab].filter(function (d) { return d[0] === c; })[0] || [0, c])[1])) + '"><option value=""></option>' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(val) === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></td>'; }
     function alertTD(a, removable, label) { return '<td class="al" title="' + esc(alertsText(a)) + '">' + (a.length ? '<span class="badge' + (a.some(function (x) { return x.level === 'err'; }) ? ' bad' : '') + '">' + a.length + '</span>' : '') + '</td><td>' + (removable ? '<button class="x" data-rm="@" title="' + esc(label) + '">×</button>' : '') + '</td>'; }
     function playerOpts(list, cur) { return list.map(function (p) { return [p.id, p.name]; }); }
+    // ligne de rachat : cap mort par saison en lecture seule (cellRO) sur les cinq cellules sans objet (type, LCH, années, 1re saison, AAV) ;
+    // calcul : FTROSTER.buyoutOf (décision 6a de Gabriel du 2026-12-01). « — » sans montant (naissance ou contrat manquant : avertissement de la ligne).
+    function buyoutTD(b) {
+      var v = b && b.amount ? fmt('ev.buyout_dead_value', [money(b.amount), sl(b.first), sl(b.last)]) : '—';
+      return '<td class="d ro cellRO buyout" colspan="5" data-buyout="' + (b && b.amount ? b.amount : 0) + '" title="' + esc(t('ev.buyout_dead_tip')) + '"><span class="vh">' + esc(t('col.buyout_dead')) + ' : </span>' + esc(v) + '</td>';   // titre visible retiré (Gabriel, 2026-12-01) ; gardé pour les lecteurs d'écran
+    }
     function ctGridHTML() {
-      var items = ctItems(), al = ctAlerts(), body = '', total = 0, sc = SCHEMA.ct, def = function (c) { return sc.filter(function (d) { return d[0] === c; })[0]; }, na = '<td class="d ro na"></td>', yrsOpts = [1, 2, 3, 4, 5, 6, 7, 8].map(function (y) { return [y, y]; }), fsOpts = firstSeasons().map(function (y) { return [y, sl(y)]; }), clOpts = V.CLAUSES.map(function (c) { return [c, clauseText(c)]; });
+      var items = ctItems(), al = ctAlerts(), bo = buyoutLazy(), body = '', total = 0, sc = SCHEMA.ct, def = function (c) { return sc.filter(function (d) { return d[0] === c; })[0]; }, na = '<td class="d ro na"></td>', yrsOpts = [1, 2, 3, 4, 5, 6, 7, 8].map(function (y) { return [y, y]; }), fsOpts = firstSeasons().map(function (y) { return [y, sl(y)]; }), clOpts = V.CLAUSES.map(function (c) { return [c, clauseText(c)]; });
       for (var i = 0; i <= items.length; i++) {
         var it = items[i], r = it ? it.r : blank('ct'), a = al[i] || [], terms = V.NO_TERMS.indexOf(r.event) < 0, one = terms && r.ctype === 'one_way', yrs = +r.years || 0, k, fo = fsOpts.slice();
         if (r.first !== '' && r.first != null && !fo.some(function (o) { return +o[0] === +r.first; })) fo.push([r.first, sl(+r.first)]);
         total += a.length;
         var chlTD = chlAllowed(r) ? '<td class="ci chk' + cellClass(a, 'chl') + '"' + cellTitle(a, 'chl') + '><input type="checkbox" class="cell" data-r="' + i + '" data-c="chl"' + (+r.chl ? ' checked' : '') + ' aria-label="' + esc(t('col.chl_contract')) + '"></td>' : na;
         var d = it && terms ? derived('ct', r, i) : ['—', '—'], row = '<tr data-row="' + i + '"' + (it && it.kind === 'base' ? ' class="saved' + (it.edited ? ' edited' : '') + '"' : '') + '>' + cellHTML(def('date'), r, i, a) + (freeCell('ct', it) ? newPidCell('ct', i, r, a) : selTD('pid', i, a, playerOpts(ctPlayers(r.date, r.pid, r.event), r.pid), r.pid)) + cellHTML(def('event'), r, i, a) +
-          (terms ? cellHTML(def('ctype'), r, i, a) : na) + chlTD + (terms ? selTD('years', i, a, yrsOpts, r.years) : na) + (terms ? selTD('first', i, a, fo, r.first) : na) + (terms ? cellHTML(def('aav'), r, i, a) : na);
+          (r.event === 'buy_out' && it ? buyoutTD(bo(r)) : (terms ? cellHTML(def('ctype'), r, i, a) : na) + chlTD + (terms ? selTD('years', i, a, yrsOpts, r.years) : na) + (terms ? selTD('first', i, a, fo, r.first) : na) + (terms ? cellHTML(def('aav'), r, i, a) : na));
         for (k = 1; k <= 8; k++) row += one && k <= yrs ? selTD('cl' + k, i, a, clOpts, r['cl' + k]) : na;
         body += row + d.map(function (x, n) { return '<td class="num d" data-d="' + n + '">' + esc(x) + '</td>'; }).join('') + alertTD(a, it && (it.kind === 'new' || it.edited), t(it && it.kind === 'new' ? 'ev.remove' : 'ev.undo_edit')).replace('data-rm="@"', 'data-rm="' + i + '"') + '</tr>' +
           (newCap('ct', it) ? newRowHTML('ct', i, r, a, sc.length + 4) : '');

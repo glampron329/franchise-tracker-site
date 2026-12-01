@@ -520,6 +520,12 @@
     }
     if (!terms) {
       ['ctype', 'years', 'first', 'aav'].forEach(function (c) { if (r[c] !== '' && r[c] != null) out.push(A(c, 'err', 'val.not_applicable')); });
+      // rachat : cap mort non calculable (calcul : analysis/roster_core.js:buyoutOf, fourni par la page ; décisions de Gabriel du 2026-12-01) → avertissement
+      if (r.event === 'buy_out' && r.pid && isDate(r.date) && ctx.buyoutOf) {
+        var bo = ctx.buyoutOf(r), nm = ctx.nameOf ? ctx.nameOf(r.pid) || '' : '';
+        if (bo && bo.reason === 'no_contract') out.push(A('date', 'warn', 'val.buyout_no_contract', [nm]));
+        else if (bo && bo.reason === 'no_birth') out.push(A('pid', 'warn', 'val.buyout_no_birth', [nm]));
+      }
       return out;
     }
     if (!r.ctype) out.push(A('ctype', 'err', 'val.required'));

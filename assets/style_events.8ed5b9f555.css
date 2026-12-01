@@ -447,3 +447,5 @@ table.grid.ev.picks select.cell[data-c="pos"],table.grid.ev.picks select.cell[da
    72 px de large (décision de Gabriel, révision 4e approuvée le 2026-11-27 ; maquette docs/maquettes/4e_revision.css, section 6, à 60 px) */
 .lineup h4.as-logo{display:flex;justify-content:center;margin:0 0 10px;line-height:0}
 .lineup h4.as-logo .fc-as{width:72px;height:auto;filter:drop-shadow(0 2px 3px rgba(0,0,0,.3))}
+/* Ligne de rachat (Effectif › Contrats) : cap mort par saison, calculé, en lecture seule (décision de Gabriel du 2026-12-01) */
+table.grid.ev td.ro.buyout{text-align:left;padding:0 10px;white-space:nowrap;color:var(--fg)}table.grid.ev td.ro.buyout .lbl{color:var(--muted);font-size:var(--fs-1);margin-right:4px}

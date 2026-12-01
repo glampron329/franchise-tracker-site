@@ -104,7 +104,17 @@
     return /^\d{4}-\d{2}-\d{2}$/.test(b) && y !== null ? y - +b.slice(0, 4) : null;
   }
 
-  var api = { ageAtDec31: ageAtDec31, svPct: svPct, careerSvPct: careerSvPct, fmtSvPct: fmtSvPct, parseSvPct: parseSvPct };
+  // Âge en années révolues à la date « date » (AAAA-MM-JJ) : comme DATEDIF(naissance; date; "y") de l'Excel ; l'anniversaire compte le jour même
+  // (né le 2015-03-10 : 25 ans le 2041-03-09, 26 ans le 2041-03-10 ; né un 29 février : un an de plus le 1er mars d'une année non bissextile).
+  // null si l'une des deux n'est pas une date AAAA-MM-JJ, ou si la naissance est après la date. Cap mort d'un rachat (analysis/roster_core.js:buyoutOf, décision du 2026-12-01).
+  function ageOn(birth, date) {
+    var b = String(birth == null ? '' : birth), d = String(date == null ? '' : date), re = /^\d{4}-\d{2}-\d{2}$/;
+    if (!re.test(b) || !re.test(d)) return null;
+    var a = +d.slice(0, 4) - +b.slice(0, 4) - (d.slice(5) < b.slice(5) ? 1 : 0);
+    return a < 0 ? null : a;   // naissance après la date : null (DATEDIF donne #NUM!)
+  }
+
+  var api = { ageAtDec31: ageAtDec31, ageOn: ageOn, svPct: svPct, careerSvPct: careerSvPct, fmtSvPct: fmtSvPct, parseSvPct: parseSvPct };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTSTATS = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -341,7 +351,7 @@
     ['all_star_selection', 'select=season,team_level,position,player_id,player_key,team_code&order=id'],
     ['roster_move', 'select=id,season,moved_on,player_id,move,injury_return_on,games_missed,waiver_claimed&order=id', 1],
     ['player_stint', 'select=player_id,acquired_on,acquired_via,status_at_acquisition,rookie_gp_current,rookie_gp_previous,jersey_number,departed_on,departed_via&order=player_id,acquired_on', 1],
-    ['contract', 'select=id,signed_on,player_id,event_type,contract_type,years,aav,first_season,start_on,end_on,chl_contract&order=id', 1],   // chl_contract : migration 103
+    ['contract', 'select=id,signed_on,player_id,event_type,contract_type,years,aav,first_season,start_on,end_on,planned_end_on,chl_contract&order=id', 1],   // chl_contract : migration 103 ; planned_end_on (migration 53) : cap mort d'un rachat (roster_core.js:buyoutOf)
     ['contract_year', 'select=contract_id,season,clause&order=contract_id,season', 1],
     ['position_change', 'select=id,changed_on,player_id,from_primary,from_secondary,to_primary,to_secondary&order=id'],
     ['trade', 'select=id,traded_on,partner_team_code&order=id'],
@@ -536,10 +546,11 @@
   // Même structure que analysis/build_analysis_data.py (analysis/analysis_data.json ; connect/test_live.js compare les deux). Aucune formule :
   // chaque table filtrée par franchise_id (franchise active), réduite aux colonnes ci-dessous (seule liste : build_analysis_data.py la relit ici),
   // lignes triées par toutes leurs colonnes. Cotes de fin de saison : saison régulière, cote saisie seulement. [table, colonnes, facultative]
-  var AN_TABLES = [['player', 'id,first_name,last_name,full_name,position_group,position_original,position_secondary_original,origin,draft_year'],
+  var AN_TABLES = [['player', 'id,first_name,last_name,full_name,position_group,position_original,position_secondary_original,origin,draft_year,birth_date'],
     ['player_stint', 'player_id,acquired_on,acquired_via,departed_on,jersey_number'], ['player_rating', 'player_id,season,oa'], ['role_assignment', 'season,slot,player_id'],
     ['roster_move', 'id,player_id,moved_on,move,injury_return_on'], ['position_change', 'id,player_id,changed_on,to_primary,to_secondary'],
-    ['contract', 'id,player_id,signed_on,event_type,contract_type,aav,chl_contract'], ['contract_year', 'contract_id,season,clause'], ['v_contract_year_level', 'contract_id,season,player_id,cap_hit,chl_eligible'],
+    ['contract', 'id,player_id,signed_on,event_type,contract_type,aav,chl_contract,first_season,years,planned_end_on'],   // birth_date, first_season, years, planned_end_on : cap mort d'un rachat (buyoutOf, 2026-12-01)
+    ['contract_year', 'contract_id,season,clause'], ['v_contract_year_level', 'contract_id,season,player_id,cap_hit,chl_eligible'],
     ['salary_cap_season', 'season,cap,floor,ahl_exemption'], ['trade', 'id,traded_on'], ['trade_asset', 'trade_id,direction,retained_salary,retained_years'],
     ['draft_pick', 'draft_year,selected_player_id,status'], ['draft_lottery', 'draft_year,pick'], ['skater_season_stats', 'player_id,season,oa_end'], ['goalie_season_stats', 'player_id,season,oa_end'],
     ['schedule_game', 'season,game_date'], ['team_rating_param', 'grp,substractor,multiplier,addition,global_weight', 1], ['team_rating_weight', 'grp,slot,internal_weight', 1]];
