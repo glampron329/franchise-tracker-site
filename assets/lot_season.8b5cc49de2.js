@@ -435,7 +435,7 @@
   // clauses possibles pour chaque année d'un contrat à un volet : NMC, NTC, M-NTC-n, et les combinaisons NMC | M-NTC-n
   var CLAUSES = ['NMC', 'NTC'].concat(NTC_N.map(function (n) { return 'M-NTC-' + n; })).concat(NTC_N.map(function (n) { return 'NMC | M-NTC-' + n; }));
   function isDate(s) { return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s)); }
-  function seasonOf(d) { var y = +d.slice(0, 4), m = +d.slice(5, 7); return m >= 7 ? y : y - 1; }
+  function seasonOf(d) { return ST.seasonOf(d); }   // connect/ft_stats.js, seule règle
   function num(v) { return v === null || v === undefined || v === '' || isNaN(v) ? null : +v; }
   function A(c, level, k, p) { return { c: c, level: level, k: k, p: p || [] }; }
   function sl(y) { return y + '-' + String((y + 1) % 100).padStart(2, '0'); }
@@ -496,10 +496,16 @@
   }
 
   // ---- contrats ----
-  function contractDerived(r) {
+  // Dernière saison et date de fin d'un contrat (règle : FTSTATS.contractEnd, décision du 2026-12-02).
+  // saved : le contrat enregistré { first, years, planned_end_on } ; s'il a la même 1re saison et la même durée et une fin prévue,
+  // l'échéance enregistrée (glissement d'un contrat d'entrée compris) est gardée. Sinon (saisie) : 1re saison + années − 1.
+  function contractDerived(r, saved) {
     var first = num(r.first), years = num(r.years);
     if (first === null || years === null || years < 1) return { last: null, end: null };
-    return { last: first + years - 1, end: (first + years) + '-06-30' };
+    if (saved && saved.planned_end_on && num(saved.first) === first && num(saved.years) === years)
+      return { last: ST.contractEnd({ first_season: first, years: years, planned_end_on: saved.planned_end_on }), end: saved.planned_end_on };
+    var last = ST.contractEnd({ first_season: first, years: years });
+    return { last: last, end: (last + 1) + '-06-30' };
   }
   function validateContract(r, ctx) {
     var out = [], first = num(r.first), years = num(r.years), aav = num(r.aav), terms = NO_TERMS.indexOf(r.event) < 0;
@@ -2551,6 +2557,7 @@
   var YN = [['yes', 'claimed.yes'], ['no', 'claimed.no']];
   // calcul et format communs du SV% (connect/ft_stats.js, chargé avant ce fichier dans les pages)
   var FSTAT = root.FTSTATS || (typeof require !== 'undefined' ? require('../connect/ft_stats.js') : null);
+  var FU = root.FTUNITS || (typeof require !== 'undefined' ? require('../connect/ft_units.js') : null);   // taille et poids (seule définition, 2026-12-02)
   var GK_CAREER = {};   // clé du joueur → [PJ en base, Σ arrêts, Σ tirs] (DATA.base.gk_career), rempli par retire.fixed
   // SV% de carrière d'une ligne de retraite : calculé si les saisons en base couvrent la carrière, sinon la valeur saisie
   function retireSv(r) {
@@ -2720,7 +2727,7 @@
   function ahlOf(rows) { return rows && rows[0] && filled(rows[0].ahl) ? +rows[0].ahl : AHL_DEFAULT; }
   function rankTeamAt(DATA, year, rank) { var r = (DATA.ranks || {})[String(year - 1)]; if (!r || !rank) return null; for (var code in r) if (r[code] === rank) return code; return null; }
   function teamCell(H, code) { return code ? H.logo(code) + '<span class="tn">' + esc(H.teamLabel(code)) + '</span>' : '<span class="muted">—</span>'; }
-  function heightStr(h) { return h == null || h === '' ? '' : Math.floor(h / 12) + "'" + (h % 12); }
+  function heightStr(h) { return FU.ftinText(h); }
   var HANDOPT = [['L', 'hand.L'], ['R', 'hand.R']], POSGRP = { C: 'F', LW: 'F', RW: 'F', LD: 'D', RD: 'D', G: 'G' }, HANDDB = { L: 'Left', R: 'Right' };
   // une ligne de « Nos choix » à partir de la base : [ronde, équipe d'origine, choix, clé, statut, prénom, nom, poste, taille, poids, naissance, main, pays, type, id du joueur]
   function pickRowFromDb(x, p) {
@@ -2794,22 +2801,23 @@
 
   // ---- nos choix : tous les renseignements sur le joueur repêché, toutes les années dans un seul tableau ----
   var PICK_BLANK = 12;
+  var PICK_ORIG = {};   // taille et poids enregistrés d'un joueur repêché (par id) : renvoyés seulement s'ils changent (arrondis cm → po et kg → lb, 2026-12-02)
   var PTSLUG = { 'Power Forward': 'power_forward', '2 Way Forward': 'two_way_forward', 'Grinder': 'grinder', 'Sniper': 'sniper', 'Playmaker': 'playmaker', 'Enforcer': 'enforcer', '2 Way Defenseman': 'two_way_defenseman', 'Offensive Defenseman': 'offensive_defenseman', 'Defensive Defenseman': 'defensive_defenseman', 'Butterfly': 'butterfly', 'Hybrid': 'hybrid', 'Stand-up': 'stand_up' };
-  function inchesFrom(str) { var m = /^(\d+)\s*'\s*(\d{1,2})/.exec(String(str == null ? '' : str).trim()); return m ? +m[1] * 12 + +m[2] : null; }
+  function inchesFrom(str) { var v = FU.parseHeight(str, 'en'); return v === '' || v === false ? null : v; }   // « 6'2 » des données → pouces
   var picks = {
     k: 'picks', lbl: 'off.tab_picks', help: { note: 'off.help_picks_note', noteParams: function (DATA) { var n = (DATA.league && DATA.league.size) || 32; return [n, 7 * n]; }, where: ['off.help_picks_where_1', 'off.help_picks_where_2'], order: ['off.help_picks_order_1', 'off.help_picks_order_2', 'off.help_picks_order_3', 'off.help_picks_order_4'], errors: ['off.help_picks_err_1', 'off.help_picks_err_2', 'off.help_picks_err_3'], alerts: ['off.help_picks_al_year', 'off.help_picks_al_round', 'off.help_picks_al_req', 'off.help_picks_al_dup', 'off.help_picks_al_pick', 'off.help_picks_al_age', 'off.help_picks_al_odd', 'off.help_picks_al_ptype', 'off.help_picks_al_birth', 'off.help_al_homonym', 'off.help_picks_al_birth_req'] }, hintKey: 'picks.hint', tableClass: 'picks', mode: 'fixed', multi: true, seasons: function () { return []; }, defaultSeason: function () { return 0; },
     schema: [['year', 'picks.col_year', 'int'], ['round', 'picks.col_round', 'int'], ['overall', 'picks.col_overall', 'int'], ['first', 'col.first_name', 'text'], ['last', 'col.last_name', 'text'], ['pos', 'col.position', 'sel', POSOPT], ['pos2', 'col.position2', 'sel', []], ['height', 'picks.col_height', 'text'], ['weight', 'picks.col_weight', 'int'], ['birth', 'picks.col_birth', 'date'], ['hand', 'picks.col_hand', 'sel', HANDOPT], ['country', 'picks.col_country', 'sel', []], ['ptype', 'picks.col_ptype', 'sel', []]],
     placeholder: function (def, r, i, H) { var fr = H && H.lang === 'fr'; return def[0] === 'height' ? (fr ? '188' : "6'2") : def[0] === 'weight' ? (fr ? '86' : '190') : def[0] === 'year' ? '2025' : ''; },
     // taille et poids sont gardés en pouces et en livres ; l'écran les saisit et les affiche en cm et en kg en français
     parseCell: function (def, v, lang) {
-      if (def[0] === 'height') { if (v === '') return ''; var ft = inchesFrom(v); if (ft !== null) return ft; var n = parseFloat(String(v).replace(',', '.')); if (isNaN(n)) return false; return lang === 'fr' ? n / 2.54 : n; }
-      if (def[0] === 'weight') { if (v === '') return ''; var w = parseFloat(String(v).replace(/[\s\u00a0]/g, '').replace(',', '.')); if (isNaN(w)) return false; return lang === 'fr' ? w / 0.45359237 : w; }
+      if (def[0] === 'height') return FU.parseHeight(v, lang);   // pieds-pouces (' ’ ′ -) ou nombre : cm en français, pouces en anglais
+      if (def[0] === 'weight') return FU.parseWeight(v, lang);
       return undefined;
     },
     fmtCell: function (def, v, lang) {
       if (v === '' || v == null) return v == null ? '' : v;
-      if (def[0] === 'height' && !isNaN(v)) { if (lang === 'fr') return String(Math.round(v * 2.54)); var i = Math.round(v); return Math.floor(i / 12) + "'" + (i % 12); }
-      if (def[0] === 'weight' && !isNaN(v)) return String(Math.round(lang === 'fr' ? v * 0.45359237 : v));
+      if (def[0] === 'height' && !isNaN(v)) return FU.fmtHeight(v, lang);
+      if (def[0] === 'weight' && !isNaN(v)) return FU.fmtWeight(v, lang);
       return v;
     },
     selOptions: function (def, r, t, lang) {
@@ -2821,7 +2829,7 @@
     cellAfter: function (def, r) { var u = def[0] === 'country' && r.country ? FTC.flagURL(r.country) : ''; return u ? ' <img class="flag" src="' + u + '" alt="" onerror="this.style.display=\'none\'">' : ''; },
     fixed: function (_s, H, DATA) {
       var rows = [], years = Object.keys(DATA.base.picks).sort(), p2 = {}; ((DATA.draft && DATA.draft.board) || []).forEach(function (b) { if (b[16]) p2[b[0]] = b[16]; });
-      years.forEach(function (y) { DATA.base.picks[y].filter(function (x) { return x[4] === 'selected' && x[3]; })   /* doublons exacts : fusionnés par la migration 57, contrainte draft_pick_uniq */.forEach(function (x) { var hi = inchesFrom(x[8]); rows.push({ year: +y, round: x[0], overall: x[2] == null ? '' : x[2], first: x[5] || '', last: x[6] || '', pos: x[7] || '', pos2: x[14] != null && p2[x[14]] || '', height: hi == null ? '' : hi, weight: x[9] === '' ? '' : x[9], birth: x[10] || '', hand: x[11] || '', country: x[12] || '', ptype: x[13] || '', key: x[3], pid: x[14] == null ? null : x[14], orig: x[1] || '' }); }); });
+      years.forEach(function (y) { DATA.base.picks[y].filter(function (x) { return x[4] === 'selected' && x[3]; })   /* doublons exacts : fusionnés par la migration 57, contrainte draft_pick_uniq */.forEach(function (x) { var hi = inchesFrom(x[8]); if (x[14] != null) PICK_ORIG[x[14]] = { h: hi == null ? '' : hi, w: x[9] === '' || x[9] == null ? '' : x[9] }; rows.push({ year: +y, round: x[0], overall: x[2] == null ? '' : x[2], first: x[5] || '', last: x[6] || '', pos: x[7] || '', pos2: x[14] != null && p2[x[14]] || '', height: hi == null ? '' : hi, weight: x[9] === '' ? '' : x[9], birth: x[10] || '', hand: x[11] || '', country: x[12] || '', ptype: x[13] || '', key: x[3], pid: x[14] == null ? null : x[14], orig: x[1] || '' }); }); });
       for (var i = 0; i < PICK_BLANK; i++) rows.push({ year: '', round: '', overall: '', first: '', last: '', pos: '', pos2: '', height: '', weight: '', birth: '', hand: '', country: '', ptype: '' });
       return rows;
     },
@@ -3171,6 +3179,8 @@
             var key = keyOf(r), hc = pickCands(r, c.DATA.homo), hs = HO.status(hc, r.homo), id = r.pid || (r.key && existing[r.key]) || (hs === 'yes' ? r.homo.yes : null), f = fields(r, key), player;
             if (id) { player = { id: id }; Object.keys(f).forEach(function (k) { if (f[k] !== null && f[k] !== '' && f[k] !== undefined && (r.pid || ['first_name', 'last_name', 'full_name', 'legacy_key'].indexOf(k) < 0)) player[k] = f[k]; }); if (!r.pid) player.origin = 'franchise'; }
             else { player = Object.assign({}, f, { origin: 'franchise' }); if (!player.position_original) player.position_original = POSGRP[r.pos] || null; if (hs === 'no') { player.distinct_from = r.homo.no; delete player.legacy_key; } }
+            var po = r.pid != null ? PICK_ORIG[r.pid] : null;   // taille et poids non modifiés : jamais renvoyés (2026-12-02)
+            if (po && player.id) { if (String(po.h) === String(r.height)) delete player.height_in; if (String(po.w) === String(r.weight)) delete player.weight_lb; }
             return { player: player, pick: { draft_year: +r.year, round: filled(r.round) ? +r.round : 1, original_team_id: c.lk.teamId[r.orig || myCode] || null, original_team_code: r.orig || myCode, overall_pick: filled(r.overall) ? +r.overall : null, selected_player_key: key } };
           }) });
         } }];
@@ -3255,6 +3265,11 @@
   // Une ligne par joueur de départ (draft.start) + 12 lignes vides. Profil d'un joueur existant : ft_update_player ; statut, matchs de
   // recrue et contrat de départ : ft_save_start_roster (nouveau joueur : new_player, arrivée « Start »). Seule une recrue peut être sans contrat.
   var EV = root.FTV || (typeof require !== 'undefined' ? require('../events/events_core.js') : null);
+  // état d'origine des lignes de l'Effectif de départ (par joueur) : signature de la ligne et du contrat, contrat enregistré
+  var START_ORIG = {}, START_SAVED = {};
+  var START_CT = ['ev', 'ctype', 'years', 'cfirst', 'aav', 'cl1', 'cl2', 'cl3', 'cl4', 'cl5', 'cl6', 'cl7', 'cl8'];
+  function startCtSig(r) { return JSON.stringify(START_CT.map(function (k) { return r[k] == null ? '' : String(r[k]); })); }
+  function startSig(r) { return JSON.stringify(Object.keys(r).filter(function (k) { return k !== 'cid' && k !== 'signed'; }).sort().map(function (k) { return [k, r[k] == null ? '' : String(r[k])]; })); }
   var START_BLANK = 12, STEVOPT = [['acquired', 'ev.acquired'], ['entry_level', 'ev.entry_level'], ['none', 'start.no_contract']];
   var STATOPT = [['Rookie', 'pl.st_rookie'], ['Veteran', 'pl.st_veteran']], CTOPT = [['one_way', 'ctype.one_way'], ['two_way', 'ctype.two_way']];
   var YEARSOPT = [1, 2, 3, 4, 5, 6, 7, 8].map(function (y) { return [y, String(y)]; });
@@ -3287,7 +3302,7 @@
     // cases sans objet (hachurées) : poste secondaire d'un gardien, matchs de recrue d'un vétéran, contrat absent, clauses au-delà des années ou d'un contrat à deux volets
     cellRO: function (def, r) {
       var c = def[0], none = r.ev === 'none';
-      if (c === 'clast') return { text: r.cfirst && r.years && !none ? (+r.cfirst + +r.years - 1) + '-' + String((+r.cfirst + +r.years) % 100).padStart(2, '0') : '—', cls: 'calc' };
+      if (c === 'clast') { var lst = r.cfirst && r.years && !none ? EV.contractDerived({ first: r.cfirst, years: r.years }, START_SAVED[r.pid]).last : null; return { text: lst != null ? lst + '-' + String((lst + 1) % 100).padStart(2, '0') : '—', cls: 'calc' }; }
       if (c === 'pos2' && r.pos === 'G') return { html: '', cls: 'na' };
       if ((c === 'gp1' || c === 'gp2') && r.status === 'Veteran') return { html: '', cls: 'na' };
       if (['ctype', 'years', 'cfirst', 'aav'].indexOf(c) >= 0 && none) return { html: '', cls: 'na' };
@@ -3301,6 +3316,10 @@
           dyear: x[11] == null ? '' : x[11], dround: x[12] == null ? '' : x[12], dpick: x[13] == null ? '' : x[13], dteam: teamCodeOf(DATA, x[14]), country: x[15] || '', status: x[16] || '', gp1: x[17] == null ? '' : x[17], gp2: x[18] == null ? '' : x[18], via: x[19], on: x[20],
           ev: ct ? ct[2] : 'none', ctype: ct && ct[3] || '', years: ct && ct[5] || '', cfirst: ct && ct[4] || '', aav: ct && ct[6] != null ? ct[6] : '', cid: ct ? ct[0] : null, signed: ct ? ct[1] : null };
         for (var k = 1; k <= 8; k++) o['cl' + k] = ct && ct[7] && ct[7][k - 1] || '';
+        // contrat enregistré (1re saison, années, fin prévue) : échéance glissement compris (EV.contractDerived) ; état d'origine de la
+        // ligne et du contrat : seules les lignes modifiées sont envoyées, et un contrat non modifié garde sa fin prévue (2026-12-02)
+        if (ct) START_SAVED[o.pid] = { first: ct[4], years: ct[5], planned_end_on: ct[8] || null };
+        START_ORIG[o.pid] = { row: startSig(o), ct: startCtSig(o), r: Object.assign({}, o) };
         return o;
       });
       for (var i = 0; i < START_BLANK; i++) { var b = { pid: null, ev: '' }; roster0.schema.forEach(function (d) { if (!(d[0] in b)) b[d[0]] = ''; }); rows.push(b); }
@@ -3313,6 +3332,7 @@
         var a = r.pid ? [] : EV.validateNewPlayer(Object.assign({}, r, { date: on }), {}).filter(function (x) { return x.c !== 'birth' || x.k !== 'val.required'; });
         if (r.pid) { if (!r.first) a.push({ c: 'first', level: 'err', k: 'val.required', p: [] }); if (!r.last) a.push({ c: 'last', level: 'err', k: 'val.required', p: [] }); }
         if (r.pos2 && r.pos2 === r.pos) a.push({ c: 'pos2', level: 'err', k: 'val.pos2_same', p: [] });
+        if (r.height !== '' && r.height != null && !FU.heightInRange(r.height)) a.push({ c: 'height', level: 'warn', k: 'val.height_range', p: [] });   // même plage que l'Effectif et le Repêchage
         if (!r.status) a.push({ c: 'status', level: 'err', k: 'val.required', p: [] });
         if (r.status === 'Rookie') ['gp1', 'gp2'].forEach(function (c) { if (r[c] === '' || r[c] == null) a.push({ c: c, level: 'err', k: 'val.required', p: [] }); else if (!(+r[c] >= 0 && +r[c] <= 84 && Math.floor(+r[c]) === +r[c])) a.push({ c: c, level: 'err', k: 'val.np_gp_prior', p: [] }); });
         if (r.status === 'Veteran' && ((r.gp1 !== '' && r.gp1 != null) || (r.gp2 !== '' && r.gp2 != null)) && !r.pid) a.push({ c: 'gp1', level: 'err', k: 'val.np_gp_vet', p: [] });
@@ -3323,22 +3343,32 @@
     },
     plan: function (rows, _s, c) {
       var first = startFirst(c.DATA), nn = function (v) { return v === '' || v == null ? null : v; }, ni = function (v) { return v === '' || v == null ? null : Math.round(+v); };
-      var used = rows.filter(function (r) { return r.pid || r.first || r.last; });
+      // seules les lignes nouvelles ou modifiées sont envoyées (un contrat glissé non touché garde sa fin prévue, 2026-12-02)
+      var used = rows.filter(function (r) { return (r.pid || r.first || r.last) && (!r.pid || !START_ORIG[r.pid] || START_ORIG[r.pid].row !== startSig(r)); });
       var prof = function (r) { return { first_name: r.first, last_name: r.last, birth_date: nn(r.birth), height_in: ni(r.height), weight_lb: ni(r.weight), handedness: HANDDB[r.hand] || null, country: nn(r.country), player_type: nn(r.ptype),
         draft_year: ni(r.dyear), draft_round: ni(r.dround), draft_pick: ni(r.dpick), draft_team: r.dteam ? teamNameOf(c.DATA, r.dteam) : null, position_secondary_original: nn(r.pos2) }; };
       var contract = function (r) {
         if (!r.ev || r.ev === 'none') return null;
-        var f = +r.cfirst, y = +r.years, signed = r.signed || (first + '-07-01'), o = { signed_on: signed, event_type: r.ev, contract_type: r.ctype, first_season: f, years: y, aav: +r.aav, start_on: signed > f + '-07-01' ? signed : f + '-07-01', end_on: (f + y) + '-06-30',
+        // échéance : celle du contrat enregistré si la 1re saison et la durée n'ont pas changé (glissement compris), sinon 1re saison + années − 1
+        var f = +r.cfirst, y = +r.years, signed = r.signed || (first + '-07-01'), dv = EV.contractDerived({ first: f, years: y }, r.cid ? START_SAVED[r.pid] : null),
+          o = { signed_on: signed, event_type: r.ev, contract_type: r.ctype, first_season: f, years: y, aav: +r.aav, start_on: signed > f + '-07-01' ? signed : f + '-07-01', end_on: dv.end,
           contract_years: [] };
-        for (var k = 0; k < y; k++) o.contract_years.push({ season: f + k, cap_hit: +r.aav, clause: r.ctype === 'one_way' ? nn(r['cl' + (k + 1)]) : null });
+        FSTAT.contractSeasons({ first_season: f, years: y, planned_end_on: dv.end }).forEach(function (S, k) { o.contract_years.push({ season: S, cap_hit: +r.aav, clause: r.ctype === 'one_way' ? nn(r['cl' + (k + 1)]) : null }); });   // saisons glissées comprises
         if (r.cid) o.id = r.cid; return o;
       };
       return [{ op: 'custom', run: async function (client) {
-        for (var i = 0; i < used.length; i++) { var r = used[i]; if (r.pid) await client.rpc('ft_update_player', { p_franchise_id: c.fid, p_player: Object.assign({ id: r.pid, jersey_number: ni(r.no) }, prof(r)) }); }
+        // joueur existant : seulement les champs modifiés (ft_update_player, 64 ; une taille ou un poids non touchés ne sont jamais renvoyés, 2026-12-02)
+        var PROF_COL = { first_name: 'first', last_name: 'last', birth_date: 'birth', height_in: 'height', weight_lb: 'weight', handedness: 'hand', country: 'country', player_type: 'ptype',
+          draft_year: 'dyear', draft_round: 'dround', draft_pick: 'dpick', draft_team: 'dteam', position_secondary_original: 'pos2', jersey_number: 'no' };
+        for (var i = 0; i < used.length; i++) { var r = used[i]; if (!r.pid) continue;
+          var o0 = START_ORIG[r.pid] && START_ORIG[r.pid].r, full = Object.assign({ jersey_number: ni(r.no) }, prof(r)), pp = { id: r.pid };
+          Object.keys(full).forEach(function (k) { var col = PROF_COL[k]; if (!o0 || !col || String(o0[col] == null ? '' : o0[col]) !== String(r[col] == null ? '' : r[col])) pp[k] = full[k]; });
+          if (pp.first_name !== undefined || pp.last_name !== undefined) { pp.first_name = full.first_name; pp.last_name = full.last_name; }
+          if (Object.keys(pp).length > 1) await client.rpc('ft_update_player', { p_franchise_id: c.fid, p_player: pp }); }
         await client.rpc('ft_save_start_roster', { p_franchise_id: c.fid, p_rows: used.map(function (r) {
           var o = { status_at_acquisition: r.status, contract: contract(r) };
           if (r.status === 'Rookie') { o.rookie_gp_current = ni(r.gp1); o.rookie_gp_previous = ni(r.gp2); }
-          if (r.pid) { o.player_id = r.pid; o.acquired_via = r.via || 'Start'; if (r.on) o.acquired_on = r.on; }
+          if (r.pid) { if (!(o.contract && o.contract.id)) { o.player_id = r.pid; o.acquired_via = r.via || 'Start'; if (r.on) o.acquired_on = r.on; } }   // contrat enregistré : ni joueur ni arrivée (ft_save_start_roster, migration 79)
           else { var np = Object.assign({ position_original: r.pos, full_name: (r.first + ' ' + r.last).trim(), jersey_number: ni(r.no) }, prof(r)); Object.keys(np).forEach(function (k) { if (np[k] === null) delete np[k]; }); o.new_player = np; o.acquired_via = 'Start'; if (!o.contract) o.acquired_on = first + '-09-14'; }   // sans contrat : arrivée au 14 septembre de la première saison (PlayersList!W)
           return o;
         }) });
@@ -3347,7 +3377,7 @@
     pull: async function (cl, _s, c) {
       var A = root.FTLIVE || (typeof require !== 'undefined' ? require('../connect/live_data.js') : null), R = {};
       var T = { player: 'select=id,full_name,first_name,last_name,position_original,position_secondary_original,height_in,weight_lb,birth_date,handedness,player_type,draft_year,draft_round,draft_pick,draft_team,country&origin=eq.franchise',
-        player_stint: 'select=player_id,acquired_on,acquired_via,status_at_acquisition,rookie_gp_current,rookie_gp_previous,jersey_number,departed_on', contract: 'select=id,signed_on,player_id,event_type,contract_type,years,aav,first_season', contract_year: 'select=contract_id,season,clause' };
+        player_stint: 'select=player_id,acquired_on,acquired_via,status_at_acquisition,rookie_gp_current,rookie_gp_previous,jersey_number,departed_on', contract: 'select=id,signed_on,player_id,event_type,contract_type,years,aav,first_season,planned_end_on', contract_year: 'select=contract_id,season,clause' };
       var ks = Object.keys(T); for (var i = 0; i < ks.length; i++) R[ks[i]] = await cl.select(ks[i], T[ks[i]]);
       R.franchise = [{ first_season_start_year: c.DATA.franchise.first, name: c.DATA.franchise.name, abbreviation: c.DATA.franchise.code }];
       c.DATA.draft = c.DATA.draft || {}; c.DATA.draft.start = A.startRoster(R); return c.DATA.draft.start.length;

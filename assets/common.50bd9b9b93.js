@@ -118,8 +118,99 @@
   // (décision du 2026-11-16, unifiée le 2026-12-01). first : date du premier match du calendrier (AAAA-MM-JJ) ou null.
   // Seule définition : Début de saison (season/screens_cfg.js:refDate) et Contrats (analysis/roster_core.js:contractGrid().nFirst).
   function contractRefDate(y, first) { var d = y + '-10-15'; return first && first < d ? first : d; }
-  var api = { ageAtDec31: ageAtDec31, ageOn: ageOn, contractRefDate: contractRefDate, svPct: svPct, careerSvPct: careerSvPct, fmtSvPct: fmtSvPct, parseSvPct: parseSvPct };
+  // Saison d'une date (année de début) : l'année à partir du 1er juillet, sinon l'année précédente. Seule règle en JS
+  // (jumelle SQL : ft_private.season_of, migration 106).
+  function seasonOf(d) { if (!d) return null; var s = String(d), y = +s.slice(0, 4); return +s.slice(5, 7) >= 7 ? y : y - 1; }
+  // Dernière saison d'un contrat = échéance, glissement d'un contrat d'entrée compris : saison de planned_end_on si connue,
+  // sinon 1re saison + années − 1 (saisie, glissement décidé plus tard). Non bornée au départ du joueur (≠ ft_private.contract_end_on).
+  // c : { first_season, years, planned_end_on }. Seule règle en JS ; jumelle SQL : ft_private.contract_last_season (migration 106).
+  function contractEnd(c) {
+    if (!c) return null;
+    if (c.planned_end_on) return seasonOf(c.planned_end_on);
+    var f = num(c.first_season), y = num(c.years);
+    return f === null || y === null ? null : f + y - 1;
+  }
+  // Saisons d'un contrat = de la 1re saison à contractEnd (glissement compris) ; [] si 1re saison ou fin inconnues. Seule règle en JS.
+  function contractSeasons(c) {
+    var f = c ? num(c.first_season) : null, l = contractEnd(c), out = [];
+    if (f === null || l === null) return out;
+    for (var s = f; s <= l; s++) out.push(s);
+    return out;
+  }
+  // Saisons d'un contrat AVEC L'ÉQUIPE (comme v_contract_year_level) : saisons de contractSeasons gardées si la fin effective
+  // (least(fin prévue, premier départ depuis la signature)) est au plus tôt le 1er octobre de la saison et l'arrivée avant le
+  // 20 avril suivant. stints : séjours du joueur [{ acquired_on, departed_on }]. Jumelles JS (seules en JS) de
+  // ft_private.contract_departure, contract_end_on (55), contract_arrival et season_counted à 3 arguments (55, 60) : E21.
+  function contractEndOn(stints, signed, planned) {
+    var dep = null;
+    (stints || []).forEach(function (x) { if (x.departed_on && signed && x.departed_on >= signed && (!x.acquired_on || !planned || x.acquired_on <= planned) && (dep === null || x.departed_on < dep)) dep = x.departed_on; });
+    return dep !== null && (!planned || dep < planned) ? dep : (planned || null);
+  }
+  function contractArrival(stints, signed, endOn) {
+    var best = null;
+    (stints || []).forEach(function (x) { if ((!x.departed_on || !signed || x.departed_on >= signed) && (!x.acquired_on || !endOn || x.acquired_on <= endOn) && (best === null || (x.acquired_on || '') < (best.acquired_on || ''))) best = x; });
+    return best ? best.acquired_on || null : null;
+  }
+  function seasonCounted(endOn, arrival, season) { return (!endOn || endOn >= season + '-10-01') && (!arrival || arrival < (season + 1) + '-04-20'); }
+  function contractTeamSeasons(c, stints) {
+    var end = contractEndOn(stints, c.signed_on, c.planned_end_on), arr = contractArrival(stints, c.signed_on, end);
+    return contractSeasons(c).filter(function (s) { return seasonCounted(end, arr, s); });
+  }
+  var api = { seasonOf: seasonOf, contractEnd: contractEnd, contractSeasons: contractSeasons, contractEndOn: contractEndOn, contractArrival: contractArrival, seasonCounted: seasonCounted, contractTeamSeasons: contractTeamSeasons, ageAtDec31: ageAtDec31, ageOn: ageOn, contractRefDate: contractRefDate, svPct: svPct, careerSvPct: careerSvPct, fmtSvPct: fmtSvPct, parseSvPct: parseSvPct };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTSTATS = api;
+})(typeof window !== 'undefined' ? window : this);
+
+;/* Taille et poids : conversion, mise en forme et lecture d'une saisie, communes à toutes les pages (testable avec Node).
+ * Stockage : pouces (height_in) et livres (weight_lb) ; affichage : cm et kg en français, pieds-pouces et livres en anglais
+ * (CONVENTIONS, décision du 2026-11-26). Seule définition (décision du 2026-12-02) : fiche (cards_ui), Effectif (events_ui),
+ * Repêchage et Effectif de départ (screens_cfg), Analyse (history_ui). Plage plausible d'une taille : 60 à 84 pouces (2026-11-16). */
+(function (root) {
+  var IN_CM = 2.54, LB_KG = 0.45359237, H_MIN = 60, H_MAX = 84;
+  function isNum(v) { return v !== '' && v != null && !isNaN(v); }
+  // pouces → cm ('h'), livres → kg ('w') ; null reste null
+  function toMetric(kind, v) { return !isNum(v) ? null : kind === 'h' ? +v * IN_CM : +v * LB_KG; }
+  function fromMetric(kind, v) { return !isNum(v) ? null : kind === 'h' ? +v / IN_CM : +v / LB_KG; }
+  function round(v, dec) { var f = Math.pow(10, dec || 0); return Math.round(v * f) / f; }
+  // pieds et pouces, l'arrondi au dixième (dec 1) ou au pouce (dec 0) fait avant de séparer
+  function heightParts(inches, dec) { var r = round(+inches, dec), ft = Math.floor(r / 12); return { ft: ft, in: round(r - ft * 12, dec) }; }
+  // « 6'2 » (grilles de saisie, données des pages)
+  function ftinText(inches) { if (!isNum(inches)) return ''; var p = heightParts(inches, 0); return p.ft + "'" + p.in; }
+  // taille affichée : français, cm arrondis à dec ; anglais, « 6'2 » (style 'input') ou « 6′ 1,6″ » (style 'text', nf : mise en forme des nombres)
+  function fmtHeight(inches, lang, o) {
+    o = o || {}; if (!isNum(inches)) return '';
+    var dec = o.dec || 0, nf = o.nf || function (x, d) { return String(round(x, d)); };
+    if (lang === 'fr') return nf(round(toMetric('h', inches), dec), dec);
+    if (o.style === 'text') { var p = heightParts(inches, dec); return p.ft + '′ ' + nf(p.in, dec) + '″'; }
+    return ftinText(inches);
+  }
+  // poids affiché : français, kg ; anglais, livres ; arrondis à dec
+  function fmtWeight(lb, lang, o) {
+    o = o || {}; if (!isNum(lb)) return '';
+    var dec = o.dec || 0, nf = o.nf || function (x, d) { return String(round(x, d)); };
+    return nf(round(lang === 'fr' ? toMetric('w', lb) : +lb, dec), dec);
+  }
+  // saisie d'une taille → pouces ; '' (vide) ; false (illisible). Pieds-pouces dans les deux langues (' ’ ′ - ou espace, " ” ″ '' facultatif) ;
+  // sinon un nombre (virgule acceptée) : en français, cm (ou mètres sous 3 : 1,88 = 188 cm), en anglais, pouces.
+  function parseHeight(str, lang) {
+    var s = String(str == null ? '' : str).trim(); if (s === '') return '';
+    var m = /^(\d)\s*(?:'|’|′|-|\s)\s*(\d{1,2}(?:[.,]\d+)?)\s*(?:"|''|”|″)?$/.exec(s);
+    if (m) return +m[1] * 12 + parseFloat(m[2].replace(',', '.'));
+    if (!/^\d+(?:[.,]\d+)?$/.test(s)) return false;
+    var n = parseFloat(s.replace(',', '.'));
+    if (lang === 'fr' && n < 3) n = n * 100;   // français : moins de 3 = mètres (1,88 → 188 cm ; décision du 2026-12-02)
+    return lang === 'fr' ? fromMetric('h', n) : n;
+  }
+  // saisie d'un poids → livres ; '' ; false. Un nombre seul (espaces et virgule acceptées), kg en français.
+  function parseWeight(str, lang) {
+    var s = String(str == null ? '' : str).replace(/[\s  ]/g, ''); if (s === '') return '';
+    if (!/^\d+(?:[.,]\d+)?$/.test(s)) return false;
+    var n = parseFloat(s.replace(',', '.'));
+    return lang === 'fr' ? fromMetric('w', n) : n;
+  }
+  function heightInRange(inches) { return !isNum(inches) || (+inches >= H_MIN && +inches <= H_MAX); }
+  var api = { IN_CM: IN_CM, LB_KG: LB_KG, H_MIN: H_MIN, H_MAX: H_MAX, toMetric: toMetric, fromMetric: fromMetric, heightParts: heightParts, ftinText: ftinText,
+              fmtHeight: fmtHeight, fmtWeight: fmtWeight, parseHeight: parseHeight, parseWeight: parseWeight, heightInRange: heightInRange };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTUNITS = api;
 })(typeof window !== 'undefined' ? window : this);
 
 ;/* Petit client Supabase sans dépendance : connexion par courriel, lecture, écriture, comptage. Utilise seulement fetch. */
@@ -517,7 +608,7 @@
   // ligue de la franchise (équipes personnalisées, remplacements) : si la table est remplie, elle décide quelles équipes sont « actives » ; sinon l'indicateur de la table team
   // une ligne de « Nos choix » : [ronde, équipe d'origine, choix, clé, statut, prénom, nom, poste, taille, poids, naissance, main, pays, type]
   var PICK_POS = { C: 1, LW: 1, RW: 1, LD: 1, RD: 1, G: 1 };
-  function pickRow(d, p) { p = p || {}; return [d.round, d.original_team_code, d.overall_pick, d.selected_player_key, d.status, p.first_name || '', p.last_name || '', PICK_POS[p.position_current] ? p.position_current : '', p.height_in == null ? '' : Math.floor(p.height_in / 12) + "'" + (p.height_in % 12), p.weight_lb == null ? '' : p.weight_lb, p.birth_date || '', p.handedness === 'Left' ? 'L' : p.handedness === 'Right' ? 'R' : '', p.country || '', p.player_type || '', d.selected_player_id == null ? null : d.selected_player_id]; }   // dernier élément : id du joueur repêché
+  function pickRow(d, p) { p = p || {}; return [d.round, d.original_team_code, d.overall_pick, d.selected_player_key, d.status, p.first_name || '', p.last_name || '', PICK_POS[p.position_current] ? p.position_current : '', (typeof FTUNITS !== 'undefined' ? FTUNITS : require('./ft_units.js')).ftinText(p.height_in), p.weight_lb == null ? '' : p.weight_lb, p.birth_date || '', p.handedness === 'Left' ? 'L' : p.handedness === 'Right' ? 'R' : '', p.country || '', p.player_type || '', d.selected_player_id == null ? null : d.selected_player_id]; }   // dernier élément : id du joueur repêché
   function leagueMembers(R) { var rows = (R.franchise_league_team || []).filter(function (x) { return x.active_to == null; }); if (!rows.length) return null; var m = {}; rows.forEach(function (x) { m[x.team_code] = 1; }); return m; }
   // taille de la ligue de la franchise : équipes actives (table de la ligue si elle existe, sinon indicateur de la table team) et répartition par conférence
   function leagueInfo(R) {
@@ -725,7 +816,7 @@
       schedule: (function () { var o = {}; R.schedule_game.slice().sort(function (a, b) { return a.season - b.season || a.game_no - b.game_no; }).forEach(function (g) { (o[String(g.season)] = o[String(g.season)] || []).push(g.game_date); }); return o; })(),
       base: {
         mv: sortBy(R.roster_move.filter(function (m) { return m.player_id != null; }), function (m) { return [m.moved_on]; }).map(function (m) { return [m.season, m.moved_on, m.player_id, m.move, m.injury_return_on, m.games_missed, b01(m.waiver_claimed), m.id]; }),
-        ct: sortBy(R.contract, function (c) { return [c.signed_on]; }).map(function (c) { return [c.id, c.signed_on, c.player_id, c.event_type, c.contract_type, c.years, c.aav, c.first_season, c.start_on, c.end_on, firstClause[c.id] === undefined ? null : firstClause[c.id], c.years && c.first_season != null ? Array.apply(null, Array(+c.years)).map(function (_, k) { return (clauseBy[c.id] || {})[c.first_season + k] || ''; }) : [], b01(c.chl_contract)]; }),   // [12] case « Contrat LCH » 0/1 (migration 103)
+        ct: sortBy(R.contract, function (c) { return [c.signed_on]; }).map(function (c) { return [c.id, c.signed_on, c.player_id, c.event_type, c.contract_type, c.years, c.aav, c.first_season, c.start_on, c.end_on, firstClause[c.id] === undefined ? null : firstClause[c.id], c.years && c.first_season != null ? Array.apply(null, Array(+c.years)).map(function (_, k) { return (clauseBy[c.id] || {})[c.first_season + k] || ''; }) : [], b01(c.chl_contract), c.planned_end_on == null ? null : c.planned_end_on]; }),   // [12] case « Contrat LCH » 0/1 (migration 103) ; [13] fin prévue, glissement compris (FTSTATS.contractEnd, 2026-12-02)
         os: (R.offer_sheet || []).map(function (o) { return { id: o.id, date: o.signed_on, pid: o.player_id, event: o.event_type, comp: b01(o.compensation), picks: (R.offer_sheet_pick || []).filter(function (x) { return x.offer_sheet_id === o.id; }).map(function (x) { return [x.team_code, x.pick_year, x.pick_round]; }) }; }),
         tr: sortBy(R.trade, function (t) { return [t.traded_on]; }).filter(function (t) { return assetsBy[t.id]; }).map(function (t) { return { id: t.id, date: t.traded_on, partner: t.partner_team_code, assets: assetsBy[t.id].map(function (a) { return [a.direction, a.asset_type, a.player_id, a.pick_year, a.pick_round, tc[a.pick_original_team_id] || null, a.retained_salary, a.retained_years]; }) }; }),
         pc: sortBy(R.position_change, function (p) { return [p.changed_on]; }).map(function (p) { return [p.changed_on, p.player_id, p.from_primary, p.from_secondary, p.to_primary, p.to_secondary]; })
@@ -754,7 +845,7 @@
     return sortBy(st, function (s) { return [P[s.player_id].full_name, s.player_id]; }).map(function (s) { var p = P[s.player_id], c = ct[p.id], nv = function (v) { return v == null ? null : v; };
       return [p.id, nv(p.first_name), nv(p.last_name), nv(p.position_original), nv(p.position_secondary_original), nv(s.jersey_number), nv(p.height_in), nv(p.weight_lb), nv(p.birth_date), nv(p.handedness),
         nv(p.player_type), nv(p.draft_year), nv(p.draft_round), nv(p.draft_pick), nv(p.draft_team), nv(p.country), nv(s.status_at_acquisition), nv(s.rookie_gp_current), nv(s.rookie_gp_previous), s.acquired_via, s.acquired_on,
-        c ? [c.id, c.signed_on, c.event_type, nv(c.contract_type), nv(c.first_season), nv(c.years), c.aav == null ? null : +c.aav, cl[c.id] || []] : null]; });
+        c ? [c.id, c.signed_on, c.event_type, nv(c.contract_type), nv(c.first_season), nv(c.years), c.aav == null ? null : +c.aav, cl[c.id] || [], nv(c.planned_end_on)] : null]; });   // [8] fin prévue, glissement compris (2026-12-02)
   }
   function draftData(R) {
     var f = franchise(R), tc = teamCode(R), trById = {}; R.trade.forEach(function (t) { trById[t.id] = t; });

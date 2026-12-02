@@ -175,7 +175,7 @@
   var POS = ['LW', 'C', 'RW', 'LD', 'RD', 'G'];
 
   // ---------- outils de dates (chaînes ISO 'AAAA-MM-JJ', comparables telles quelles) ----------
-  function seasonOf(d) { var y = +d.slice(0, 4), m = +d.slice(5, 7); return m >= 7 ? y : y - 1; }   // saison = année de début
+  function seasonOf(d) { return stats().seasonOf(d); }   // saison = année de début (connect/ft_stats.js, seule règle)
   function iso(y, m, dd) { return y + '-' + String(m).padStart(2, '0') + '-' + String(dd).padStart(2, '0'); }
   // jour du repêchage et de la loterie (23 juin) : seule définition en JS (l'équivalent côté base est dans la migration 79) ; aussi la date d'un séjour « Draft » sans date
   function draftDay(y) { return iso(y, 6, 23); }
@@ -459,7 +459,7 @@
   // (règle 4 du cap mort, Gabriel, 2026-12-01 : Hiérarchie à une date ; projection et grille : toutes)
   // dernière saison d'un contrat : saison de planned_end_on (glissement d'un contrat d'entrée compris) ; sans planned_end_on : first_season + years − 1.
   // Seule définition (cap mort d'un rachat, Analyse › Transactions).
-  function contractEnd(c) { return c.planned_end_on ? seasonOf(c.planned_end_on) : (c.first_season != null && c.years != null ? +c.first_season + +c.years - 1 : null); }
+  function contractEnd(c) { return stats().contractEnd(c); }   // échéance, glissement compris (connect/ft_stats.js, seule règle)
   // saison d'une transaction : celle de sa date, ou la SUIVANTE si elle est faite après le dernier match de la saison régulière
   // (seasonBounds : calendrier, sinon 20 avril). Seule définition (décision de Gabriel du 2026-12-01) : salaire retenu (Contrats, cap mort,
   // Hiérarchie) et Analyse › Transactions (analysis/trades_core.js).
@@ -1398,6 +1398,7 @@
   var req = typeof module !== 'undefined' && module.exports;
   var FH = req ? require('./team_history_core.js') : root.FTHIST, FT = req ? require('./trades_core.js') : root.FTTRADES;
   var FTC = req ? (function () { try { return require('../season/countries.js'); } catch (e) { return null; } })() : root.FTC;
+  var FU = req ? require('../connect/ft_units.js') : root.FTUNITS;   // taille et poids : seule définition (connect/ft_units.js, 2026-12-02)
   var FTLOGO = req ? require('../connect/ft_logo.js') : root.FTLOGO;   // logo d'équipe : seule définition (connect/ft_logo.js, v3 2026-12-02)
   var GRPS = ['F', 'D', 'G', 'T'], MEAS = FH.MEAS, DATE_RE = /^\d{4}-\d\d-\d\d$/;
   // nombre signé : seule définition dans analysis/roster_core.js (signed, isZeroTxt), partagée avec l'onglet Contrats
@@ -1448,9 +1449,9 @@
     var CHARTS = [];
 
     // ---------- unités (CONVENTIONS : pouces et livres stockés ; cm et kg en français, pieds-pouces et lb en anglais) ----------
-    function ftin(inch, d) { if (inch == null) return '—'; var r = d ? Math.round(inch * 10) / 10 : Math.round(inch), f = Math.floor(r / 12), i = r - f * 12; return f + '′ ' + nf(i, d ? 1 : 0) + '″'; }
-    // seule conversion : pouces → cm et livres → kg en français ; anglais : valeurs stockées (pouces affichés en pieds-pouces, livres)
-    function conv(m, v) { return v == null ? null : m === 'h' && lang() === 'fr' ? v * 2.54 : m === 'w' && lang() === 'fr' ? v * 0.45359237 : v; }
+    // connect/ft_units.js : pieds-pouces (moyennes au dixième) ; conversion pouces → cm et livres → kg en français, valeurs stockées en anglais
+    function ftin(inch, d) { return inch == null ? '—' : FU.fmtHeight(inch, 'en', { dec: d ? 1 : 0, style: 'text', nf: nf }); }
+    function conv(m, v) { return v == null ? null : (m === 'h' || m === 'w') && lang() === 'fr' ? FU.toMetric(m, v) : v; }
     function fmtM(m, v) {
       if (v == null || isNaN(v)) return '—';
       if (m === 'n') return nf(v, 0);

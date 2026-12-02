@@ -214,6 +214,7 @@
   'use strict';
   var CC = root.FTCC || (typeof require !== 'undefined' ? require('./cards_core.js') : null);
   var FTP = root.FTP || (typeof require !== 'undefined' ? require('../connect/sync_panel.js') : null);
+  var FU = root.FTUNITS || (typeof require !== 'undefined' ? require('../connect/ft_units.js') : null);   // taille et poids (seule définition, 2026-12-02)
   var FTC = root.FTC || null;   // season/countries.js : nom français et drapeau (facultatif)
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   var HEX = /^#[0-9A-Fa-f]{6}$/;
@@ -327,8 +328,8 @@
       var flag = FTC && p.country ? FTC.flagURL(p.country) : '';   // pays d'époque (URSS, Tchécoslovaquie…) : sans drapeau
       var cl = FTC && p.country ? (flag ? '<img class="fc-flag" alt="" src="' + esc(flag) + '">' : '') + esc(FTC.name(p.country, state.lang)) : esc(p.country || '—');
       var facts = [['col.position', esc(t('pc.' + (p.pos || p.grp), true))], ['ui.age', esc(lastProf ? nf(lastProf.age) : '—')],
-        ['col.height', esc(p.h ? (state.lang === 'fr' ? t('card.height_cm', [nf(Math.round(p.h * 2.54))]) : t('card.height_v', [Math.floor(p.h / 12), p.h % 12])) : '—')],   // unités en consultation (décision du 2026-11-26)
-        ['card.weight', esc(p.w ? (state.lang === 'fr' ? t('card.weight_kg', [nf(Math.round(p.w * 0.45359237))]) : t('card.weight_v', [nf(p.w)])) : '—')],
+        ['col.height', esc(p.h ? (state.lang === 'fr' ? t('card.height_cm', [nf(Math.round(FU.toMetric('h', p.h)))]) : t('card.height_v', [FU.heightParts(p.h).ft, FU.heightParts(p.h).in])) : '—')],   // unités en consultation (décision du 2026-11-26) ; connect/ft_units.js
+        ['card.weight', esc(p.w ? (state.lang === 'fr' ? t('card.weight_kg', [nf(Math.round(FU.toMetric('w', p.w)))]) : t('card.weight_v', [nf(p.w)])) : '—')],
         ['col.handedness', esc(p.hand ? t('hand.' + p.hand.charAt(0)) : '—')], ['ui.country', cl], ['ui.drafted', esc(dr)]];
       return '<section class="card fc-id" aria-labelledby="pl-name"><div class="fc-num' + (p.num == null ? ' none' : '') + '" title="' + esc(t(p.num == null ? 'card.no_number' : 'col.number')) + '"><span class="vh">' + esc(t('col.number')) + ' </span>' + (p.num == null ? '—' : esc(p.num)) + '</div>' +
         '<div><h2 class="fc-name" id="pl-name">' + esc(p.name) + (capt ? embroid(t(capt === 'C' ? 'card.capt_c' : 'card.capt_a', true), t(capt === 'C' ? 'card.capt_c' : 'card.capt_a')) : '') + '</h2>' +
