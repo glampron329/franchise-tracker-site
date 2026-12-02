@@ -1201,7 +1201,7 @@ main.ae{display:block;max-width:1500px;margin:0;padding:var(--sp-4) var(--sp-5) 
 .ae-sep{flex:none;align-self:stretch;width:1px;margin:2px 0;background:var(--line-strong)}
 .ae-date{font:inherit;font-size:var(--fs-2);height:34px;padding:0 8px;border:1px solid var(--field-line);border-radius:var(--r-2);background:var(--panel);color:var(--fg);font-variant-numeric:tabular-nums}
 .ae-datebox{display:flex;gap:6px;align-items:center}
-.ae-date{width:11ch;box-sizing:content-box}
+.ae-date{width:calc(11ch + 18px);box-sizing:border-box}   /* v3 (2026-12-02) : 34 px comme les autres champs (Hiérarchie, Match d'ouverture, Transactions) */
 .ae-dlong{font-size:var(--fs-2);color:var(--fg);white-space:nowrap}
 .ae-date[aria-invalid=true]{border-color:var(--st-err);box-shadow:inset 0 0 0 1px var(--st-err)}
 .ae-derr{display:flex;gap:4px;align-items:center;font-size:var(--fs-1);color:var(--st-err-ink)}
@@ -1404,11 +1404,11 @@ table.ae-ct td.ae-none{color:var(--muted)}
 .ah-title{margin:0 0 2px;font-size:var(--fs-3);font-weight:var(--w-bold);line-height:1.3}
 .ah-take{margin:0 0 var(--sp-3);font-size:var(--fs-2);color:var(--muted);max-width:90ch}
 .ah-take b{color:var(--fg);font-variant-numeric:tabular-nums}
-.ah-fld-num{font:inherit;font-size:var(--fs-2);height:34px;width:7ch;box-sizing:content-box;padding:0 8px;border:1px solid var(--field-line);border-radius:var(--r-2);background:var(--panel);color:var(--fg);font-variant-numeric:tabular-nums}
+.ah-fld-num{font:inherit;font-size:var(--fs-2);height:34px;width:calc(7ch + 18px);box-sizing:border-box;padding:0 8px;border:1px solid var(--field-line);border-radius:var(--r-2);background:var(--panel);color:var(--fg);font-variant-numeric:tabular-nums}
 .ah-txt{font:inherit;font-size:var(--fs-2);height:34px;width:22ch;padding:0 10px;border:1px solid var(--field-line);border-radius:var(--r-2);background:var(--panel);color:var(--fg)}
 .ah-txt::placeholder{color:var(--muted)}
 .ah-fld-num:focus-visible,.ah-txt:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 5px var(--focus-halo)}
-.ah-count{align-self:flex-end;height:34px;display:flex;align-items:center;font-size:var(--fs-2);color:var(--muted);font-variant-numeric:tabular-nums}
+.ah-count{align-self:flex-end;height:34px;margin:0;display:flex;align-items:center;font-size:var(--fs-2);color:var(--muted);font-variant-numeric:tabular-nums}
 .ah-count b{color:var(--fg);margin-right:4px}
 
 /* graphique : conteneur commun ECharts ou repli SVG (même taille) */
@@ -1443,13 +1443,17 @@ table.ae-ct td.ae-none{color:var(--muted)}
 .ah-ev-wrap{max-height:none}
 table.ft-stats.ah-ev{width:auto;min-width:100%}
 table.ft-stats.ah-ev thead tr.grp th{height:28px;text-align:center;color:var(--fg);border-left:1px solid var(--line-strong);border-bottom:1px solid var(--line)}
+table.ft-stats.ah-ev thead tr.grp th[rowspan]{border-bottom-color:var(--line-strong)}   /* v3 : « Saison » (rowspan) garde le filet appuyé de l'en-tête */
+/* v3 : un seul filet entre « Saison » et le 1er groupe (l'ombre de la 1re colonne figée le trace déjà) */
+table.ft-stats.ah-ev thead tr.grp th:nth-child(2),table.ft-stats.ah-ev thead tr+tr th:first-child,table.ft-stats.ah-ev tbody tr>td.g0:nth-child(2){border-left:0}
 table.ft-stats.ah-ev thead tr.grp th:first-child{border-left:0}
 table.ft-stats.ah-ev thead tr+tr th{top:28px}
 table.ft-stats.ah-ev thead tr+tr th:first-child{left:auto;z-index:2;text-align:right;box-shadow:none;border-left:1px solid var(--line-strong)}
 table.ft-stats.ah-ev :is(th,td).g0{border-left:1px solid var(--line-strong)}
 table.ft-stats.ah-ev :is(th,td).tot{font-weight:var(--w-semi);background:color-mix(in srgb,var(--panel-2) 55%,var(--panel))}
 table.ft-stats.ah-ev tbody tr:hover>.tot{background:color-mix(in srgb,var(--fg) 5%,var(--panel))}
-table.ft-stats.ah-ev tbody th{font-weight:var(--w-semi)}
+table.ft-stats.ah-ev thead th.tot{background:var(--panel-2);color:var(--fg)}   /* v3 : en-tête « Total » au fond des autres en-têtes */
+table.ft-stats.ah-ev tbody th{font-weight:var(--w-semi);font-size:var(--fs-2)}
 table.ft-stats.ah-ev tr.last>*{border-bottom:0}
 table.ft-stats.ah-ev td .best{display:inline-block;padding:0 5px;margin-right:-5px;border-radius:3px;background:var(--best-bg);box-shadow:inset 0 -2px 0 var(--ink1);font-weight:var(--w-bold)}
 .ah-ev-note{display:flex;flex-wrap:wrap;gap:4px 18px;margin:var(--sp-2) 0 0;font-size:var(--fs-1);color:var(--muted)}
@@ -1461,7 +1465,7 @@ table.ft-stats.ah-ev td .best{display:inline-block;padding:0 5px;margin-right:-5
 @container (max-width:760px){.ah-grid{grid-template-columns:minmax(0,1fr)}}
 .ah-grid>.ah-card{margin:0}
 /* liste en barres (détail d'une saison, nationalité) : étiquette | barre | nombre | % */
-.ah-bars{display:grid;grid-template-columns:minmax(110px,auto) minmax(60px,1fr) 3ch 5.5ch;gap:6px 10px;align-items:center;margin:0;padding:0;list-style:none;font-size:var(--fs-2);font-variant-numeric:tabular-nums}
+.ah-bars{position:relative;display:grid;grid-template-columns:minmax(110px,auto) minmax(60px,1fr) 3ch 5.5ch;gap:6px 10px;align-items:center;margin:0;padding:0;list-style:none;font-size:var(--fs-2);font-variant-numeric:tabular-nums}
 .ah-bars li{display:contents}
 .ah-bars .lb{display:inline-flex;align-items:center;gap:7px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ah-bars .lb .sw{width:12px;height:12px;flex:none;border-radius:3px;box-shadow:inset 0 0 0 1px var(--line-strong)}
@@ -1473,7 +1477,10 @@ table.ft-stats.ah-ev td .best{display:inline-block;padding:0 5px;margin-right:-5
 .ah-bars .n{text-align:right;font-weight:var(--w-bold)}
 .ah-bars .p{text-align:right;color:var(--muted)}
 .ah-bars li.zero .lb,.ah-bars li.zero .n{color:var(--muted);font-weight:var(--w-reg)}
-.ah-bars li.tot>*{padding-top:6px;border-top:1px solid var(--line-strong);font-weight:var(--w-bold)}
+/* v3 : filet du Total continu (un seul trait sur toute la ligne, plus coupé par les gouttières) */
+.ah-bars li.tot>*{padding-top:9px;font-weight:var(--w-bold)}
+.ah-bars li.tot>.lb::before{content:"";position:absolute;left:0;right:0;align-self:flex-start;margin-top:-9px;border-top:1px solid var(--line-strong)}
+.ah-bars li.tot>.tr{align-self:end;height:auto}
 .ah-bars li.tot .tr{background:none;box-shadow:none}.ah-bars li.tot .tr>i{display:none}
 .ah-data{margin:var(--sp-3) 0 0;font-size:var(--fs-2)}
 .ah-data>summary{cursor:pointer;color:var(--ink1);font-weight:var(--w-semi);width:fit-content}
@@ -1498,7 +1505,8 @@ table.ft-stats.ah-ev td .best{display:inline-block;padding:0 5px;margin-right:-5
 .ah-tl .no{grid-row:1/3;align-self:start;font-size:var(--fs-3);font-weight:var(--w-bold);font-variant-numeric:tabular-nums;color:var(--ink1);line-height:1.25}
 .ah-tl .hd{display:flex;gap:var(--sp-2);align-items:center;min-width:0}
 .ah-tl .hd .d{color:var(--muted);font-size:var(--fs-1);white-space:nowrap;font-variant-numeric:tabular-nums}
-.ah-tl .ft-team .tl{width:18px;height:18px}
+.ah-tl .ft-team .tl{width:20px;height:20px}   /* v3 : logos lisibles (FTLOGO) */
+.ah-tl .ft-team .tl.logo,.gt-edge .ft-team .tl.logo{padding:1px}
 .ah-tl .val{grid-row:1;grid-column:3;font-size:var(--fs-1);color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
 .ah-tl .sm{grid-column:2/4;display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 6px;font-size:var(--fs-1);color:var(--muted);line-height:1.4}
 .ah-tl .sm span:nth-child(odd){display:inline-flex;align-items:center;gap:3px}
@@ -1511,27 +1519,18 @@ table.ft-stats.ah-ev td .best{display:inline-block;padding:0 5px;margin-right:-5
 .ah-td-no{display:flex;align-items:baseline;gap:6px;margin:0;font-size:var(--fs-3);font-weight:var(--w-bold)}
 .ah-td-no b{font-size:var(--fs-5);line-height:1;color:var(--ink1);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .ah-td-meta{display:flex;flex-direction:column;gap:2px;font-size:var(--fs-2);color:var(--muted)}
-.ah-td-meta .pt{display:inline-flex;align-items:center;gap:8px;color:var(--fg);font-size:var(--fs-3);font-weight:var(--w-semi)}
 .ah-td-nav{flex:1 1 100%;display:flex;gap:6px;align-items:center}.ah-td-nav .sp{flex:1}
 .ah-td-nav .btn{height:30px;padding:0 10px;font-size:var(--fs-2)}
 /* (1re version : deux colonnes Cédé / Reçu séparées par un axe ; remplacée par .ah-sum) */
-.ah-ledger{display:grid;grid-template-columns:minmax(0,1fr) 34px minmax(0,1fr);align-items:stretch;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-3)}
-@container (max-width:640px){.ah-ledger{grid-template-columns:minmax(0,1fr)}.ah-spine{display:none}}
-.ah-side{min-width:0;padding:var(--sp-3)}
-.ah-side h3{display:flex;align-items:center;gap:var(--sp-2);margin:0 0 var(--sp-2);font-size:var(--fs-2);font-weight:var(--w-bold)}
-.ah-side h3 .ae-ic{color:var(--muted)}
-.ah-spine{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;color:var(--muted)}
-.ah-spine::before{content:"";position:absolute;top:var(--sp-3);bottom:var(--sp-3);left:50%;border-left:1px dashed var(--line-strong)}
-.ah-spine svg{position:relative;width:20px;height:20px;padding:3px;border-radius:50%;background:var(--panel);box-shadow:0 0 0 1px var(--line-strong)}
 .ah-items{display:grid;gap:6px;margin:0;padding:0;list-style:none}
 .ah-it{position:relative;padding:7px 10px 8px;border:1px solid var(--line);border-radius:var(--r-2);background:var(--panel)}
 .ah-it.ah-k-pick{background:color-mix(in srgb,var(--panel-2) 45%,var(--panel))}
-.ah-it-top{display:flex;align-items:baseline;gap:8px;min-width:0}
-.ah-it-top .ps{flex:none;min-width:3ch;padding:0 4px;border-radius:3px;background:var(--panel-2);box-shadow:inset 0 0 0 1px var(--line);font-size:var(--fs-1);font-weight:var(--w-semi);text-align:center;color:var(--muted)}
-.ah-it-top .nm{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--w-semi)}
+.ah-it-top{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 8px;min-width:0}   /* v3 : le salaire passe à la ligne, le nom n'est jamais tronqué */
+.ah-it-top .ps{flex:none;min-width:3ch;padding:0 4px;border-radius:3px;background:var(--panel-2);box-shadow:inset 0 0 0 1px var(--line);font-size:var(--fs-1);font-weight:var(--w-semi);text-align:center;color:var(--muted);text-decoration:none;cursor:help}
+.ah-it-top .nm{flex:1 0 auto;max-width:100%;font-weight:var(--w-semi)}
 .ah-it-top .nm a{color:var(--fg);text-decoration-color:var(--field-line);text-underline-offset:3px}
 .ah-it-top .nm a:hover{text-decoration-color:var(--ink1)}
-.ah-it-top .v{flex:none;font-weight:var(--w-bold);font-variant-numeric:tabular-nums}
+.ah-it-top .v{flex:none;margin-left:auto;font-weight:var(--w-bold);font-variant-numeric:tabular-nums}
 .ah-it-top .v small{font-weight:var(--w-reg);color:var(--muted);font-size:var(--fs-1);margin-right:4px}
 .ah-it-meta{margin:2px 0 0;font-size:var(--fs-1);color:var(--muted);font-variant-numeric:tabular-nums}
 .ah-it-meta b{color:var(--fg);font-weight:var(--w-semi)}
@@ -1546,9 +1545,6 @@ table.ft-stats.ah-ev td .best{display:inline-block;padding:0 5px;margin-right:-5
 .ah-lnk[aria-expanded] svg{transition:transform .15s}
 .ah-lnk[aria-expanded=true] svg{transform:rotate(180deg)}
 @media (prefers-reduced-motion:reduce){.ah-lnk[aria-expanded] svg{transition:none}}
-.ah-side-tot{display:flex;justify-content:space-between;gap:var(--sp-2);margin:var(--sp-2) 0 0;padding:6px 2px 0;border-top:1px solid var(--line-strong);font-size:var(--fs-2)}
-.ah-side-tot b{font-variant-numeric:tabular-nums}
-.ah-side-tot .muted{color:var(--muted)}
 
 /* parcours (arborescence) : vraie séquence chronologique → liste numérotée implicite, pastille sur un fil ; l'étape de la transaction affichée en couleur d'équipe */
 .ah-path{margin:8px 0 2px;padding:0;list-style:none;font-size:var(--fs-1);line-height:1.35}
@@ -1561,11 +1557,8 @@ table.ft-stats.ah-ev td .best{display:inline-block;padding:0 5px;margin-right:-5
 .ah-path .x{min-width:0;color:var(--fg)}
 .ah-path li.here::before{background:var(--ink1);box-shadow:0 0 0 1.5px var(--ink1)}
 .ah-path li.here .x{font-weight:var(--w-semi)}
-.ah-path .here-tag{display:inline-block;margin-left:6px;padding:0 5px;border-radius:3px;box-shadow:inset 0 0 0 1px var(--ink1);color:var(--ink1);font-weight:var(--w-semi);font-size:11px;line-height:16px}
+.ah-path .here-tag{display:inline-block;margin-left:6px;padding:0 5px;border-radius:3px;box-shadow:inset 0 0 0 1px var(--ink1);color:var(--ink1);font-weight:var(--w-semi);font-size:var(--fs-1);line-height:16px}
 .ah-path li.fut::before{background:transparent;box-shadow:0 0 0 1.5px var(--field-line);border-radius:1px}
-.ah-path li.sub::before{width:5px;height:5px;left:4px;top:5px}
-.ah-path li.sub .x{position:relative;padding-left:14px;color:var(--muted)}
-.ah-path li.sub .x::before{content:"";position:absolute;left:2px;top:-3px;width:7px;height:9px;border-left:1.5px solid var(--line-strong);border-bottom:1.5px solid var(--line-strong);border-bottom-left-radius:3px}
 .ah-path .ah-lnk{font-size:inherit}
 
 /* masse salariale : M$, signes explicites, ligne nette en gras */
@@ -1575,7 +1568,10 @@ table.ft-stats.ah-capt{width:auto;min-width:100%}
 table.ft-stats.ah-capt th:first-child{min-width:190px}
 table.ft-stats.ah-capt td.nil{color:var(--muted)}
 table.ft-stats.ah-capt tbody th .dir{display:inline-block;width:1.4em;color:var(--muted);font-weight:var(--w-bold)}
-table.ft-stats.ah-capt tbody th small{color:var(--muted);font-weight:var(--w-reg);margin-left:6px}
+table.ft-stats.ah-capt tbody th small{color:var(--muted);font-weight:var(--w-reg);margin-left:6px;font-size:var(--fs-1)}
+table.ft-stats.ah-capt tbody th,table.ft-stats.ah-capt tfoot th{font-size:var(--fs-2)}
+table.ft-stats.ah-capt tbody th{color:var(--fg)}
+table.ft-stats.ah-capt tbody tr:last-child>*{border-bottom:0}   /* v3 : pas de filet double au-dessus du pied */
 table.ft-stats.ah-capt tfoot :is(th,td){font-weight:var(--w-bold);border-top:2px solid var(--line-strong);border-bottom:0;background:var(--panel);text-align:right}
 table.ft-stats.ah-capt tfoot th{text-align:left}
 .ah-cap .ae-note{margin-top:6px}
@@ -1584,7 +1580,7 @@ table.ft-stats.ah-capt tfoot th{text-align:left}
 .ah-owned-msg{margin-bottom:var(--sp-3)}
 .ft-ledger .dpk.pk-hl{outline:2px solid var(--ink1);outline-offset:2px;background:var(--best-bg)}
 .pk-det li.pk-hl{box-shadow:0 0 0 2px var(--ink1);background:var(--best-bg)}
-.pk-det li.pk-hl .pk-from::after{content:attr(data-hl);display:inline-block;margin-left:8px;padding:0 5px;border-radius:3px;box-shadow:inset 0 0 0 1px var(--ink1);color:var(--ink1);font-weight:var(--w-semi);font-size:11px;line-height:16px}
+.pk-det li.pk-hl .pk-from::after{content:attr(data-hl);display:inline-block;margin-left:8px;padding:0 5px;border-radius:3px;box-shadow:inset 0 0 0 1px var(--ink1);color:var(--ink1);font-weight:var(--w-semi);font-size:var(--fs-1);line-height:16px}
 
 /* ===================== 2e version (retours de Gabriel du 2026-12-01) ===================== */
 /* Évolution : vue Tuiles (bento), une tuile par mesure, une seule ligne */
@@ -1615,11 +1611,10 @@ table.ft-stats.ah-capt tfoot th{text-align:left}
 .ah-stats>div{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);padding:6px 10px;border-radius:var(--r-2);background:var(--panel-2)}
 .ah-stats dd{text-align:right;white-space:nowrap}
 .ah-stats dt{font-size:var(--fs-1);color:var(--muted);line-height:1.3}
-.ah-stats dt small{display:block;font-size:11px}
+.ah-stats dt small{display:block;font-size:var(--fs-1)}
 .ah-stats dd{margin:2px 0 0}
 .ah-net{display:inline-flex;align-items:center;gap:5px;font-variant-numeric:tabular-nums}
 .ah-net b{font-size:var(--fs-4);line-height:1.2}
-.ah-net .w{font-size:var(--fs-1);font-weight:var(--w-semi)}
 .ah-net.fav{color:var(--st-ok-ink)}.ah-net.unf{color:var(--st-warn-ink)}.ah-net.zero{color:var(--muted);font-size:var(--fs-2)}
 .ah-net .ae-ic{width:16px;height:16px}
 .ah-recv{display:flex;align-items:center;gap:6px;margin:0 0 var(--sp-2);font-size:var(--fs-2);font-weight:var(--w-bold)}
@@ -1639,7 +1634,7 @@ table.ft-stats.ah-capt tfoot th{text-align:left}
 .gt-band{display:flex;align-items:center;gap:6px;margin:0;padding:2px 10px;font-size:var(--fs-1);font-weight:var(--w-semi);color:var(--muted);align-self:flex-start;position:sticky;left:0}
 .gt-band.down{margin-top:var(--sp-2)}
 /* devenir : traits en haut */
-.gt-down{padding-top:16px}
+.gt ul.gt-down{padding-top:16px}   /* v3 : .gt ul{padding:0} l'annulait (traits non reliés au nœud) */
 .gt-down::before{content:"";position:absolute;top:0;left:50%;height:16px;border-left:1.5px solid var(--gl)}
 .gt-down>li{padding-top:16px}
 .gt-down>li::before,.gt-down>li::after{content:"";position:absolute;top:0;width:50%;height:16px;border-top:1.5px solid var(--gl)}
@@ -1649,7 +1644,7 @@ table.ft-stats.ah-capt tfoot th{text-align:left}
 .gt-down>li:last-child::after{border-left:0}
 .gt-down>li:only-child::before{display:none}.gt-down>li:only-child::after{border-top:0;border-left:1.5px solid var(--gl)}
 /* provenance : traits en bas (miroir) */
-.gt-up{padding-bottom:16px}
+.gt ul.gt-up{padding-bottom:16px}
 .gt-up::after{content:"";position:absolute;bottom:0;left:50%;height:16px;border-left:1.5px solid var(--gl)}
 .gt-up>li{padding-bottom:16px;justify-content:flex-end}
 .gt-up>li::before,.gt-up>li::after{content:"";position:absolute;bottom:0;width:50%;height:16px;border-bottom:1.5px solid var(--gl)}
@@ -1661,7 +1656,7 @@ table.ft-stats.ah-capt tfoot th{text-align:left}
 /* nœuds */
 .gt-card{position:relative;z-index:1;display:flex;flex-direction:column;gap:2px;min-width:150px;max-width:210px;padding:6px 9px;background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--r-2);font-size:var(--fs-2)}
 .gt-card.root{min-width:200px;border:2px solid var(--ink1);box-shadow:0 0 0 3px var(--best-bg);padding:7px 11px}
-.gt-rootlbl{font-size:11px;font-weight:var(--w-semi);color:var(--ink1)}
+.gt-rootlbl{font-size:var(--fs-1);font-weight:var(--w-semi);color:var(--ink1)}
 .gt-top{display:flex;align-items:baseline;gap:6px;min-width:0}
 .gt-top .ps{flex:none;min-width:3ch;padding:0 4px;border-radius:3px;background:var(--panel-2);box-shadow:inset 0 0 0 1px var(--line);font-size:var(--fs-1);font-weight:var(--w-semi);text-align:center;color:var(--muted);text-decoration:none}
 .gt-nm{min-width:0;padding:0;border:0;background:none;font:inherit;font-weight:var(--w-semi);color:var(--fg);text-align:left;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-decoration:underline;text-decoration-color:var(--field-line);text-underline-offset:3px}
@@ -1669,11 +1664,11 @@ b.gt-nm{cursor:default;text-decoration:none;font-weight:var(--w-bold)}
 .gt-nm:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:2px}
 .gt-sub{font-size:var(--fs-1);color:var(--muted)}
 .gt-acts{display:flex;gap:10px}
-.gt-more{font-size:11px;color:var(--muted);font-style:italic}
+.gt-more{font-size:var(--fs-1);color:var(--muted);font-style:italic}
 .gt-edge{position:relative;z-index:1;display:inline-flex;align-items:center;gap:6px;padding:3px 8px;border:1px solid var(--ink1);border-radius:var(--r-pill);background:var(--panel);color:var(--fg);font:inherit;font-size:var(--fs-1);white-space:nowrap;cursor:pointer}
 .gt-edge b{color:var(--ink1)}
 .gt-edge>span{color:var(--muted)}
-.gt-edge .ft-team{font-size:var(--fs-1)}.gt-edge .ft-team .tl{width:14px;height:14px}
+.gt-edge .ft-team{font-size:var(--fs-1)}.gt-edge .ft-team .tl{width:18px;height:18px}
 .gt-edge:hover{background:var(--tint1)}
 .gt-edge:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
 .gt-edge.draft{cursor:default;border-style:solid;border-color:var(--line-strong)}.gt-edge.draft b{color:var(--fg)}

@@ -262,6 +262,12 @@
   // ---------- outils de dates (chaînes ISO 'AAAA-MM-JJ', comparables telles quelles) ----------
   function seasonOf(d) { var y = +d.slice(0, 4), m = +d.slice(5, 7); return m >= 7 ? y : y - 1; }   // saison = année de début
   function iso(y, m, dd) { return y + '-' + String(m).padStart(2, '0') + '-' + String(dd).padStart(2, '0'); }
+  // jour du repêchage et de la loterie (23 juin) : seule définition en JS (l'équivalent côté base est dans la migration 79) ; aussi la date d'un séjour « Draft » sans date
+  function draftDay(y) { return iso(y, 6, 23); }
+  // nombre signé (2026-12-02) : un seul arrondi, celui de nf (Intl, symétrique comme l'Excel : −0,75 → −0,8) ; un texte nul (« 0,0 ») sans signe ;
+  // noPlus : pas de « + » pour une valeur positive. Seule définition : Analyse › Transactions (history_ui) et Contrats (analysis_ui).
+  function isZeroTxt(txt) { return !/[1-9]/.test(txt); }
+  function signed(x, d, nf, noPlus) { if (x == null) return '—'; var txt = nf(Math.abs(x), d); return (isZeroTxt(txt) ? '' : x > 0 ? (noPlus ? '' : '+') : '−') + txt; }
   function maxDate(a, b) { return !a ? b : !b ? a : (a > b ? a : b); }
   function grpOfPos(p) { return p === 'G' ? 'G' : (p === 'LD' || p === 'RD' || p === 'D') ? 'D' : 'F'; }
   function prevDay(d) { var t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() - 1); return t.toISOString().slice(0, 10); }
@@ -315,7 +321,7 @@
     S.position_change.forEach(function (p) { d = maxDate(d, p.changed_on); });
     S.roster_move.forEach(function (m) { d = maxDate(d, m.moved_on); });
     var ly = 0; S.draft_lottery.forEach(function (l) { if (l.draft_year > ly) ly = l.draft_year; });
-    if (ly) d = maxDate(d, iso(ly, 6, 23));
+    if (ly) d = maxDate(d, draftDay(ly));
     return d;
   }
 
@@ -396,7 +402,7 @@
 
   function lineupOf(S, s) { var o = {}; S.role_assignment.forEach(function (r) { if (r.season === s && r.player_id != null) o[r.player_id] = r.slot; }); return o; }
   function hasLineup(S, s) { return S.role_assignment.some(function (r) { return r.season === s && r.player_id != null; }); }
-  function lotteryOn(S, y) { return S.draft_lottery.some(function (l) { return l.draft_year === y; }) ? iso(y, 6, 23) : null; }
+  function lotteryOn(S, y) { return S.draft_lottery.some(function (l) { return l.draft_year === y; }) ? draftDay(y) : null; }
 
   // Mode automatique à la date d : projection de la saison Y dès la loterie Y (23 juin) et tant que l'alignement de Y n'est pas saisi.
   function autoMode(S, d) {
@@ -739,7 +745,7 @@
     return { start: start, s0: S0, seasons: seasons, grid: grid, caps: caps, dead: dd.map(function (x) { return x.total; }), deadDetail: dd, nFirst: nFirst };
   }
 
-  var api = { CONTRACT_MAX: CONTRACT_MAX, chlEligible: chlEligible, ROSTER_MAX: ROSTER_MAX, ROSTER_MIN: ROSTER_MIN, POS: POS, seasonOf: seasonOf, scope: scope, defaultDate: defaultDate, positionAt: positionAt,
+  var api = { draftDay: draftDay, signed: signed, isZeroTxt: isZeroTxt, CONTRACT_MAX: CONTRACT_MAX, chlEligible: chlEligible, ROSTER_MAX: ROSTER_MAX, ROSTER_MIN: ROSTER_MIN, POS: POS, seasonOf: seasonOf, scope: scope, defaultDate: defaultDate, positionAt: positionAt,
               ratingsIndex: ratingsIndex, ratingFor: ratingFor, contractIndex: contractIndex, rightsYears: rightsYears, injuredAt: injuredAt,
               autoMode: autoMode, levelsAt: levelsAt, projection: projection, projectionChain: projectionChain, summary: summary, opening: opening, ratingParams: ratingParams,
               capRow: capRow, contractEnd: contractEnd, tradeSeason: tradeSeason, retainedFor: retainedFor, buyoutOf: buyoutOf, buyoutFor: buyoutFor, deadFor: deadFor, contractGrid: contractGrid, seasonLevels: seasonLevels, seasonBounds: seasonBounds, levelMap: levelMap, expand: expand, referenceDate: referenceDate };

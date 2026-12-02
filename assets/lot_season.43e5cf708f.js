@@ -943,9 +943,11 @@
   function dateL(c, d) { if (!d) return ''; var p = String(d).split('-'); return new Intl.DateTimeFormat(c.lang === 'en' ? 'en-CA' : 'fr-CA', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(Date.UTC(+p[0], +p[1] - 1, +p[2])); }
   function tname(c, code) { var x = derived(c.DATA).teams[code]; return x ? (c.lang === 'en' ? x.en : x.fr || x.en) : code; }
   // pastille d'équipe avec logo (LNH ou équipe personnalisée, c.logo) ; si l'image ne charge pas, le disque aux deux couleurs revient
+  // (une seule définition du logo : connect/ft_logo.js, 2026-12-02)
+  var FTLOGO = root.FTLOGO || (typeof require !== 'undefined' ? require('../connect/ft_logo.js') : null);
   function teamLogoChip(c, code) {
-    var x = derived(c.DATA).teams[code] || {}, img = (c.logo ? c.logo(code) : '').replace(/ onerror="[^"]*"/, ' onerror="this.parentNode.classList.remove(\'logo\');this.remove()"');
-    return '<span class="ft-team" title="' + c.esc(tname(c, code)) + '"><span class="tl' + (img ? ' logo' : '') + '" style="--o1:' + c.esc(x.c1 || '') + ';--o2:' + c.esc(x.c2 || '') + '">' + img + '</span>' + c.esc(code) + '</span>';
+    var x = derived(c.DATA).teams[code] || {};
+    return FTLOGO.chip(code, { c1: x.c1, c2: x.c2, title: tname(c, code), custom: x.logo, esc: c.esc });
   }
   function teamChip(c, code) { var x = derived(c.DATA).teams[code] || {}; return '<span class="ft-team" title="' + c.esc(tname(c, code)) + '"><span class="tl" style="--o1:' + c.esc(x.c1 || '') + ';--o2:' + c.esc(x.c2 || '') + '"></span>' + c.esc(code) + '</span>'; }
   // nom court de la grille repliée : « J. Milson », « J.-P. Roy » ; un prénom déjà réduit à une initiale reste tel quel
@@ -2043,11 +2045,13 @@
   var PC = root.FTPC || (typeof require !== 'undefined' ? require('../connect/player_combo.js') : null);   // choix d'un joueur avec saisie libre
   var GIC = root.FTGIC || (typeof require !== 'undefined' ? require('../connect/grid_input_core.js') : null);   // nombres selon la langue (num)
   var IMP = root.FTIMP || (typeof require !== 'undefined' ? require('./import_tools.js') : null);
-  function logoURL(code) { var c = String(code || '').toUpperCase().replace(/[^A-Z]/g, ''); if (c === 'VEG') c = 'VGK'; return c ? 'https://assets.nhle.com/logos/nhl/svg/' + c + '_light.svg' : ''; }
+  // logo d'équipe : connect/ft_logo.js (FTLOGO), seule définition (2026-12-02)
+  var FTLOGO = root.FTLOGO || (typeof require !== 'undefined' ? require('../connect/ft_logo.js') : null);
+  function logoURL(code) { return FTLOGO.url(code); }
   function moneyText(v, lang) { return v === '' || v == null || isNaN(v) ? '' : String(Math.round(+v)).replace(/\B(?=(\d{3})+(?!\d))/g, lang === 'en' ? ',' : '\u00a0'); }   // milliers : 8,500,000 (EN) / 8 500 000 (FR)
   var CUR_ROWS = [], CUR_H = null;   // lignes affichées (pour les cellules calculées qui dépendent d'autres lignes)
   var TEAM_LOGOS = {};   // logos des équipes personnalisées (image intégrée), par code
-  function logoHTML(code) { if (TEAM_LOGOS[code]) return '<img class="tlogo" src="' + TEAM_LOGOS[code] + '" alt="">'; var u = logoURL(code); return u ? '<img class="tlogo" src="' + u + '" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">' : ''; }
+  function logoHTML(code) { if (TEAM_LOGOS[code]) return '<img class="tlogo" src="' + TEAM_LOGOS[code] + '" alt="">'; var u = FTLOGO.url(code); return u ? '<img class="tlogo" src="' + u + '" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">' : ''; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
   function makeGridApp(DATA, CFG, store) {
@@ -2620,7 +2624,7 @@
 
   // ======================= DÉBUT DE SAISON =======================
   function esc(x) { return String(x == null ? '' : x).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  function logoHTML(code) { var c = String(code || '').toUpperCase().replace(/[^A-Z]/g, ''); if (c === 'VEG') c = 'VGK'; return c ? '<img class="tlogo" src="https://assets.nhle.com/logos/nhl/svg/' + c + '_light.svg" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">' : ''; }
+  function logoHTML(code) { var G = root.FTG || (typeof require !== 'undefined' ? require('./grid_engine.js') : null); return G && G.logoHTML ? G.logoHTML(code) : ''; }   // une seule définition : grid_engine → connect/ft_logo.js
   function sortedNames(list) { return list.map(function (p) { return p.name; }).sort(function (a, b) { return a.localeCompare(b); }); }
   function norm(x) { return String(x == null ? '' : x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
 

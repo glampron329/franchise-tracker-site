@@ -1227,6 +1227,30 @@
   if (typeof window !== 'undefined' && root.FT_PAGE && root.document) init(root.FT_PAGE);
 })(typeof window !== 'undefined' ? window : this);
 
+;/* Logo d'une équipe : SEULE définition (2026-12-02, maquette v3 approuvée par Gabriel ; docs/CONVENTIONS.md, Interface > Logos).
+   Équipe personnalisée → team.logo (image base 64) ; sinon logo LNH assets.nhle.com/logos/nhl/svg/{CODE}_light.svg (VEG → VGK) ;
+   si l'image ne charge pas → disque aux deux couleurs de l'équipe (--o1, --o2).
+   Lu par season/grid_engine.js (logoURL, logoHTML), season/screens_cfg.js, season/draft_views.js (teamLogoChip),
+   connect/live_mount.js (crestHTML) et analysis/history_ui.js (teamChip). Chargé sur toutes les pages (connect/page_builder.py:COMMON).
+   API : FTLOGO.code(c), FTLOGO.url(c, custom), FTLOGO.img(c, custom), FTLOGO.chip(c, { c1, c2, title, custom, esc, noCode }), FTLOGO.src(code).
+   Aucun texte visible : le code d'équipe (3 lettres) est une valeur stockée ; le nom complet est en infobulle (title) fourni par l'appelant. */
+(function (root) {
+  'use strict';
+  var CUSTOM_RE = /^data:image\/(png|jpeg|webp|svg\+xml);base64,/;
+  var FALLBACK = "this.parentNode.classList.remove('logo');this.remove()";   // repli : la pastille redevient le disque aux couleurs
+  function esc0(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function code(c) { c = String(c || '').toUpperCase().replace(/[^A-Z]/g, ''); return c === 'VEG' ? 'VGK' : c; }
+  // source de l'image (api.src : adresse du réseau de la LNH)
+  function url(c, custom) { if (custom && CUSTOM_RE.test(custom)) return custom; var k = code(c); return k ? api.src(k) : ''; }
+  function img(c, custom) { var u = url(c, custom); return u ? '<img src="' + esc0(u) + '" alt="" loading="lazy" decoding="async" onerror="' + FALLBACK + '">' : ''; }
+  function chip(c, o) {
+    o = o || {}; var e = o.esc || esc0, im = img(c, o.custom);
+    return '<span class="ft-team"' + (o.title ? ' title="' + e(o.title) + '"' : '') + '><span class="tl' + (im ? ' logo' : '') + '" style="--o1:' + e(o.c1 || '') + ';--o2:' + e(o.c2 || '') + '">' + im + '</span>' + (o.noCode ? '' : e(c || '?')) + '</span>';
+  }
+  var api = { code: code, url: url, img: img, chip: chip, src: function (k) { return 'https://assets.nhle.com/logos/nhl/svg/' + k + '_light.svg'; } };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTLOGO = api;
+})(typeof window !== 'undefined' ? window : this);
+
 ;/* Démarrage d'une page connectée à Supabase : écran de connexion, chargement des données, reconstruction de l'application. */
 (function (root) {
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -1284,9 +1308,10 @@
     }
     // Logo officiel de l'équipe (réseau de distribution de la LNH) à la place du carré ; si l'image ne charge pas, le carré revient
     function crestHTML(code) {
-      var c = String(code || '').toUpperCase().replace(/[^A-Z]/g, ''); if (c === 'VEG') c = 'VGK'; if (!c) return '<span class="crest"></span>';
-      if (ui.logo && /^data:image\/(png|jpeg|webp|svg\+xml);base64,/.test(ui.logo)) return '<span class="crest logo"><img src="' + ui.logo + '" alt=""></span>';       // équipe personnalisée : son logo
-      return '<span class="crest logo"><img src="https://assets.nhle.com/logos/nhl/svg/' + c + '_light.svg" alt="" onerror="this.parentNode.className=\'crest\';this.remove()"></span>';
+      // adresse : connect/ft_logo.js (FTLOGO), seule définition (2026-12-02) ; équipe personnalisée : son logo (ui.logo)
+      var L = root.FTLOGO || (typeof require !== 'undefined' ? require('./ft_logo.js') : null), u = L ? L.url(code, ui.logo) : '';
+      if (!u) return '<span class="crest"></span>';
+      return '<span class="crest logo"><img src="' + esc(u) + '" alt=""' + (/^data:/.test(u) ? '' : ' onerror="this.parentNode.className=\'crest\';this.remove()"') + '></span>';
     }
 
     // Navigation : barre de groupes et onglets de la coquille (connect/ft_shell.js, phase 4b) ; l'ancienne navigation en pilules est retirée
