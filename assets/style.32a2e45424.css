@@ -1881,6 +1881,115 @@ td.lg-trc{min-width:300px;white-space:normal}
 @container (max-width:860px){.lg-page .fc-sel.era{min-width:0;width:100%}.lg-page .fc-row>label:has(.era){flex:1 1 240px}}
 @container (max-width:760px){.lg-champs-h{display:none}.lg-champs summary{grid-template-columns:62px minmax(0,1fr) minmax(0,1fr);padding:6px 10px;row-gap:2px}.lg-champs .sc{justify-content:flex-start}.lg-champs .mb{grid-column:2/-1;justify-content:flex-start}
   .lg-members{grid-template-columns:minmax(0,1fr);padding-left:10px}}
+/* ---------- Phase 4e.5 : classement réel d'avant la franchise (maquette docs/maquettes/4e5_classement_reel.*, approuvée le 2026-12-03) ----------
+   Jetons existants seulement (--ink1 : filet « début de ta franchise » ; neutres ; couleurs de lignée --o1 / --o2 de connect/ft_logo.js). */
+/* ---------- 1.1 Barre d'outils sur deux rangées (portée, disposition, type ; période et filtres) ---------- */
+.lg-tools2 .fc-row+.fc-row{margin-top:var(--sp-2)}
+
+/* ---------- 1.2 Bandeau des ères au-dessus des saisons (portée « Toute l'histoire » seulement) ---------- */
+table.lg-grid thead tr.lg-era>th{height:22px;padding:0;border-bottom:1px solid var(--line);background:var(--panel);color:var(--muted);font-size:var(--fs-1);font-weight:var(--w-semi);text-align:left;white-space:nowrap}
+table.lg-grid thead tr.lg-era>th>span{position:sticky;left:var(--lg-lead,86px);display:inline-block;padding:0 8px}
+table.lg-grid thead tr.lg-era>th.lg-corner{position:sticky;left:0;z-index:5;background:var(--panel)}
+table.lg-grid thead tr.lg-era>th.fr{color:var(--ink1)}
+table.lg-grid.tm{--lg-lead:138px}
+/* frontières : une ère = filet appuyé ; début de ta franchise = filet de 2 px à la couleur de ton équipe (accent, jamais un fond) */
+table.lg-grid :is(th,td).eb{border-left:1px solid var(--line-strong)}
+table.lg-grid :is(th,td).fb{border-left:2px solid var(--ink1)}
+
+/* ---------- 1.3 En-tête de saison cliquable (ouvre le classement de la saison sous la grille ; hors de l'ordre de tabulation : la grille suffit au clavier) ---------- */
+.lg-sh>button{display:block;width:100%;height:100%;min-height:22px;padding:0 2px;border:0;background:none;font:inherit;font-weight:var(--w-semi);color:var(--fg);cursor:pointer;font-variant-numeric:tabular-nums}
+.lg-sh>button:hover{text-decoration:underline 1px var(--line-strong);text-underline-offset:3px}
+.lg-sh[aria-current=true]{box-shadow:inset 0 -3px 0 var(--fg)}
+.lg-sh.na>button{color:var(--muted)}
+.lg-sh small{display:block;margin-top:-3px;font-size:10px;font-weight:var(--w-reg);color:var(--muted)}
+
+/* ---------- 1.4 Cases particulières de la grille ---------- */
+/* hors de la ligue (saison à moins d'équipes) : case masquée, au fond de la page ; la silhouette montre la croissance de la ligue */
+table.lg-grid td:is(.lg-c,.lg-n).x{background:var(--bg);border-bottom-color:transparent}
+table.lg-grid tbody tr:hover>td.x{background:var(--bg)}
+/* ne s'applique pas (Quatrième as, Ordre final pour une saison réelle) : hachures, sans contenu */
+table.lg-grid td:is(.lg-c,.lg-n).na{background:repeating-linear-gradient(135deg,transparent 0 4px,var(--hatch) 4px 5px)}
+/* texte : champion ou finaliste hors LNH, finale annulée */
+td.lg-c.tx .lg-txt{display:block;max-width:76px;overflow:hidden;text-overflow:ellipsis;font-size:var(--fs-1);font-weight:var(--w-semi);color:var(--fg)}
+td.lg-c.tx.cx .lg-txt{color:var(--muted);font-weight:var(--w-reg)}
+td.lg-c.tx.nn .lg-txt::after{content:"";display:inline-block;width:5px;height:5px;margin-left:4px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--muted);vertical-align:1px}
+/* égalité au % PTS : accolade verticale à gauche des cases à égalité (ts = début, tm = milieu, te = fin) */
+table.lg-grid td.lg-c:is(.ts,.tm,.te)::before{content:"";position:absolute;left:1px;width:3px;background:var(--muted);pointer-events:none}
+table.lg-grid td.lg-c.ts::before{top:7px;bottom:-1px;border-top-left-radius:2px}
+table.lg-grid td.lg-c.tm::before{top:-1px;bottom:-1px}
+table.lg-grid td.lg-c.te::before{top:-1px;bottom:7px;border-bottom-left-radius:2px}
+.lg-tiek{display:inline-flex;flex-direction:column;gap:2px;padding:1px 0 1px 5px;box-shadow:inset 3px 0 0 var(--muted);border-radius:2px 0 0 2px}
+.lg-tiek i{display:block;width:12px;height:6px;border-radius:2px;box-shadow:inset 0 0 0 1px var(--line-strong)}
+/* ronde de qualification (2019-20) : un demi-trait */
+.lg-rd i.qd{background:linear-gradient(90deg,var(--muted) 50%,var(--line-strong) 50%)}
+/* 2004-05 (lock-out) : colonne étroite, sans case active */
+table.lg-grid :is(th,td).lg-gap{width:20px;min-width:20px;max-width:20px;padding:0;background:var(--bg);border-left:1px solid var(--line-strong);border-right:1px solid var(--line-strong);border-bottom-color:transparent}
+table.lg-grid th.lg-gap abbr{display:block;writing-mode:vertical-rl;transform:rotate(180deg);margin:auto;font-size:10px;font-weight:var(--w-reg);color:var(--muted);text-decoration:none;cursor:help}
+table.lg-grid td.lg-gap>span{display:block;writing-mode:vertical-rl;transform:rotate(180deg);margin:10px auto;font-size:var(--fs-1);color:var(--muted);white-space:nowrap}
+table.lg-grid td.lg-gap{vertical-align:top}
+
+/* ---------- 1.5 Pastilles : lignée disparue (neutre barrée), nom d'époque dans l'équipe × saison ---------- */
+.lg-gone .ft-team .tl,.lg-gone .ft-team .tl.logo{background:linear-gradient(135deg,transparent 44%,var(--muted) 44% 56%,transparent 56%),var(--panel);box-shadow:inset 0 0 0 2px var(--muted),0 0 0 1px var(--line)}
+.lg-gone .ft-team{color:var(--muted)}
+.lg-sw.gone{box-shadow:none;width:auto;height:auto;line-height:0}
+.lg-sw.gone .ft-team .tl{width:14px;height:14px}
+.lg-sw.fb{width:3px;height:14px;border-radius:0;background:var(--ink1);box-shadow:none}
+.lg-em{flex:none;width:9px;height:9px;border-radius:50%;background:var(--o1,var(--muted));box-shadow:inset 0 0 0 2px var(--o2,var(--line-strong)),0 0 0 1px var(--line)}
+.lg-em.gone{background:var(--panel);box-shadow:inset 0 0 0 1.5px var(--muted)}
+/* début d'un nom d'époque dans une rangée : petit filet à gauche */
+td.lg-n.es{box-shadow:inset 2px 0 0 var(--line-strong)}
+/* rangées de groupe de l'équipe × saison */
+table.lg-grid.tm tr.lg-grp>*{height:26px;background:var(--panel-2);border-bottom:1px solid var(--line-strong)}
+table.lg-grid.tm tr.lg-grp>th{position:sticky;left:0;z-index:2;padding:0 8px;text-align:left;font-size:var(--fs-1);font-weight:var(--w-semi);color:var(--fg)}
+table.lg-grid.tm .lg-tn .ft-team{font-size:var(--fs-1)}
+table.lg-grid.tm .lg-tn{min-width:84px}
+
+/* ---------- 1.6 Classement d'une saison (sous la grille) : N et DPR hachurées quand elles ne s'appliquent pas ---------- */
+.lg-season{margin-top:var(--sp-4);min-width:0}
+.lg-season>h3{margin:0 0 var(--sp-2);font-size:var(--fs-3);font-weight:var(--w-semi)}
+.lg-season .ft-scroll{max-height:none;width:fit-content;max-width:100%}
+table.lg-st{width:auto}
+table.lg-st :is(th,td){padding:0 8px;height:28px}
+table.lg-st :is(th,td).nm{text-align:left;min-width:230px}
+table.lg-st :is(th,td).tl{text-align:left}
+table.lg-st td.nm{display:flex;align-items:center;gap:6px;white-space:nowrap}
+table.lg-st td.nm .lg-tnm{font-weight:var(--w-semi)}
+table.lg-st .lg-code{font-size:var(--fs-1);color:var(--muted)}
+table.lg-st td.st{color:var(--muted);white-space:nowrap}
+table.lg-st td.rk .lg-eq{margin-left:1px}
+table.lg-st .ft-team .tl{width:18px;height:18px}
+table.lg-st tr.mine>td{background:var(--tint1)}
+table.lg-st tr.mine>td:first-child{box-shadow:inset 3px 0 0 var(--ink1)}
+.lg-po{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;vertical-align:middle}
+table.lg-st td{vertical-align:middle}
+table.lg-st td.lg-na{min-width:34px}
+
+/* ---------- 1.7 Records › Équipes : Coupes avant la franchise / mode franchise, saison sans Coupe ---------- */
+table.lg-cups.split col.c-t{width:250px}table.lg-cups.split col.c-n{width:84px}
+table.lg-cups tr.lg-cups-g>th{height:22px;border-bottom:1px solid var(--line);font-size:var(--fs-1);color:var(--muted);text-align:center}
+table.lg-cups tr.lg-cups-g>th[colspan="3"]{box-shadow:inset 1px 0 0 var(--line-strong),inset -1px 0 0 var(--line-strong)}
+table.lg-cups :is(th,td).tot{box-shadow:inset -1px 0 0 var(--line-strong)}
+table.lg-cups .lg-span{margin-left:6px;font-size:var(--fs-1);color:var(--muted);white-space:nowrap}
+.lg-cbar i.c.f2{background:var(--muted)}
+.lg-cbar.sm{gap:1px;max-width:none;flex-wrap:nowrap}.lg-cbar.sm i{width:4px;height:12px;border-radius:1px}
+table.lg-cups.split col.c-b{width:260px}
+.lg-ckey{margin:0 0 var(--sp-2)}
+.lg-ckey .lg-cbar i{width:10px;height:12px}
+.lg-cardnote{margin-top:var(--sp-2)}
+.lg-dashnote{font-size:var(--fs-4)}
+.rc-ss0{color:var(--fg);font-variant-numeric:tabular-nums}
+/* champions : rangée d'une saison d'avant la franchise (pas de joueurs à déplier), saison annulée */
+.lg-champs .lg-row{display:grid;grid-template-columns:76px minmax(0,1.2fr) minmax(0,1fr) 54px minmax(150px,auto);gap:0 var(--sp-3);align-items:center;min-height:34px;padding:0 10px;font-size:var(--fs-2);font-variant-numeric:tabular-nums}
+.lg-champs .lg-row>span{display:flex;align-items:center;gap:8px;min-width:0}
+.lg-champs .lg-row .mb{font-weight:var(--w-reg)}
+.lg-champs li.mine .lg-row{box-shadow:inset 3px 0 0 var(--ink1);background:var(--tint1)}
+.lg-champs li.lg-void .lg-row{color:var(--muted);background:repeating-linear-gradient(135deg,transparent 0 4px,var(--hatch) 4px 5px)}
+.lg-champs li.lg-void .ch{grid-column:2/-1;font-weight:var(--w-reg)}
+.lg-champs .lg-txt.cx{color:var(--muted)}
+.lg-nn{display:inline-block;padding:0 4px;border-radius:var(--r-1);box-shadow:inset 0 0 0 1px var(--field-line);font-size:10px;line-height:15px;font-weight:var(--w-semi);color:var(--muted);white-space:nowrap}
+
+/* ---------- 1.8 Écran étroit ---------- */
+@container (max-width:760px){.lg-champs .lg-row{grid-template-columns:62px minmax(0,1fr) minmax(0,1fr);padding:6px 10px;row-gap:2px}.lg-champs .lg-row .mb{grid-column:2/-1}}
 @media (prefers-reduced-motion:reduce){.lg-proj>summary .chev,.lg-champs-d>summary .chev,.lg-champs summary .chev{transition:none}}
 
 /* ===== fin du Classement historique et des Records de la ligue ===== */

@@ -77,7 +77,8 @@
     ['offer_sheet', 'offer_sheet', 'id', ['P']], ['offer_sheet_pick', 'offer_sheet_pick', 'id', ['T:team_code', 'O']], ['trade', 'trade', 'id', ['T:partner_team_code']],
     ['trade_asset', 'trade_asset', 'trade_id,id', ['TR', 'P', 'I:pick_original_team_id']], ['draft_pick_initial', 'draft_pick_initial', 'draft_year,round,original_team_code', ['T:original_team_code']],
     ['draft_pick', 'draft_pick', 'id', ['T:original_team_code', 'P:selected_player_id']], ['draft_lottery', 'draft_lottery', 'draft_year,pick', ['T:team_code']],
-    ['draft_top3', 'draft_top3', 'draft_year,pick', ['I:team_id']], ['draft_pick_value', 'draft_pick_value', 'overall_pick', []], ['data_issue', 'data_issue', 'id', ['P']], ['award', 'award', 'id', []]
+    ['draft_top3', 'draft_top3', 'draft_year,pick', ['I:team_id']], ['draft_pick_value', 'draft_pick_value', 'overall_pick', []], ['data_issue', 'data_issue', 'id', ['P']], ['award', 'award', 'id', []],
+    ['league_season_hist', 'league_season_hist', 'season,team_code', []], ['cup_final_hist', 'cup_final_hist', 'season', []]   // 109 : classement réel de la ligue (tables facultatives)
   ];
   var CHILD_PARENT = { contract_year: ['contract_id', 'contract'], trade_asset: ['trade_id', 'trade'], offer_sheet_pick: ['offer_sheet_id', 'offer_sheet'] };
   var GLOBAL = { team: 1, award: 1, franchise: 1 };   // sans franchise_id (team : LNH + équipes personnalisées de cette franchise, filtrées par sb.js)
@@ -420,8 +421,10 @@
           await refreshFranchise(client); await loadQuota(client); state.first = first;
           if (state.favLang !== DATA.franchise.locale) await saveLang(client);
         }
-        if (state.noHistory) { say('ok', 'setup.no_history_done'); return true; }
-        await rpc(client, 'start_hr_import', { p_team: DATA.franchise.code, p_first_season: first, p_replace: true, p_franchise_id: DATA.franchise.id });
+        // équipe sans franchise historique (db/109, décision D bis 4) : importation « ligue seulement » (classement réel de la LNH et honneurs)
+        var hr = { p_team: DATA.franchise.code, p_first_season: first, p_replace: true, p_franchise_id: DATA.franchise.id };
+        if (state.noHistory) hr.p_league_only = true;
+        await rpc(client, 'start_hr_import', hr);
         await poll(client); say('ok', 'setup.started'); return true;
       } catch (e) { say('bad', 'sb.failed', [e.message]); return false; } finally { sync.busy = false; }
     }
@@ -439,7 +442,8 @@
       if (!hasJob()) return '<p class="muted">' + esc(t('setup.st_none')) + '</p>';
       var line = { queued: fmt('setup.st_queued'), running: fmt('setup.st_running', [c.done, c.total]), done: fmt('setup.st_done'), failed: fmt('setup.st_failed'), blocked: fmt('setup.st_blocked') }[j.status] || j.status;
       var cls = j.status === 'done' ? 'ok' : (j.status === 'failed' || j.status === 'blocked' ? 'bad' : 'muted');
-      h += '<p class="' + cls + '">' + esc(line) + '</p>' + (j.team ? '<p class="note muted">' + esc(fmt('setup.job_info', [j.team, j.first_season, String((j.first_season + 1) % 100).padStart(2, '0')])) + '</p>' : '');
+      if (j.league_only) h += '<h4>' + esc(t('setup.job_league')) + '</h4>';   // db/109 : tâche « ligue seulement »
+      h += '<p class="' + cls + '">' + esc(line) + '</p>' + (j.team ? '<p class="note muted">' + esc(fmt(j.league_only ? 'setup.job_info_league' : 'setup.job_info', [j.team, j.first_season, String((j.first_season + 1) % 100).padStart(2, '0')])) + '</p>' : '');
       if (j.status === 'running' || j.status === 'queued') h += '<div class="bar" role="progressbar" aria-valuenow="' + pct + '" aria-valuemin="0" aria-valuemax="100"><span style="width:' + pct + '%"></span></div><p class="note muted">' + esc(t('setup.keep_open')) + '</p>';
       if (j.message && j.status !== 'running' && j.status !== 'queued' && j.status !== 'blocked') h += '<p class="note muted">' + esc(j.message) + '</p>';
       if (j.failures && j.failures.length) h += failuresHTML(j.failures);

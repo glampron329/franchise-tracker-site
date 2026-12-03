@@ -226,7 +226,8 @@
     'v_skater_season_rates', 'v_skater_career_rates', 'v_radar_skater_score', 'v_radar_thresholds_skater', 'v_radar_goalie_score', 'v_skater_record_compare',
     'v_goalie_record_compare', 'v_skater_gp_streak', 'v_player_durability_season', 'v_player_durability', 'v_player_contract_season', 'v_player_contract_summary',
     'v_player_role_season', 'v_player_role_summary', 'v_player_draft_result', 'v_player_awards', 'v_player_season_profile', 'v_team_league_compare',
-    'v_team_season_hist', 'v_player_season_peak', 'v_team_season_peak', 'v_card_cache_status', 'v_player_status', 'v_player_draft_team'];   // 91 : statut (Records de l'équipe) ; 94 : équipe de repêchage ; v_season_scope est globale
+    'v_team_season_hist', 'v_player_season_peak', 'v_team_season_peak', 'v_card_cache_status', 'v_player_status', 'v_player_draft_team',
+    'league_season_hist', 'cup_final_hist'];   // 91 : statut (Records de l'équipe) ; 94 : équipe de repêchage ; 109 : classement réel de la ligue ; v_season_scope est globale
   // Tables enfants sans franchise_id : filtrées par leur parent (embarqué vide de PostgREST, « parent!inner() »)
   var CHILD = { contract_year: 'contract', trade_asset: 'trade' };
   var SCOPED_SET = {}; SCOPED.forEach(function (t) { SCOPED_SET[t] = 1; });
@@ -500,7 +501,10 @@
   CARD_VIEWS.forEach(function (v) { OPTIONAL.push([v[0], 'select=*' + (v[3] ? '&' + v[3] : '') + '&order=' + v[1], v[2], ['cards'].concat(RECORD_VIEWS.indexOf(v[0]) >= 0 ? ['team_records'] : [], ANALYSIS_VIEWS.indexOf(v[0]) >= 0 ? ['analysis'] : [], LEAGUE_VIEWS.indexOf(v[0]) >= 0 ? ['league_records'] : [])]); });
   OPTIONAL.push(['v_player_status', 'select=player_id,status&order=player_id', 1, ['team_records', 'league_records']]);   // 91 : actif ou retraité (seule définition)
   OPTIONAL.push(['v_player_draft_team', 'select=player_id,draft_team_code&order=player_id', 1, ['team_records']]);   // 94 : équipe de repêchage → code actuel
-  OPTIONAL.push(['v_season_scope', 'select=scope,ord,first_season,last_season,origin&order=ord', 0, ['team_records', 'league_records']]);   // 87 : portées (globale, sans franchise_id)
+  OPTIONAL.push(['v_season_scope', 'select=scope,ord,first_season,last_season,origin&order=ord', 0, ['team_records', 'league_records', 'results']]);   // 87 : portées (globale, sans franchise_id) ; results : ères du Classement historique (4e.5)
+  // 109 : classement réel de la LNH d'avant la franchise (une ligne par équipe et par saison terminée) et finales de 1917-18 à 1925-26
+  OPTIONAL.push(['league_season_hist', 'select=season,team_code,lineage_code,team_name,gp,w,l,t,otl,points,division,conference,div_rank,div_size,result,manual&order=season,team_code', 1, ['results', 'league_records']]);
+  OPTIONAL.push(['cup_final_hist', 'select=season,nhl_champion,nhl_finalist,champion_name,finalist_name,cancelled&order=season', 0, ['results', 'league_records']]);
   var FTSBX = (function () { var S = typeof FTSB !== 'undefined' ? FTSB : (typeof require === 'function' ? require('./sb.js') : null); if (!S) return null; var set = {}; S.SCOPED.concat(Object.keys(S.CHILD), ['team']).forEach(function (t) { set[t] = 1; }); set.team = 0; return { isScoped: function (t) { return !!set[t]; } }; })();
   function pspan(n) { var P = typeof FTPERF !== 'undefined' ? FTPERF : root.FTPERF; return P ? P.span(n) : function () {}; }
   // lecture d'une table filtrée sur la franchise active (sb.js ajoute franchise_id) ; la table franchise : seulement la franchise active
@@ -809,7 +813,7 @@
     var scopes = sortBy(R.v_season_scope || [], function (s) { return [s.ord]; }).map(function (s) { return [s.scope, nz(s.first_season), nz(s.last_season), nz(s.origin)]; });
     return {
       franchise: S.franchise, teams: S.teams, league: S.league, labels: S.labels,
-      standings: S.standings, ranks: S.ranks, base: { standing: S.base.standing, lottery: S.base.lottery, awards: S.base.awards, allstar: S.base.allstar, cup_members: S.base.cup_members, gk_career: S.base.gk_career }, hist_awards: S.hist_awards, draft: { po: S.draft.po },
+      standings: S.standings, ranks: S.ranks, base: { standing: S.base.standing, lottery: S.base.lottery, awards: S.base.awards, allstar: S.base.allstar, cup_members: S.base.cup_members, gk_career: S.base.gk_career }, hist_awards: S.hist_awards, draft: { po: S.draft.po }, lg_hist: S.lg_hist, cup_hist: S.cup_hist,
       missing: !!((R.player || []).length && !(R.v_player_status || []).length),   // migration 91 non exécutée ou lecture en échec : onglet Joueurs en erreur
       snap: { c: ['grp', 'cat', 'rank', 'name', 'value', 'status', 'pid'], r: snap }, ret: { c: LG_RET, r: ret },
       pl: { c: ['id', 'name', 'grp'], r: pl }, sk: { c: LG_SK.map(function (c) { return c[0]; }), r: sk }, gk: { c: LG_GK.map(function (c) { return c[0]; }), r: gk },
@@ -915,6 +919,15 @@
     };
   }
 
+  // Classement réel de la LNH d'avant la franchise (migration 109, phase 4e.5) : lu seulement par les pages results et league_records (OPTIONAL) ;
+  // ailleurs, vide. Aucune formule : colonnes renommées (records/league_core.js:history fait les calculs) ; même structure que season/build_season_data.py.
+  var LH_COLS = ['season', 'team', 'lin', 'name', 'gp', 'w', 'l', 't', 'otl', 'pts', 'div', 'conf', 'div_rank', 'div_size', 'result'];
+  function lgHist(R) {
+    return { c: LH_COLS, r: sortBy(R.league_season_hist || [], function (x) { return [x.season, x.team_code]; }).map(function (x) {
+      return [x.season, x.team_code, x.lineage_code, nz(x.team_name), nz(x.gp), nz(x.w), nz(x.l), nz(x.t), nz(x.otl), nz(x.points), nz(x.division), nz(x.conference), nz(x.div_rank), nz(x.div_size), nz(x.result)]; }) };
+  }
+  // finales de 1917-18 à 1925-26 : [saison, champion de la LNH (0/1), finaliste de la LNH (0/1), champion hors LNH, finaliste hors LNH, finale annulée (0/1)]
+  function cupHist(R) { return sortBy(R.cup_final_hist || [], function (x) { return [x.season]; }).map(function (x) { return [x.season, b01(x.nhl_champion), b01(x.nhl_finalist), nz(x.champion_name), nz(x.finalist_name), b01(x.cancelled)]; }); }
   // ---------- début de saison et saison morte ----------
   function assembleSeason(R) {
     var f = franchise(R), tc = teamCode(R), awardCode = {}; R.award.forEach(function (a) { awardCode[a.id] = a.code; });
@@ -935,7 +948,7 @@
     R.playoff_series.forEach(function (x) { (seriesBy[String(x.season)] = seriesBy[String(x.season)] || {})[x.round + '|' + x.conference + '|' + x.slot] = [x.wins_a, x.wins_b]; });
     var series = {}; Object.keys(seriesBy).forEach(function (k) { series[k] = ORDER.map(function (o) { return seriesBy[k][o.join('|')] || null; }); });
     return { homo: homoPlayers(R),
-      hist_awards: (function () { var o = {}; (R.historical_award_counts || []).forEach(function (x) { o[x.award_code] = typeof x.counts === 'string' ? JSON.parse(x.counts) : x.counts; }); return o; })(), league: Object.assign(leagueInfo(R), { teams: leagueTeams(R) }), franchise: { name: f.name, code: f.abbreviation, colors: [f.color_primary, f.color_secondary, f.color_tertiary], first: f.first_season_start_year, current: f.current_season_start_year, date: f.current_game_date, games: f.games_per_season || 82 }, players: players, teams: teams(R, true).map(function (x) { var t0 = R.team.filter(function (t) { return t.code === x.code; })[0]; x.c1 = t0 ? t0.color_1 || null : null; x.c2 = t0 ? t0.color_2 || null : null; x.c3 = t0 ? t0.color_3 || null : null; var mem = leagueMembers(R); x.active = mem ? (mem[x.code] ? 1 : 0) : (t0 && (t0.is_active === true || t0.is_active === 1) ? 1 : 0); return x; }),
+      hist_awards: (function () { var o = {}; (R.historical_award_counts || []).forEach(function (x) { o[x.award_code] = typeof x.counts === 'string' ? JSON.parse(x.counts) : x.counts; }); return o; })(), league: Object.assign(leagueInfo(R), { teams: leagueTeams(R) }), franchise: { name: f.name, code: f.abbreviation, colors: [f.color_primary, f.color_secondary, f.color_tertiary], first: f.first_season_start_year, current: f.current_season_start_year, date: f.current_game_date, games: f.games_per_season || 82 }, players: players, teams: teams(R, true).map(function (x) { var t0 = R.team.filter(function (t) { return t.code === x.code; })[0]; x.c1 = t0 ? t0.color_1 || null : null; x.c2 = t0 ? t0.color_2 || null : null; x.c3 = t0 ? t0.color_3 || null : null; x.fc = t0 ? t0.franchise_code || x.code : x.code; var mem = leagueMembers(R); x.active = mem ? (mem[x.code] ? 1 : 0) : (t0 && (t0.is_active === true || t0.is_active === 1) ? 1 : 0); return x; }),
       cap: R.salary_cap_season.map(function (c) { return [c.season, c.cap, c.floor, c.player_min, c.player_max_one_way, c.player_max_two_way, c.ahl_exemption, c.effective_on]; }), ranks: ranks,
       base: {
         series: series, roles: roles, ratings: ratings, oa_end: (function () { var o = {}; R.skater_season_stats.concat(R.goalie_season_stats).filter(function (s) { return s.origin === 'franchise' && s.game_type === 'RS' && s.oa_end != null; }).forEach(function (s) { (o[String(s.season)] = o[String(s.season)] || {})[String(s.player_id)] = s.oa_end; }); return o; })(), schedule: group(R.schedule_game, function (g) { return g.season; }, function (g) { return [g.game_no, g.game_date, g.opponent_code]; }),
@@ -953,7 +966,8 @@
         standing: standing
       },
       hist: sortBy(R.player.filter(function (p) { return p.origin === 'historical'; }), function (p) { return [p.full_name, p.id]; }).map(function (p) { return [p.id, p.full_name, p.position_group]; }),   // joueurs historiques proposés dans les écrans de choix d'un joueur
-      contracts: R.contract.map(function (c) { return [c.player_id, c.start_on, c.end_on]; }), stats: stats, po: po, standings: standings, po_stats: poStats, team_rs: teamRs, draft: Object.assign({ start: startRoster(R) }, draftData(R)), labels: labels(R) };
+      contracts: R.contract.map(function (c) { return [c.player_id, c.start_on, c.end_on]; }), stats: stats, po: po, standings: standings, po_stats: poStats, team_rs: teamRs, draft: Object.assign({ start: startRoster(R) }, draftData(R)), labels: labels(R),
+      lg_hist: lgHist(R), cup_hist: cupHist(R), scopes: sortBy(R.v_season_scope || [], function (x) { return [x.ord]; }).map(function (x) { return [x.scope, nz(x.first_season), nz(x.last_season), nz(x.origin)]; }) };
   }
 
 
@@ -1369,7 +1383,8 @@
    si l'image ne charge pas → disque aux deux couleurs de l'équipe (--o1, --o2).
    Lu par season/grid_engine.js (logoURL, logoHTML), season/screens_cfg.js, season/draft_views.js (teamLogoChip),
    connect/live_mount.js (crestHTML) et analysis/history_ui.js (teamChip). Chargé sur toutes les pages (connect/page_builder.py:COMMON).
-   API : FTLOGO.code(c), FTLOGO.url(c, custom), FTLOGO.img(c, custom), FTLOGO.chip(c, { c1, c2, title, custom, esc, noCode }), FTLOGO.src(code).
+   API : FTLOGO.code(c), FTLOGO.url(c, custom), FTLOGO.img(c, custom), FTLOGO.chip(c, { c1, c2, title, custom, esc, noCode, noImg }), FTLOGO.src(code).
+   noImg (phase 4e.5) : disque aux couleurs sans demander d'image (code d'époque du classement réel : QUE, MNS… n'ont pas de logo du réseau de la LNH).
    Aucun texte visible : le code d'équipe (3 lettres) est une valeur stockée ; le nom complet est en infobulle (title) fourni par l'appelant. */
 (function (root) {
   'use strict';
@@ -1381,7 +1396,7 @@
   function url(c, custom) { if (custom && CUSTOM_RE.test(custom)) return custom; var k = code(c); return k ? api.src(k) : ''; }
   function img(c, custom) { var u = url(c, custom); return u ? '<img src="' + esc0(u) + '" alt="" loading="lazy" decoding="async" onerror="' + FALLBACK + '">' : ''; }
   function chip(c, o) {
-    o = o || {}; var e = o.esc || esc0, im = img(c, o.custom);
+    o = o || {}; var e = o.esc || esc0, im = o.noImg ? '' : img(c, o.custom);
     return '<span class="ft-team"' + (o.title ? ' title="' + e(o.title) + '"' : '') + '><span class="tl' + (im ? ' logo' : '') + '" style="--o1:' + e(o.c1 || '') + ';--o2:' + e(o.c2 || '') + '">' + im + '</span>' + (o.noCode ? '' : e(c || '?')) + '</span>';
   }
   var api = { code: code, url: url, img: img, chip: chip, src: function (k) { return 'https://assets.nhle.com/logos/nhl/svg/' + k + '_light.svg'; } };
