@@ -15,7 +15,7 @@
     { id: 'draft', sec: 'enter', store: 'ft_draft_v1', tabs: [{ id: 'owned', app: 'owned', kind: 'view' }, { id: 'lottery', app: 'lottery' }, { id: 'ranks', app: 'ranks', kind: 'view' }, { id: 'top3', app: 'top3' }, { id: 'picks', app: 'picks' }, { id: 'board', app: 'board', kind: 'view' }] },
     { id: 'cards', sec: 'view', tabs: [{ id: 'player', app: 'player' }, { id: 'goalie', app: 'goalie' }, { id: 'team', app: 'team' }] },
     { id: 'team_records', sec: 'view', tabs: [{ id: 'skaters', app: 'skaters' }, { id: 'goalies', app: 'goalies' }, { id: 'team', app: 'team' }] },   // phase 4f (2026-11-28)
-    { id: 'league_records', sec: 'view', tabs: [{ id: 'players', soon: 1 }, { id: 'teams', soon: 1 }, { id: 'hof', soon: 1 }] },
+    { id: 'league_records', sec: 'view', tabs: [{ id: 'players', app: 'players' }, { id: 'teams', app: 'teams' }, { id: 'hof', app: 'hof' }] },   // phase 4e.4 (2026-12-03, records/league_ui.js)
     { id: 'analysis', sec: 'view', tabs: [{ id: 'opening', app: 'opening' }, { id: 'depth', app: 'depth' }, { id: 'contracts', app: 'contracts' }, { id: 'evolution', app: 'evolution' }, { id: 'makeup', app: 'makeup' }, { id: 'trades', app: 'trades' }] }   // opening, depth, contracts : 2026-11-30 ; evolution, makeup, trades : 2026-12-01 (analysis/analysis_ui.js, analysis/history_ui.js)
   ];
   GROUPS.forEach(function (g) { g.tabs.forEach(function (x) { if (!x.kind) x.kind = g.sec; if (!x.pane) x.pane = 'main'; }); });
@@ -220,7 +220,10 @@
   function lsSet(k, v) { try { if (root.localStorage) root.localStorage.setItem(k, v); } catch (e) { /* ignore */ } }
   function fidNow() { return S.fid != null ? S.fid : (+lsGet('ft_franchise') || null); }
   function pendNow() { return NAV.pending(lsGet, fidNow()); }
-  function hashTab() { try { return decodeURIComponent(String((root.location && root.location.hash) || '').slice(1)); } catch (e) { return ''; } }
+  // fragment « #onglet » ou « #onglet/sous-vue » (phase 4e.4 : results.html#standings/history) : l'onglet est la partie avant « / », la sous-vue est gardée
+  function hashFull() { try { return decodeURIComponent(String((root.location && root.location.hash) || '').slice(1)); } catch (e) { return ''; } }
+  function hashTab() { return hashFull().split('/')[0]; }
+  function hashSub() { var h = hashFull(), i = h.indexOf('/'); return i < 0 ? '' : h.slice(i + 1); }
   function q() { try { return search(root.location.search || ''); } catch (e) { return ''; } }
   function paneOf(x) { var g = NAV.group(S.page.group); return x && !x.soon ? x.pane : (S.pane || (NAV.firstReady(g) || {}).pane || 'main'); }
   function qsa(sel) { var d = root.document; return d && typeof d.querySelectorAll === 'function' ? [].slice.call(d.querySelectorAll(sel)) : []; }   // (tests Node : document minimal)
@@ -264,7 +267,7 @@
   function go(id, push, byApp) {
     var g = NAV.group(S.page.group), x = NAV.tab(g.id, id); if (!x) return;
     S.tab = x.id; S.soon = x.soon ? x.id : null; S.moved = null; if (!x.soon) lsSet('ft_tab_' + g.id, x.id);
-    try { if (root.location.hash !== '#' + x.id) root.history[push ? 'pushState' : 'replaceState'](null, '', root.location.pathname + root.location.search + '#' + x.id); } catch (e) { /* ignore */ }
+    try { if (hashTab() !== x.id) root.history[push ? 'pushState' : 'replaceState'](null, '', root.location.pathname + root.location.search + '#' + x.id); } catch (e) { /* ignore */ }
     var p = paneOf(x);
     if (p !== S.pane) { showPane(p); return; }
     if (byApp) return;
@@ -342,14 +345,14 @@
       var sp = e.target && e.target.closest ? e.target.closest('span.ft-side-t[data-navtab]') : null; if (!sp) return;
       e.preventDefault(); sp.click();
     });
-    on(root, 'hashchange', function () { var h = hashTab(); if (h && h !== S.tab && NAV.tab(S.page.group, h)) go(h, false, false); });
+    on(root, 'hashchange', function () { var h = hashTab(); if (h && h !== S.tab && NAV.tab(S.page.group, h)) go(h, false, false); else if (h && h === S.tab) redraw(); });   // même onglet, autre sous-vue (#standings ↔ #standings/history)
     // saisies non envoyées : avertissement en quittant l'application (pas en passant d'un groupe à l'autre : elles restent dans ce navigateur)
     on(root, 'beforeunload', function (e) { if (S.leaving || !(pendNow().total > 0)) return; e.preventDefault(); e.returnValue = ''; return ''; });
     // le compteur suit les saisies faites dans une autre fenêtre
     on(root, 'storage', function (e) { if (e.key && /^ft_(entries|events|pre|results|honors|draft)_v1/.test(e.key)) redraw(); });
   }
 
-  var api = { init: init, mount: mount, addHost: addHost, applyTo: applyTo, decorate: decorate, go: go, state: function () { return S; }, page: P,
+  var api = { init: init, mount: mount, addHost: addHost, applyTo: applyTo, decorate: decorate, go: go, hashSub: hashSub, state: function () { return S; }, page: P,
               side: side, foldState: foldState, FOLD_KEY: FOLD_KEY, pageTitle: pageTitle, wireMenu: wireMenu, menuButton: menuButton, menuApply: menuApply, TAB_IC: TAB_IC, icon: icon, soonMain: soonMain, pendBadge: pendBadge, footer: footer, IC: IC, esc: esc, fill: fill };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTSHELL = api;
   if (typeof window !== 'undefined' && root.FT_PAGE && root.document) init(root.FT_PAGE);

@@ -1676,3 +1676,211 @@ b.gt-nm{cursor:default;text-decoration:none;font-weight:var(--w-bold)}
 .gt-up>li.gt-ev>.gt-edge{margin-top:2px}
 .gt-down>li.gt-ev>.gt-edge{margin-bottom:2px}
 /* ===== fin de Évolution, Composition, Transactions ===== */
+
+/* ===== Classement historique (results.html#standings/history, records/standings_hist.js) et Records de la ligue (league_records.html, records/league_ui.js) —
+   maquette docs/maquettes/4e4_ligue.*, approuvée le 2026-12-03 ; préfixe lg-. Prolonge les Records de l'équipe (.rc-*, .fc-tools) sans les redéfinir.
+   Jetons existants seulement (aucune couleur d'équipe en dur) : --ink1 / --best-bg / --tint1 (équipe), --fg / --muted / --line / --line-strong / --panel-2 /
+   --hatch (neutres), --focus / --focus-halo ; clair et sombre par les jetons. Conteneur : .lg-page (main.rc de la page Records de la ligue, ou le bloc
+   de l'Historique dans main.entry.view). Sélecteurs stables : [data-ctl][data-v], select[data-ctl], table.lg-grid td[data-s][data-r], #lg-read,
+   section.rc-board[data-grp], section.rc-tcard[data-stat], details[data-season], th[data-sort] > button. ===== */
+.lg-page{container-type:inline-size}
+div.lg-page{display:block;width:100%;min-width:0}
+main.entry>.lg-page{grid-column:1/-1}   /* Classement : bascule et Historique sur toute la largeur de la grille de main.entry */
+.lg-page a.lg-go{color:inherit;text-decoration:none}
+.lg-page a.lg-go:hover .ft-team{text-decoration:underline 1px var(--line-strong);text-underline-offset:3px}
+/* ---------- 1.1 Bascule « Saisie / Historique » en tête de l'onglet Classement (hors de la barre collante : elle change de vue) ---------- */
+.lg-mode{display:flex;align-items:flex-end;gap:var(--sp-3);margin:0 0 var(--sp-3)}
+.lg-mode .seg.page{height:34px;align-items:center}
+.lg-mode .seg.page button{height:28px;padding:0 14px}
+.lg-mode .seg.page button:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 5px var(--focus-halo)}
+.lg-yr{min-width:108px!important}
+
+/* ---------- 1.2 Légende, lecteur de case ---------- */
+.lg-key{margin:0 0 var(--sp-2)}
+.lg-key>span{gap:8px}
+.lg-sw{display:inline-block;width:18px;height:14px;border-radius:3px;box-shadow:inset 0 0 0 1px var(--line-strong)}
+.lg-sw.mine{background:var(--best-bg);box-shadow:inset 0 0 0 2px var(--ink1)}
+.lg-sw.inc{background:repeating-linear-gradient(135deg,transparent 0 3px,var(--hatch) 3px 5px);box-shadow:inset 0 0 0 1px var(--line-strong)}
+/* lecteur : une ligne qui décrit la case survolée ou active (clavier) ; seule source du détail au clavier (pas d'infobulle au focus) */
+.lg-read{display:flex;align-items:center;min-height:38px;margin:0 0 var(--sp-2);padding:4px 10px;border:1px solid var(--line);border-radius:var(--r-2);background:var(--panel);font-size:var(--fs-2);
+  box-shadow:inset 3px 0 0 var(--line-strong)}
+.lg-read-in{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;min-width:0;color:var(--fg)}
+.lg-read-in:only-child{color:var(--muted)}
+.lg-read .sep{width:1px;height:14px;background:var(--line-strong)}
+.lg-read .lg-read-po{display:inline-flex;align-items:center;gap:6px}
+.lg-read .lg-read-po .lg-rd{position:static}
+
+/* ---------- 1.3 Grille du classement (rang × saison, équipe × saison) : défile DANS son cadre, jamais la page ----------
+   table.lg-grid.rk : case = logo + code (.ft-team de connect/ft_logo.js) + marque de ronde ; table.lg-grid.tm : case = rang (fond gris gradué) */
+.lg-wrap{max-height:max(440px,calc(100vh - var(--ft-top-h,64px) - 210px));overscroll-behavior:contain}
+table.lg-grid{border-collapse:separate;border-spacing:0;font-size:var(--fs-1);font-variant-numeric:tabular-nums;width:max-content}
+.lg-wrap{width:fit-content;max-width:100%}
+table.lg-grid thead{position:sticky;top:0;z-index:3}
+table.lg-grid :is(th,td){height:32px;padding:0;border-bottom:1px solid var(--line);white-space:nowrap}
+table.lg-grid thead th{background:var(--panel-2);font-weight:var(--w-semi);color:var(--muted)}
+table.lg-grid thead tr:first-child th{height:34px;border-bottom:1px solid var(--line-strong)}
+.lg-sh{min-width:54px;text-align:center;line-height:1.1}
+.lg-sh abbr{display:block;color:var(--fg);text-decoration:none;cursor:help}
+.lg-sh small{display:block;font-size:10px;font-weight:var(--w-reg);color:var(--muted)}
+.lg-sh.inc abbr{color:var(--muted)}
+/* colonne des étiquettes de rangée (rang, ATL 1, QA1…) collée à gauche */
+table.lg-grid .lg-rl{position:sticky;left:0;z-index:2;width:78px;min-width:78px;max-width:78px;padding:0 8px;text-align:right;background:var(--panel-2);color:var(--muted);font-weight:var(--w-semi);box-shadow:inset -1px 0 0 var(--line-strong)}
+table.lg-grid thead .lg-corner{z-index:4}
+table.lg-grid tbody .lg-rl{background:var(--panel)}
+/* rangées d'en-tête : 1er, champion, finalistes ; séparées du corps par un filet appuyé */
+table.lg-grid tr.lg-hr>*{background:color-mix(in srgb,var(--panel-2) 55%,var(--panel))}
+table.lg-grid tr.lg-hr .lg-rl{color:var(--fg);text-align:left;white-space:normal;line-height:1.15;font-size:var(--fs-1)}
+table.lg-grid tr.lg-hr.last>*{border-bottom:2px solid var(--line-strong)}
+table.lg-grid tbody tr.blk>*{box-shadow:inset 0 1px 0 var(--line-strong)}
+table.lg-grid tbody tr.blk>.lg-rl{box-shadow:inset 0 1px 0 var(--line-strong),inset -1px 0 0 var(--line-strong)}
+/* case */
+td.lg-c{position:relative;min-width:66px;padding:0 6px 0 5px;text-align:left;background:var(--panel);cursor:default}
+td:is(.lg-c,.lg-n) .lg-cc{display:flex;align-items:center;gap:5px}
+td.lg-c .ft-team{gap:4px;font-size:var(--fs-1)}
+td.lg-c .ft-team .tl{width:20px;height:20px}
+td.lg-c.e{background:transparent}
+table.lg-grid tr.lg-hr td.lg-c.e{background:color-mix(in srgb,var(--panel-2) 55%,var(--panel))}
+table.lg-grid tbody tr:hover>td{background:color-mix(in srgb,var(--fg) 3.5%,var(--panel))}
+table.lg-grid td:is(.lg-c,.lg-n).mine,table.lg-grid tr:hover>td.mine{background:var(--best-bg);box-shadow:inset 0 0 0 2px var(--ink1)}
+table.lg-grid tr.lg-hr td.lg-c.mine{background:var(--best-bg)}
+td.lg-n .lg-cc{justify-content:flex-end}
+td.lg-c.mine .ft-team{font-weight:var(--w-bold);color:var(--fg)}
+td:is(.lg-c,.lg-n).inc{background:repeating-linear-gradient(135deg,transparent 0 3px,var(--hatch) 3px 5px)}
+td:is(.lg-c,.lg-n).inc>*{opacity:.6}
+td:is(.lg-c,.lg-n):focus{outline:2px solid var(--focus);outline-offset:-2px;box-shadow:inset 0 0 0 4px var(--focus-halo);z-index:1}
+td:is(.lg-c,.lg-n).mine:focus{box-shadow:inset 0 0 0 4px var(--focus-halo),inset 0 0 0 6px var(--ink1)}
+/* marque de ronde : 4 traits (rondes jouées), Coupe = icône ; neutre (une case peut être n'importe quelle équipe) */
+.lg-rd{display:inline-flex;flex:none;flex-direction:column-reverse;gap:2px;line-height:0}
+.lg-rd i{display:block;width:6px;height:2px;border-radius:1px;background:var(--line-strong)}
+.lg-rd i.on{background:var(--muted)}
+
+.lg-cup{width:9px;height:11px;color:var(--fg)}
+
+/* équipe × saison : fond gris gradué par quart du classement (le chiffre reste la donnée) */
+table.lg-grid.tm .lg-tn{position:sticky;left:0;z-index:2;min-width:84px;padding:0 8px;text-align:left;background:var(--panel);box-shadow:inset -1px 0 0 var(--line)}
+table.lg-grid.tm .lg-mean{position:sticky;left:84px;z-index:2;min-width:52px;padding:0 8px;text-align:right;background:var(--panel-2);color:var(--fg);box-shadow:inset -1px 0 0 var(--line-strong)}
+table.lg-grid.tm thead .lg-tn,table.lg-grid.tm thead .lg-mean{background:var(--panel-2);z-index:4}
+table.lg-grid.tm thead .lg-tn{color:var(--muted)}
+table.lg-grid.tm tr.mine>th.lg-tn{box-shadow:inset 3px 0 0 var(--ink1),inset -1px 0 0 var(--line)}
+td.lg-n{position:relative;min-width:50px;padding:0 6px;text-align:right;font-weight:var(--w-semi);color:var(--fg)}
+td.lg-n.q0{background:color-mix(in srgb,var(--fg) 15%,var(--panel))}
+td.lg-n.q1{background:color-mix(in srgb,var(--fg) 9%,var(--panel))}
+td.lg-n.q2{background:color-mix(in srgb,var(--fg) 4%,var(--panel))}
+td.lg-n.q3{background:var(--panel);color:var(--muted);font-weight:var(--w-reg)}
+td.lg-n.e{background:transparent}
+
+/* ---------- 1.5 Joueurs : 3 tableaux d'honneur (Attaquants, Défenseurs, Gardiens), mêmes plaques que les Records de l'équipe ---------- */
+table.rc-t.lg-t col.c-st{width:84px}table.rc-t.lg-t col.c-tm{width:70px}table.rc-t.lg-t col.c-v{width:66px}
+table.lg-t .lg-pn{font-weight:var(--w-semi)}
+table.lg-t td .ft-team .tl{width:18px;height:18px}
+table.lg-t tr.mine>td{background:var(--tint1)}
+table.lg-t tr.mine>td:first-child{box-shadow:inset 3px 0 0 var(--ink1),inset -1px 0 0 var(--line-strong)}
+table.lg-t tr.lg-gap>td{height:26px;padding:0 8px;background:var(--panel-2);color:var(--muted);font-size:var(--fs-1);text-align:left;position:static;box-shadow:none;border-top:1px dashed var(--line-strong)}
+table.lg-t tr.out td.rk{font-size:var(--fs-1)}
+.lg-v24{display:inline-block;margin-left:2px;padding:0 4px;border-radius:var(--r-1);box-shadow:inset 0 0 0 1px var(--field-line);font-size:10px;line-height:15px;font-weight:var(--w-semi);color:var(--muted);vertical-align:1px;cursor:help}
+.lg-dash{color:var(--muted)}
+.lg-board>*{min-width:0}
+.lg-proj{min-width:0;border-top:1px solid var(--line);padding-top:var(--sp-2)}
+.lg-proj>summary{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 6px 0 2px;border-radius:var(--r-1);font-size:var(--fs-2);font-weight:var(--w-semi);color:var(--ink1);cursor:pointer;list-style:none}
+.lg-proj>summary::-webkit-details-marker{display:none}
+.lg-proj>summary .chev,.lg-champs-d>summary .chev,.lg-champs summary .chev{width:10px;height:10px;transform:rotate(-90deg);transition:transform .15s ease}
+.lg-proj[open]>summary .chev,.lg-champs-d[open]>summary .chev,.lg-champs details[open] .chev{transform:none}
+.lg-proj>summary:focus-visible,.lg-champs-d>summary:focus-visible,.lg-champs summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 4px var(--focus-halo)}
+.lg-proj .ft-scroll{margin:var(--sp-2) 0;max-height:none}
+table.lg-pt{min-width:430px}
+table.lg-pt :is(th,td){padding:0 6px}
+table.lg-pt :is(th,td).nm{text-align:left}
+table.lg-pt td.pace{color:var(--muted)}
+.lg-in{color:var(--muted);font-size:var(--fs-1)}
+.lg-proj .rc-note+.rc-note{margin-top:4px}
+
+/* ---------- 1.6 Équipes : listes 5 meilleures et 5 pires (rc-tcard), Coupes et finales, champions par saison ---------- */
+table.rc-tt.lg-tt col.c-s{width:62px}table.rc-tt.lg-tt col.c-v{width:56px}
+table.rc-tt.lg-tt .ft-team .tl{width:18px;height:18px}
+table.rc-tt.lg-tt .ft-team{gap:4px;font-size:var(--fs-1)}
+table.rc-tt.lg-tt tr.mine>td{background:var(--tint1)}
+table.rc-tt.lg-tt tr.mine>td:first-child{box-shadow:inset 3px 0 0 var(--ink1)}
+table.rc-tt.lg-tt tr.lg-more td{height:22px;color:var(--muted);font-size:var(--fs-1);text-align:left}
+.lg-cupwrap{max-height:none;width:fit-content;max-width:100%}
+table.lg-cups{width:auto;table-layout:fixed}
+table.lg-cups col.c-t{width:250px}table.lg-cups col.c-n{width:96px}table.lg-cups col.c-y{width:110px}table.lg-cups col.c-b{width:150px}
+table.lg-cups .lg-tcell{display:flex;align-items:center;gap:8px;min-width:0}
+table.lg-cups .lg-tnm{font-weight:var(--w-semi)}
+table.lg-cups td .z{color:var(--muted)}
+table.lg-cups tr.mine>td{background:var(--tint1)}
+table.lg-cups tr.mine>td:first-child{box-shadow:inset 3px 0 0 var(--ink1),inset -1px 0 0 var(--line-strong)}
+.lg-cbar{display:inline-flex;flex-wrap:wrap;gap:3px;max-width:140px;vertical-align:middle}
+.lg-cbar i{display:block;width:10px;height:12px;border-radius:2px}
+.lg-cbar i.c{background:var(--fg)}
+.lg-cbar i.f{box-shadow:inset 0 0 0 1.5px var(--muted)}
+.lg-tnm{min-width:0;overflow:hidden;text-overflow:ellipsis}
+/* champions par saison : une ligne = une saison ; joueurs de la Coupe repliables (stanley_cup_member) */
+.lg-champs-d>summary{cursor:pointer;list-style:none;border-radius:var(--r-1)}
+.lg-champs-d>summary::-webkit-details-marker{display:none}
+.lg-champs-d>summary>span{display:inline-flex;align-items:baseline;gap:var(--sp-2)}
+.lg-champs-h,.lg-champs summary{display:grid;grid-template-columns:76px minmax(0,1.2fr) minmax(0,1fr) 54px minmax(150px,auto);gap:0 var(--sp-3);align-items:center}
+.lg-champs-h{padding:0 10px 4px;font-size:var(--fs-1);font-weight:var(--w-semi);color:var(--muted);border-bottom:1px solid var(--line-strong)}
+.lg-champs{margin:0;padding:0;list-style:none;background:var(--panel);border:1px solid var(--line);border-top:0;border-radius:0 0 var(--r-2) var(--r-2)}
+.lg-champs>li+li{border-top:1px solid var(--line)}
+.lg-champs summary{min-height:34px;padding:0 10px;cursor:pointer;list-style:none;font-size:var(--fs-2);font-variant-numeric:tabular-nums}
+.lg-champs summary::-webkit-details-marker{display:none}
+.lg-champs summary:hover{background:color-mix(in srgb,var(--fg) 3.5%,var(--panel))}
+.lg-champs summary>span{display:flex;align-items:center;gap:8px;min-width:0}
+.lg-champs .s{font-weight:var(--w-semi)}
+.lg-champs .ch{font-weight:var(--w-semi)}
+.lg-champs .ch .lg-cup{flex:none}
+.lg-champs .fi{color:var(--muted)}
+.lg-champs .sc{justify-content:flex-end;color:var(--muted)}
+.lg-champs .mb{justify-content:flex-end;color:var(--ink1);font-size:var(--fs-1);font-weight:var(--w-semi)}
+.lg-champs li.mine summary{box-shadow:inset 3px 0 0 var(--ink1);background:var(--tint1)}
+.lg-members{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) minmax(0,2.4fr);gap:var(--sp-3) var(--sp-5);padding:var(--sp-2) 10px var(--sp-3) 98px;border-top:1px dashed var(--line)}
+.lg-mg h4{margin:0 0 4px;font-size:var(--fs-1);font-weight:var(--w-semi);color:var(--muted)}
+.lg-mg h4 span{font-weight:var(--w-reg)}
+.lg-mg ul{margin:0;padding:0;list-style:none;font-size:var(--fs-2);line-height:1.6}
+.lg-mg:last-child ul{columns:2 150px;column-gap:var(--sp-5)}
+.lg-mg a{color:var(--fg);text-decoration:underline 1px var(--line-strong);text-underline-offset:3px}
+
+/* ---------- 1.7 Temple : tableau complet (colonnes par groupe), hachures « ne s'applique pas », vitrine de trophées en ligne ---------- */
+.lg-cnt{font-size:var(--fs-2);font-weight:var(--w-reg);color:var(--muted)}
+.lg-tog{display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 10px;border:1px solid var(--field-line);border-radius:var(--r-2);background:var(--panel);color:var(--fg);font:inherit;font-size:var(--fs-2);cursor:pointer}
+.lg-tog .box{width:14px;height:14px;border-radius:3px;box-shadow:inset 0 0 0 1.5px var(--field-line);display:grid;place-items:center}
+.lg-tog[aria-pressed=true] .box{background:var(--ink1);box-shadow:none}
+.lg-tog[aria-pressed=true] .box::after{content:"";width:7px;height:4px;margin-top:-2px;border-left:2px solid var(--panel);border-bottom:2px solid var(--panel);transform:rotate(-45deg)}
+.lg-tog:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 4px var(--focus-halo)}
+.lg-hofwrap{max-height:min(620px,calc(100vh - var(--ft-top-h,64px) - 170px))}
+table.lg-hof{width:max-content;min-width:100%}
+table.lg-hof :is(th,td){padding:0 8px}
+table.lg-hof :is(th,td).nm{position:sticky;left:58px;z-index:1;background:var(--panel);text-align:left;box-shadow:inset -1px 0 0 var(--line-strong);min-width:170px}
+table.lg-hof thead th.nm{z-index:3;background:var(--panel-2)}
+table.lg-hof :is(th,td):first-child{min-width:58px;box-shadow:none}
+table.lg-hof tr.mine>td{background:var(--tint1)}
+table.lg-hof tr.mine>td:first-child{box-shadow:inset 3px 0 0 var(--ink1)}
+table.lg-hof tr.mine>td.lg-na{background:repeating-linear-gradient(135deg,transparent 0 4px,var(--hatch) 4px 5px),var(--tint1)}
+table.lg-hof td.yr{font-weight:var(--w-semi)}
+table.lg-hof td.y,table.lg-hof td.st,table.lg-hof td.z{color:var(--muted)}
+table.lg-hof .ft-team .tl{width:18px;height:18px}
+table.lg-hof :is(th,td).gs{border-left:1px solid var(--line-strong)}
+table.lg-hof th[data-sort]>button{font:inherit;font-weight:var(--w-semi);color:inherit;background:none;border:0;padding:0;cursor:pointer;display:inline-flex;align-items:center;gap:3px;white-space:nowrap}
+table.lg-hof th[aria-sort]>button{color:var(--fg)}
+table.lg-hof th[data-sort]>button svg{width:8px;height:8px}
+table.lg-hof th[aria-sort=ascending]>button svg{transform:rotate(180deg)}
+table.lg-hof th[data-sort]>button:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 4px var(--focus-halo);border-radius:2px}
+td.lg-na{background:repeating-linear-gradient(135deg,transparent 0 4px,var(--hatch) 4px 5px)}
+table.lg-hof tbody tr:hover>td.lg-na{background:repeating-linear-gradient(135deg,transparent 0 4px,var(--hatch) 4px 5px),color-mix(in srgb,var(--fg) 3.5%,var(--panel))}
+td.lg-trc{min-width:300px;white-space:normal}
+.lg-tro{display:inline-flex;align-items:flex-end;gap:1px;margin:2px 8px 2px 0;vertical-align:middle;cursor:help}
+.lg-tro img{height:24px;width:auto;object-fit:contain}
+.lg-tro b{font-size:var(--fs-1);font-weight:var(--w-bold);color:var(--fg);line-height:1}
+/* avant la franchise : liste compacte en colonnes (année + nom), repliée par défaut */
+.lg-pre{margin:var(--sp-2) 0 0;padding:0;list-style:none;columns:4 210px;column-gap:var(--sp-5);font-size:var(--fs-2)}
+.lg-pre li{display:flex;gap:10px;padding:3px 0;border-bottom:1px solid var(--line);break-inside:avoid}
+.lg-pre .y{min-width:3.2em;color:var(--muted);font-variant-numeric:tabular-nums}
+.lg-pre-empty{margin-top:var(--sp-2);max-width:78ch}
+
+/* ---------- 1.8 Écran étroit (900 px et moins : la page ne défile jamais à l'horizontale ; les grilles défilent dans leur cadre) ---------- */
+@container (max-width:860px){.lg-page .fc-sel.era{min-width:0;width:100%}.lg-page .fc-row>label:has(.era){flex:1 1 240px}}
+@container (max-width:760px){.lg-champs-h{display:none}.lg-champs summary{grid-template-columns:62px minmax(0,1fr) minmax(0,1fr);padding:6px 10px;row-gap:2px}.lg-champs .sc{justify-content:flex-start}.lg-champs .mb{grid-column:2/-1;justify-content:flex-start}
+  .lg-members{grid-template-columns:minmax(0,1fr);padding-left:10px}}
+@media (prefers-reduced-motion:reduce){.lg-proj>summary .chev,.lg-champs-d>summary .chev,.lg-champs summary .chev{transition:none}}
+
+/* ===== fin du Classement historique et des Records de la ligue ===== */
