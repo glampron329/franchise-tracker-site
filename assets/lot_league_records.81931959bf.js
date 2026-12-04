@@ -379,7 +379,7 @@
 
   function skaterDerived(v) {
     var g = z(v.g), a = z(v.a), s = n(v.s), gp = z(v.gp), toi = n(v.toi), fot = n(v.fot);
-    return { pts: g + a, shotPct: s ? g / s : null, toiPerGame: gp && toi != null ? toi / gp : null, foPct: fot ? z(v.fow) / fot : null };
+    return { pts: g + a, shotPct: s ? g / s : null, toiPerGame: gp && toi ? toi / gp : null, foPct: fot ? z(v.fow) / fot : null };
   }
   function goalieDerived(v) {
     var sa = n(v.sa), sv = n(v.sv), min = n(v.min), ga = sa != null && sv != null ? sa - sv : null;
@@ -406,7 +406,7 @@
     if (n(v.shp) !== null && z(v.shp) < z(v.shg)) add('shp', 'err', 'val.sh_lt');
     if (z(v.ppp) + z(v.shp) > d.pts) add('ppp', 'err', 'val.special_gt_pts');
     if (z(v.fow) > z(v.fot)) add('fow', 'err', 'val.fow_gt_fot');
-    if (n(v.toi) === null) add('toi', 'warn', 'val.toi_missing');
+    if (n(v.toi) === null || (n(v.toi) === 0 && z(v.gp) > 0)) add('toi', 'warn', 'val.toi_missing');   // TOI 0 = non suivi, comme l'import
     else if (v.toi / gp > 60) add('toi', 'err', 'val.toi_high');
     if (n(v.oa) !== null && (v.oa < 40 || v.oa > 99)) add('oa', 'warn', 'val.oa_range');
     return out;
