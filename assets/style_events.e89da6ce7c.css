@@ -209,8 +209,8 @@ table.grid.ev.ct select.cell[data-c="years"],table.grid.ev.ct select.cell[data-c
 
 /* transactions : formulaire à deux équipes et liste en cartes */
 .tcard{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 14px;background:var(--panel)}.tcard.editing{border-color:var(--st-warn);box-shadow:0 0 0 2px color-mix(in srgb,var(--st-warn) 25%,transparent)}
-.tch{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:8px}.tch label{display:flex;flex-direction:column;font-size:12px;gap:3px;color:var(--muted)}.tch .tedit{color:var(--st-warn-ink);font-weight:700;font-size:13px}.tch .x{margin-left:auto}
-table.trg{border-collapse:separate;border-spacing:0}table.trg th.side{background:color-mix(in srgb,var(--fg) 6%,transparent);text-align:left;padding:6px 10px;font-size:14px}table.trg th.side .tlogo{width:26px;height:26px;margin-right:8px}
+.tch{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:8px}.tch label{display:flex;flex-direction:column;font-size:12px;gap:3px;color:var(--muted)}.tch .tedit{color:var(--st-warn-ink);font-weight:700;font-size:13px}.tch .x{margin-left:auto}.tch>.ft-team .tl{width:28px;height:28px}   /* logo de l'équipe partenaire (FTLOGO), après le champ Équipe */
+table.trg{border-collapse:separate;border-spacing:0}table.trg th.side{background:color-mix(in srgb,var(--fg) 6%,transparent);text-align:left;padding:6px 10px;font-size:14px}table.trg th.side .ft-team{vertical-align:middle;margin-right:8px}table.trg th.side .ft-team .tl{width:26px;height:26px}
 table.trg th.grp{border-bottom:2px solid var(--line);font-size:12px}table.trg th.el{text-align:left;font-weight:600;white-space:nowrap;padding-right:10px;color:var(--muted)}table.trg td.gap,table.trg th.gap{width:18px;min-width:18px;padding:0;background:transparent;border:0}
 table.trg select.cell,table.trg input.cell{min-width:0;font-size:13px}table.trg select.cell[data-c$=":pid"]{min-width:170px}table.trg select.cell[data-c$=":type"]{min-width:84px}table.trg input.cell.tcombo{min-width:130px}table.trg input.cell.int{width:84px}table.trg select.cell[data-c$=":round"]{min-width:56px}
 .trlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px;margin-top:8px}.trc{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--panel)}.trc.editing{border-color:var(--st-warn);opacity:.85}
@@ -226,7 +226,7 @@ table.trg select.cell,table.trg input.cell{font-size:12px;padding-left:5px;paddi
 
 /* échanges : liste sur deux colonnes, équipe au-dessus de ses éléments, titres alignés */
 .trlist{grid-template-columns:repeat(2,minmax(0,1fr))}@media (max-width:900px){.trlist{grid-template-columns:1fr}}
-.trc .cols{grid-template-columns:1fr 1fr}.trc .trcol h5.who{display:flex;align-items:center;gap:7px;margin:0 0 2px;font-size:14px;text-transform:none;letter-spacing:0;color:var(--fg)}.trc .trcol h5.who .tlogo{width:26px;height:26px}.trc .trcol .sub{font-size:var(--fs-1);color:var(--muted);margin-bottom:4px}.trc .plg .tlogo{width:20px;height:20px;vertical-align:middle}
+.trc .cols{grid-template-columns:1fr 1fr}.trc .trcol h5.who{display:flex;align-items:center;gap:7px;margin:0 0 2px;font-size:14px;text-transform:none;letter-spacing:0;color:var(--fg)}.trc .trcol h5.who .ft-team .tl{width:26px;height:26px}.trc .trcol .sub{font-size:var(--fs-1);color:var(--muted);margin-bottom:4px}.trc .plg .ft-team{vertical-align:middle}.trc .plg .ft-team .tl{width:20px;height:20px;padding:1px}
 table.trg thead th{vertical-align:bottom}table.trg thead th[rowspan]{vertical-align:bottom;padding-bottom:6px}
 table.trg select.cell[data-c$=":type"]{min-width:132px;width:134px}table.trg select.cell[data-c$=":pid"]{min-width:112px;max-width:116px}
 

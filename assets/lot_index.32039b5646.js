@@ -944,7 +944,7 @@
    Équipe personnalisée → team.logo (image base 64) ; sinon logo LNH assets.nhle.com/logos/nhl/svg/{CODE}_light.svg (VEG → VGK) ;
    si l'image ne charge pas → disque aux deux couleurs de l'équipe (--o1, --o2).
    Lu par season/grid_engine.js (logoURL, logoHTML), season/screens_cfg.js, season/draft_views.js (teamLogoChip),
-   connect/live_mount.js (crestHTML) et analysis/history_ui.js (teamChip). Chargé sur toutes les pages (connect/page_builder.py:COMMON).
+   connect/live_mount.js (crestHTML), analysis/history_ui.js (teamChip) et events/events_ui.js (teamLogo, onglet Transactions). Chargé sur toutes les pages (connect/page_builder.py:COMMON).
    API : FTLOGO.code(c), FTLOGO.url(c, custom), FTLOGO.img(c, custom), FTLOGO.chip(c, { c1, c2, title, custom, esc, noCode, noImg }), FTLOGO.src(code).
    noImg (phase 4e.5) : disque aux couleurs sans demander d'image (code d'époque du classement réel : QUE, MNS… n'ont pas de logo du réseau de la LNH).
    Aucun texte visible : le code d'équipe (3 lettres) est une valeur stockée ; le nom complet est en infobulle (title) fourni par l'appelant. */
@@ -959,7 +959,9 @@
   function img(c, custom) { var u = url(c, custom); return u ? '<img src="' + esc0(u) + '" alt="" loading="lazy" decoding="async" onerror="' + FALLBACK + '">' : ''; }
   function chip(c, o) {
     o = o || {}; var e = o.esc || esc0, im = o.noImg ? '' : img(c, o.custom);
-    return '<span class="ft-team"' + (o.title ? ' title="' + e(o.title) + '"' : '') + '><span class="tl' + (im ? ' logo' : '') + '" style="--o1:' + e(o.c1 || '') + ';--o2:' + e(o.c2 || '') + '">' + im + '</span>' + (o.noCode ? '' : e(c || '?')) + '</span>';
+    // couleur absente : la variable n'est pas écrite (« --o1: » vide rendrait un disque transparent cerclé de noir) ; le CSS prend alors son repli neutre (--muted, --line)
+    var st = (o.c1 ? '--o1:' + e(o.c1) + ';' : '') + (o.c2 ? '--o2:' + e(o.c2) : '');
+    return '<span class="ft-team"' + (o.title ? ' title="' + e(o.title) + '"' : '') + '><span class="tl' + (im ? ' logo' : '') + '"' + (st ? ' style="' + st + '"' : '') + '>' + im + '</span>' + (o.noCode ? '' : e(c || '?')) + '</span>';
   }
   var api = { code: code, url: url, img: img, chip: chip, src: function (k) { return 'https://assets.nhle.com/logos/nhl/svg/' + k + '_light.svg'; } };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTLOGO = api;

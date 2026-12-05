@@ -1228,6 +1228,7 @@
   var FR = root.FTROSTER || (typeof require !== 'undefined' ? require('../analysis/roster_core.js') : null);
   var FTP = root.FTP || (typeof require !== 'undefined' ? require('../connect/sync_panel.js') : null);
   var HO = root.FTHOMO || (typeof require !== 'undefined' ? require('../connect/homonym_ui.js') : null);   // question « Même joueur ? »
+  var FTLOGO = root.FTLOGO || (typeof require !== 'undefined' ? require('../connect/ft_logo.js') : null);   // logo d'équipe avec repli (seule définition, 2026-12-02)
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   var STORE_KEY = 'ft_events_v1';
   function SHELL() { return typeof window !== 'undefined' && !!window.FT_PAGE; }   // coquille de navigation : les onglets sont dans la rangée commune (connect/ft_shell.js)
@@ -1700,7 +1701,12 @@
 
     // ---- transactions : un échange = deux équipes × 5 éléments (joueur ou choix), champs conditionnels selon le type ----
     var TR_SLOTS = 5, TR_SIDES = ['out', 'in'];
-    function logoHTML(code) { var c = String(code || '').toUpperCase().replace(/[^A-Z]/g, ''); if (c === 'VEG') c = 'VGK'; return c ? '<img class="tlogo" src="https://assets.nhle.com/logos/nhl/svg/' + c + '_light.svg" alt="" loading="lazy">' : ''; }
+    // logo d'une équipe : pastille FTLOGO (logo perso, sinon LNH, sinon disque aux couleurs de l'équipe) ; le nom suit déjà, d'où noCode.
+    // Ton équipe : couleurs de la franchise (--base1, --base2) ; autre équipe : team.color_1, color_2 ; inconnue : disque neutre (--muted).
+    function teamLogo(code) {
+      if (!code) return ''; var tm = TEAMS[code] || {}, own = code === DATA.franchise.code && DATA.franchise.colors && DATA.franchise.colors[0];
+      return FTLOGO.chip(code, { c1: own ? DATA.franchise.colors[0] : tm.c1, c2: own ? DATA.franchise.colors[1] : tm.c2, custom: tm.logo, esc: esc, noCode: true });
+    }
     function teamNm(code) { var tm = DATA.teams.filter(function (x) { return x.code === code; })[0]; return tm ? tn(tm.en) : code || ''; }
     function newSlot() { return { type: '', pid: null, pname: '', np: null, touched: false, ret: '', ryears: '', orig: '', year: '', round: '' }; }
     function newTrade() { var last = entries.trf[entries.trf.length - 1], o = { date: (last && last.date) || DATA.franchise.date, partner: '', editId: null, out: [], in: [] }; for (var i = 0; i < TR_SLOTS; i++) { o.out.push(newSlot()); o.in.push(newSlot()); } return o; }
@@ -1791,11 +1797,11 @@
         if (hc_.length) { var hs_ = HO.status(hc_, sl_.homo); body += '<tr class="npx-row"><td colspan="16">' + homoBox('tr-' + ti + '-in-' + s, { homo: sl_.homo, birth: sl_.np && sl_.np.birth }, hc_, sl_.pname, hc_[0].position_group) + (hs_ === 'no' && sl_.np ? npxHTML(tr, ti, s, sl_, trSlotAlerts(m, ti, 'in', s)) : '') + '</td></tr>'; }
         else if (sl_.np) body += '<tr class="npx-row"><td colspan="16">' + npxHTML(tr, ti, s, sl_, trSlotAlerts(m, ti, 'in', s)) + '</td></tr>';   // toute la largeur, visible à 900 px
       }
-      var sideHead = function (side) { var code = side === 'out' ? ours : tr.partner; return '<th colspan="7" class="side">' + (code ? logoHTML(code) : '') + '<span>' + esc(code ? teamNm(code) : t('tr.partner_pending')) + '</span></th>'; };
+      var sideHead = function (side) { var code = side === 'out' ? ours : tr.partner; return '<th colspan="7" class="side">' + teamLogo(code) + '<span>' + esc(code ? teamNm(code) : t('tr.partner_pending')) + '</span></th>'; };
       var sub = '<th rowspan="2">' + esc(t('tr.type')) + '</th><th rowspan="2">' + esc(t('tr.player')) + '</th><th colspan="2" class="grp">' + esc(t('tr.ret_group')) + '</th><th colspan="3" class="grp">' + esc(t('tr.pick_group')) + '</th>', sub2 = '<th>' + esc(t('tr.ret_years')) + '</th><th>' + esc(t('tr.ret_amount')) + '</th><th>' + esc(t('tr.pick_team')) + '</th><th>' + esc(t('tr.pick_year')) + '</th><th>' + esc(t('tr.pick_round')) + '</th>';
       var hdA = ae(ha, 'date'), hpA = ae(ha, 'partner');
       var html = '<section class="tcard' + (tr.editId ? ' editing' : '') + '" data-ti="' + ti + '"><header class="tch"><label>' + esc(t('col.date')) + '<input class="cell date' + cellClass(hdA, 'date') + '" data-r="' + ti + '" data-c="date" value="' + esc(tr.date) + '"></label>' +
-        '<label>' + esc(t('col.partner')) + '<input class="cell tcombo' + cellClass(hpA, 'partner') + '" list="dl-teams" data-r="' + ti + '" data-c="partner" value="' + esc(tr.partner ? teamNm(tr.partner) : '') + '" autocomplete="off"></label>' + (tr.partner ? logoHTML(tr.partner) : '') +
+        '<label>' + esc(t('col.partner')) + '<input class="cell tcombo' + cellClass(hpA, 'partner') + '" list="dl-teams" data-r="' + ti + '" data-c="partner" value="' + esc(tr.partner ? teamNm(tr.partner) : '') + '" autocomplete="off"></label>' + teamLogo(tr.partner) +
         (tr.editId ? '<span class="tedit">' + esc(fmt('tr.editing', [tr.date])) + '</span>' : '') + (ha.length ? '<span class="badge' + (ha.some(function (x) { return x.level === 'err'; }) ? ' bad' : '') + '" title="' + esc(alertsText(ha)) + '">' + ha.length + '</span>' : '') +
         (entries.trf[ti] ? saveBtnHTML(tr, ti, trCardErrors(m, ti)) + '<button class="x" data-rm="' + ti + '" title="' + esc(t(tr.editId ? 'tr.undo' : 'ev.remove')) + '">×</button>' : '') + '</header>' +
         (entries.trf[ti] ? saveMsgHTML(tr, ti, trCardErrors(m, ti)) : '') +
@@ -1868,12 +1874,12 @@
     function trGridHTML() { var m = trModel(), html = '', total = 0; for (var i = 0; i <= entries.trf.length; i++) { var c = trCardHTML(i, m); html += c.html; total += c.alerts; } return { html: html, alerts: total }; }
     function trBaseHTML() {
       var list = DATA.base.tr.filter(function (x) { return inSeason(x.date); }), editing = {}; entries.trf.forEach(function (x) { if (x.editId) editing[x.editId] = 1; });
-      var item = function (a) { return '<li>' + (a[1] === 'player' ? '<b>' + esc(t('asset.player')) + '</b> ' + esc(nameOf(a[2])) + (a[6] ? ' <small>(' + esc(fmt('tr.retention_text', [fmtMoney(a[6]), a[7] || '?'])) + ')</small>' : '') : '<b>' + esc(t('asset.pick')) + '</b> ' + esc(a[3] + ' · ' + t('tr.pick_round') + ' ' + a[4]) + ' ' + '<span class="plg" title="' + esc(teamNm(a[5])) + '">' + logoHTML(a[5]) + '</span>') + '</li>'; };
+      var item = function (a) { return '<li>' + (a[1] === 'player' ? '<b>' + esc(t('asset.player')) + '</b> ' + esc(nameOf(a[2])) + (a[6] ? ' <small>(' + esc(fmt('tr.retention_text', [fmtMoney(a[6]), a[7] || '?'])) + ')</small>' : '') : '<b>' + esc(t('asset.pick')) + '</b> ' + esc(a[3] + ' · ' + t('tr.pick_round') + ' ' + a[4]) + ' ' + '<span class="plg" title="' + esc(teamNm(a[5])) + '">' + teamLogo(a[5]) + '</span>') + '</li>'; };
       var SH = typeof window !== 'undefined' && window.FT_PAGE ? window.FTSHELL : null, q = SH ? SH.search(location.search || '') : '';   // revue 4g : toutes les saisons dans Analyse › Historique des transactions
       var all = SH ? '<p class="ft-xlinks"><a class="ft-xlink" data-to="analysis.trades" href="analysis.html' + q + '#trades">' + esc(t('nav.trades_all')) + SH.icon('go') + '</a></p>' : '';
       return all + '<details class="base trbase" open><summary>' + esc(t('ev.already')) + ' · ' + list.length + '</summary><div class="trlist">' + list.map(function (x) {
         var out = x.assets.filter(function (a) { return a[0] === 'out'; }), inn = x.assets.filter(function (a) { return a[0] === 'in'; });
-        var who = function (code, label, items) { return '<div class="trcol"><h5 class="who">' + logoHTML(code) + '<b>' + esc(teamNm(code)) + '</b></h5><div class="sub">' + esc(label) + '</div><ul>' + items.map(item).join('') + '</ul></div>'; };
+        var who = function (code, label, items) { return '<div class="trcol"><h5 class="who">' + teamLogo(code) + '<b>' + esc(teamNm(code)) + '</b></h5><div class="sub">' + esc(label) + '</div><ul>' + items.map(item).join('') + '</ul></div>'; };
         return '<article class="trc' + (editing[x.id] ? ' editing' : '') + (state.focus_tr === x.id ? ' focus' : '') + '" id="tr-' + x.id + '"><header><span class="d">' + esc(x.date) + '</span><button class="btn small" data-act="edit-trade" data-id="' + x.id + '" type="button"' + (editing[x.id] ? ' disabled' : '') + '>' + esc(t(editing[x.id] ? 'tr.in_edit' : 'tr.edit')) + '</button></header><div class="cols">' + who(DATA.franchise.code, t('tr.sent'), out) + who(x.partner, t('tr.received'), inn) + '</div></article>'; }).join('') + '</div></details>';
     }
     function fmtMoney(v) { return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0'); }
