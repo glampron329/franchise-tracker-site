@@ -753,8 +753,8 @@
   // Classement et séries de la saison année − 1. Retour : { year, size, status : 'final' | 'partial' | 'none', picks : [{ overall, round, rank, team }] }.
   function draftOrder(D, year) {
     var n = (D.league && D.league.size) || 32, np = n - PLAYOFF_TEAMS, season = String(year - 1);
-    // comme DraftRanks!AH4 : ordre inconnu avant le repêchage (20 juin) à la date du jeu
-    if (D.franchise && D.franchise.date && String(D.franchise.date) < year + '-06-20') return { year: year, size: n, status: 'none', picks: emptyOrder(n) };
+    // Pas de blocage par la date du jeu (écart voulu avec DraftRanks!AH4, 2026-12-05) : le classement, les séries et la loterie ne sont
+    // saisis qu'en fin de saison, donc l'ordre se calcule dès qu'ils existent ('partial' tant qu'il en manque).
     var lot = (D.base && D.base.lottery && D.base.lottery[String(year)]) || [], byPick = {}, byPre = {};
     lot.forEach(function (l) { if (l[2]) { byPick[l[0]] = l[2]; if (l[1] != null) byPre[l[1]] = l[2]; } });
     var dr = {}, rk = (D.ranks && D.ranks[season]) || {}; Object.keys(rk).forEach(function (t) { if (rk[t] != null) dr[rk[t]] = t; });
@@ -773,8 +773,8 @@
   // que la 1re ronde du repêchage suivant, inversée) ; 17 à taille : non qualifiées, rang AVANT la loterie inversé (LeagueResults!F10 :
   // 33 − rang cherché dans la colonne Lottery de la matrice de loterie ; la pire équipe du classement est la dernière), jamais le choix
   // tiré : draft_lottery.pre_lottery_rank de l'année saison + 1, sinon rang de repêchage du classement (standing.draft_rank, même
-  // valeur), sinon rang général (meilleur classement d'abord). Sans la date du jeu : l'historique n'attend pas le repêchage (draftOrder,
-  // lui, l'attend et garde le choix tiré). Retour : { pos : { équipe : position }, basis : 'lottery' | 'draft_rank' | 'standing' } ;
+  // valeur), sinon rang général (meilleur classement d'abord). Comme draftOrder, sans la date du jeu (draftOrder garde,
+  // lui, le choix tiré). Retour : { pos : { équipe : position }, basis : 'lottery' | 'draft_rank' | 'standing' } ;
   // null si les séries ne sont pas finies.
   function finalOrder(D, season) {
     var s = String(season);
@@ -789,7 +789,6 @@
     nq.slice().sort(function (a, b) { return key(a) - key(b); }).forEach(function (x, i) { pos[x[0]] = PLAYOFF_TEAMS + 1 + i; });
     return { pos: pos, basis: basis };
   }
-  function emptyOrder(n) { var a = []; for (var round = 1; round <= ROUNDS; round++) for (var r = 1; r <= n; r++) a.push({ overall: (round - 1) * n + r, round: round, rank: r, team: null }); return a; }
   // Rang global du choix (année, ronde, équipe d'origine) dans l'ordre (GetDraftRank) ; null si inconnu.
   function overallOf(order, round, team) { for (var i = 0; i < order.picks.length; i++) { var p = order.picks[i]; if (p.round === round && p.team === team) return p.overall; } return null; }
 
@@ -841,8 +840,15 @@
   // Rang global d'un choix (seule définition ; Choix détenus et Analyse de l'effectif › Transactions) : rang réel du choix exercé
   // (rec = draft_pick.overall_pick, rang du jeu, quel que soit le statut) ; sinon l'ordre calculé (order : draftOrder) ; sinon le rang projeté
   // (project : projectFn). basis : 'recorded' | 'exact' | 'projected' | 'middle' ; computed : rang calculé (anomalie order_vs_recorded).
+  // Ordre partiel (loterie pas encore tirée) : un choix sans rang calculé prend le rang de la même équipe dans une autre ronde de l'ordre
+  // (rang avant la loterie), pour ne pas tomber sur un rang déjà attribué ; sinon la projection.
+  function sameTeamRank(order, round, team) {
+    if (!order || !order.picks.length) return null; var n = order.picks.length / ROUNDS;
+    for (var i = 0; i < order.picks.length; i++) { var p = order.picks[i]; if (p.team === team && p.round !== round) return { overall: (round - 1) * n + p.rank, basis: 'projected' }; }
+    return null;
+  }
   function pickRank(rec, order, project, round, team) {
-    var ov = order ? overallOf(order, round, team) : null, pr = rec == null && ov == null ? project(round, team) : null;
+    var ov = order ? overallOf(order, round, team) : null, pr = rec == null && ov == null ? sameTeamRank(order, round, team) || project(round, team) : null;
     return { overall: rec != null ? rec : ov != null ? ov : pr.overall, basis: rec != null ? 'recorded' : ov != null ? 'exact' : pr.basis, computed: ov };
   }
 
@@ -1149,7 +1155,12 @@
     var best = null; Object.keys(lot).forEach(function (k) { var x = lot[k]; if (x.pre == null) return; var j = x.pre - x.pick; if (!best || j > best.j) best = { j: j, x: x }; });
     var bt = best ? picks[best.x.pick - 1].team : null, bm = best && mine['1|' + bt];
     var title = best && best.j > 0 ? c.fmt(bm ? 'dft.ord_title_lot_mine' : 'dft.ord_title_lot', [Y, bt, ordL(c, best.x.pre), ordL(c, best.x.pick)]) : c.t('nav.t.draft.ranks');
-    var h = sel + '<section class="card wide"><div class="ft-cardhead"><div><h3>' + c.esc(title) + '</h3><p class="sub">' + c.esc(c.t('dft.ord_sub')) + '</p></div></div>';
+    // ordre partiel (calculé dès que les données existent, 2026-12-05) : ce qui manque encore
+    var np = n - 16, miss = [];
+    if (picks.some(function (p) { return p.round === 1 && p.rank <= np && !p.team; })) miss.push(c.fmt('dft.ord_partial_lottery', [Y]));
+    if (picks.some(function (p) { return p.rank > np && !p.team; })) miss.push(c.fmt('dft.ord_partial_series', [(Y - 1) + '-' + String(Y % 100).padStart(2, '0')]));
+    var note = O.status === 'partial' && miss.length ? '<div class="ft-msg" role="status">' + IC.info + '<span>' + c.esc(c.fmt('dft.ord_partial', [miss.join(' ; ')])) + '</span></div>' : '';
+    var h = sel + note + '<section class="card wide"><div class="ft-cardhead"><div><h3>' + c.esc(title) + '</h3><p class="sub">' + c.esc(c.t('dft.ord_sub')) + '</p></div></div>';
     h += '<div class="ft-legend" role="note"><span class="mk-mine">' + IC.mine + c.esc(code) + '</span><span>' + c.esc(c.t('dft.ord_mine_lg')) + '</span><span class="ft-hold">' + c.esc(code) + ' ' + IC.out + ' …</span><span>' + c.esc(c.t('dft.ord_gone_lg')) + '</span><span>' + c.esc(c.t('ui.dash_hint')) + '</span></div>';
     var TH = function (k, cls) { return '<th' + (cls ? ' class="' + cls + '"' : '') + '><abbr title="' + c.esc(c.t(k)) + '">' + c.esc(c.t(k, true)) + '</abbr></th>'; };
     h += '<div class="ft-stack"><div><h4 class="help-sh">' + c.esc(c.t('dft.ord_r1')) + '</h4><div class="ft-scroll" style="max-height:none"><table class="ft-stats" data-ord="r1"><thead><tr>' +
