@@ -1384,6 +1384,7 @@
     DATA = DATA || {};
     var H = LG.history(DATA), P = LG.players(DATA), HOF = LG.hof(DATA), PRE = LG.hofPre(DATA);
     var sync = { user: null, busy: false, msg: '', level: '' };
+    var HL = null; try { var mh = /[?&]pid=(\d+)(&|$)/.exec(root.location && root.location.search || ''); if (mh) HL = +mh[1]; } catch (e) { HL = null; }   // lien d'une fiche (revue 4g) : ligne du joueur mise en évidence
     var state = { lang: 'fr', tab: 'players', csk: 'gp', cgk: 'sv_pct', scope: 'all', hy: '', hp: '', ht: '', hm: false, hc: 'car', hs: 'year', hd: 'desc', champs: true, pre: false, open: '' };
     var MINE = (DATA.franchise || {}).code || null, SNAPY = (DATA.franchise || {}).first || null;
     var SCOPES = (DATA.scopes || []).length ? DATA.scopes : [['all', null, null, null]];
@@ -1446,7 +1447,9 @@
     // =========================== Joueurs ===========================
     function lboard(grp, cat) {
       var B = LG.board(P, grp, cat), rec = B.rec, isG = grp === 'G';
-      var out = B.out, shown = out.length <= SHOW_OUT + 1 ? out : out.slice(0, SHOW_OUT), more = out.length - shown.length;
+      var out = B.out, shown = out.length <= SHOW_OUT + 1 ? out : out.slice(0, SHOW_OUT);
+      if (HL != null && shown.indexOf(out.filter(function (x) { return x.pid === HL; })[0]) < 0) shown = shown.concat(out.filter(function (x) { return x.pid === HL; }));   // joueur ouvert depuis sa fiche (?pid=) : toujours montré
+      var more = out.length - shown.length;
       var h3 = '<h3>' + esc(t('pre.grp_' + grp)) + '<abbr title="' + esc(t(catKey(cat))) + '">' + esc(t(catKey(cat), true)) + '</abbr></h3>';
       var plaque = rec ? '<p class="rc-plaque"><span class="v">' + esc(fmtCat(cat, rec.v)) + '</span><span class="who">' + plLink(rec.pid, rec.name, isG) + '</span></p>' : '';
       var head = '<header class="rc-bh">' + h3 + '<span></span>' + plaque + (B.ratio ? '<p class="rc-note">' + esc(t('rec.min_gp', [nf(P.minGp)])) + '</p>' : '') + '</header>';
@@ -1454,7 +1457,7 @@
       var th = '<thead><tr><th scope="col">' + ab('ui.rank') + '</th><th scope="col" class="nm">' + esc(t('col.player')) + '</th><th scope="col" class="ro">' + ab(catKey(cat)) + '</th><th scope="col" class="tl">' + ab('rec.f.status') + '</th><th scope="col" class="tl">' + ab('col.team') + '</th></tr></thead>';
       var row = function (x, rk, cls) {
         var v = esc(fmtCat(cat, x.v)), isRec = rec && x.v === rec.v;
-        return '<tr class="' + (x.src === 'act' ? 'mine ' : '') + (cls || '') + '" data-src="' + x.src + '"><td class="rk">' + rk + '</td><td class="nm">' + plLink(x.pid, x.name, isG) + '</td><td class="v ro">' + (isRec ? '<span class="best">' + v + '</span>' : v) + '</td>' +
+        return '<tr class="' + (x.src === 'act' ? 'mine ' : '') + (x.pid === HL && HL != null ? 'is-me ' : '') + (cls || '') + '" data-src="' + x.src + '"' + (x.pid === HL && HL != null ? ' aria-current="true"' : '') + '><td class="rk">' + rk + '</td><td class="nm">' + plLink(x.pid, x.name, isG) + '</td><td class="v ro">' + (isRec ? '<span class="best">' + v + '</span>' : v) + '</td>' +
           '<td class="tl st">' + esc(t('rec.nhl.status.' + x.st, true)) + (x.snap && SNAPY ? ' <span class="lg-v24" title="' + esc(t('rec.lg.snap_hint', [SNAPY])) + '">' + esc(t('rec.lg.snap', true).split('{0}').join(SNAPY)) + '</span>' : '') + '</td>' +
           '<td class="tl">' + (x.team ? chip(x.team) : '<span class="lg-dash" title="' + esc(t('ui.dash_hint')) + '">—</span>') + '</td></tr>';
       };
@@ -1503,7 +1506,9 @@
       return '<section class="rc-tcard" data-stat="' + id + '">' + name + '<div class="rc-tpair"><div><h4>' + esc(t(bySeason ? 'rec.lt.best' : 'rec.tm.best')) + '</h4>' + tlist(B, m, true, recV, bySeason) + '</div><div><h4>' + esc(t(bySeason ? 'rec.lt.worst' : 'rec.tm.worst')) + '</h4>' + tlist(W, m, false, null, bySeason) + '</div></div>' + (foot || '') + '</section>';
     }
     function teamsView() {
-      var tools = '<div class="fc-tools"><div class="fc-row">' + sel('scope', t('card.scope'), SCOPES.map(function (s) { return [s[0], t(SCOPE_LBL[s[0]] || s[0])]; }), state.scope, 'era') + '</div></div>';
+      var SHL = root.FTSHELL, hq = SHL && SHL.search && root.location ? SHL.search(root.location.search || '') : '';   // revue 4g : lien vers Résultats › Classement › Historique
+      var hist = SHL ? '<a class="ft-xlink" data-to="results.standings" href="results.html' + hq + '#standings/history">' + esc(t('std.h.title')) + SHL.icon('go') + '</a>' : '';
+      var tools = '<div class="fc-tools"><div class="fc-row">' + sel('scope', t('card.scope'), SCOPES.map(function (s) { return [s[0], t(SCOPE_LBL[s[0]] || s[0])]; }), state.scope, 'era') + hist + '</div></div>';
       var sc = SCOPES.filter(function (x) { return x[0] === state.scope; })[0] || SCOPES[0], seas = LG.scopeSeasons(H, sc);
       if (!seas.length) return tools + '<div class="ft-empty" role="status" data-state="noera">' + IC.empty + '<p class="lead">' + esc(t('card.t_noera_lead')) + '</p><p>' + esc(t('rec.lt.none')) + '</p>' + (state.scope !== 'all' ? '<button type="button" class="btn" data-ctl="scope" data-v="all">' + esc(t('card.noscope_go')) + '</button>' : '') + '</div>';
       var rng = t('ui.season_range', [sl(seas[0]), sl(seas[seas.length - 1])]), T = LG.teamStats(H, seas), I = function (v) { return nf(v); }, FIRST = H.first;

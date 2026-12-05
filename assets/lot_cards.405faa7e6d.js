@@ -543,12 +543,18 @@
         (small ? '<p class="note muted">' + esc(t('ui.small_sample_note', [nf(min)])) + '</p>' : '') + '<p class="note muted">' + esc(t('ui.group_strip_note')) + '</p></section>';
     }
 
+    // liens vers le rang du joueur dans les records (revue 4g) : la page de records ouvre et met en évidence sa ligne (?pid=)
+    function xlinks(p, isG) {
+      var SH = root.FTSHELL, q = SH && SH.search && root.location ? SH.search(root.location.search || '') : '', pre = q ? q + '&' : '?', go = SH ? SH.icon('go') : '';
+      return '<p class="ft-xlinks"><a class="ft-xlink" data-to="team_records.' + (isG ? 'goalies' : 'skaters') + '" href="team_records.html' + pre + 'pid=' + p.id + '#' + (isG ? 'goalies' : 'skaters') + '">' + esc(t('nav.rank_team_link')) + go + '</a>' +
+        '<a class="ft-xlink" data-to="league_records.players" href="league_records.html' + pre + 'pid=' + p.id + '#players">' + esc(t('nav.rank_league_link')) + go + '</a></p>';
+    }
     // ---------- fiche Joueur ----------
     function playerView() {
       if (!M.skaters.length) return emptyView('sk');
       var p = M.byId[state.pid] || M.skaters[0], c = state.cmp && state.cmp !== p.id ? M.byId[state.cmp] : null, rows = CC.skaterSeasons(M, p.id, state.gt, PS), cr = CC.skaterCareer(M, p.id, state.gt, PS);
       var line = cr ? careerLine(careerLead(cr), [['stat.gp', nf(cr.gp)], ['stat.g', nf(cr.g)], ['stat.a', nf(cr.a)], ['stat.pts', nf(cr.pts)], ['stat.plus_minus', sg(cr.plus_minus)], ['stat.pim', nf(cr.pim)]]) : '';
-      var h = '<h2 class="fc-h" id="sec-overview" tabindex="-1">' + esc(t('card.sec.overview')) + '</h2>' + identity(p, 'S', line);
+      var h = '<h2 class="fc-h" id="sec-overview" tabindex="-1">' + esc(t('card.sec.overview')) + '</h2>' + identity(p, 'S', line) + xlinks(p, false);
       if (!rows.length) h += '<div class="ft-empty" role="status">' + IC.empty + '<p class="lead">' + esc(t('card.nogp_lead', [p.name])) + '</p><p>' + esc(t('card.nogp_body')) + '</p><button type="button" class="btn" data-act="focus-pick">' + esc(t('card.nogp_pick')) + '</button></div>';
       else {
         var last = p.last || p.name, pk = CC.peaks(M, p.id, 'S', state.gt, PS).row('abs', 'pts'), n100 = cr ? cr.seasons_100p : 0;   // sommet (v_player_season_peak), saisons de 100 points (v_skater_career)
@@ -605,7 +611,7 @@
       if (!M.goalies.length) return emptyView('g');
       var p = M.byId[state.gid] || M.goalies[0], c = state.gcmp && state.gcmp !== p.id ? M.byId[state.gcmp] : null, rows = CC.goalieSeasons(M, p.id, state.gt, PS), cr = CC.goalieCareer(M, p.id, state.gt, PS);
       var line = cr ? careerLine(careerLead(cr), [['stat.gp', nf(cr.gp)], ['stat.w', nf(cr.w)], ['stat.l', nf(cr.l)], ['stat.otl', nf(cr.otl)], ['stat.so', nf(cr.so)], ['stat.sv_pct', pf(cr.sv_pct, 1)], ['stat.gaa', nf(cr.gaa, 2)]]) : '';
-      var h = '<h2 class="fc-h" id="sec-overview" tabindex="-1">' + esc(t('card.sec.overview')) + '</h2>' + identity(p, 'G', line);
+      var h = '<h2 class="fc-h" id="sec-overview" tabindex="-1">' + esc(t('card.sec.overview')) + '</h2>' + identity(p, 'G', line) + xlinks(p, true);
       if (!rows.length) h += '<div class="ft-empty" role="status">' + IC.empty + '<p class="lead">' + esc(t('card.nogp_lead', [p.name])) + '</p><p>' + esc(t('card.nogp_body')) + '</p><button type="button" class="btn" data-act="focus-pick">' + esc(t('card.nogp_pick')) + '</button></div>';
       else {
         var PK = CC.peaks(M, p.id, 'G', state.gt, PS), last = p.last || p.name, pk = PK.row('abs', 'w'), mn = CC.peakMin(M, 'G', state.gt, 'sv_pct');   // minimum d'une saison : record_threshold (via v_player_season_peak)

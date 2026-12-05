@@ -1644,141 +1644,6 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTTC = api;
 })(typeof window !== 'undefined' ? window : this);
 
-;/* Choix d'un joueur (FTPC) : liste déroulante (datalist) + saisie libre, sur le modèle du menu d'équipe (FTTC, team_combo.js).
-   Maquette approuvée : docs/maquettes/saisie_joueurs_echanges.html.
-   Un joueur : { id, name, g: 'F' | 'D' | 'G', o: 'franchise' | 'historical' }.
-   Le texte saisi se résout en un état (sans accents ni majuscules) :
-     linked / hist : nom exact d'un joueur du bon groupe (franchise / historique) ;
-     group         : nom exact, mais le joueur est inscrit dans un autre groupe (pas de lien tant que le poste n'est pas corrigé) ;
-     near          : nom à 1 faute d'un joueur connu du même groupe (2 fautes à partir de 10 caractères ; Damerau-Levenshtein) ;
-     free / new    : inconnu (unknownState : 'free' = gardé en texte, 'new' = joueur à créer) ;
-     ''            : champ vide.
-   Règle visuelle : trait plein = lié à une fiche ; trait pointillé = pas de fiche. L'icône dit l'état ; son texte est lu par aria-describedby.
-   Aucune donnée ni texte en dur : t(key) renvoie le libellé, esc(s) échappe le HTML (fonctions de la page). */
-(function (root) {
-  function norm(s) { return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); }
-
-  // distance de Damerau-Levenshtein (transposition de deux lettres voisines = 1 faute)
-  function dist(a, b) {
-    a = String(a); b = String(b);
-    var d = [], i, j;
-    for (i = 0; i <= a.length; i++) d[i] = [i];
-    for (j = 0; j <= b.length; j++) d[0][j] = j;
-    for (i = 1; i <= a.length; i++) for (j = 1; j <= b.length; j++) {
-      var c = a[i - 1] === b[j - 1] ? 0 : 1;
-      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c);
-      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
-    }
-    return d[a.length][b.length];
-  }
-
-  function isHist(p) { return p.o === 'historical' || p.o === 'h'; }
-  function inGroup(p, g) { return !g || p.g === g; }
-  function nearLimit(n) { return n.length >= 10 ? 2 : 1; }
-
-  // À la validation (Entrée, Tab, sortie du champ) : un début de prénom ou de nom (3 lettres au moins) qui ne désigne
-  // qu'un seul joueur du groupe est complété (« taip » → « Toni Taipalus »). Sinon le texte est rendu tel quel.
-  function complete(text, group, list) {
-    var n = norm(text); if (n.length < 3) return text;
-    if ((list || []).some(function (p) { return norm(p.name) === n; })) return text;
-    var hit = (list || []).filter(function (p) {
-      if (!inGroup(p, group)) return false;
-      var full = norm(p.name);
-      return full.indexOf(n) === 0 || full.split(' ').some(function (w) { return w.indexOf(n) === 0; });
-    });
-    return hit.length === 1 ? hit[0].name : text;
-  }
-
-  // → { st, p, near } ; p = le joueur reconnu (linked, hist, group), near = le joueur proche (near), sinon null.
-  // opts.near === false : pas de recherche de nom proche (nom venu de la base, non saisi ni modifié pendant la séance).
-  function resolve(text, group, list, unknownState, opts) {
-    var n = norm(text); list = list || [];
-    if (!n) return { st: '', p: null, near: null };
-    // étiquette d'homonyme « Nom (D · …) » (p.label, connect/homonym_ui.js) : désigne un seul joueur ; sinon le nom
-    var lb = list.filter(function (p) { return p.label && norm(p.label) === n; }); if (lb.length) return { st: isHist(lb[0]) ? 'hist' : 'linked', p: lb[0], near: null };
-    var ex = list.filter(function (p) { return norm(p.name) === n; });
-    var same = ex.filter(function (p) { return inGroup(p, group); });
-    if (same.length) return { st: isHist(same[0]) ? 'hist' : 'linked', p: same[0], near: null };
-    if (ex.length) return { st: 'group', p: ex[0], near: null };
-    if (!opts || opts.near !== false) {
-      var lim = nearLimit(n), best = null, bd = lim + 1;
-      list.forEach(function (p) { if (!inGroup(p, group)) return; var d = dist(n, norm(p.name)); if (d <= lim && d < bd) { bd = d; best = p; } });
-      if (best) return { st: 'near', p: null, near: best };
-    }
-    return { st: unknownState === 'new' ? 'new' : 'free', p: null, near: null };
-  }
-
-  // remplace toutes les occurrences de {0}, {1}… (val.pl_near contient {0} deux fois)
-  function fill(s, a) { s = String(s); (a || []).forEach(function (x, i) { s = s.split('{' + i + '}').join(x); }); return s; }
-  var KEY = { linked: 'ui.pl_state_linked', hist: 'ui.pl_state_hist', free: 'ui.pl_state_free', new: 'ui.pl_state_new', group: 'val.pl_group', homo: 'val.player_exists' };   // homo : nom exact d'un joueur connu, réponse à « Même joueur ? » attendue
-  function stateKey(res, unknownState) {
-    if (!res || !res.st) return '';
-    if (res.st === 'near') return unknownState === 'new' ? 'val.pl_near_new' : 'val.pl_near';
-    return KEY[res.st] || '';
-  }
-  // texte complet de l'état (infobulle, aria-describedby, message sous la grille)
-  function stateText(res, unknownState, t) {
-    var k = stateKey(res, unknownState); if (!k) return '';
-    if (res.st === 'near') return fill(t(k), [res.near.name]);
-    if (res.st === 'group') return fill(t(k), [res.p.name, t('pc.' + res.p.g)]);
-    return t(k);
-  }
-  // un avertissement (near, group) se signale aussi sur la cellule : <td class="ci warn">
-  function isWarn(res) { return !!res && (res.st === 'near' || res.st === 'group'); }
-
-  var IC = {
-    ok: '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 8.4l2.1 2.1 4-4.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-    warn: '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 1.9 14.7 13.8H1.3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 6.2v3.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="8" cy="11.8" r="1" fill="currentColor"/></svg>',
-    free: '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.4 2.1"/></svg>',
-    nw: '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.4 2.1"/><path d="M8 4.8v6.4M4.8 8h6.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
-    err: '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'
-  };
-  var ST_IC = { linked: 'ok', hist: 'ok', free: 'free', new: 'nw', near: 'warn', group: 'warn', homo: 'warn' };
-  function idOf(r, c) { return 'pcb-' + String(r).replace(/[^A-Za-z0-9_-]/g, '-') + '-' + String(c).replace(/[^A-Za-z0-9_-]/g, '-'); }
-
-  // bouton « Lier à … » : button.pcb-sug[data-act="pcb-accept"][data-r][data-c][data-name][data-pid]
-  function suggestionHTML(r, c, near, unknownState, esc, t) {
-    if (!near) return '';
-    var txt = fill(t(unknownState === 'new' ? 'val.pl_near_new' : 'val.pl_near'), [near.name]);
-    return '<button type="button" class="pcb-sug" data-act="pcb-accept" data-r="' + esc(r) + '" data-c="' + esc(c) + '" data-name="' + esc(near.name) + '"' + (near.id != null ? ' data-pid="' + esc(near.id) + '"' : '') +
-      ' title="' + esc(txt) + '">' + esc(fill(t('ui.pl_link_to'), [near.name])) + '</button>';
-  }
-
-  // o = { r, c, value, list, group, unknown: 'free'|'new', listId, label, touched (défaut true), noSug, res (facultatif, déjà calculé) }
-  // → <span class="pcb" data-st="…"><span class="pcb-f"><input class="cell pcombo" list data-r data-c …><span class="pcb-mk" id>…</span></span>[button.pcb-sug]</span>
-  function cellHTML(o, esc, t) {
-    var res = o.res || resolve(o.value, o.group, o.list, o.unknown, { near: o.touched !== false });
-    var id = idOf(o.r, o.c), txt = stateText(res, o.unknown, t);
-    return '<span class="pcb" data-st="' + res.st + '"><span class="pcb-f"><input class="cell pcombo"' + (o.listId ? ' list="' + esc(o.listId) + '"' : '') +
-      ' data-r="' + esc(o.r) + '" data-c="' + esc(o.c) + '" value="' + esc(o.value == null ? '' : o.value) + '" autocomplete="off" spellcheck="false" aria-label="' + esc(o.label || '') + '"' + (txt ? ' aria-describedby="' + id + '"' : '') + '>' +
-      (res.st ? '<span class="pcb-mk" id="' + id + '" title="' + esc(txt) + '">' + IC[ST_IC[res.st]] + '<span class="vh">' + esc(txt) + '</span></span>' : '') + '</span>' +
-      (res.st === 'near' && !o.noSug ? suggestionHTML(o.r, o.c, res.near, o.unknown, esc, t) : '') + '</span>';
-  }
-
-  // une option par joueur ; label = poste et origine, affichés à côté du nom (Chrome, Edge, Firefox)
-  function datalistHTML(id, list, esc, t) {
-    return '<datalist id="' + esc(id) + '">' + (list || []).map(function (p) {
-      return '<option value="' + esc(p.label || p.name) + '" label="' + esc(t('pc.' + p.g) + ' · ' + t(isHist(p) ? 'ui.pl_opt_hist' : 'ui.pl_opt_franchise')) + '"></option>';
-    }).join('') + '</datalist>';
-  }
-
-  // légende au-dessus de la grille ; withNew = échange (côté reçu), sinon « hors base »
-  function legendHTML(withNew, esc, t) {
-    return '<div class="pcb-legend" role="note"><span>' + esc(t('ui.pl_legend')) + '</span>' +
-      '<span class="lg ok">' + IC.ok + '<span>' + esc(t('ui.pl_lg_linked')) + '</span></span>' +
-      '<span class="lg wn">' + IC.warn + '<span>' + esc(t('ui.pl_lg_near')) + '</span></span>' +
-      (withNew ? '<span class="lg">' + IC.nw + '<span>' + esc(t('ui.pl_lg_new')) + '</span></span>'
-        : '<span class="lg fr">' + IC.free + '<span>' + esc(t('ui.pl_lg_free')) + '</span></span>') + '</div>';
-  }
-
-  // message de la cellule active, sous la grille : <p class="pcb-live [wn|er]" aria-live="polite">
-  function liveClass(st) { return st === 'near' || st === 'group' ? 'wn' : ''; }
-
-  var api = { norm: norm, dist: dist, complete: complete, resolve: resolve, stateKey: stateKey, stateText: stateText, isWarn: isWarn, liveClass: liveClass,
-    cellHTML: cellHTML, datalistHTML: datalistHTML, legendHTML: legendHTML, suggestionHTML: suggestionHTML, idOf: idOf, fill: fill, IC: IC };
-  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTPC = api;
-})(typeof window !== 'undefined' ? window : this);
-
 ;/* Moteur commun des grilles de saisie : logique pure (sans DOM), testable sous Node.
    Collage d'un bloc copié d'un tableur, déplacement vertical, pile d'annulation (Ctrl+Z), résultat d'une écriture. */
 (function (root) {
@@ -2059,6 +1924,7 @@
       });
     }
     // ---- barre d'état : toujours visible, dernier enfant de <main> ; la zone d'annonce (aria-live) n'est jamais recréée ----
+    function SHX() { return typeof window !== 'undefined' && window.FT_PAGE ? window.FTSHELL : null; }   // coquille : saisies ailleurs et étape suivante (revue 4g)
     function refreshBar() {
       if (!doc.createElement || !rootEl.querySelector) return;
       var a = app(), main = rootEl.querySelector('main');
@@ -2077,7 +1943,7 @@
       var html = (ok ? '' : '<p class="gbar-err" role="alert">' + IC.disk + '<span><b>' + esc(t('ui.storage_error')) + '</b></span><button type="button" class="btn" data-act="json">' + esc(t('entry.export_json')) + '</button></p>') +
         '<span class="gbar-pend" data-n="' + n + '">' + pend + '</span>' + (n && ok ? '<span class="gbar-saved">' + esc(t('entry.saved')) + '</span>' : '') +
         '<span class="gbar-al' + (al ? ' bad' : '') + '">' + (al ? IC.warn + al + ' ' + esc(t(al === 1 ? 'entry.alerts_one' : 'entry.alerts')) : IC.ok + esc(t('entry.no_alerts'))) + '</span>' +
-        '<span id="gbar-live-slot"></span><span class="gbar-key"><kbd>Ctrl</kbd>+<kbd>Z</kbd> ' + esc(t('entry.undo_short')) + '</span>' + fix;
+        (SHX() && SHX().barExtra ? SHX().barExtra() : '') + '<span id="gbar-live-slot"></span><span class="gbar-key"><kbd>Ctrl</kbd>+<kbd>Z</kbd> ' + esc(t('entry.undo_short')) + '</span>' + fix;
       bar.setAttribute('data-state', ok ? 'ok' : 'err'); bar.setAttribute('aria-label', t('entry.status_region'));
       if (bar.dataset.html !== html) { bar.innerHTML = html; bar.dataset.html = html; var slot = bar.querySelector('#gbar-live-slot'); slot.parentNode.replaceChild(liveEl, slot); }
       liveEl.className = 'gbar-live' + (live.bad ? ' bad' : '');
@@ -2134,7 +2000,7 @@
     function tn(en) { var tm = TEAMS[en]; return tm ? (state.lang === 'fr' && tm.fr ? tm.fr : tm.en) : en; }
     function tab() { return CFG.tabs.filter(function (x) { return x.k === state.tab; })[0]; }
     function sl(y) { return y + '-' + String((y + 1) % 100).padStart(2, '0'); }
-    function seasonOf(tb) { var v = state.season[tb.k]; if (v == null) v = tb.defaultSeason ? tb.defaultSeason(DATA) : DATA.franchise.current + 1; return v; }
+    function seasonOf(tb) { var v = state.season[tb.k]; if (v == null) v = tb.defaultSeason ? tb.defaultSeason(DATA) : DATA.franchise.current; return v; }
     function H() { return CFG.helpers(DATA, { season: seasonOf(tab()), tab: state.tab, lang: state.lang, entries: entries }); }
 
     // ---- lignes fusionnées (base + saisies) ----
@@ -2490,7 +2356,9 @@
       else { entries[tb.k][sk] = entries[tb.k][sk] || {}; entries[tb.k][sk][ri] = Object.assign(entries[tb.k][sk][ri] || {}, { homo: v }); }
       persist(); return true;
     }
-    return { viewAct: viewAct, viewSet: viewSet, homoAnswer: homoAnswer, setStep: setStep, getStep: function () { return state.step; }, stageImport: stageImport, stageImportError: stageImportError, applyImport: applyImport, cancelImport: cancelImport, importState: function () { return state.imp; }, setFilter: setFilter, visibleIdx: function () { return visibleIdx(tab()); }, lists: function () { var tb = tab(); return tb.lists ? tb.lists(H(), DATA, state.lang) : {}; }, sync: sync, doLogin: doLogin, doLogout: doLogout, doPull: doPull, doPush: doPush, state: state, view: view, t: t, tab: tab, rows: function () { return rows(tab()); }, setCell: setCell, removeRow: removeRow, reset: reset, applyPaste: applyPaste, alerts: function () { return alertsOf(tab()); },
+    // saison affichée (null : vue de toutes les saisons) ; la coquille la compare à la saison en cours (bandeau, revue 4g)
+    function shownSeason() { var tb = tab(); return tb && !tb.multi && (tb.seasons(DATA) || []).length ? seasonOf(tb) : null; }
+    return { season: shownSeason, setSeason: function (y) { state.season[state.tab] = y; }, viewAct: viewAct, viewSet: viewSet, homoAnswer: homoAnswer, setStep: setStep, getStep: function () { return state.step; }, stageImport: stageImport, stageImportError: stageImportError, applyImport: applyImport, cancelImport: cancelImport, importState: function () { return state.imp; }, setFilter: setFilter, visibleIdx: function () { return visibleIdx(tab()); }, lists: function () { var tb = tab(); return tb.lists ? tb.lists(H(), DATA, state.lang) : {}; }, sync: sync, doLogin: doLogin, doLogout: doLogout, doPull: doPull, doPush: doPush, state: state, view: view, t: t, tab: tab, rows: function () { return rows(tab()); }, setCell: setCell, removeRow: removeRow, reset: reset, applyPaste: applyPaste, alerts: function () { return alertsOf(tab()); },
              csvRows: csvRows, jsonExport: jsonExport, countEntries: countEntries, isNA: isNA, refusal: refusal, rowLabel: rowLabel, colLabel: colLabel, alertCount: alertCount, storageOk: function () { return !storeErr; }, ctx: function () { return state.tab + '|' + seasonOf(tab()); }, snapshot: snapshot, restore: restore, pasteCols: pasteCols, derived: function (i) { var tb = tab(), rs = rows(tb); return tb.derived ? tb.derived(rs[i], i, rs, H(), t) : []; }, alertsText: alertsText, seasonOf: function () { return seasonOf(tab()); }, entries: function () { return entries; } };
   }
 
@@ -3610,7 +3478,8 @@
   function sl(y) { return y + '-' + String((y + 1) % 100).padStart(2, '0'); }
   function seasonRange(DATA) { var l = []; for (var y = DATA.franchise.first; y <= DATA.franchise.current + 1; y++) l.push(y); return l; }
   function draftRange(DATA) { var l = []; for (var y = DATA.franchise.first + 1; y <= DATA.franchise.current + 2; y++) l.push(y); return l; }
-  var nowSeason = function (D) { return D.franchise.current + 1; }, lastSeason = function (D) { return D.franchise.current; };
+  // saison par défaut (revue 4g, 2026-12-05 ; docs/CONVENTIONS.md, « Saison en cours ») : la saison en cours S de la franchise ; le repêchage de fin de saison S est celui de S+1
+  var nowSeason = function (D) { return D.franchise.current; }, lastSeason = nowSeason, draftSeason = function (D) { return D.franchise.current + 1; };
 
   // ---- aides de contexte (calculées à la demande) ----
   function helpers(DATA, c) {
@@ -3803,7 +3672,7 @@
 
   // ---- loterie : l'équipe et son logo viennent du rang tiré ; on saisit seulement qui détient réellement le choix ----
   var lottery = {
-    k: 'lottery', lbl: 'off.tab_lottery', help: { note: 'off.help_lottery_note', noteParams: function (DATA) { var n = (DATA.league && DATA.league.size) || 32; return [n >= 32 ? 16 : 15, n]; }, where: ['off.help_lottery_where'], order: ['off.help_lottery_order_1', 'off.help_lottery_order_2', 'off.help_lottery_order_3', 'off.help_lottery_order_4'], errors: ['off.help_lottery_err_1', 'off.help_lottery_err_2', 'off.help_lottery_err_3'], alerts: ['off.help_lottery_al_req', 'off.help_lottery_al_range', 'off.help_lottery_al_dup', 'off.help_lottery_al_team', 'off.help_lottery_al_same', 'off.help_lottery_al_move'] }, hintKey: 'lot.hint', tableClass: 'lottery', mode: 'fixed', seasons: draftRange, seasonKind: 'year', defaultSeason: nowSeason,
+    k: 'lottery', lbl: 'off.tab_lottery', help: { note: 'off.help_lottery_note', noteParams: function (DATA) { var n = (DATA.league && DATA.league.size) || 32; return [n >= 32 ? 16 : 15, n]; }, where: ['off.help_lottery_where'], order: ['off.help_lottery_order_1', 'off.help_lottery_order_2', 'off.help_lottery_order_3', 'off.help_lottery_order_4'], errors: ['off.help_lottery_err_1', 'off.help_lottery_err_2', 'off.help_lottery_err_3'], alerts: ['off.help_lottery_al_req', 'off.help_lottery_al_range', 'off.help_lottery_al_dup', 'off.help_lottery_al_team', 'off.help_lottery_al_same', 'off.help_lottery_al_move'] }, hintKey: 'lot.hint', tableClass: 'lottery', mode: 'fixed', seasons: draftRange, seasonKind: 'year', defaultSeason: draftSeason,
     schema: [['pick', 'col.pick', 'ro'], ['pre', 'lot.col_rank', 'int'], ['orig', 'lot.col_origin', 'text'], ['origlogo', '', 'text'], ['owner', 'lot.col_owner', 'team'], ['ownerlogo', '', 'text']],
     cellRO: function (def, r, i, rows, H) {
       var o = H.rankTeam(S.num(r.pre));

@@ -317,6 +317,7 @@
     var state = { lang: 'fr', tab: 'skaters', view: 'records', scope: 'all', gt: 'RS', rt: 'career', st: 'total', rg: 1, s6: null, fo: false,
       f: { fs: '', fd: '', fp: '', fe: '', fa: '', fc: '' }, hs: null, mk: 'all', so: null };
     var STRIP = null;
+    var HL = null; try { var mh = /[?&]pid=(\d+)(&|$)/.exec(root.location && root.location.search || ''); if (mh) HL = +mh[1]; } catch (e) { HL = null; }   // lien d'une fiche (revue 4g)
     var LAST_HIST = null; M.TM.forEach(function (r) { if (!r.fr && r.gt === 'RS' && (LAST_HIST == null || r.season > LAST_HIST)) LAST_HIST = r.season; });
     // choix gardés d'une visite à l'autre (Gabriel, 2026-11-29, comme les fiches ft_cards_v1_f<id>) : sous-vue, portée, type de match,
     // type et mesure de record, les 6 filtres et les menus de classement (s6, hs, mk, so). Une clé par franchise ; une valeur inconnue est ignorée.
@@ -440,9 +441,11 @@
       var cols = '<colgroup><col class="c-r"><col>' + (isG ? '' : '<col class="c-pos">') + '<col class="c-st"><col class="c-y"><col class="c-v"></colgroup>';
       var th = '<thead><tr><th scope="col">' + ab('ui.rank') + '</th><th scope="col" class="nm">' + esc(t('ui.player')) + '</th>' + (isG ? '' : '<th scope="col" class="tl">' + ab('col.position') + '</th>') +
         '<th scope="col" class="tl">' + ab('rec.f.status') + '</th><th scope="col">' + (state.rt === 'career' ? ab('rec.col_last') : ab('ui.season')) + '</th><th scope="col" class="ro">' + ab(def.k) + '</th></tr></thead>';
+      var me = HL != null && part.every(function (u) { return u.pid !== HL; }) ? R.list.filter(function (u) { return u.pid === HL; })[0] : null;   // joueur ouvert depuis sa fiche (?pid=) : sa ligne s'ajoute sous la page de rangs
+      if (me) part = part.concat([me]);
       var body = part.map(function (u) {
-        var p = M.PL[u.pid], v = esc(fmtV(def, per, u.v)), isRec = top && u.v === top.v;
-        return '<tr><td class="rk">' + u.rk + '</td><td class="nm">' + plLink(u.pid, isG) + '</td>' + (isG ? '' : '<td class="tl st">' + esc(posOf(u)) + '</td>') + '<td class="tl st">' + statusCell(p) + '</td><td class="y">' + esc(sl(u.last)) + '</td>' +
+        var p = M.PL[u.pid], v = esc(fmtV(def, per, u.v)), isRec = top && u.v === top.v, mine = HL != null && u.pid === HL;
+        return '<tr' + (mine ? ' class="is-me' + (u === me ? ' lg-out' : '') + '" aria-current="true"' : '') + '><td class="rk">' + u.rk + '</td><td class="nm">' + plLink(u.pid, isG) + '</td>' + (isG ? '' : '<td class="tl st">' + esc(posOf(u)) + '</td>') + '<td class="tl st">' + statusCell(p) + '</td><td class="y">' + esc(sl(u.last)) + '</td>' +
           '<td class="v ro">' + (isRec ? '<span class="best">' + v + '</span>' : v) + '</td></tr>';
       }).join('');
       var tbl = part.length ? '<div class="ft-scroll" tabindex="0" role="region" aria-label="' + esc(name) + '"><table class="ft-stats rc-t' + (isG ? ' g' : '') + '">' + cols + th + '<tbody>' + body + '</tbody></table></div>'

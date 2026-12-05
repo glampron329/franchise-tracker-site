@@ -482,11 +482,16 @@ td.na{background:repeating-linear-gradient(135deg,transparent 0 5px,var(--hatch)
 .ft-side .ic{width:16px;height:16px;flex:none}
 .ft-side-home{display:flex;align-items:center;gap:var(--sp-2);height:34px;padding:0 var(--sp-2);border-radius:var(--r-2);color:var(--fg);font-weight:var(--w-bold);text-decoration:none}
 .ft-side-home:hover{background:var(--panel-2)}
-.ft-side-home[aria-current=page]{background:var(--base1);color:var(--on-base1)}
+.ft-side-home[aria-current=page]{background:var(--nav-on-bg);color:var(--fg)}
+.ft-side-home[aria-current=page] .ic{color:var(--nav-on-ink)}
 /* titres de section : Saisir, Consulter */
 .ft-side-sec{margin-top:var(--sp-3);padding-top:var(--sp-3);border-top:1px solid var(--line)}
-.ft-side-sec>h2{display:flex;align-items:center;gap:6px;margin:0 0 var(--sp-1);padding:0 var(--sp-2);font-size:var(--fs-1);font-weight:var(--w-bold);color:var(--muted)}
-.ft-side-sec>h2 .ic{width:14px;height:14px}
+.ft-side-sec>.ft-side-h{display:flex;align-items:center;gap:6px;margin:0 0 var(--sp-1);padding:0 var(--sp-2);font-size:var(--fs-1);font-weight:var(--w-bold);color:var(--muted)}
+.ft-side-sec>.ft-side-h .ic{width:14px;height:14px}
+/* intertitres de Saisir : « Mise en place (une fois) », « Chaque saison » (revue 4g, 2026-12-05) */
+.ft-side-sub{margin:var(--sp-3) 0 0;padding:0 var(--sp-2);font-size:var(--fs-1);font-weight:var(--w-semi);color:var(--muted)}
+.ft-side-sub+.ft-side-g{margin-top:2px}
+.ft-side-sec>.ft-side-h+.ft-side-sub{margin-top:var(--sp-1)}
 /* groupe : nom ; celui de la page ouverte est un titre simple, toujours déplié ; les autres sont des boutons repliables (button.ft-side-gb, plus bas) */
 .ft-side-g{margin:var(--sp-2) 0 0}
 .ft-side-gn{display:flex;align-items:center;gap:6px;margin:0;padding:2px var(--sp-2);font-size:var(--fs-2);font-weight:var(--w-bold);color:var(--fg)}
@@ -497,21 +502,29 @@ td.na{background:repeating-linear-gradient(135deg,transparent 0 5px,var(--hatch)
 .ft-side-t .nm{flex:1 1 auto;min-width:0}
 a.ft-side-t:hover{background:var(--panel-2)}
 a.ft-side-t:hover .ic{color:var(--ink1)}
-/* onglet affiché : le seul aplat de couleur de la barre (comme le groupe actif d'avant) */
-.ft-side-t[aria-current=page]{background:var(--base1);color:var(--on-base1);font-weight:var(--w-bold);box-shadow:inset 4px 0 0 var(--base2)}
-.ft-side-t[aria-current=page] .ic{color:var(--on-base1)}
-.ft-side-t[aria-current=page] .ft-cnt{background:var(--on-base1);color:var(--base1)}
+/* onglet affiché (revue 4g, 2026-12-05 ; remplace l'aplat --base1, trop proche de la barre avec certaines équipes : 1,04:1) :
+   fond neutre teinté --nav-on-bg, texte --fg en gras, icône --nav-on-ink, encoche --nav-on-ink détachée dans la marge (5,9:1 et plus contre la barre, 32 équipes) */
+.ft-side-t[aria-current=page]{background:var(--nav-on-bg);color:var(--fg);font-weight:var(--w-bold)}
+.ft-side-t[aria-current=page] .ic{color:var(--nav-on-ink)}
+.ft-side-t[aria-current=page]::before{content:"";position:absolute;left:-6px;top:6px;bottom:6px;width:3px;border-radius:2px;background:var(--nav-on-ink)}
 .ft-side-t[aria-disabled=true]{color:var(--muted);cursor:default}
 .ft-side-t[aria-disabled=true] .ft-soon{font-size:10px;padding:0 4px}
-.ft-side :is(a,[tabindex]):focus-visible{outline:2px solid var(--focus);outline-offset:-2px;box-shadow:inset 0 0 0 4px var(--focus-halo)}
+.ft-side :is(a,[tabindex],button):focus-visible{outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo)}   /* anneau à l'extérieur : ne se confond jamais avec le fond de l'onglet */
+.ft-side .ro{width:14px!important;height:14px!important;color:var(--muted)}
+.ft-ro{display:inline-flex}
+/* bouton Fermer du menu (barre repliée seulement) */
+.ft-side-close{display:none;align-items:center;gap:6px;height:32px;margin:0 0 var(--sp-2);padding:0 var(--sp-2);border:0;border-radius:var(--r-2);background:transparent;color:var(--fg);font:inherit;font-size:var(--fs-2);font-weight:var(--w-semi);cursor:pointer;box-shadow:inset 0 0 0 1px var(--line)}
+.ft-side-close:hover{background:var(--panel-2)}
 .ft-side-foot{margin:var(--sp-4) 0 0;padding:var(--sp-3) var(--sp-2) 0;border-top:1px solid var(--line);font-size:var(--fs-1)}
 /* titre de page : groupe › onglet (remplace la rangée d'onglets) */
 .ft-ptitle{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px var(--sp-2);margin:0 0 var(--sp-3)}
 .ft-ptitle h1{margin:0;font-size:var(--fs-4);font-weight:var(--w-bold);display:flex;align-items:center;gap:var(--sp-2)}
 .ft-ptitle h1 .ic{width:20px;height:20px;color:var(--ink1)}
+.ft-ptitle h1:focus{outline:none}
+main:focus{outline:none}
 .ft-ptitle .grp{font-size:var(--fs-2);color:var(--muted)}
 /* bouton de menu (bande du haut), caché sur grand écran */
-.ft-menu{display:none;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:var(--r-2);border:0;background:transparent;color:var(--on-base1);font:inherit;font-size:var(--fs-2);font-weight:var(--w-semi);cursor:pointer;
+.ft-menu{display:none;flex:none;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:var(--r-2);border:0;background:transparent;color:var(--on-base1);font:inherit;font-size:var(--fs-2);font-weight:var(--w-semi);cursor:pointer;
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--on-base1) 55%,transparent)}
 .ft-menu .ic{width:16px;height:16px}
 .ft-menu[aria-expanded=true]{background:var(--on-base1);color:var(--base1)}
@@ -523,6 +536,7 @@ a.ft-side-t:hover .ic{color:var(--ink1)}
   .ft-menu{display:inline-flex}
   .ft-side{position:fixed;z-index:55;top:var(--ft-top-h,0px);left:0;bottom:0;width:min(300px,86vw);max-height:none;transform:translateX(-102%);visibility:hidden;transition:transform .18s ease,visibility 0s linear .18s;box-shadow:var(--sh-2)}
   .ft-side.open{transform:none;visibility:visible;transition:transform .18s ease}
+  .ft-side-close{display:inline-flex}
   html.ft-side-lock{overflow:hidden}
 }
 @media (prefers-reduced-motion:reduce){.ft-side{transition:none!important}}
@@ -542,7 +556,47 @@ a.ft-side-t:hover .ic{color:var(--ink1)}
    Structure : main.ft-home > section.ft-box[data-sec=enter|view] > h2 + div.ft-cells > section.ft-cell[data-g] > h3 + ul > li > a.ft-hl[data-g][data-t]
    Hiérarchie des rayons : boîte --r-3, sous-boîte --r-2, lien --r-1. Les sous-boîtes coulent en colonnes (ordre du DOM = ordre de lecture, de haut en bas). */
 .ft-homewrap{container-type:inline-size}
-main.ft-home{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:var(--sp-4);align-items:start;max-width:1320px;margin:0;padding:var(--sp-5)}
+main.ft-home{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-5);align-items:start;max-width:1320px;margin:0;padding:var(--sp-5)}
+main.ft-home:focus{outline:none}
+/* revue 4g (2026-12-05) : bloc « où j'en suis » en tête, puis le plan complet allégé (plus de sous-boîtes ni de tuiles), intertitres dans Saisir */
+.ft-plan{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:var(--sp-4);align-items:start}
+.ft-plan .ft-cell{background:transparent;border:0;padding:0}
+.ft-plan .ft-cell>h3{font-size:var(--fs-2)}
+.ft-plan .ft-hl .tile{background:transparent;box-shadow:none;width:18px}
+.ft-plan .ft-hl[aria-disabled=true] .tile{box-shadow:none}
+.ft-plan .sub-h{column-span:all;margin:var(--sp-2) 0;padding:0 6px 4px;font-size:var(--fs-1);font-weight:var(--w-semi);color:var(--muted);border-bottom:1px solid var(--line)}
+.ft-plan .sub-h:first-child{margin-top:0}
+.ft-hl .ft-ro .ic{width:14px;height:14px;color:var(--muted)}
+.ft-now{display:grid;gap:var(--sp-4);padding:var(--sp-4) var(--sp-5) var(--sp-5);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-3)}
+.ft-now-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-3) var(--sp-5)}
+.ft-now-head h2{margin:0;font-size:var(--fs-5);line-height:1.1;font-weight:var(--w-bold);font-variant-numeric:tabular-nums;letter-spacing:-.01em}
+.ft-now .hint{margin:0;color:var(--muted);font-size:var(--fs-2)}
+.ft-resume{display:inline-flex;align-items:center;gap:var(--sp-2);min-height:40px;padding:0 var(--sp-4);border-radius:var(--r-2);background:var(--base1);color:var(--on-base1);border:1px solid var(--ink1);font-size:var(--fs-3);font-weight:var(--w-bold);text-decoration:none}
+.ft-resume:hover{background:color-mix(in srgb,var(--base1) 86%,var(--on-base1))}
+.ft-resume .ic{width:18px;height:18px}
+.ft-resume .n{font-weight:var(--w-reg)}
+.ft-resume:focus-visible{outline:3px solid var(--focus);outline-offset:3px;box-shadow:0 0 0 6px var(--focus-halo)}
+.ft-cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:var(--sp-5)}
+.ft-col h3{display:flex;align-items:baseline;gap:var(--sp-2);margin:0 0 var(--sp-2);font-size:var(--fs-4);font-weight:var(--w-bold)}
+.ft-col h3 small{font-size:var(--fs-2);font-weight:var(--w-reg);color:var(--muted)}
+.ft-steps{margin:0;padding:0;list-style:none;border-top:1px solid var(--line)}
+.ft-steps>li{border-bottom:1px solid var(--line)}
+.ft-steps a.st{display:grid;grid-template-columns:24px minmax(0,1fr) auto;align-items:center;gap:var(--sp-3);min-height:40px;padding:4px 6px;color:var(--fg);text-decoration:none}
+.ft-steps a.st:hover{background:var(--panel-2)}
+.ft-steps a.st:hover .nm{text-decoration:underline;text-underline-offset:3px}
+.ft-steps a.st:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;box-shadow:inset 0 0 0 4px var(--focus-halo)}
+.ft-steps .ic{width:16px;height:16px;color:var(--ink1)}
+.ft-steps .nm{font-weight:var(--w-semi)}
+.ft-steps .sub{display:block;font-size:var(--fs-1);color:var(--muted);font-weight:var(--w-reg)}
+ol.ft-steps a.st .no{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--line-strong);font-size:var(--fs-1);font-weight:var(--w-bold);color:var(--muted);font-variant-numeric:tabular-nums}
+ol.ft-steps li[data-s=wait] a.st .no{box-shadow:inset 0 0 0 2px var(--ink1);color:var(--ink1)}
+ol.ft-steps li[data-s=sent] a.st .no{background:var(--panel-2);color:var(--st-ok-ink);box-shadow:none}
+/* état : texte et icône toujours ; couleur de statut seulement pour « Envoyé » */
+.ft-state{display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-2);white-space:nowrap;color:var(--muted)}
+.ft-state .ic{width:15px;height:15px;color:currentColor}
+.ft-steps .ft-state .ic{color:currentColor}
+.ft-state.wait{color:var(--fg);font-weight:var(--w-bold)}
+.ft-state.sent{color:var(--st-ok-ink)}
 .ft-box{min-width:0;padding:var(--sp-3) var(--sp-4) var(--sp-4);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-3);box-shadow:inset 0 4px 0 var(--base1)}
 .ft-box[data-sec=view]{box-shadow:inset 0 4px 0 var(--base2)}
 .ft-box>h2{display:flex;align-items:center;gap:var(--sp-2);margin:var(--sp-1) 0 var(--sp-3);font-size:var(--fs-4);font-weight:var(--w-bold);line-height:1.3}
@@ -565,7 +619,7 @@ a.ft-hl:hover .nm{text-decoration:underline;text-underline-offset:3px}
 .ft-hl[aria-disabled=true] .tile{color:var(--muted);background:transparent;box-shadow:inset 0 0 0 1px var(--line),inset 0 0 0 30px var(--panel-2)}
 .ft-hl .ft-soon{flex:none;font-size:10px;padding:0 5px;white-space:nowrap}
 :is(.ft-hl,.ft-cell>h3 a):focus-visible{outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo)}
-@container (max-width:1060px){main.ft-home{grid-template-columns:minmax(0,1fr)}.ft-box[data-sec=view] .ft-cells{columns:3 200px}}
+@container (max-width:1060px){.ft-plan,.ft-cols{grid-template-columns:minmax(0,1fr)}.ft-box[data-sec=view] .ft-cells{columns:3 200px}}
 @container (max-width:560px){main.ft-home{padding:var(--sp-3)}.ft-cells,.ft-box[data-sec=view] .ft-cells{columns:1}}
 
 /* ---------- Barre de navigation : groupes repliables (décision du 2026-11-27, maquette docs/maquettes/4e_revision.css, section 2) ----------
@@ -980,7 +1034,7 @@ table.ft-stats.pk2 td.ro{color:var(--fg)}
 table.ft-stats.pk2 tfoot .tc{margin-left:6px;font-weight:var(--w-reg);color:var(--muted)}
 
 /* Titre de page et message de redirection : en tête du contenu, sur toute la largeur de la grille de la page */
-main>.ft-ptitle,main>.ft-redirect{grid-column:1/-1}
+main>.ft-ptitle,main>.ft-redirect,main>.ft-tabs,main>.ft-warn{grid-column:1/-1}
 main>.ft-redirect{margin:0;max-width:78ch}
 
 /* ===== Barre d'outils collante des pages de consultation (fiche Équipe, Records de l'équipe) : montée de cards/style_cards.css le 2026-11-28 ===== */
@@ -1993,3 +2047,145 @@ table.lg-cups.split col.c-b{width:260px}
 @media (prefers-reduced-motion:reduce){.lg-proj>summary .chev,.lg-champs-d>summary .chev,.lg-champs summary .chev{transition:none}}
 
 /* ===== fin du Classement historique et des Records de la ligue ===== */
+
+/* ===================================================================================================
+   Revue 4g de la coquille (approuvée par Gabriel le 2026-12-05 ; maquette docs/maquettes/4g_nav_revue.*, gabarit 4g_nav_revue_gabarit.md).
+   Sélecteurs : a.ft-skip, main#ft-main, header.top .ft-hb (commandes d'en-tête), .ft-pop > button[data-pop] + .ft-panel#ft-pop-<id>, .ft-plist,
+   nav.ft-tabs a.ft-tab, .ft-find (Trouver un joueur), p.ft-warn (autre saison), .ft-xlink (lien entre vues), a.ft-card (icône Fiche), accueil .ft-now.
+   Aucune couleur d'équipe en dur : --ink1, --on-base1, --base1 ; focus commun.
+   =================================================================================================== */
+:root{--nav-on-bg:color-mix(in srgb,var(--ink1) 9%,var(--panel));--nav-on-ink:var(--ink1);--hdr-line:color-mix(in srgb,var(--on-base1) 55%,transparent)}
+:root[data-theme="dark"]{--nav-on-bg:color-mix(in srgb,var(--ink1) 16%,var(--panel))}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--nav-on-bg:color-mix(in srgb,var(--ink1) 16%,var(--panel))}}
+html{scroll-padding-top:calc(var(--ft-top-h,64px) + 8px)}
+
+/* lien d'évitement : premier élément joignable, visible au focus */
+.ft-skip{position:absolute;left:12px;top:-60px;z-index:100;padding:8px 14px;border-radius:var(--r-2);background:var(--panel);color:var(--fg);font-weight:var(--w-bold);text-decoration:none;box-shadow:var(--sh-2);outline:2px solid var(--focus);outline-offset:2px}
+.ft-skip:focus{top:10px}
+
+/* en-tête : Menu à gauche, commandes de la même famille que .seg (contour --hdr-line, texte --on-base1) */
+header.top>.ft-menu{order:-1}
+.ft-hb{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 10px;border:0;border-radius:var(--r-2);background:transparent;color:var(--on-base1);font:inherit;font-size:var(--fs-2);font-weight:var(--w-semi);white-space:nowrap;cursor:pointer;text-decoration:none;box-shadow:inset 0 0 0 1px var(--hdr-line)}
+.ft-hb:hover{box-shadow:inset 0 0 0 2px var(--on-base1)}
+.ft-hb[aria-expanded=true]{background:var(--on-base1);color:var(--base1)}
+.ft-hb .ic{width:16px;height:16px;flex:none}
+.ft-hb .chev{width:10px;height:10px;flex:none}
+.ft-theme{width:34px;padding:0;justify-content:center}
+.ft-pend b{min-width:22px;padding:1px 7px;border-radius:var(--r-pill);background:var(--on-base1);color:var(--base1);text-align:center;font-variant-numeric:tabular-nums}
+.ft-pend[aria-expanded=true] b{background:var(--base1);color:var(--on-base1)}
+.ft-pop[hidden]{display:none}
+.ft-conn .st{font-weight:var(--w-reg)}
+.ft-season b{font-variant-numeric:tabular-nums}
+/* panneaux d'en-tête (non modaux) : sous leur bouton ; Échap ferme et rend le focus au bouton */
+.ft-pop{position:relative;flex:none}
+.ft-panel{position:absolute;top:calc(100% + 8px);right:0;z-index:80;min-width:280px;max-width:min(420px,92vw);padding:var(--sp-3);background:var(--panel);color:var(--fg);border:1px solid var(--line-strong);border-radius:var(--r-3);box-shadow:var(--sh-2);font-size:var(--fs-2);font-weight:var(--w-reg);line-height:1.45;text-align:left;white-space:normal}
+.ft-panel[hidden]{display:none}
+.ft-panel.left{left:0;right:auto}
+.ft-panel .ft-panel-h{margin:0 0 var(--sp-2);font-size:var(--fs-3);font-weight:var(--w-bold)}
+.ft-panel p{margin:0 0 var(--sp-2)}.ft-panel p:last-child{margin-bottom:0}
+.ft-panel .muted{color:var(--muted)}
+.ft-panel a{color:var(--ink1);font-weight:var(--w-semi)}
+.ft-panel .acts{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.ft-panel .sb-form{display:grid;gap:var(--sp-2)}
+.ft-panel .sb-form .btn{justify-self:start}
+.sb-form label.fld{display:grid;gap:2px;font-size:var(--fs-1);color:var(--muted)}
+.sb-form label.fld input{height:34px;padding:0 10px;border:1px solid var(--field-line);border-radius:var(--r-2);background:var(--panel);color:var(--fg);font:inherit;font-size:var(--fs-2)}
+.card.sb .sb-form{align-items:end}
+.ft-plist{margin:0 0 var(--sp-2);padding:0;list-style:none}
+.ft-plist li+li{border-top:1px solid var(--line)}
+.ft-plist a{display:flex;align-items:center;gap:var(--sp-2);min-height:34px;padding:2px 6px;border-radius:var(--r-1);color:var(--fg)!important;font-weight:var(--w-reg)!important;text-decoration:none}
+.ft-plist a:hover{background:var(--panel-2)}
+.ft-plist a:hover .nm{text-decoration:underline;text-underline-offset:3px}
+.ft-plist .ic{width:16px;height:16px;color:var(--ink1);flex:none}
+.ft-plist .nm{flex:1 1 auto}.ft-plist .grp{color:var(--muted)}.ft-plist b{font-variant-numeric:tabular-nums}
+.ft-seasons{margin:0 0 var(--sp-2);padding:0;list-style:none}
+
+/* rangée des onglets du groupe, sous le titre (barre repliée, 1500 px et moins) */
+.ft-tabs{display:none;margin:0 0 var(--sp-4);border-bottom:1px solid var(--line-strong)}
+@media (max-width:1500px){.ft-tabs{display:block}}   /* rangée visible quand la barre verticale est repliée (après la règle de base, sinon elle perd) */
+.ft-tabs ul{display:flex;gap:2px;margin:0;padding:0 0 0 2px;list-style:none;overflow-x:auto;scrollbar-width:thin;scroll-padding:0 24px}
+.ft-tab{position:relative;display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:var(--r-2) var(--r-2) 0 0;color:var(--muted);font-size:var(--fs-2);font-weight:var(--w-semi);text-decoration:none;white-space:nowrap}
+.ft-tab .ic{width:16px;height:16px;flex:none}
+.ft-tab:hover{color:var(--fg);background:var(--panel-2)}
+.ft-tab[aria-current=page]{color:var(--fg);font-weight:var(--w-bold);background:var(--nav-on-bg)}
+.ft-tab[aria-current=page] .ic{color:var(--nav-on-ink)}
+.ft-tab[aria-current=page]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:3px;border-radius:2px 2px 0 0;background:var(--nav-on-ink)}
+.ft-tab:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;box-shadow:inset 0 0 0 4px var(--focus-halo)}
+.ft-tab .ro{width:14px;height:14px;color:var(--muted)}
+.ft-tab .ft-cnt{margin-left:2px}
+.ft-tab[aria-disabled=true]{color:var(--muted);font-weight:var(--w-reg);cursor:default}
+.ft-ptitle+.ft-tabs{margin-top:calc(-1 * var(--sp-1))}
+
+/* recherche « Trouver un joueur » : champ neutre posé sur l'en-tête */
+.ft-find{position:relative;flex:1 1 240px;min-width:170px;max-width:340px}
+.ft-find input{width:100%;height:34px;padding:0 34px 0 32px;border:0;border-radius:var(--r-2);background:var(--panel);color:var(--fg);font:inherit;font-size:var(--fs-2);box-shadow:inset 0 0 0 1px var(--line-strong)}
+.ft-find input::placeholder{color:var(--muted);opacity:1}
+header.top .ft-find input:focus-visible{outline:3px solid var(--on-base1);outline-offset:2px;box-shadow:inset 0 0 0 1px var(--field-line)}
+.ft-find>.ic{position:absolute;left:9px;top:9px;width:16px;height:16px;color:var(--muted);pointer-events:none}
+.ft-find kbd{position:absolute;right:8px;top:8px;line-height:16px}
+.ft-find input:focus~kbd{display:none}
+.ft-sugg{position:absolute;top:calc(100% + 8px);left:0;z-index:80;width:max(100%,360px);max-height:min(70vh,460px);overflow:auto;padding:6px;background:var(--panel);color:var(--fg);border:1px solid var(--line-strong);border-radius:var(--r-3);box-shadow:var(--sh-2);font-size:var(--fs-2)}
+.ft-sugg[hidden]{display:none}
+.ft-sugg [role=group]+[role=group]{margin-top:4px;padding-top:4px;border-top:1px solid var(--line)}
+.ft-sugg .gh{display:block;padding:4px 8px 2px;font-size:var(--fs-1);font-weight:var(--w-bold);color:var(--muted)}
+.ft-opt{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:var(--sp-2);min-height:32px;padding:2px 8px;border-radius:var(--r-1);cursor:pointer}
+.ft-opt .ic{width:16px;height:16px;color:var(--muted)}
+.ft-opt mark{background:none;color:inherit;font-weight:var(--w-bold);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;text-decoration-color:var(--ink1)}
+.ft-opt .meta{color:var(--muted);font-size:var(--fs-1);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ft-opt:hover{background:var(--panel-2)}
+.ft-opt[aria-selected=true]{background:var(--nav-on-bg);box-shadow:inset 0 0 0 2px var(--focus)}
+.ft-opt[aria-selected=true] .ic{color:var(--nav-on-ink)}
+.ft-sugg .more{display:block;padding:4px 8px;color:var(--muted);font-size:var(--fs-1)}
+.ft-sugg .foot{display:flex;gap:var(--sp-3);flex-wrap:wrap;margin-top:4px;padding:6px 8px 2px;border-top:1px solid var(--line);color:var(--muted);font-size:var(--fs-1)}
+
+/* bandeau « autre saison que la saison en cours » : icône + texte + action */
+.ft-warn{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);border:1px solid var(--st-warn);border-radius:var(--r-2);background:color-mix(in srgb,var(--st-warn) 10%,var(--panel));color:var(--fg);font-size:var(--fs-2);line-height:1.45;max-width:100ch}
+.ft-warn>.ic{width:18px;height:18px;color:var(--st-warn-ink);flex:none}
+.ft-warn>span{flex:1 1 320px;min-width:0}
+.ft-warn b{color:var(--st-warn-ink)}
+
+/* liens entre vues : texte --ink1 + chevron */
+.ft-xlink{display:inline-flex;align-items:center;gap:4px;color:var(--ink1);font-size:var(--fs-2);font-weight:var(--w-semi);text-decoration:none}
+.ft-xlink:hover{text-decoration:underline;text-underline-offset:3px}
+.ft-xlink .ic{width:14px;height:14px}
+.ft-xlink:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 5px var(--focus-halo);border-radius:var(--r-1)}
+.ft-xlinks{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);margin:var(--sp-2) 0}
+/* icône Fiche après un nom de joueur dans une grille de saisie : hors de la tabulation */
+.ft-card{display:inline-grid;place-items:center;width:22px;height:22px;margin-left:4px;vertical-align:middle;border-radius:var(--r-1);color:var(--muted);text-decoration:none}
+.ft-card .ic{width:14px;height:14px}
+.ft-card:hover{color:var(--ink1);background:var(--panel-2)}
+tr:hover .ft-card,tr:focus-within .ft-card{color:var(--ink1)}
+
+/* barre d'état : saisies ailleurs + étape suivante */
+.gbar .ft-else a{color:var(--ink1);font-weight:var(--w-semi)}
+.gbar .ft-next{margin-left:auto}
+.gbar .ft-next~.gbar-key{margin-left:0!important}
+.gbar .ft-next .ic{width:14px;height:14px}
+.gbar .ft-next .btn{min-height:30px;text-decoration:none}
+
+@media (max-width:1100px){.ft-season .lbl,.ft-pend .lbl,.ft-conn .st,.ft-conn .sep{display:none}}
+@media (max-width:1000px){
+  header.top .brand .sub{display:none}
+  .ft-find{flex:0 0 34px;min-width:34px;max-width:34px;position:static}
+  .ft-find input{width:34px;padding:0;color:transparent;background:transparent;box-shadow:inset 0 0 0 1px var(--hdr-line);cursor:pointer}
+  .ft-find input::placeholder{color:transparent}
+  .ft-find>.ic{left:auto;color:var(--on-base1);margin-left:9px;margin-top:9px;top:auto}
+  .ft-find kbd{display:none}
+  .ft-find:focus-within{position:absolute;left:12px;right:12px;top:8px;z-index:90;max-width:none;flex:none}
+  .ft-find:focus-within input{width:100%;padding:0 12px 0 32px;color:var(--fg);background:var(--panel);box-shadow:inset 0 0 0 1px var(--line-strong);cursor:text}
+  .ft-find:focus-within input::placeholder{color:var(--muted)}
+  .ft-find:focus-within>.ic{color:var(--muted);left:9px;top:9px;margin:0}
+}
+header.top{flex-wrap:nowrap}
+header.top>.ctl{margin-left:auto;flex-wrap:nowrap}
+header.top .brand .fr{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header.top>.brand{flex:0 1 auto;min-width:0;overflow:hidden}header.top>.brand>div{min-width:0}header.top>.ctl{flex:none}
+.gbar>span.ft-else{display:inline;min-width:0}
+/* téléphone : Menu et Se connecter en icône seule (nom accessible gardé), marges réduites, sans défilement horizontal à 390 px */
+@media (max-width:600px){header.top{padding:8px 12px;gap:6px 8px}header.top .ft-menu>span,header.top .ft-conn>span:last-child{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
+header.top :is(.ft-panel,.ft-sugg) :is(a,button,input,[role=option]):focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 4px var(--focus-halo)}
+
+/* records : ligne du joueur ouvert depuis sa fiche (?pid=, revue 4g) */
+.ft-stats tr.is-me>td{background:var(--nav-on-bg);font-weight:var(--w-bold)}
+.ft-stats tr.is-me>td:first-child{box-shadow:inset 3px 0 0 var(--nav-on-ink)}
+.ft-stats tr.is-me.lg-out>td{border-top:2px dashed var(--line-strong)}

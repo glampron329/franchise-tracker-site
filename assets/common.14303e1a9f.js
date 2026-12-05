@@ -744,6 +744,7 @@
   var REC_TM = ['season', 'gt', 'fr', 'gp', 'points', 'pts_per_gp', 'pts_pct', 'w', 'w_per_gp', 'l', 'l_per_gp', 'gf', 'gf_per_gp', 'ga', 'ga_per_gp', 'pp_pct', 'pk_pct', 'home_pts_pct', 'away_pts_pct', 'ppg_share', 'shg_share', 'gf_5v5_share'];
   var REC_THR = ['season', 'playoffs', 'career_season', 'career_playoffs', 'career_season_short', 'career_playoffs_short'];
   function nz(v) { return v === undefined ? null : v; }
+  function SEASONMOD() { return typeof FTSEASON !== 'undefined' ? FTSEASON : require('./ft_season.js'); }
   function assembleRecords(R) {
     var f = franchise(R), dcode = {}, st = {}, stints = {}, rate = {}, streak = {};
     (R.v_player_draft_team || []).forEach(function (d) { dcode[d.player_id] = d.draft_team_code; });   // db/94 : seule correspondance nom → code (sans 94 : nom tel quel)
@@ -754,7 +755,8 @@
     var exp = function (v) { return v ? String(v).charAt(0) : null; };
     var pl = sortBy(R.player || [], function (p) { return [p.id]; }).map(function (p) {
       var fr = p.origin === 'franchise', ss = stints[p.id] || [], dt = p.draft_team;
-      return [p.id, p.full_name, p.position_current || p.position_original || null, p.position_group || null, fr ? 1 : 0, nz(st[p.id]), fr && ss.some(function (s) { return s.departed_on == null; }) ? 1 : 0,
+      return [p.id, p.full_name, p.position_current || p.position_original || null, p.position_group || null, fr ? 1 : 0, nz(st[p.id]), SEASONMOD().isCurrent(p, ss) ? 1 : 0,   // effectif actuel : seule définition, connect/ft_season.js (aussi Trouver un joueur)
+       
         nz(p.country), dt === 'Undrafted' || (dt == null && fr) ? 'UND' : dt == null ? null : dcode[p.id] || dt, fr && ss.length ? nz(REC_VIA[ss[0].acquired_via]) : null];
     });
     var sk = sortBy(R.v_skater_season || [], function (r) { return [r.player_id, r.game_type, r.season]; }).map(function (r) {
@@ -1018,15 +1020,252 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTP = api;
 })(typeof window !== 'undefined' ? window : this);
 
+;/* Choix d'un joueur (FTPC) : liste déroulante (datalist) + saisie libre, sur le modèle du menu d'équipe (FTTC, team_combo.js).
+   Maquette approuvée : docs/maquettes/saisie_joueurs_echanges.html.
+   Un joueur : { id, name, g: 'F' | 'D' | 'G', o: 'franchise' | 'historical' }.
+   Le texte saisi se résout en un état (sans accents ni majuscules) :
+     linked / hist : nom exact d'un joueur du bon groupe (franchise / historique) ;
+     group         : nom exact, mais le joueur est inscrit dans un autre groupe (pas de lien tant que le poste n'est pas corrigé) ;
+     near          : nom à 1 faute d'un joueur connu du même groupe (2 fautes à partir de 10 caractères ; Damerau-Levenshtein) ;
+     free / new    : inconnu (unknownState : 'free' = gardé en texte, 'new' = joueur à créer) ;
+     ''            : champ vide.
+   Règle visuelle : trait plein = lié à une fiche ; trait pointillé = pas de fiche. L'icône dit l'état ; son texte est lu par aria-describedby.
+   Aucune donnée ni texte en dur : t(key) renvoie le libellé, esc(s) échappe le HTML (fonctions de la page). */
+(function (root) {
+  function norm(s) { return String(s == null ? '' : s).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+
+  // distance de Damerau-Levenshtein (transposition de deux lettres voisines = 1 faute)
+  function dist(a, b) {
+    a = String(a); b = String(b);
+    var d = [], i, j;
+    for (i = 0; i <= a.length; i++) d[i] = [i];
+    for (j = 0; j <= b.length; j++) d[0][j] = j;
+    for (i = 1; i <= a.length; i++) for (j = 1; j <= b.length; j++) {
+      var c = a[i - 1] === b[j - 1] ? 0 : 1;
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + c);
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+    return d[a.length][b.length];
+  }
+
+  function isHist(p) { return p.o === 'historical' || p.o === 'h'; }
+  function inGroup(p, g) { return !g || p.g === g; }
+  function nearLimit(n) { return n.length >= 10 ? 2 : 1; }
+
+  // À la validation (Entrée, Tab, sortie du champ) : un début de prénom ou de nom (3 lettres au moins) qui ne désigne
+  // qu'un seul joueur du groupe est complété (« taip » → « Toni Taipalus »). Sinon le texte est rendu tel quel.
+  function complete(text, group, list) {
+    var n = norm(text); if (n.length < 3) return text;
+    if ((list || []).some(function (p) { return norm(p.name) === n; })) return text;
+    var hit = (list || []).filter(function (p) {
+      if (!inGroup(p, group)) return false;
+      var full = norm(p.name);
+      return full.indexOf(n) === 0 || full.split(' ').some(function (w) { return w.indexOf(n) === 0; });
+    });
+    return hit.length === 1 ? hit[0].name : text;
+  }
+
+  // → { st, p, near } ; p = le joueur reconnu (linked, hist, group), near = le joueur proche (near), sinon null.
+  // opts.near === false : pas de recherche de nom proche (nom venu de la base, non saisi ni modifié pendant la séance).
+  function resolve(text, group, list, unknownState, opts) {
+    var n = norm(text); list = list || [];
+    if (!n) return { st: '', p: null, near: null };
+    // étiquette d'homonyme « Nom (D · …) » (p.label, connect/homonym_ui.js) : désigne un seul joueur ; sinon le nom
+    var lb = list.filter(function (p) { return p.label && norm(p.label) === n; }); if (lb.length) return { st: isHist(lb[0]) ? 'hist' : 'linked', p: lb[0], near: null };
+    var ex = list.filter(function (p) { return norm(p.name) === n; });
+    var same = ex.filter(function (p) { return inGroup(p, group); });
+    if (same.length) return { st: isHist(same[0]) ? 'hist' : 'linked', p: same[0], near: null };
+    if (ex.length) return { st: 'group', p: ex[0], near: null };
+    if (!opts || opts.near !== false) {
+      var lim = nearLimit(n), best = null, bd = lim + 1;
+      list.forEach(function (p) { if (!inGroup(p, group)) return; var d = dist(n, norm(p.name)); if (d <= lim && d < bd) { bd = d; best = p; } });
+      if (best) return { st: 'near', p: null, near: best };
+    }
+    return { st: unknownState === 'new' ? 'new' : 'free', p: null, near: null };
+  }
+
+  // remplace toutes les occurrences de {0}, {1}… (val.pl_near contient {0} deux fois)
+  function fill(s, a) { s = String(s); (a || []).forEach(function (x, i) { s = s.split('{' + i + '}').join(x); }); return s; }
+  var KEY = { linked: 'ui.pl_state_linked', hist: 'ui.pl_state_hist', free: 'ui.pl_state_free', new: 'ui.pl_state_new', group: 'val.pl_group', homo: 'val.player_exists' };   // homo : nom exact d'un joueur connu, réponse à « Même joueur ? » attendue
+  function stateKey(res, unknownState) {
+    if (!res || !res.st) return '';
+    if (res.st === 'near') return unknownState === 'new' ? 'val.pl_near_new' : 'val.pl_near';
+    return KEY[res.st] || '';
+  }
+  // texte complet de l'état (infobulle, aria-describedby, message sous la grille)
+  function stateText(res, unknownState, t) {
+    var k = stateKey(res, unknownState); if (!k) return '';
+    if (res.st === 'near') return fill(t(k), [res.near.name]);
+    if (res.st === 'group') return fill(t(k), [res.p.name, t('pc.' + res.p.g)]);
+    return t(k);
+  }
+  // un avertissement (near, group) se signale aussi sur la cellule : <td class="ci warn">
+  function isWarn(res) { return !!res && (res.st === 'near' || res.st === 'group'); }
+
+  var IC = {
+    ok: '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5 8.4l2.1 2.1 4-4.4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+    warn: '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 1.9 14.7 13.8H1.3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 6.2v3.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="8" cy="11.8" r="1" fill="currentColor"/></svg>',
+    free: '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.4 2.1"/></svg>',
+    nw: '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-dasharray="2.4 2.1"/><path d="M8 4.8v6.4M4.8 8h6.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    err: '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'
+  };
+  var ST_IC = { linked: 'ok', hist: 'ok', free: 'free', new: 'nw', near: 'warn', group: 'warn', homo: 'warn' };
+  function idOf(r, c) { return 'pcb-' + String(r).replace(/[^A-Za-z0-9_-]/g, '-') + '-' + String(c).replace(/[^A-Za-z0-9_-]/g, '-'); }
+
+  // bouton « Lier à … » : button.pcb-sug[data-act="pcb-accept"][data-r][data-c][data-name][data-pid]
+  function suggestionHTML(r, c, near, unknownState, esc, t) {
+    if (!near) return '';
+    var txt = fill(t(unknownState === 'new' ? 'val.pl_near_new' : 'val.pl_near'), [near.name]);
+    return '<button type="button" class="pcb-sug" data-act="pcb-accept" data-r="' + esc(r) + '" data-c="' + esc(c) + '" data-name="' + esc(near.name) + '"' + (near.id != null ? ' data-pid="' + esc(near.id) + '"' : '') +
+      ' title="' + esc(txt) + '">' + esc(fill(t('ui.pl_link_to'), [near.name])) + '</button>';
+  }
+
+  // o = { r, c, value, list, group, unknown: 'free'|'new', listId, label, touched (défaut true), noSug, res (facultatif, déjà calculé) }
+  // → <span class="pcb" data-st="…"><span class="pcb-f"><input class="cell pcombo" list data-r data-c …><span class="pcb-mk" id>…</span></span>[button.pcb-sug]</span>
+  function cellHTML(o, esc, t) {
+    var res = o.res || resolve(o.value, o.group, o.list, o.unknown, { near: o.touched !== false });
+    var id = idOf(o.r, o.c), txt = stateText(res, o.unknown, t);
+    return '<span class="pcb" data-st="' + res.st + '"><span class="pcb-f"><input class="cell pcombo"' + (o.listId ? ' list="' + esc(o.listId) + '"' : '') +
+      ' data-r="' + esc(o.r) + '" data-c="' + esc(o.c) + '" value="' + esc(o.value == null ? '' : o.value) + '" autocomplete="off" spellcheck="false" aria-label="' + esc(o.label || '') + '"' + (txt ? ' aria-describedby="' + id + '"' : '') + '>' +
+      (res.st ? '<span class="pcb-mk" id="' + id + '" title="' + esc(txt) + '">' + IC[ST_IC[res.st]] + '<span class="vh">' + esc(txt) + '</span></span>' : '') + '</span>' +
+      (res.st === 'near' && !o.noSug ? suggestionHTML(o.r, o.c, res.near, o.unknown, esc, t) : '') + '</span>';
+  }
+
+  // une option par joueur ; label = poste et origine, affichés à côté du nom (Chrome, Edge, Firefox)
+  function datalistHTML(id, list, esc, t) {
+    return '<datalist id="' + esc(id) + '">' + (list || []).map(function (p) {
+      return '<option value="' + esc(p.label || p.name) + '" label="' + esc(t('pc.' + p.g) + ' · ' + t(isHist(p) ? 'ui.pl_opt_hist' : 'ui.pl_opt_franchise')) + '"></option>';
+    }).join('') + '</datalist>';
+  }
+
+  // légende au-dessus de la grille ; withNew = échange (côté reçu), sinon « hors base »
+  function legendHTML(withNew, esc, t) {
+    return '<div class="pcb-legend" role="note"><span>' + esc(t('ui.pl_legend')) + '</span>' +
+      '<span class="lg ok">' + IC.ok + '<span>' + esc(t('ui.pl_lg_linked')) + '</span></span>' +
+      '<span class="lg wn">' + IC.warn + '<span>' + esc(t('ui.pl_lg_near')) + '</span></span>' +
+      (withNew ? '<span class="lg">' + IC.nw + '<span>' + esc(t('ui.pl_lg_new')) + '</span></span>'
+        : '<span class="lg fr">' + IC.free + '<span>' + esc(t('ui.pl_lg_free')) + '</span></span>') + '</div>';
+  }
+
+  // message de la cellule active, sous la grille : <p class="pcb-live [wn|er]" aria-live="polite">
+  function liveClass(st) { return st === 'near' || st === 'group' ? 'wn' : ''; }
+
+  var api = { norm: norm, dist: dist, complete: complete, resolve: resolve, stateKey: stateKey, stateText: stateText, isWarn: isWarn, liveClass: liveClass,
+    cellHTML: cellHTML, datalistHTML: datalistHTML, legendHTML: legendHTML, suggestionHTML: suggestionHTML, idOf: idOf, fill: fill, IC: IC };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTPC = api;
+})(typeof window !== 'undefined' ? window : this);
+
+;/* Saison en cours commune, résumé de la saison pour l'accueil et index de recherche des joueurs (revue 4g, 2026-12-05).
+ * Conception : db-architect (docs/CONVENTIONS.md, « Saison en cours »). Testable avec Node (connect/test_season.js).
+ * Saison en cours S = franchise.current_season_start_year (cycle du jeu du 1er juillet S au 30 juin S+1) ; elle ne change
+ * que par le bouton « Commencer la saison S+1 » (live_mount.js : advanceSeason). Le repêchage de fin de saison S est celui de S+1. */
+(function (root) {
+  var ST = root.FTSTATS || (typeof require === 'function' ? require('./ft_stats.js') : null);
+  var PC = root.FTPC || (typeof require === 'function' ? require('./player_combo.js') : null);
+  function seasonOf(d) { return ST.seasonOf(d); }
+
+  function current(F) { return !F ? null : F.current != null ? +F.current : F.first != null ? +F.first : null; }
+  function draftYear(S) { return S == null ? null : S + 1; }
+
+  // Saison par défaut d'un onglet : 'S' (saison en cours), 'D' (année du repêchage = S+1) ou null (vue de toutes les saisons : aucun bandeau).
+  var DEF = { 'roster.players': null, 'preseason.cap': null, 'honors.retire': null, 'draft.top3': null, 'draft.picks': null,
+    'draft.lottery': 'D', 'draft.owned': 'D', 'draft.ranks': 'D', 'draft.board': 'D' };
+  var SEASON_GROUPS = ['preseason', 'roster', 'stats', 'results', 'honors', 'draft'];
+  function defaultKind(gid, tid) { var k = gid + '.' + tid; return k in DEF ? DEF[k] : SEASON_GROUPS.indexOf(gid) >= 0 ? 'S' : null; }
+  function defaultSeason(gid, tid, S) { var k = defaultKind(gid, tid); return S == null || !k ? null : k === 'D' ? S + 1 : S; }
+
+  // ---- « Envoyé (n) » : ce que chaque onglet de saisie affiche pour la saison S (tables déjà lues par toutes les pages) ----
+  function cnt(rows, f) { var n = 0; (rows || []).forEach(function (r) { if (f(r)) n++; }); return n; }
+  function distinct(rows, f) { var o = {}; (rows || []).forEach(function (r) { if (f(r)) o[r.player_id] = 1; }); return Object.keys(o).length; }
+  var SENT = {
+    'preseason.cap': function (R, S) { return cnt(R.salary_cap_season, function (r) { return +r.season === S; }); },
+    'preseason.lineup': function (R, S) { return cnt(R.role_assignment, function (r) { return +r.season === S; }); },
+    'preseason.ratings': function (R, S) { return cnt(R.player_rating, function (r) { return +r.season === S; }); },
+    'preseason.schedule': function (R, S) { return cnt(R.schedule_game, function (r) { return +r.season === S; }); },
+    'roster.injuries': function (R, S) { return cnt(R.roster_move, function (r) { return +r.season === S && r.move === 'injury'; }); },
+    'roster.moves': function (R, S) { return cnt(R.roster_move, function (r) { return +r.season === S && r.move !== 'injury'; }); },
+    'roster.trades': function (R, S) { return cnt(R.trade, function (r) { return seasonOf(r.traded_on) === S; }); },
+    'roster.contracts': function (R, S) { return cnt(R.contract, function (r) { return seasonOf(r.signed_on) === S; }); },
+    'roster.offers': function (R, S) { return cnt(R.offer_sheet, function (r) { return seasonOf(r.signed_on) === S; }); },
+    'roster.positions': function (R, S) { return cnt(R.position_change, function (r) { return seasonOf(r.changed_on) === S; }); },
+    'stats.skaters': function (R, S) { return distinct(R.skater_season_stats, function (r) { return +r.season === S && r.origin === 'franchise'; }); },
+    'stats.goalies': function (R, S) { return distinct(R.goalie_season_stats, function (r) { return +r.season === S && r.origin === 'franchise'; }); },
+    'stats.team': function (R, S) { return cnt(R.team_season_stats, function (r) { return +r.season === S; }); },
+    'results.standings': function (R, S) { return cnt(R.standing, function (r) { return +r.season === S; }); },
+    'results.series': function (R, S) { return cnt(R.playoff_series, function (r) { return +r.season === S; }); },
+    'results.cup': function (R, S) { if (!cnt(R.stanley_cup_result, function (r) { return +r.season === S; })) return 0; return cnt(R.stanley_cup_member, function (r) { return +r.season === S; }) || 1; },
+    'honors.awards': function (R, S) { return cnt(R.award_win, function (r) { return +r.season === S; }); },
+    'honors.allstar': function (R, S) { return cnt(R.all_star_selection, function (r) { return +r.season === S; }); },
+    'honors.retire': function (R, S) { return cnt(R.retirement, function (r) { return +r.retired_season === S; }); },
+    'draft.lottery': function (R, S) { return cnt(R.draft_lottery, function (r) { return +r.draft_year === S + 1; }); },
+    'draft.top3': function (R, S) { return cnt(R.draft_top3, function (r) { return +r.draft_year === S + 1; }); },
+    'draft.picks': function (R, S) { return cnt(R.draft_pick, function (r) { return +r.draft_year === S + 1 && r.status === 'selected'; }); }
+  };
+  function sentCounts(R, S) { var o = {}; Object.keys(SENT).forEach(function (k) { var n = SENT[k](R, S); if (n) o[k] = n; }); return o; }
+
+  // ---- Index des joueurs : k = 0 effectif actuel, 1 anciens (y = année du départ), 2 autres (avant la franchise) ----
+  // Effectif actuel : même règle que l'indicateur « actuel » des records de l'équipe (live_data.js, assembleRecords).
+  function isCurrent(p, stints) { return p.origin === 'franchise' && (stints || []).some(function (s) { return s.departed_on == null; }); }
+  function rosterClass(p, stints) {
+    if (isCurrent(p, stints)) return [0, null];
+    if ((stints || []).length) { var y = null; stints.forEach(function (s) { if (s.departed_on && (y == null || s.departed_on > y)) y = s.departed_on; }); return [1, y ? +String(y).slice(0, 4) : null]; }
+    return [2, null];
+  }
+  function lastName(p) { return String(p.last_name || String(p.full_name || '').split(' ').slice(-1)[0] || ''); }
+  function playersIndex(R) {
+    var by = {}; (R.player_stint || []).forEach(function (s) { (by[s.player_id] = by[s.player_id] || []).push(s); });
+    var rows = (R.player || []).map(function (p) { var c = rosterClass(p, by[p.id]); return { r: [p.id, p.full_name, p.position_group || null, c[0], c[1]], ln: lastName(p).toLowerCase() }; });
+    rows.sort(function (a, b) { return a.r[3] - b.r[3] || (a.r[3] === 1 ? (b.r[4] || 0) - (a.r[4] || 0) : 0) || (a.ln < b.ln ? -1 : a.ln > b.ln ? 1 : 0) || (a.r[1] < b.r[1] ? -1 : 1); });
+    return { c: ['id', 'name', 'grp', 'k', 'y'], r: rows.map(function (x) { return x.r; }) };
+  }
+
+  // Recherche : début du prénom ou du nom (ou du nom complet), sans accents. Renvoie [{ k, items, more }] (4 par groupe au plus).
+  function norm(s) { return PC ? PC.norm(s) : String(s == null ? '' : s).toLowerCase().trim(); }
+  function find(index, q, per) {
+    per = per || 4; var n = norm(q); if (!n || !index || !index.r) return [];
+    var groups = [[], [], []];
+    index.r.forEach(function (r) { var nm = norm(r[1]); if (nm.indexOf(n) === 0 || nm.split(' ').some(function (w) { return w.indexOf(n) === 0; })) groups[r[3]].push(r); });
+    return groups.map(function (g, k) { return { k: k, items: g.slice(0, per), more: Math.max(0, g.length - per) }; }).filter(function (g) { return g.items.length; });
+  }
+
+  // ---- Résumé écrit au chargement de chaque page connectée (live_mount.js, apply) ; lu par l'accueil et l'en-tête ----
+  function summary(R, now) {
+    var A = root.FTLIVE || (typeof require === 'function' ? require('./live_data.js') : null);
+    var f = A && A.activeFranchise ? A.activeFranchise(R) : (R.franchise || [])[0];
+    if (!f) return null;
+    var S = current({ current: f.current_season_start_year, first: f.first_season_start_year }), nx = {};
+    ['preseason.cap', 'preseason.lineup', 'preseason.ratings', 'preseason.schedule'].forEach(function (k) { var n = SENT[k](R, S + 1); if (n) nx[k] = n; });
+    return { season: S, first: f.first_season_start_year == null ? null : +f.first_season_start_year, sent: sentCounts(R, S), next: nx, at: now == null ? Date.now() : now };
+  }
+  function key(name, fid) { return 'ft_' + name + '_v1_f' + fid; }
+  function save(store, fid, R, now) {
+    if (fid == null || !store || !R || !(R.franchise || []).length) return null;
+    var s = summary(R, now); if (!s) return null;
+    var ix = R.player ? Object.assign({ at: s.at }, playersIndex(R)) : null;
+    try { store.set(key('sum', fid), JSON.stringify(s)); if (ix) store.set(key('players', fid), JSON.stringify(ix)); } catch (e) { /* stockage plein : l'accueil n'aura pas d'états */ }
+    return { sum: s, players: ix };
+  }
+  function read(get, name, fid) { if (fid == null) return null; try { var v = get(key(name, fid)); return v ? JSON.parse(v) : null; } catch (e) { return null; } }
+
+  // État d'une étape : 'wait' (n en attente), 'sent' (Envoyé (n)) ou 'none' (Rien saisi).
+  function stepState(pending, sent) { return pending > 0 ? 'wait' : sent > 0 ? 'sent' : 'none'; }
+
+  var api = { current: current, draftYear: draftYear, defaultKind: defaultKind, defaultSeason: defaultSeason, SEASON_GROUPS: SEASON_GROUPS,
+    SENT: SENT, sentCounts: sentCounts, isCurrent: isCurrent, rosterClass: rosterClass, playersIndex: playersIndex, find: find, norm: norm,
+    summary: summary, save: save, read: read, key: key, stepState: stepState };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTSEASON = api;
+})(typeof window !== 'undefined' ? window : this);
+
 ;/* Navigation par groupes (phase 4b) : la liste unique des groupes et des onglets, décrite dans docs/NAVIGATION.md.
    Un groupe = une page (<groupe>.html) ; un onglet est servi par une application (« volet ») de la page, avec son onglet interne (app).
    soon : onglet pas encore construit (visible, grisé, « À venir », décision du 2026-11-19).
    Ce fichier ne dépend de rien : il sert aux pages, à l'index et aux tests Node (connect/test_nav.js vérifie qu'il concorde avec NAVIGATION.md). */
 (function (root) {
+  // once : mise en place, faite une fois (intertitre « Mise en place (une fois) » de la barre et de l'accueil, revue 4g du 2026-12-05) ;
   // kind : saisie (enter) ou consultation (view) ; store : clé des saisies en attente de la page (suffixe _f<franchise>, connect/live_mount.js)
   var GROUPS = [
-    { id: 'franchise', sec: 'enter', store: null, tabs: [{ id: 'franchise', pane: 'setup' }, { id: 'history_fix', pane: 'hist' }] },
-    { id: 'start', sec: 'enter', tabs: [{ id: 'roster0', app: 'roster0' }, { id: 'picks0', app: 'picks0' }] },
+    { id: 'franchise', sec: 'enter', once: true, store: null, tabs: [{ id: 'franchise', pane: 'setup' }, { id: 'history_fix', pane: 'hist' }] },
+    { id: 'start', sec: 'enter', once: true, tabs: [{ id: 'roster0', app: 'roster0' }, { id: 'picks0', app: 'picks0' }] },
     { id: 'preseason', sec: 'enter', store: 'ft_pre_v1', tabs: [{ id: 'cap', app: 'cap' }, { id: 'lineup', app: 'roles' }, { id: 'ratings', app: 'ratings' }, { id: 'schedule', app: 'schedule' }] },
     { id: 'roster', sec: 'enter', store: 'ft_events_v1', tabs: [{ id: 'injuries', app: 'inj' }, { id: 'moves', app: 'mv' }, { id: 'trades', app: 'tr' }, { id: 'contracts', app: 'ct' }, { id: 'offers', app: 'os' }, { id: 'positions', app: 'pc' }, { id: 'players', app: 'pl' }] },
     { id: 'stats', sec: 'enter', store: 'ft_entries_v1', tabs: [{ id: 'skaters', app: 'sk' }, { id: 'goalies', app: 'gk' }, { id: 'team', app: 'tm' }] },
@@ -1049,6 +1288,8 @@
   function tab(gid, tid) { var g = group(gid); if (!g) return null; for (var i = 0; i < g.tabs.length; i++) if (g.tabs[i].id === tid) return g.tabs[i]; return null; }
   function ready(g) { return g.tabs.some(function (x) { return !x.soon; }); }
   function firstReady(g) { for (var i = 0; i < g.tabs.length; i++) if (!g.tabs[i].soon) return g.tabs[i]; return null; }
+  // onglet ouvert par défaut : dans un groupe de saisie, le premier onglet de saisie prêt (Repêchage s'ouvre sur Loterie, pas sur Choix détenus ; revue 4g, 2026-12-05)
+  function firstDefault(g) { if (g.sec === 'enter') for (var i = 0; i < g.tabs.length; i++) if (!g.tabs[i].soon && g.tabs[i].kind === 'enter') return g.tabs[i]; return firstReady(g); }
   function href(gid, tid) { return gid + '.html' + (tid ? '#' + tid : ''); }
   // onglet de navigation servi par (volet, onglet interne)
   function tabOfApp(gid, pane, app) { var g = group(gid); if (!g) return null; for (var i = 0; i < g.tabs.length; i++) { var x = g.tabs[i]; if (!x.soon && x.pane === (pane || 'main') && (x.app == null || x.app === app)) return x; } return null; }
@@ -1099,7 +1340,7 @@
     return out;
   }
 
-  var api = { GROUPS: GROUPS, REDIRECTS: REDIRECTS, LEGACY_SPLIT: LEGACY_SPLIT, group: group, tab: tab, ready: ready, firstReady: firstReady, href: href, tabOfApp: tabOfApp, storeKeys: storeKeys, countStore: countStore, pending: pending, splitLegacy: splitLegacy };
+  var api = { GROUPS: GROUPS, REDIRECTS: REDIRECTS, LEGACY_SPLIT: LEGACY_SPLIT, group: group, tab: tab, ready: ready, firstReady: firstReady, firstDefault: firstDefault, href: href, tabOfApp: tabOfApp, storeKeys: storeKeys, countStore: countStore, pending: pending, splitLegacy: splitLegacy };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTNAV = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -1122,7 +1363,10 @@
 
   // ---- rendu (fonctions pures, testées sous Node) ; L(clé, court) = libellé ----
   function lbl(L, k, short) { var v = L(k, short); return v == null ? k : v; }
-  function search(loc) { return String(loc || '').replace(/([?&])moved=[^&]*&?/, '$1').replace(/[?&]$/, ''); }
+  function noMoved(loc) { return String(loc || '').replace(/([?&])moved=[^&]*&?/, '$1').replace(/[?&]$/, ''); }
+  // liens de la coquille (barre, rangée d'onglets, accueil, compteur) : seuls les paramètres de la coquille suivent (franchise, perf) ;
+  // ceux d'une vue (?pid=, ?season=, ?tr=…) restent sur leur page (revue 4g, 2026-12-05 : ils se propageaient à toute la barre)
+  function search(loc) { var keep = String(loc || '').replace(/^\?/, '').split('&').filter(function (p) { return /^(franchise|perf)=/.test(p); }); return keep.length ? '?' + keep.join('&') : ''; }
   // Icônes de la barre verticale (maquette docs/maquettes/4e_nav.js, approuvée le 2026-11-26) : 16 × 16, trait 1,5, couleur du texte ; une par onglet
   var ICONS = {
     home: '<path d="M2.5 7.5 8 2.8l5.5 4.7v6H9.8V10H6.2v3.5H2.5z"/>',
@@ -1165,6 +1409,21 @@
     trend: '<path d="M2 13.5h12"/><path d="m2.6 10.4 3.4-3.6 2.6 2 4.8-5"/><path d="M10.6 3.8h2.8v2.8"/>',
     pie: '<path d="M8 2a6 6 0 1 0 6 6H8z"/><path d="M10 1.9A6 6 0 0 1 14.1 6H10z"/>',
     swapLens: '<path d="M2 4.5h8M8 2.5l2 2-2 2M10.5 9.5h-8M4.5 7.5l-2 2 2 2"/><circle cx="12" cy="11.4" r="2"/><path d="m13.4 12.8 1.2 1.2"/>',
+    // revue 4g (2026-12-05) : lecture seule, recherche, saison, connexion, affichage, états de l'accueil, liens
+    eye: '<path d="M1.6 8s2.4-4.4 6.4-4.4S14.4 8 14.4 8 12 12.4 8 12.4 1.6 8 1.6 8z"/><circle cx="8" cy="8" r="1.9"/>',
+    search: '<circle cx="7" cy="7" r="4.4"/><path d="m10.3 10.3 3.4 3.4"/>',
+    cal: '<rect x="2.3" y="3.3" width="11.4" height="10.4" rx="1.4"/><path d="M2.3 6.5h11.4M5.3 2v2.6M10.7 2v2.6"/>',
+    user: '<circle cx="8" cy="5.2" r="2.6"/><path d="M3 14c.4-3.2 2.3-5 5-5s4.6 1.8 5 5"/>',
+    userOff: '<circle cx="8" cy="5.2" r="2.6"/><path d="M3 14c.4-3.2 2.3-5 5-5s4.6 1.8 5 5"/><path d="m2 2 12 12"/>',
+    moon: '<path d="M12.8 10.2A5.6 5.6 0 0 1 5.8 3.2a5.6 5.6 0 1 0 7 7z"/>',
+    sun: '<circle cx="8" cy="8" r="2.8"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M3.5 12.5l1.1-1.1M11.4 4.6l1.1-1.1"/>',
+    clock: '<circle cx="8" cy="8" r="6"/><path d="M8 4.6V8l2.3 1.5"/>',
+    check: '<path d="m3 8.4 3.2 3.2L13 4.8"/>',
+    dash: '<circle cx="8" cy="8" r="6" stroke-dasharray="2.2 2"/>',
+    warn: '<path d="M8 2 14.4 13.4H1.6z"/><path d="M8 6.4v3.2"/><circle cx="8" cy="11.6" r=".4" fill="currentColor"/>',
+    go: '<path d="m6 3.5 4.5 4.5L6 12.5"/>',
+    play: '<path d="M5 3.2v9.6L12.6 8z"/>',
+    card: '<rect x="1.8" y="3" width="12.4" height="10" rx="1.4"/><circle cx="5.6" cy="7.2" r="1.5"/><path d="M3.4 11c.3-1.1 1.1-1.7 2.2-1.7s1.9.6 2.2 1.7M9.4 6.4h3M9.4 8.6h3"/>',
     menu: '<path d="M2.5 4h11M2.5 8h11M2.5 12h11"/>', close: '<path d="m3.5 3.5 9 9M12.5 3.5l-9 9"/>',
     pen: '<path d="M10.6 2.4l3 3L5.4 13.6 2 14l.4-3.4z"/>', view: '<path d="M2 13.5h12M3.5 11V7.5M7 11V3.5M10.5 11V6M14 11V8.5"/>'
   };
@@ -1181,7 +1440,7 @@
     'league_records.players': 'people', 'league_records.teams': 'globe', 'league_records.hof': 'columns',
     'analysis.opening': 'puck', 'analysis.depth': 'layers', 'analysis.contracts': 'money', 'analysis.evolution': 'trend', 'analysis.makeup': 'pie', 'analysis.trades': 'swapLens'
   };
-  function icon(name) { return '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + (ICONS[name] || ICONS.list) + '</g></svg>'; }
+  function icon(name, cls) { return '<svg class="ic' + (cls ? ' ' + cls : '') + '" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + (ICONS[name] || ICONS.list) + '</g></svg>'; }
   // Barre verticale (décision du 2026-11-26 ; groupes repliables, décision du 2026-11-27, maquette docs/maquettes/4e_revision.js) : Accueil, puis Saisir et Consulter,
   // chaque groupe avec ses onglets dessous. Le titre d'un groupe est un bouton qui replie ou déplie sa liste ; le groupe de la page ouverte garde un titre simple, toujours déplié.
   // gid : groupe de la page ('index' pour l'accueil) ; cur : onglet affiché ; pane / attr : volet affiché et attribut lu par son application
@@ -1191,53 +1450,180 @@
   var CHEV = '<svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.2 6 7.8l3.5-3.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>';
   function foldState(get) { try { var o = JSON.parse((get && get(FOLD_KEY)) || '{}'); return o && typeof o === 'object' && !Array.isArray(o) ? o : {}; } catch (e) { return {}; } }
   function foldTitle(L, closed, gn) { return fill(lbl(L, closed ? 'nav.fold_open' : 'nav.fold_close'), [gn]); }
+  // texte masqué d'un onglet : « Blessures, onglet de saisie » (ponctuation dans le libellé, revue 4g) ; pastille : « 2 saisies en attente dans cet onglet »
+  function tabSr(L, x, full) { return esc(fill(lbl(L, x.kind === 'view' ? 'nav.tab_view' : 'nav.tab_enter'), [full])); }
+  function cntHTML(L, c, k) { return c ? '<span class="ft-cnt" aria-hidden="true">' + c + '</span><span class="vh">' + esc(fill(lbl(L, c === 1 ? k + '_one' : k + '_other'), [c])) + '</span>' : ''; }
+  // onglet de consultation dans un groupe de saisie (Repêchage › Choix détenus, Ordre, Analyse) : œil « Lecture seule » (revue 4g)
+  function isRo(g, x) { return g.sec === 'enter' && x.kind === 'view'; }
+  function roMark(L) { return '<span class="ft-ro" title="' + esc(lbl(L, 'nav.ro')) + '">' + icon('eye', 'ro') + '</span>'; }
   function side(L, gid, cur, pane, attr, pend, q, index, fold) {
     var F = fold || {};
-    function sec(id) {
-      return '<section class="ft-side-sec" aria-labelledby="ft-side-' + id + '"><h2 id="ft-side-' + id + '">' + icon(id === 'enter' ? 'pen' : 'view') + esc(lbl(L, 'nav.sec.' + id)) + '</h2>' +
-        NAV.GROUPS.filter(function (g) { return g.sec === id; }).map(function (g) {
-          var here = g.id === gid, n = pend && pend[g.id] ? pend[g.id].total : 0, counts = pend && pend[g.id] && pend[g.id].tabs ? pend[g.id].tabs : {};
-          var closed = !here && !!F[g.id], gn = lbl(L, 'nav.g.' + g.id), ulid = 'ft-side-ul-' + g.id;
-          var cnt = n ? '<span class="ft-cnt" title="' + esc(fill(lbl(L, n === 1 ? 'nav.pending_group_one' : 'nav.pending_group_other'), [n])) + '">' + n + '</span>' : '';
-          var head = here ? '<p class="ft-side-gn">' + esc(gn) + cnt + '</p>'
-            : '<button type="button" class="ft-side-gb" data-g="' + g.id + '" aria-expanded="' + !closed + '" aria-controls="' + ulid + '" title="' + esc(foldTitle(L, closed, gn)) + '"><span class="gnm">' + esc(gn) + '</span>' + cnt + CHEV + '</button>';
-          return '<div class="ft-side-g' + (NAV.ready(g) ? '' : ' soon') + (here ? ' on' : '') + '" data-g="' + g.id + '">' + head + '<ul id="' + ulid + '"' + (closed ? ' hidden' : '') + '>' +
-            g.tabs.map(function (x) {
-              var name = esc(lbl(L, 'nav.t.' + g.id + '.' + x.id, true)), full = lbl(L, 'nav.t.' + g.id + '.' + x.id), c = counts[x.id] || 0;
-              var nav = here ? ' data-navtab="' + x.id + '" data-kind="' + x.kind + '"' + (!x.soon && x.app && x.pane === pane ? ' data-' + attr + '="' + x.app + '"' : '') : '';
-              var inner = icon(TAB_IC[g.id + '.' + x.id]) + '<span class="nm">' + name + '</span>' + (c ? '<span class="ft-cnt">' + c + '</span>' : '') + (x.soon ? '<span class="ft-soon">' + esc(lbl(L, 'nav.soon')) + '</span>' : '');
-              if (x.soon) return '<li><span class="ft-side-t" data-g="' + g.id + '" data-t="' + x.id + '"' + nav + ' aria-disabled="true"' + (here ? ' role="link" tabindex="0"' : '') + (here && x.id === cur ? ' aria-current="page"' : '') + ' title="' + esc(full + ' : ' + lbl(L, 'nav.soon_hint')) + '">' + inner + '</span></li>';
-              return '<li><a class="ft-side-t" data-g="' + g.id + '" data-t="' + x.id + '"' + nav + ' href="' + NAV.href(g.id) + (q || '') + '#' + x.id + '"' + (here && x.id === cur ? ' aria-current="page"' : '') + (full !== name ? ' title="' + esc(full) + '"' : '') + '>' + inner +
-                '<span class="vh">, ' + esc(lbl(L, x.kind === 'view' ? 'nav.kind_view' : 'nav.kind_enter')) + '</span></a></li>';
-            }).join('') + '</ul></div>';
-        }).join('') + '</section>';
+    function grp(g) {
+      var here = g.id === gid, n = pend && pend[g.id] ? pend[g.id].total : 0, counts = pend && pend[g.id] && pend[g.id].tabs ? pend[g.id].tabs : {};
+      var closed = !here && !!F[g.id], gn = lbl(L, 'nav.g.' + g.id), ulid = 'ft-side-ul-' + g.id;
+      var cnt = n ? '<span class="ft-cnt" title="' + esc(fill(lbl(L, n === 1 ? 'nav.pending_group_one' : 'nav.pending_group_other'), [n])) + '" aria-hidden="true">' + n + '</span><span class="vh">' + esc(fill(lbl(L, n === 1 ? 'nav.pending_group_one' : 'nav.pending_group_other'), [n])) + '</span>' : '';
+      var head = here ? '<p class="ft-side-gn">' + esc(gn) + cnt + '</p>'
+        : '<button type="button" class="ft-side-gb" data-g="' + g.id + '" aria-expanded="' + !closed + '" aria-controls="' + ulid + '" title="' + esc(foldTitle(L, closed, gn)) + '"><span class="gnm">' + esc(gn) + '</span>' + cnt + CHEV + '</button>';
+      return '<div class="ft-side-g' + (NAV.ready(g) ? '' : ' soon') + (here ? ' on' : '') + '" data-g="' + g.id + '">' + head + '<ul id="' + ulid + '"' + (closed ? ' hidden' : '') + '>' +
+        g.tabs.map(function (x) {
+          var name = esc(lbl(L, 'nav.t.' + g.id + '.' + x.id, true)), full = lbl(L, 'nav.t.' + g.id + '.' + x.id), c = counts[x.id] || 0, ro = isRo(g, x);
+          var nav = here ? ' data-navtab="' + x.id + '" data-kind="' + x.kind + '"' + (!x.soon && x.app && x.pane === pane ? ' data-' + attr + '="' + x.app + '"' : '') : '';
+          var inner = icon(TAB_IC[g.id + '.' + x.id]) + '<span class="nm" aria-hidden="true">' + name + '</span>' + (ro ? roMark(L) : '') + cntHTML(L, c, 'nav.pending_tab') + (x.soon ? '<span class="ft-soon">' + esc(lbl(L, 'nav.soon')) + '</span>' : '');
+          if (x.soon) return '<li><span class="ft-side-t" data-g="' + g.id + '" data-t="' + x.id + '"' + nav + ' aria-disabled="true" role="link" tabindex="0"' + (here && x.id === cur ? ' aria-current="page"' : '') + ' title="' + esc(full + ' : ' + lbl(L, 'nav.soon_hint')) + '"><span class="vh">' + esc(full) + ', ' + esc(lbl(L, 'nav.soon_hint')) + '</span>' + inner + '</span></li>';
+          return '<li><a class="ft-side-t" data-g="' + g.id + '" data-t="' + x.id + '"' + nav + ' href="' + NAV.href(g.id) + (q || '') + '#' + x.id + '"' + (here && x.id === cur ? ' aria-current="page"' : '') + ((full !== name || ro) ? ' title="' + esc(full + (ro ? ' : ' + lbl(L, 'nav.ro') : '')) + '"' : '') + '>' +
+            '<span class="vh">' + tabSr(L, x, full) + '</span>' + inner + '</a></li>';
+        }).join('') + '</ul></div>';
     }
-    return '<nav class="ft-side" id="ft-side" aria-label="' + esc(lbl(L, 'nav.side_label')) + '"><a class="ft-side-home" href="' + esc(index || 'index.html') + (q || '') + '"' + (gid === 'index' ? ' aria-current="page"' : '') + '>' + icon('home') + esc(lbl(L, 'nav.side_home')) + '</a>' + sec('enter') + sec('view') + '</nav><div class="ft-side-scrim" hidden></div>';
+    // section Saisir : intertitres « Mise en place (une fois) » (groupes once) et « Chaque saison » (revue 4g, 2026-12-05)
+    function sec(id) {
+      var gs = NAV.GROUPS.filter(function (g) { return g.sec === id; }), prev = null;
+      return '<div class="ft-side-sec" role="group" aria-labelledby="ft-side-' + id + '"><p class="ft-side-h" id="ft-side-' + id + '">' + icon(id === 'enter' ? 'pen' : 'view') + esc(lbl(L, 'nav.sec.' + id)) + '</p>' +
+        gs.map(function (g) {
+          var sub = id === 'enter' ? (g.once ? 'once' : 'season') : null, h = sub && sub !== prev ? '<p class="ft-side-sub" data-sub="' + sub + '">' + esc(lbl(L, 'nav.sub.' + sub)) + '</p>' : '';
+          prev = sub; return h + grp(g);
+        }).join('') + '</div>';
+    }
+    return '<nav class="ft-side" id="ft-side" aria-label="' + esc(lbl(L, 'nav.side_label')) + '"><button type="button" class="ft-side-close" data-menu-close="1">' + icon('close') + '<span>' + esc(lbl(L, 'nav.menu_close')) + '</span></button>' +
+      '<a class="ft-side-home" href="' + esc(index || 'index.html') + (q || '') + '"' + (gid === 'index' ? ' aria-current="page"' : '') + '>' + icon('home') + esc(lbl(L, 'nav.side_home')) + '</a>' + sec('enter') + sec('view') + '</nav><div class="ft-side-scrim" hidden></div>';
+  }
+  // rangée des onglets du groupe, sous le titre (revue 4g, 2026-12-05 ; affichée quand la barre est repliée, 1500 px et moins) :
+  // un seul arrêt de tabulation (l'onglet affiché), ← → Début Fin vont d'onglet en onglet, Entrée ouvre
+  function tabRow(L, gid, cur, pane, attr, pend, q) {
+    var g = NAV.group(gid); if (!g || g.tabs.length < 2) return '';
+    var counts = pend && pend[gid] && pend[gid].tabs ? pend[gid].tabs : {};
+    return '<nav class="ft-tabs" aria-label="' + esc(fill(lbl(L, 'nav.tabs'), [lbl(L, 'nav.g.' + gid)])) + '"><ul>' + g.tabs.map(function (x) {
+      var name = esc(lbl(L, 'nav.t.' + gid + '.' + x.id, true)), full = lbl(L, 'nav.t.' + gid + '.' + x.id), on = x.id === cur, ro = isRo(g, x);
+      var a = ' data-g="' + gid + '" data-t="' + x.id + '" data-navtab="' + x.id + '" data-kind="' + x.kind + '"' + (!x.soon && x.app && x.pane === pane ? ' data-' + attr + '="' + x.app + '"' : '') + ' tabindex="' + (on ? 0 : -1) + '"' + (on ? ' aria-current="page"' : '');
+      var inner = icon(TAB_IC[gid + '.' + x.id]) + '<span aria-hidden="true">' + name + '</span>' + (ro ? roMark(L) : '') + cntHTML(L, counts[x.id] || 0, 'nav.pending_tab');
+      if (x.soon) return '<li><span class="ft-tab" role="link" aria-disabled="true"' + a + ' title="' + esc(full + ' : ' + lbl(L, 'nav.soon_hint')) + '"><span class="vh">' + esc(full) + ', ' + esc(lbl(L, 'nav.soon_hint')) + '</span>' + inner + '</span></li>';
+      return '<li><a class="ft-tab" href="' + NAV.href(gid) + (q || '') + '#' + x.id + '"' + a + ((full !== name || ro) ? ' title="' + esc(full + (ro ? ' : ' + lbl(L, 'nav.ro') : '')) + '"' : '') + '><span class="vh">' + tabSr(L, x, full) + '</span>' + inner + '</a></li>';
+    }).join('') + '</ul></nav>';
   }
   function menuButton(L) { return '<button type="button" class="ft-menu" aria-controls="ft-side" aria-expanded="false">' + icon('menu') + '<span>' + esc(lbl(L, 'nav.menu')) + '</span></button>'; }
   // titre de la page (remplace la rangée d'onglets) : icône et nom de l'onglet, puis « Saisir › Groupe »
   function pageTitle(L, gid, cur) {
     var g = NAV.group(gid), x = NAV.tab(gid, cur) || NAV.firstReady(g); if (!x) return '';
-    return '<div class="ft-ptitle"><h1>' + icon(TAB_IC[gid + '.' + x.id]) + esc(lbl(L, 'nav.t.' + gid + '.' + x.id)) + '</h1><span class="grp">' + esc(lbl(L, 'nav.sec.' + g.sec)) + ' › ' + esc(lbl(L, 'nav.g.' + gid)) + '</span></div>';
+    return '<div class="ft-ptitle"><h1 id="ft-h1" tabindex="-1">' + icon(TAB_IC[gid + '.' + x.id]) + esc(lbl(L, 'nav.t.' + gid + '.' + x.id)) + '</h1><span class="grp">' + esc(lbl(L, 'nav.sec.' + g.sec)) + ' › ' + esc(lbl(L, 'nav.g.' + gid)) + '</span></div>';
   }
   function soonMain(L, gid, tid) {
     var first = NAV.firstReady(NAV.group(gid));
-    return '<main class="entry ft-soonmain"><div class="ft-empty" role="status">' + IC.clock + '<h2>' + esc(lbl(L, 'nav.t.' + gid + '.' + tid)) + '</h2><p class="lead">' + esc(lbl(L, 'nav.soon_hint')) + '</p><p>' + esc(lbl(L, 'nav.soon_body')) + '</p>' +
+    return '<main class="entry ft-soonmain" id="ft-main" tabindex="-1"><div class="ft-empty">' + IC.clock + '<h1 id="ft-h1" tabindex="-1">' + esc(lbl(L, 'nav.t.' + gid + '.' + tid)) + '</h1><p class="lead">' + esc(lbl(L, 'nav.soon_hint')) + '</p><p>' + esc(lbl(L, 'nav.soon_body')) + '</p>' +
       (first ? '<button type="button" class="btn" data-go-tab="' + first.id + '">' + esc(fill(lbl(L, 'nav.soon_go'), [lbl(L, 'nav.t.' + gid + '.' + first.id)])) + '</button>' : '') + '</div></main>';
   }
-  function pendBadge(L, pend, q) {
-    var n = pend ? pend.total : 0, first = n ? NAV.GROUPS.filter(function (g) { return pend[g.id] && pend[g.id].total; })[0] : null;
-    var txt = esc(fill(lbl(L, n === 1 ? 'nav.pending_badge_one' : 'nav.pending_badge_other'), ['\u0000'])).replace('\u0000', '<b>' + n + '</b>');
-    return '<a class="ft-pend" data-n="' + n + '" href="' + (first ? NAV.href(first.id) + (q || '') : '#') + '"' + (n ? '' : ' hidden') + ' title="' + esc(fill(lbl(L, 'nav.pending_title'), [n])) + '">' + txt + '</a>';
+  // saisies en attente (revue 4g, 2026-12-05) : le compteur de l'en-tête ouvre la liste groupe › onglet, avec un lien direct vers chacun
+  function pendItems(pend) {
+    var out = []; if (!pend || !pend.total) return out;
+    NAV.GROUPS.forEach(function (g) { var p = pend[g.id]; if (!p || !p.total) return; g.tabs.forEach(function (x) { var c = p.tabs[x.id]; if (c) out.push({ g: g.id, t: x.id, n: c }); }); });
+    return out;
   }
+  function popAttrs(id, open) { return ' data-pop="' + id + '" aria-expanded="' + !!open + '" aria-controls="ft-pop-' + id + '"'; }
+  function panel(id, label, body, open, left) { return '<div class="ft-panel' + (left ? ' left' : '') + '" id="ft-pop-' + id + '" role="region" aria-label="' + esc(label) + '"' + (open ? '' : ' hidden') + '>' + body + '</div>'; }
+  function pendBadge(L, pend, q, open) {
+    var n = pend ? pend.total : 0, items = pendItems(pend);
+    var txt = esc(fill(lbl(L, n === 1 ? 'nav.pending_badge_one' : 'nav.pending_badge_other', true), ['\u0000']));
+    txt = txt.indexOf('\u0000') >= 0 ? txt.replace('\u0000', '<b>' + n + '</b>') : txt.replace(/^(\d+)/, '<b>$1</b>');
+    var body = '<p class="ft-panel-h">' + esc(lbl(L, 'nav.pending_list')) + '</p><ul class="ft-plist">' + items.map(function (p) {
+      return '<li><a href="' + NAV.href(p.g) + (q || '') + '#' + p.t + '" data-g="' + p.g + '" data-t="' + p.t + '">' + icon(TAB_IC[p.g + '.' + p.t]) + '<span class="nm"><span class="grp">' + esc(lbl(L, 'nav.g.' + p.g)) + ' › </span>' + esc(lbl(L, 'nav.t.' + p.g + '.' + p.t)) + '</span><b>' + p.n + '</b></a></li>';
+    }).join('') + '</ul><p class="muted">' + esc(lbl(L, 'nav.pending_how')) + '</p>';
+    return '<div class="ft-pop ft-pop-pend"' + (n ? '' : ' hidden') + '><button type="button" class="ft-hb ft-pend" data-n="' + n + '"' + popAttrs('pending', open) + ' title="' + esc(fill(lbl(L, 'nav.pending_title'), [n])) + '">' + txt + CHEV + '</button>' +
+      panel('pending', lbl(L, 'nav.pending_list'), body, open && n) + '</div>';
+  }
+  function skipLink(L) { return '<a class="ft-skip" href="#ft-main" data-skip="1">' + esc(lbl(L, 'nav.skip')) + '</a>'; }
   function footer(L, connectHref) { return '<footer class="ft-foot">' + IC.tool + '<span>' + esc(lbl(L, 'nav.sec.tools')) + '</span><a href="' + esc(connectHref || 'connect.html') + '">' + esc(lbl(L, 'nav.t.tools.connect')) + '</a></footer>'; }
   function movedMsg(L, gid, tid) { return '<p class="ft-redirect" role="status">' + esc(fill(lbl(L, 'nav.redirect'), [lbl(L, 'nav.g.' + gid) + ' › ' + lbl(L, 'nav.t.' + gid + '.' + tid)])) + '</p>'; }
 
+  // ---- saison en cours, Trouver un joueur, bandeau d'autre saison (revue 4g, 2026-12-05 ; connect/ft_season.js) ----
+  function sl(y) { return y + '-' + String((y + 1) % 100).padStart(2, '0'); }
+  function FS() { return root.FTSEASON || (typeof module !== 'undefined' && module.exports && typeof require === 'function' ? require('./ft_season.js') : null); }
+  function sumNow() { var F = FS(); return F ? F.read(lsGet, 'sum', fidNow()) : null; }
+  function seasonNow() { if (S.season != null) return S.season; var s = sumNow(); return s ? s.season : null; }
+  function seasonPop(L, cur, open, signed) {
+    if (cur == null) return '';
+    var nx = sl(cur + 1), m = S.seasonMsg;
+    var body = '<p class="ft-panel-h">' + esc(lbl(L, 'nav.season_pop')) + ' : ' + sl(cur) + '</p><p>' + esc(fill(lbl(L, 'nav.season_body'), [sl(cur)])) + '</p><p class="muted">' + esc(fill(lbl(L, 'nav.season_next'), [sl(cur), nx])) + '</p>' +
+      (signed == null ? '' : '<p class="acts">') + (signed == null ? '' : signed ? '<button type="button" class="btn" data-season-advance="' + (cur + 1) + '">' + icon('play') + esc(fill(lbl(L, 'nav.season_start'), [nx])) + '</button>' : '<span class="muted">' + esc(lbl(L, 'nav.season_login')) + '</span>') + (signed == null ? '' : '</p>') +
+      (m ? '<p role="status" class="' + (m.ok ? 'ok' : 'bad') + '">' + esc(m.text) + '</p>' : '') +
+      (S.page ? '<p><a class="ft-xlink" href="' + esc(S.page.index || 'index.html') + '">' + esc(lbl(L, 'nav.season_see')) + icon('go') + '</a></p>' : '');
+    var t = esc(fill(lbl(L, 'nav.season_cur'), ['\u0000'])).split('\u0000');
+    return '<div class="ft-pop ft-pop-season"><button type="button" class="ft-hb ft-season"' + popAttrs('season', open) + ' title="' + esc(fill(lbl(L, 'nav.season_body'), [sl(cur)])) + '">' + icon('cal') +
+      '<span>' + (t[0] ? '<span class="lbl">' + t[0] + '</span>' : '') + '<b>' + sl(cur) + '</b>' + (t[1] ? '<span class="lbl">' + t[1] + '</span>' : '') + '</span>' + CHEV + '</button>' + panel('season', lbl(L, 'nav.season_pop'), body, open, true) + '</div>';
+  }
+  function findBox(L) {
+    return '<div class="ft-find" role="search">' + icon('search') + '<label class="vh" for="ft-find">' + esc(lbl(L, 'nav.find')) + '</label>' +
+      '<input id="ft-find" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ft-find-list" autocomplete="off" spellcheck="false" aria-keyshortcuts="/" placeholder="' + esc(lbl(L, 'nav.find')) + '" value="' + esc(S.findQ || '') + '">' +
+      '<kbd aria-hidden="true">/</kbd><div class="ft-sugg" id="ft-find-list" role="listbox" aria-label="' + esc(lbl(L, 'nav.find')) + '" hidden></div></div>';
+  }
+  function setPlayers(ix) { S.players = ix || null; }
+  function playersNow() { if (S.players) return S.players; var F = FS(); return F ? F.read(lsGet, 'players', fidNow()) : null; }
+  // adresse de la fiche d'un joueur (Fiches : ?pid=N#player, #goalie pour un gardien)
+  function cardHref(pid, grp) { var qs = q(); return NAV.href('cards') + (qs ? qs + '&' : '?') + 'pid=' + pid + '#' + (grp === 'G' ? 'goalie' : 'player'); }
+  var SUG = [], ACT = -1;
+  function findDraw(input) {
+    var doc = root.document, box = doc.getElementById('ft-find-list'), L = S.L, F = FS(); if (!box || !L) return;
+    S.findQ = input.value; SUG = []; ACT = -1;
+    var v = input.value.trim(), ix = playersNow();
+    if (!v) { box.hidden = true; input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); return; }
+    var n = F ? F.norm(v) : v.toLowerCase(), html = '';
+    var mark = function (name) { return String(name).split(' ').map(function (w) { return F && F.norm(w).indexOf(n) === 0 ? '<mark>' + esc(w.slice(0, n.length)) + '</mark>' + esc(w.slice(n.length)) : esc(w); }).join(' '); };
+    if (!ix || !F) html = '<p class="more" role="status">' + esc(lbl(L, 'nav.find_empty')) + '</p>';
+    else {
+      var groups = F.find(ix, v, 4), GK = ['nav.find_cur', 'nav.find_old', 'nav.find_other'];
+      groups.forEach(function (g) {
+        html += '<div role="group" aria-labelledby="ft-fg-' + g.k + '"><span class="gh" id="ft-fg-' + g.k + '">' + esc(lbl(L, GK[g.k])) + '</span>' + g.items.map(function (r) {
+          SUG.push(r); var meta = g.k === 1 && r[4] ? fill(lbl(L, 'nav.find_left'), [r[4]]) : g.k === 2 ? lbl(L, 'nav.find_hist') : '';
+          return '<div class="ft-opt" role="option" id="ft-fo-' + r[0] + '" data-pid="' + r[0] + '" data-grp="' + esc(r[2] || '') + '" aria-selected="false">' + icon(r[2] === 'G' ? 'mask' : 'person') + '<span>' + mark(r[1]) + '</span><span class="meta">' + esc(meta) + '</span></div>';
+        }).join('') + (g.more ? '<span class="more">' + esc(fill(lbl(L, 'nav.find_more'), [g.more])) + '</span>' : '') + '</div>';
+      });
+      if (!groups.length) html = '<p class="more" role="status">' + esc(fill(lbl(L, 'nav.find_none'), [v])) + '</p>';
+    }
+    html += '<p class="foot" aria-hidden="true"><span>' + esc(lbl(L, 'nav.find_keys')) + '</span><span>' + esc(lbl(L, 'nav.find_enter')) + '</span><span>' + esc(lbl(L, 'nav.find_esc')) + '</span></p>';
+    box.innerHTML = html; box.hidden = false; input.setAttribute('aria-expanded', 'true');
+    if (SUG.length) findAct(input, 0);
+  }
+  function findAct(input, i) {
+    var doc = root.document, box = doc.getElementById('ft-find-list'); ACT = i;
+    [].forEach.call(box.querySelectorAll('[role=option]'), function (o, k) { o.setAttribute('aria-selected', String(k === i)); });
+    var o = SUG[i] ? doc.getElementById('ft-fo-' + SUG[i][0]) : null; if (o) { input.setAttribute('aria-activedescendant', o.id); if (o.scrollIntoView) o.scrollIntoView({ block: 'nearest' }); }
+  }
+  function findClose(input) { var box = root.document.getElementById('ft-find-list'); if (box) box.hidden = true; if (input) { input.setAttribute('aria-expanded', 'false'); input.removeAttribute('aria-activedescendant'); } }
+  function findOpen(r) { S.findQ = ''; S.leaving = true; root.location.href = cardHref(r[0], r[2]); }
+  // bandeau : la saison affichée par la page n'est pas sa saison par défaut (saison en cours, ou année du repêchage)
+  function warnSeason(L, gid, tid, app, cur) {
+    var F = FS(); if (!F || cur == null || !app || typeof app.season !== 'function') return '';
+    var shown = app.season(), def = F.defaultSeason(gid, tid, cur); if (shown == null || def == null || +shown === def) return '';
+    var a = sl(+shown);
+    return '<p class="ft-warn" role="note" data-season="' + shown + '">' + icon('warn') + '<span>' + esc(fill(lbl(L, 'nav.season_other'), [a, sl(cur)])).split(a).join('<b>' + a + '</b>') + '</span>' +
+      '<button type="button" class="btn small" data-season-back="' + def + '">' + esc(fill(lbl(L, 'nav.season_back'), [sl(def)])) + '</button></p>';
+  }
+
+  // ---- barre d'état des grilles (connect/grid_input.js, revue 4g) : saisies en attente ailleurs (liens) et, au dernier onglet de saisie d'une étape de fin de saison, l'étape suivante ----
+  var END_STEPS = ['stats', 'results', 'honors', 'draft'];
+  function barExtra() {
+    if (!S.page || !S.L) return ''; var L = S.L, gid = S.page.group, qs = q(), out = '';
+    var els = pendItems(pendNow()).filter(function (p) { return p.g !== gid; });
+    if (els.length) {
+      var n = 0; els.forEach(function (p) { n += p.n; });
+      out += '<span class="ft-else">' + esc(fill(lbl(L, n === 1 ? 'nav.here_else_one' : 'nav.here_else_other'), [n])) + ' : ' + els.map(function (p) {
+        return '<a href="' + NAV.href(p.g) + qs + '#' + p.t + '" data-g="' + p.g + '" data-t="' + p.t + '">' + esc(lbl(L, 'nav.g.' + p.g) + ' › ' + lbl(L, 'nav.t.' + p.g + '.' + p.t, true)) + '</a>';
+      }).join(', ') + '</span>';
+    }
+    var i = END_STEPS.indexOf(gid), g = NAV.group(gid), ent = g ? g.tabs.filter(function (x) { return !x.soon && x.kind === 'enter'; }) : [];
+    if (i >= 0 && ent.length && ent[ent.length - 1].id === S.tab) {
+      if (i < END_STEPS.length - 1) { var nx = END_STEPS[i + 1], ft = NAV.firstDefault(NAV.group(nx)); out += '<span class="ft-next"><a class="btn small" href="' + NAV.href(nx) + qs + '#' + ft.id + '" data-g="' + nx + '">' + esc(fill(lbl(L, 'nav.next_step'), [lbl(L, 'nav.g.' + nx)])) + icon('go') + '</a></span>'; }
+      else { var cur = seasonNow(); if (cur != null && S.signed) out += '<span class="ft-next"><button type="button" class="btn small" data-season-advance="' + (cur + 1) + '">' + esc(fill(lbl(L, 'nav.next_step'), [fill(lbl(L, 'nav.season_start'), [sl(cur + 1)])])) + '</button></span>'; }
+    }
+    return out;
+  }
   // ---- état de la page ----
   var S = { L: null, menu: false, page: null, tab: null, soon: null, pane: null, hosts: {}, mounts: {}, mounted: {}, moved: null, fid: null, leaving: false, store: null };
   function P() { return S.page; }
   function lsGet(k) { try { return root.localStorage ? root.localStorage.getItem(k) : null; } catch (e) { return null; } }
   function lsSet(k, v) { try { if (root.localStorage) root.localStorage.setItem(k, v); } catch (e) { /* ignore */ } }
+  // dernier onglet ouvert d'un groupe (ft_tab_<groupe>) ; pour un onglet de saisie d'un groupe de « Chaque saison », aussi « Reprendre » de l'accueil (ft_last_entry_v1_f<id>)
+  function rememberTab(gid, tid) {
+    lsSet('ft_tab_' + gid, tid); var x = NAV.tab(gid, tid), F = FS(), fid = fidNow();
+    if (x && !x.soon && x.kind === 'enter' && F && F.SEASON_GROUPS.indexOf(gid) >= 0 && fid != null) lsSet('ft_last_entry_v1_f' + fid, JSON.stringify({ g: gid, t: tid, at: Date.now() }));
+  }
   function fidNow() { return S.fid != null ? S.fid : (+lsGet('ft_franchise') || null); }
   function pendNow() { return NAV.pending(lsGet, fidNow()); }
   // fragment « #onglet » ou « #onglet/sous-vue » (phase 4e.4 : results.html#standings/history) : l'onglet est la partie avant « / », la sous-vue est gardée
@@ -1258,10 +1644,10 @@
     watchTop();
     S.page = page; var g = NAV.group(page.group); if (!g) return;
     var h = hashTab(), x = NAV.tab(g.id, h), saved = NAV.tab(g.id, lsGet('ft_tab_' + g.id) || '');
-    if (!x) x = saved && !saved.soon ? saved : NAV.firstReady(g);
-    S.tab = x.id; S.soon = x.soon ? x.id : null; S.pane = paneOf(x);
+    if (!x) x = saved && !saved.soon ? saved : NAV.firstDefault(g);
+    S.tab = x.id; S.soon = x.soon ? x.id : null; S.pane = paneOf(x); if (!x.soon) rememberTab(g.id, x.id);
     try {   // ancienne adresse redirigée : message une fois, paramètre retiré de l'URL
-      var m = /[?&]moved=([^&#]*)/.exec(root.location.search); if (m) { S.moved = { g: g.id, t: x.id }; root.history.replaceState(null, '', root.location.pathname + q() + '#' + x.id); }
+      var m = /[?&]moved=([^&#]*)/.exec(root.location.search); if (m) { S.moved = { g: g.id, t: x.id }; root.history.replaceState(null, '', root.location.pathname + noMoved(root.location.search || '') + '#' + x.id); }
       else if (h !== x.id) root.history.replaceState(null, '', root.location.pathname + root.location.search + '#' + x.id);
     } catch (e) { /* file:// ou historique indisponible */ }
     qsa('[data-pane]').forEach(function (el) { el.hidden = el.getAttribute('data-pane') !== S.pane; });
@@ -1286,9 +1672,9 @@
   // va à un onglet ; push : nouvelle entrée d'historique ; byApp : l'application du volet fait elle-même le changement (bouton data-tab)
   function go(id, push, byApp) {
     var g = NAV.group(S.page.group), x = NAV.tab(g.id, id); if (!x) return;
-    S.tab = x.id; S.soon = x.soon ? x.id : null; S.moved = null; if (!x.soon) lsSet('ft_tab_' + g.id, x.id);
+    S.tab = x.id; S.soon = x.soon ? x.id : null; S.moved = null; if (!x.soon) rememberTab(g.id, x.id);
     try { if (hashTab() !== x.id) root.history[push ? 'pushState' : 'replaceState'](null, '', root.location.pathname + root.location.search + '#' + x.id); } catch (e) { /* ignore */ }
-    var p = paneOf(x);
+    S.announce = x.id; var p = paneOf(x);
     if (p !== S.pane) { showPane(p); return; }
     if (byApp) return;
     var h = S.hosts[p], a = h && h.app(); if (a) applyTo(a, p); redraw();
@@ -1299,28 +1685,53 @@
     if (!S.page) return html;
     if (c.fid != null) S.fid = c.fid;
     var gid = S.page.group, L = c.L, pend = pendNow(), qs = q(); S.L = L;
+    var xt = NAV.tab(gid, S.soon || S.tab); S.docTitle = xt ? fill(lbl(L, 'nav.doc_title'), [lbl(L, 'nav.t.' + gid + '.' + xt.id), lbl(L, 'nav.g.' + gid)]) : null;   // titre du document (onglet · groupe), traduit
     if (c.pane === S.pane && !S.soon && c.app && c.app.state) {   // l'application a changé d'onglet d'elle-même : l'URL suit
       var x = NAV.tabOfApp(gid, c.pane, c.app.state[attr()]);
-      if (x && x.id !== S.tab) { S.tab = x.id; lsSet('ft_tab_' + gid, x.id); try { root.history.replaceState(null, '', root.location.pathname + root.location.search + '#' + x.id); } catch (e) { /* ignore */ } }
+      if (x && x.id !== S.tab) { S.tab = x.id; rememberTab(gid, x.id); try { root.history.replaceState(null, '', root.location.pathname + root.location.search + '#' + x.id); } catch (e) { /* ignore */ } }
     }
     html = html.replace(/(<header class="top">[\s\S]*?<div class="sub">)[^<]*(<\/div>)/, function (m, x, y) { return x + esc(lbl(L, 'nav.g.' + gid)) + y; });   // sous-titre : le groupe
     // bande du haut : bouton Menu (barre repliée à 1500 px et moins) et compteur des saisies en attente ; l'accueil est en tête de la barre verticale
-    html = html.replace('<div class="ctl">', '<div class="ctl">' + menuButton(L) + pendBadge(L, pend, qs));
-    var top = (S.soon ? '' : pageTitle(L, gid, S.tab)) + (S.moved ? movedMsg(L, S.moved.g, S.moved.t) : '');
+    // revue 4g (2026-12-05) : lien d'évitement en premier, bouton Menu à gauche de l'en-tête, compteur de saisies en attente (liste)
+    html = html.replace('<header class="top">', skipLink(L) + '<header class="top">' + menuButton(L));
+    if (c.season != null) S.season = c.season; if (c.signed != null) S.signed = !!c.signed;
+    var cur = seasonNow();
+    html = html.replace('<div class="ctl">', seasonPop(L, cur, S.pop === 'season', S.signed) + findBox(L) + '<div class="ctl">' + pendBadge(L, pend, qs, S.pop === 'pending'));
+    var top = (S.soon ? '' : pageTitle(L, gid, S.tab) + tabRow(L, gid, S.tab, c.pane, attr(), pend, qs) + (c.pane === S.pane ? warnSeason(L, gid, S.tab, c.app, cur) : '')) + (S.moved ? movedMsg(L, S.moved.g, S.moved.t) : '');
     if (S.soon) html = html.replace(/<main[\s\S]*<\/main>/, soonMain(L, gid, S.soon));
     var hi = html.indexOf('</header>'), head = hi >= 0 ? html.slice(0, hi + 9) : '', body = hi >= 0 ? html.slice(hi + 9) : html;
     if (top) body = /<main[^>]*>/.test(body) ? body.replace(/<main[^>]*>/, function (m) { return m + top; }) : top + body;
-    var out = head + '<div class="ft-layout">' + side(L, gid, S.tab, c.pane, attr(), pend, qs, S.page.index, foldState(lsGet)) + '<div class="ft-content">' + body + footer(L, S.page.connect) + '</div></div>';
+    body = body.replace(/<main(?![^>]*\bid=)/, '<main id="ft-main" tabindex="-1"');   // cible du lien d'évitement
+    var out = head + '<div class="ft-layout">' + side(L, gid, S.tab, c.pane, attr(), pend, qs, S.page.index, foldState(lsGet)) + '<div class="ft-content"' + (S.menu ? ' inert' : '') + '>' + body + footer(L, S.page.connect) + '</div></div>';
     return S.menu ? out.replace('class="ft-menu" aria-controls="ft-side" aria-expanded="false"', 'class="ft-menu" aria-controls="ft-side" aria-expanded="true"').replace('<nav class="ft-side" id="ft-side"', '<nav class="ft-side open" id="ft-side"').replace('<div class="ft-side-scrim" hidden>', '<div class="ft-side-scrim">') : out;
   }
 
+  // ---- après chaque dessin (live_mount.js, index_ui.js) : titre du document, focus attendu, annonce, barre amenée à l'onglet courant (revue 4g) ----
+  function liveEl() {
+    var doc = root.document; if (!doc || !doc.body || typeof doc.getElementById !== 'function') return null;
+    var el = doc.getElementById('ft-live'); if (!el) { el = doc.createElement('div'); el.id = 'ft-live'; el.className = 'vh'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); doc.body.appendChild(el); }   // hors de #app : jamais recréée
+    return el;
+  }
+  function afterDraw(title) {
+    var doc = root.document; if (!doc || typeof doc.querySelector !== 'function') return;
+    var t = title || S.docTitle; if (t) doc.title = t;
+    if (S.focusAfter) { var el = doc.querySelector(S.focusAfter); S.focusAfter = null; if (el) { try { el.focus({ preventScroll: el.id === 'ft-h1' ? false : true }); } catch (x) { el.focus(); } } }
+    if (S.announce && S.L && S.page) { var lv = liveEl(), id = S.announce; S.announce = null; if (lv) { lv.textContent = ''; setTimeout(function () { lv.textContent = fill(lbl(S.L, 'nav.tab_shown'), [lbl(S.L, 'nav.t.' + S.page.group + '.' + id)]); }, 60); } }
+    if (!S.meDone) { var me = doc.querySelector('[data-stat=pts] tr.is-me, [data-stat=w] tr.is-me') || doc.querySelector('tr.is-me'); if (me) { S.meDone = true; if (me.scrollIntoView) me.scrollIntoView({ block: 'center' }); } }   // records ouverts depuis une fiche (?pid=)
+    if (!S.scrolled) {   // barre ouverte (plus de 1500 px) : l'onglet ou le groupe courant est amené dans la barre, une fois par page
+      var sd = doc.getElementById('ft-side'), cur = sd && (sd.querySelector('.ft-side-t[aria-current=page]') || sd.querySelector('.ft-side-g.on'));
+      if (sd && cur && root.getComputedStyle && root.getComputedStyle(sd).position === 'sticky') { S.scrolled = true; var top = cur.offsetTop - sd.clientHeight / 3; if (top > 0) sd.scrollTop = top; }
+      else if (sd) S.scrolled = !!cur;
+    }
+  }
   // ---- évènements : onglets (clic, clavier), « Aller à », retour arrière, sortie de l'application ----
   // menu replié (1500 px et moins) : l'état survit aux dessins (le rendu remplace innerHTML) ; le focus va à l'onglet affiché, puis revient au bouton
   function menuApply(focus) {
     var doc = root.document; if (!doc || typeof doc.querySelector !== 'function') return;
     var b = doc.querySelector('.ft-menu'), sd = doc.getElementById('ft-side'), sc = doc.querySelector('.ft-side-scrim'), v = !!S.menu; if (!b || !sd) return;
     b.setAttribute('aria-expanded', String(v)); sd.classList.toggle('open', v); if (sc) sc.hidden = !v; doc.documentElement.classList.toggle('ft-side-lock', v);
-    if (focus) { if (v) { var cur = sd.querySelector('[aria-current=page]') || sd.querySelector('a'); if (cur) { cur.focus(); if (cur.scrollIntoView) cur.scrollIntoView({ block: 'center' }); } } else b.focus(); }
+    var ct = doc.querySelector('.ft-content'); if (ct) { if (v) ct.setAttribute('inert', ''); else ct.removeAttribute('inert'); }   // menu ouvert : le contenu derrière le voile n'est plus joignable (revue 4g)
+    if (focus) { if (v) { var cur = sd.querySelector('[aria-current=page]') || sd.querySelector('a'); if (cur) { cur.focus(); if (cur.scrollIntoView) cur.scrollIntoView({ block: 'center' }); } } else if (focus !== 'keep') b.focus(); }
   }
   function menu(v) { S.menu = !!v; menuApply(true); }
   // groupe replié ou déplié (bouton du titre) : attributs changés sur place, sans redessiner (le focus reste sur le bouton) ; état enregistré dans ft_nav_fold_v1
@@ -1330,7 +1741,19 @@
     var gn = b.querySelector('.gnm'); if (S.L) b.setAttribute('title', foldTitle(S.L, closed, gn ? gn.textContent : g));
     if (closed) F[g] = true; else delete F[g]; lsSet(FOLD_KEY, JSON.stringify(F));
   }
+  // panneaux de l'en-tête (saison, saisies en attente, connexion ; revue 4g) : non modaux, un seul ouvert ; l'état survit aux dessins (S.pop)
+  function pop(id, keep) {
+    S.pop = id || null; var doc = root.document; if (!doc || typeof doc.querySelectorAll !== 'function') return;
+    [].forEach.call(doc.querySelectorAll('[data-pop]'), function (b) { var on = b.getAttribute('data-pop') === S.pop; b.setAttribute('aria-expanded', String(on)); var p = doc.getElementById(b.getAttribute('aria-controls')); if (p) p.hidden = !on; });
+    if (S.pop && !keep) { var p = doc.getElementById('ft-pop-' + S.pop), f = p && p.querySelector('input,a[href],button'); if (f && S.pop === 'conn') f.focus(); }
+  }
   // bouton Menu, voile, Échap et titres de groupes repliables : sur toutes les pages, accueil compris (index_ui.js l'appelle aussi, avec ses libellés)
+  // « Commencer la saison S+1 » : confirmation, puis live_mount.js (advanceSeason) écrit la nouvelle saison et relit la base
+  function advance(y) {
+    var L = S.L, h = S.hosts[S.pane] || S.hosts.main, ok = root.confirm ? root.confirm(fill(lbl(L, 'nav.season_confirm'), [sl(y)])) : true; if (!ok) return;
+    var run = h && h.advanceSeason ? h.advanceSeason() : Promise.resolve(false);
+    Promise.resolve(run).then(function (done) { S.seasonMsg = { ok: !!done, text: done ? fill(lbl(L, 'nav.season_done'), [sl(y)]) : lbl(L, 'nav.season_fail') }; S.pop = 'season'; if (h && h.draw) h.draw(); else pop('season', true); });
+  }
   var menuWired = false;
   function wireMenu(L) {
     if (L) S.L = L;
@@ -1339,9 +1762,39 @@
       var t = e.target && e.target.closest ? e.target : null; if (!t) return;
       var fb = t.closest('button.ft-side-gb'); if (fb) { e.preventDefault(); toggleFold(fb); return; }
       if (t.closest('.ft-menu')) { e.preventDefault(); menu(doc.querySelector('.ft-menu').getAttribute('aria-expanded') !== 'true'); return; }
+      if (t.closest('[data-menu-close]')) { e.preventDefault(); menu(false); return; }
       if (t.closest('.ft-side-scrim')) menu(false);
+      var sk = t.closest('a[data-skip]'); if (sk) { e.preventDefault(); var m = doc.getElementById('ft-main'); if (m) { m.focus(); if (m.scrollIntoView) m.scrollIntoView({ block: 'start' }); } return; }   // le fragment de l'URL reste l'onglet
+      var pb = t.closest('[data-pop]'); if (pb) { e.preventDefault(); pop(S.pop === pb.getAttribute('data-pop') ? null : pb.getAttribute('data-pop')); return; }
+      var fo = t.closest('.ft-opt[data-pid]'); if (fo) { e.preventDefault(); findOpen([+fo.getAttribute('data-pid'), '', fo.getAttribute('data-grp')]); return; }
+      if (!t.closest('.ft-find')) findClose(doc.getElementById('ft-find'));
+      var sa = t.closest('[data-season-advance]'); if (sa) { e.preventDefault(); advance(+sa.getAttribute('data-season-advance')); return; }
+      var sbk = t.closest('[data-season-back]'); if (sbk) { e.preventDefault(); var h = S.hosts[S.pane], ap = h && h.app(); if (ap && ap.setSeason) { ap.setSeason(+sbk.getAttribute('data-season-back')); h.draw('#ft-h1'); } return; }
+      if (S.pop && !t.closest('.ft-panel') && !t.closest('.ft-find')) pop(null, true);   // clic ailleurs : le panneau se ferme
     });
-    on(doc, 'keydown', function (e) { if (e.key === 'Escape' && doc.querySelector('.ft-menu[aria-expanded=true]')) { e.preventDefault(); menu(false); } });
+    on(doc, 'input', function (e) { if (e.target && e.target.id === 'ft-find') findDraw(e.target); });
+    on(doc, 'focusin', function (e) { if (e.target && e.target.id === 'ft-find' && e.target.value) findDraw(e.target); });
+    on(doc, 'keydown', function (e) {
+      var tg = e.target || {}, typing = tg.matches && tg.matches('input,select,textarea,[contenteditable=true],[contenteditable=""]');
+      // « / » : va au champ Trouver un joueur, sauf pendant une saisie
+      if (e.key === '/' && !typing && !e.ctrlKey && !e.metaKey && !e.altKey) { var f = doc.getElementById('ft-find'); if (f) { e.preventDefault(); f.focus(); f.select(); } return; }
+      if (tg.id !== 'ft-find') return;
+      var bx = doc.getElementById('ft-find-list');
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (bx.hidden) findDraw(tg); if (SUG.length) findAct(tg, (ACT + (e.key === 'ArrowDown' ? 1 : SUG.length - 1)) % SUG.length); return; }
+      if (e.key === 'Enter') { e.preventDefault(); if (ACT >= 0 && SUG[ACT]) findOpen(SUG[ACT]); return; }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (!bx.hidden) findClose(tg); else if (tg.value) { tg.value = ''; S.findQ = ''; } else tg.blur(); if (e.stopImmediatePropagation) e.stopImmediatePropagation(); }
+    }, true);
+    on(doc, 'keydown', function (e) {
+      if (e.key === 'Escape' && S.pop) { e.preventDefault(); var id = S.pop; pop(null, true); var b = doc.querySelector('[data-pop="' + id + '"]'); if (b) b.focus(); return; }
+      if (e.key === 'Escape' && doc.querySelector('.ft-menu[aria-expanded=true]')) { e.preventDefault(); menu(false); return; }
+      // menu ouvert (1500 px et moins) : Tab reste dans la barre (le contenu est inerte)
+      if (e.key === 'Tab' && S.menu) {
+        var sd = doc.getElementById('ft-side'); if (!sd) return;
+        var f = [].slice.call(sd.querySelectorAll('a[href],button:not([disabled]),[tabindex="0"]')).filter(function (x) { return !x.closest('[hidden]') && x.offsetParent !== null; });
+        if (!f.length) return; var i = f.indexOf(doc.activeElement);
+        if (e.shiftKey && (i <= 0)) { e.preventDefault(); f[f.length - 1].focus(); } else if (!e.shiftKey && (i < 0 || i === f.length - 1)) { e.preventDefault(); f[0].focus(); }
+      }
+    });
   }
   var wired = false;
   function wire() {
@@ -1352,8 +1805,10 @@
       if (b) {
         var x = NAV.tab(S.page.group, b.getAttribute('data-navtab')), own = x && !x.soon && b.tagName === 'BUTTON' && b.hasAttribute('data-' + attr());   // un lien de la barre verticale : la coquille change l'onglet elle-même
         if (!x) return; if (!own) { e.preventDefault(); e.stopPropagation(); }
-        S.menu = false; go(x.id, true, own);
-        if (e.detail === 0) setTimeout(function () { var el = doc.querySelector('#ft-side [data-navtab="' + x.id + '"]'); if (el) el.focus(); }, 0);   // activé au clavier : le focus reste sur l'onglet après le dessin
+        var inRow = !!b.closest('.ft-tabs'), wasMenu = S.menu; S.menu = false; go(x.id, true, own);
+        // après le dessin (revue 4g) : depuis la rangée d'onglets, le focus reste sur l'onglet ; sinon il va au titre de la page (Tab mène au contenu)
+        S.focusAfter = inRow ? '.ft-tabs [data-navtab="' + x.id + '"]' : '#ft-h1'; if (wasMenu) menuApply('keep');
+        setTimeout(afterDraw, 0);
         return;
       }
       var gt = t.closest('[data-go-tab]'); if (gt) { e.preventDefault(); e.stopPropagation(); go(gt.getAttribute('data-go-tab'), true, false); return; }
@@ -1365,14 +1820,22 @@
       var sp = e.target && e.target.closest ? e.target.closest('span.ft-side-t[data-navtab]') : null; if (!sp) return;
       e.preventDefault(); sp.click();
     });
-    on(root, 'hashchange', function () { var h = hashTab(); if (h && h !== S.tab && NAV.tab(S.page.group, h)) go(h, false, false); else if (h && h === S.tab) redraw(); });   // même onglet, autre sous-vue (#standings ↔ #standings/history)
+    on(root, 'hashchange', function () { var h = hashTab(); if (h && h !== S.tab && NAV.tab(S.page.group, h)) { S.focusAfter = '#ft-h1'; go(h, false, false); setTimeout(afterDraw, 0); } else if (h && h === S.tab) redraw(); });
+    // rangée d'onglets : ← → Début Fin déplacent le focus (un seul arrêt de tabulation) ; Entrée ou Espace sur un onglet « À venir »
+    on(doc, 'keydown', function (e) {
+      var a = e.target && e.target.closest ? e.target.closest('.ft-tabs .ft-tab') : null; if (!a) return;
+      var l = [].slice.call(doc.querySelectorAll('.ft-tabs .ft-tab')), i = l.indexOf(a), j = -1;
+      if (e.key === 'ArrowRight') j = (i + 1) % l.length; else if (e.key === 'ArrowLeft') j = (i - 1 + l.length) % l.length; else if (e.key === 'Home') j = 0; else if (e.key === 'End') j = l.length - 1;
+      else if ((e.key === 'Enter' || e.key === ' ') && a.tagName === 'SPAN') { e.preventDefault(); a.click(); return; }
+      if (j < 0) return; e.preventDefault(); l.forEach(function (x, k) { x.setAttribute('tabindex', k === j ? '0' : '-1'); }); l[j].focus();
+    });   // même onglet, autre sous-vue (#standings ↔ #standings/history)
     // saisies non envoyées : avertissement en quittant l'application (pas en passant d'un groupe à l'autre : elles restent dans ce navigateur)
     on(root, 'beforeunload', function (e) { if (S.leaving || !(pendNow().total > 0)) return; e.preventDefault(); e.returnValue = ''; return ''; });
     // le compteur suit les saisies faites dans une autre fenêtre
     on(root, 'storage', function (e) { if (e.key && /^ft_(entries|events|pre|results|honors|draft)_v1/.test(e.key)) redraw(); });
   }
 
-  var api = { init: init, mount: mount, addHost: addHost, applyTo: applyTo, decorate: decorate, go: go, hashSub: hashSub, state: function () { return S; }, page: P,
+  var api = { barExtra: barExtra, setPlayers: setPlayers, cardHref: cardHref, seasonPop: seasonPop, findBox: findBox, warnSeason: warnSeason, sl: sl, seasonNow: seasonNow, afterDraw: afterDraw, pop: pop, tabRow: tabRow, skipLink: skipLink, pendItems: pendItems, panel: panel, popAttrs: popAttrs, search: search, init: init, mount: mount, addHost: addHost, applyTo: applyTo, decorate: decorate, go: go, hashSub: hashSub, state: function () { return S; }, page: P,
               side: side, foldState: foldState, FOLD_KEY: FOLD_KEY, pageTitle: pageTitle, wireMenu: wireMenu, menuButton: menuButton, menuApply: menuApply, TAB_IC: TAB_IC, icon: icon, soonMain: soonMain, pendBadge: pendBadge, footer: footer, IC: IC, esc: esc, fill: fill };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTSHELL = api;
   if (typeof window !== 'undefined' && root.FT_PAGE && root.document) init(root.FT_PAGE);
@@ -1452,11 +1915,12 @@
     function chosenTheme() { var s = null; try { s = store.get('ft_theme'); } catch (e) { /* ignore */ } return s === 'dark' || s === 'light' ? s : null; }
     function effectiveTheme() { return chosenTheme() || (systemDark() ? 'dark' : 'light'); }
     function applyTheme() { try { var el = root.document && root.document.documentElement, c = chosenTheme(); if (el && el.setAttribute && c) el.setAttribute('data-theme', c); } catch (e) { /* ignore */ } }
-    var THEME_FALLBACK = { light: { fr: 'Clair', en: 'Light' }, dark: { fr: 'Sombre', en: 'Dark' }, title: { fr: 'Affichage', en: 'Display' } };
-    function TT(key, fb) { var r = T(key); return r === key ? THEME_FALLBACK[fb][app ? app.state.lang : ui.lang] || THEME_FALLBACK[fb].fr : r; }
+    var THEME_FALLBACK = { light: { fr: 'Passer à l\'affichage clair', en: 'Switch to light display' }, dark: { fr: 'Passer à l\'affichage sombre', en: 'Switch to dark display' } };
+    function TT(key, fb) { var r = LBL(key); return r === key ? THEME_FALLBACK[fb][app ? app.state.lang : ui.lang] || THEME_FALLBACK[fb].fr : r; }
+    // affichage : un seul bouton (lune : passer au sombre ; soleil : passer au clair), revue 4g du 2026-12-05 (remplace la bascule Clair / Sombre)
     function themeSegHTML() {
-      var cur = effectiveTheme();
-      return '<div class="seg" role="group" data-themeseg="1" aria-label="' + esc(TT('ui.theme', 'title')) + '"><button data-theme-set="light" aria-pressed="' + (cur === 'light') + '">' + esc(TT('ui.theme_light', 'light')) + '</button><button data-theme-set="dark" aria-pressed="' + (cur === 'dark') + '">' + esc(TT('ui.theme_dark', 'dark')) + '</button></div>';
+      var to = effectiveTheme() === 'dark' ? 'light' : 'dark', lb = TT('nav.theme_to_' + to, to), I = root.FTSHELL;
+      return '<button type="button" class="ft-hb ft-theme" data-theme-set="' + to + '" aria-label="' + esc(lb) + '" title="' + esc(lb) + '">' + (I ? I.icon(to === 'dark' ? 'moon' : 'sun') : esc(lb)) + '</button>';
     }
     // Logo officiel de l'équipe (réseau de distribution de la LNH) à la place du carré ; si l'image ne charge pas, le carré revient
     function crestHTML(code) {
@@ -1472,14 +1936,39 @@
       var labs = (ui.dataNow && ui.dataNow.labels) || DATA0.labels || {}, e = labs[key], lg = app ? app.state.lang : ui.lang; if (!e) return key;
       var v = e[lg] || e.fr || e.en; return v ? (short && v[1] ? v[1] : v[0]) : key;
     }
+    // formulaire de connexion (revue 4g) : étiquettes visibles, vrai <form> (Entrée envoie), message d'erreur annoncé
+    function loginForm(html) {
+      return html.replace(/<div class="acts left">(<input id="sb-email"[\s\S]*?)<\/div>/, function (m, inner) {
+        inner = inner.replace(/<input id="(sb-email|sb-pw)"([^>]*?) placeholder="([^"]*)"([^>]*)>/g, function (x, id, a, ph, b) { return '<label class="fld">' + ph + '<input id="' + id + '"' + a + b + (id === 'sb-email' ? ' spellcheck="false"' : '') + '></label>'; });
+        return '<form class="acts left sb-form" data-sb-form="1">' + inner.replace(/<button class="btn" data-sb="login"/, '<button type="submit" class="btn primary" data-sb="login"') + '</form>';
+      }).replace(/<p class="bad">/g, '<p class="bad" role="alert">');
+    }
+    // connexion compacte dans l'en-tête (revue 4g, constat 11) : le panneau Supabase quitte le haut de la page quand il n'a rien d'urgent à montrer
+    // (non connecté, ou page de consultation) ; il reste dans la page s'il porte une erreur ou le bouton Envoyer d'une page de saisie
+    function connHeader(html) {
+      var m = /<section class="card sb">([\s\S]*?)<\/section>/.exec(html), I = root.FTSHELL; if (!m || !I || !SH) return html;
+      var card = m[1], signed = /data-sb="logout"/.test(card), push = /data-sb="push"/.test(card), bad = /<p class="bad"/.test(card);
+      if (bad || (signed && push)) return html;
+      var open = SH.state().pop === 'conn', lab = LBL(signed ? 'nav.conn_on' : 'nav.conn_off'), body = '<p class="ft-panel-h">' + esc(LBL('nav.conn_pop')) + '</p>' + card.replace(/<h3>[\s\S]*?<\/h3>/, '');
+      var btn = '<div class="ft-pop ft-pop-conn"><button type="button" class="ft-hb ft-conn"' + I.popAttrs('conn', open) + '>' + I.icon(signed ? 'user' : 'userOff') + '<span class="st">' + esc(lab) + '</span>' +
+        (signed ? '' : '<span class="sep" aria-hidden="true">·</span><span>' + esc(LBL('sb.login')) + '</span>') + '</button>' + I.panel('conn', LBL('nav.conn_pop'), body, open) + '</div>';
+      html = html.replace(m[0], '');
+      return html.replace(/(<div class="ctl">(?:<div class="ft-pop ft-pop-pend"[\s\S]*?<\/div><\/div>)?)/, function (x) { return x + btn; });
+    }
+    // boutons de langue : nom complet et langue du nom pour les lecteurs d'écran ; groupe nommé
+    function langButtons(html) {
+      return html.replace(/<button data-(u?)lang="(fr|en)"/g, function (m, u, lg) { return '<button data-' + u + 'lang="' + lg + '" lang="' + lg + '" aria-label="' + esc(LBL('nav.lang_' + lg)) + '"'; })
+        .replace(/<div class="seg" role="group">(<button data-u?lang=)/g, '<div class="seg" role="group" aria-label="' + esc(LBL('ui.language')) + '">$1');
+    }
     function decorate(html) {
       var seg = themeSegHTML();
       html = html.replace(/<button data-u?lang="en"[^>]*>EN<\/button><\/div>/, function (m) { return m + seg; });
+      html = langButtons(loginForm(html));
       html = html.replace(/<section class="card sb">[\s\S]*?<\/section>/, function (sec) { return sec.replace(/<p class="([^"]*)">([^<]*)<\/p>/g, '<p class="$1" title="$2">$2</p>'); });   // texte du panneau complet en infobulle quand il est tronqué
       var hi = html.indexOf('</header>');     // sélecteurs placés dans la page (onglets) : version « pilule » lisible sur le fond de la page
       if (hi >= 0) html = html.slice(0, hi) + html.slice(hi).replace(/class="seg((?: [^"]*)?)"/g, function (m, rest) { return /(^| )page( |$)/.test(rest) ? m : 'class="seg' + rest + ' page"'; });
       html = html.replace(/<a class="navlink" href="[^"]*">[^<]*<\/a>/g, '');                       // anciens liens soulignés : remplacés par la navigation commune
-      if (SH) html = SH.decorate(html, { L: LBL, pane: PANE, app: app, fid: client.franchiseId() });
+      if (SH) html = connHeader(SH.decorate(html, { L: LBL, pane: PANE, app: app, fid: client.franchiseId(), season: ui.season, signed: client.signedIn() }));
       return ui.team ? html.replace(/<span class="crest"><\/span>/g, function () { return crestHTML(ui.team); }) : html;
     }
     // Couleurs de l'équipe : --base1, --base2 et la couleur du texte posé dessus (--on-base1 ; --on-c1-dark pour --c1 éclairci du thème sombre).
@@ -1521,6 +2010,15 @@
         (ui.busy ? '<p class="muted">' + esc(T('sb.loading', [ui.progress])) + '</p>' : '<div class="acts left"><input id="sb-email" type="email" placeholder="' + esc(T('sb.email')) + '" autocomplete="username"><input id="sb-pw" type="password" placeholder="' + esc(T('sb.password')) + '" autocomplete="current-password"><button class="btn" data-sb="login">' + esc(T('sb.login')) + '</button></div>') +
         (ui.error ? '<p class="bad">' + esc(ui.error) + '</p>' : '') + '</section></main>';
     }
+    // sélecteur stable de l'élément qui a le focus dans la page (id, ou attribut data-* d'un bouton de la coquille) ; rien si le focus est ailleurs
+    function focusSel() {
+      var a = document.activeElement; if (!a || a === document.body || !rootEl.contains(a)) return null;
+      if (a.id) return '#' + a.id;
+      var k = ['data-lang', 'data-ulang', 'data-theme-set', 'data-pop', 'data-sb', 'data-navtab'];
+      for (var i = 0; i < k.length; i++) if (a.hasAttribute(k[i])) return (a.closest('.ft-tabs') ? '.ft-tabs ' : a.closest('#ft-side') ? '#ft-side ' : '') + '[' + k[i] + '="' + a.getAttribute(k[i]) + '"]';
+      if (a.classList && a.classList.contains('ft-theme')) return '.ft-theme';
+      return null;
+    }
     function draw(sel) {
       // aperçu d'une page qui n'a pas encore de franchise (écran « Franchise ») : couleurs et logo de l'équipe choisie, sans rien mémoriser
       if (app && typeof app.preview === 'function') {
@@ -1528,8 +2026,10 @@
         if (pv) { if (!ui.pv) ui.base = { team: ui.team, logo: ui.logo, data: ui.dataNow }; theme({ franchise: { colors: pv.colors } }, true); ui.team = pv.team; ui.logo = pv.logo || ''; ui.pv = true; }
         else if (ui.pv && ui.base) { theme(ui.base.data, true); ui.team = ui.base.team; ui.logo = ui.base.logo; ui.pv = false; }
       }
+      var auto = !sel; if (auto) sel = focusSel();      // revue 4g : le focus ne tombe plus sur <body> après un dessin (langue, connexion, retour arrière)
       persistLang(); document.documentElement.lang = app ? app.state.lang : ui.lang; rootEl.innerHTML = decorate(app ? app.view() : loginHTML());
-      if (sel) { var el = rootEl.querySelector(sel); if (el) { el.focus(); if (el.select) el.select(); } }
+      if (sel) { var el = rootEl.querySelector(sel); if (el && document.activeElement !== el) { el.focus(); if (!auto && el.select) el.select(); } }
+      if (SH) SH.afterDraw();
     }
     // ---- franchise active (ft_franchise) : choisie dans la page Franchise, mémorisée ; aucune lecture sans elle ----
     // saisies en attente : une clé par franchise (ft_entries_v1_f12…). Les anciennes clés sans franchise vont à Montréal.
@@ -1583,6 +2083,8 @@
       app.sync.msg = fmt(msgKey, params); app.sync.level = level || 'ok'; app.sync.busy = false;
       var fav = (FTLIVE.activeFranchise(R) || {}).ui_locale;
       if (!hasStoredLang && LANGS.indexOf(fav) >= 0) { ui.lang = fav; app.state.lang = fav; ui.last = fav; }
+      var FS = root.FTSEASON, sv = FS ? FS.save(store, client.franchiseId(), R) : null;   // résumé de la saison et index des joueurs (accueil, en-tête ; revue 4g)
+      if (sv) { ui.season = sv.sum.season; if (SH && SH.setPlayers && sv.players) SH.setPlayers(sv.players); }
       ui.busy = false; var dR = pspan('rendu'); draw(); dR();
     }
     function fmt(key, params) { var x = app.t(key); (params || []).forEach(function (p, i) { x = x.replace('{' + i + '}', p); }); return x; }
@@ -1635,6 +2137,14 @@
       }
     }
     // après un envoi : les triggers ont changé la version des tables touchées ; seules celles-ci sont relues, le cache suit
+    // « Commencer la saison S+1 » (revue 4g) : une ligne de franchise, filtrée sur l'ancienne saison (deux onglets ouverts : un seul passage)
+    async function advanceSeason() {
+      var fid = client.franchiseId(), S = ui.season; if (fid == null || S == null || !client.signedIn()) return false;
+      var d0 = ((FTLIVE.activeFranchise(RAW || {}) || {}).current_game_date) || '', d1 = (S + 1) + '-07-01';
+      try { await client.patch('franchise', 'id=eq.' + fid + '&current_season_start_year=eq.' + S, { current_season_start_year: S + 1, current_game_date: d0 > d1 ? d0 : d1 }); await afterPush(); }
+      catch (e) { return false; }
+      return ui.season === S + 1;
+    }
     async function afterPush() {
       var fid = client.franchiseId(); if (fid == null || !RAW) return;
       try { await refresh(fid, await versions(fid), pageName() + ' (après envoi)'); } catch (e) { /* l'envoi a réussi : le prochain chargement relira la base */ }
@@ -1643,7 +2153,7 @@
     rootEl.addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('button') : null; if (!b) return;
       if (b.dataset.ulang) { ui.lang = b.dataset.ulang; draw(); return; }
-      if (b.dataset.themeSet) { try { store.set('ft_theme', b.dataset.themeSet); } catch (e2) { /* ignore */ } applyTheme(); rootEl.querySelectorAll('[data-theme-set]').forEach(function (x) { x.setAttribute('aria-pressed', String(x.dataset.themeSet === b.dataset.themeSet)); }); return; }
+      if (b.dataset.themeSet) { try { store.set('ft_theme', b.dataset.themeSet); } catch (e2) { /* ignore */ } applyTheme(); draw('.ft-theme'); return; }
       var act = b.dataset.sb; if (!act) return;
       if (act === 'login') {
         ui.t0 = perfNow(); var em = document.getElementById('sb-email').value.trim(), pw = document.getElementById('sb-pw').value; ui.busy = true; ui.error = ''; if (app) app.sync.busy = true; draw();
@@ -1653,8 +2163,10 @@
       } else if (act === 'pull') { loadLive(true); }
       else if (act === 'push' && app) { app.sync.busy = true; draw(); app.doPush(client).then(function (okPush) { draw(); if (okPush !== false) return afterPush(); }); }
     }, true);
+    // Entrée dans le formulaire de connexion : même action que le bouton (revue 4g)
+    rootEl.addEventListener('submit', function (e) { var f = e.target; if (!f || !f.hasAttribute || !f.hasAttribute('data-sb-form')) return; e.preventDefault(); var b = f.querySelector('[data-sb="login"]'); if (b) b.click(); }, true);
     var api = {
-      app: function () { return app; }, draw: draw, client: client, reload: loadLive, afterPush: afterPush, setActiveFranchise: setActiveFranchise, franchises: function () { return ui.franchises || []; },
+      app: function () { return app; }, draw: draw, client: client, reload: loadLive, afterPush: afterPush, advanceSeason: advanceSeason, setActiveFranchise: setActiveFranchise, franchises: function () { return ui.franchises || []; },
       start: function () {
         var sf = client.storedFranchise(); if (sf != null) splitLegacy([{ id: sf }]);     // avant la construction de l'application (qui lit ses saisies)
         applyTheme(); theme(DATA0); if (!DATA0.__lite) { var dB = pspan('construction (intégrée)'); build(DATA0); dB(); }

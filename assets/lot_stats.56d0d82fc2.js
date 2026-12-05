@@ -894,6 +894,7 @@
       });
     }
     // ---- barre d'état : toujours visible, dernier enfant de <main> ; la zone d'annonce (aria-live) n'est jamais recréée ----
+    function SHX() { return typeof window !== 'undefined' && window.FT_PAGE ? window.FTSHELL : null; }   // coquille : saisies ailleurs et étape suivante (revue 4g)
     function refreshBar() {
       if (!doc.createElement || !rootEl.querySelector) return;
       var a = app(), main = rootEl.querySelector('main');
@@ -912,7 +913,7 @@
       var html = (ok ? '' : '<p class="gbar-err" role="alert">' + IC.disk + '<span><b>' + esc(t('ui.storage_error')) + '</b></span><button type="button" class="btn" data-act="json">' + esc(t('entry.export_json')) + '</button></p>') +
         '<span class="gbar-pend" data-n="' + n + '">' + pend + '</span>' + (n && ok ? '<span class="gbar-saved">' + esc(t('entry.saved')) + '</span>' : '') +
         '<span class="gbar-al' + (al ? ' bad' : '') + '">' + (al ? IC.warn + al + ' ' + esc(t(al === 1 ? 'entry.alerts_one' : 'entry.alerts')) : IC.ok + esc(t('entry.no_alerts'))) + '</span>' +
-        '<span id="gbar-live-slot"></span><span class="gbar-key"><kbd>Ctrl</kbd>+<kbd>Z</kbd> ' + esc(t('entry.undo_short')) + '</span>' + fix;
+        (SHX() && SHX().barExtra ? SHX().barExtra() : '') + '<span id="gbar-live-slot"></span><span class="gbar-key"><kbd>Ctrl</kbd>+<kbd>Z</kbd> ' + esc(t('entry.undo_short')) + '</span>' + fix;
       bar.setAttribute('data-state', ok ? 'ok' : 'err'); bar.setAttribute('aria-label', t('entry.status_region'));
       if (bar.dataset.html !== html) { bar.innerHTML = html; bar.dataset.html = html; var slot = bar.querySelector('#gbar-live-slot'); slot.parentNode.replaceChild(liveEl, slot); }
       liveEl.className = 'gbar-live' + (live.bad ? ' bad' : '');
@@ -956,7 +957,7 @@
     if (!entries.removed) entries.removed = { sk: {}, gk: {} };
     if (!entries.order) entries.order = { sk: {}, gk: {} };
     var TEAMS = {}; (DATA.teams || []).forEach(function (tm) { TEAMS[tm.en] = tm; });
-    var state = { lang: 'fr', tab: 'sk', mode: 0, season: DATA.franchise.current + 1, msg: '' };
+    var state = { lang: 'fr', tab: 'sk', mode: 0, season: DATA.franchise.current, msg: '' };
 
     function t(key, short) { var e = DATA.labels[key]; if (!e) return key; var v = e[state.lang] || e.en || [key, key]; return short && v[1] ? v[1] : v[0]; }
     function fmt(k, p) { var s = t(k); (p || []).forEach(function (x, i) { s = s.replace('{' + i + '}', x); }); return s; }
@@ -1150,6 +1151,12 @@
       }
       return h + '<th></th></tr>';
     }
+    // icône Fiche après le nom (revue 4g) : hors de la tabulation (Tab va de case en case) ; au clavier, « / » trouve le joueur
+    function cardIcon(tab, pid, name) {
+      var SH = typeof window !== 'undefined' && window.FT_PAGE ? window.FTSHELL : null; if (!SH || tab === 'tm') return '';
+      var lb = esc(t('nav.open_card').replace('{0}', name));
+      return '<a class="ft-card" data-pid="' + pid + '" href="' + esc(SH.cardHref(pid, tab === 'gk' ? 'G' : 'F')) + '" tabindex="-1" aria-label="' + lb + '" title="' + lb + '">' + SH.icon('card') + '</a>';
+    }
     function gridHTML() {
       var tab = state.tab, po = state.mode === 1, lay = E.layout(tab, po), DN = E.DER[tab], body = '', alertsTotal = extraAlerts();
       var rowsN = tab === 'tm' ? 1 : pids().length;
@@ -1160,7 +1167,7 @@
         var pos = tab === 'sk' ? ' <span class="muted">' + esc(t('pc.' + skMap[pids()[r]].pos) === 'pc.' + skMap[pids()[r]].pos ? skMap[pids()[r]].pos : t('pc.' + skMap[pids()[r]].pos)) + '</span>' : '';
         var rm = tab === 'tm' ? '' : '<button type="button" class="rm" data-rm="' + r + '" title="' + esc(t('entry.remove_player')) + '" aria-label="' + esc(t('entry.remove_player') + ' : ' + plain) + '">×</button>';
         var dh = tab === 'tm' ? '' : '<span class="dh" draggable="true" data-drag="' + r + '" title="' + esc(t('entry.drag_hint')) + '" aria-label="' + esc(t('entry.drag_hint') + ' : ' + plain) + '">⠿</span>';
-        body += '<tr data-row="' + r + '"><th class="pl"><div class="plin">' + dh + '<span class="nm">' + esc(plain) + pos + '</span>' + rm + '</div></th>' +
+        body += '<tr data-row="' + r + '"><th class="pl"><div class="plin">' + dh + '<span class="nm">' + esc(plain) + pos + '</span>' + (tab === 'tm' ? '' : cardIcon(tab, pids()[r], plain)) + rm + '</div></th>' +
           lay.map(function (c) {
             if (c.charAt(0) === '@') { var di = DN.indexOf(c.slice(1)); return '<td class="num d" data-d="' + di + '">' + esc(info.derived[di]) + '</td>'; }
             return inputCell(r, c, v[c], info.alerts);
@@ -1338,7 +1345,7 @@
     }
     function jsonExport() { return JSON.stringify({ version: 1, exported_season_filter: null, entries: entries }, null, 1); }
 
-    return { doLogin: doLogin, doLogout: doLogout, doPull: doPull, doPush: doPush, sync: sync, pushPayload: pushPayload, selectQuery: selectQuery, applyPulled: applyPulled, setPlayers: setPlayers, state: state, entries: function () { return entries; }, view: view, t: t, setCell: setCell, applyPaste: applyPaste, addPlayer: addPlayer, addable: addable, underContract: underContract, moveRow: moveRow, resetOrder: resetOrder, hasOrder: hasOrder, reset: reset, rowInfo: rowInfo, totalsHTML: totalsHTML,
+    return { season: function () { return state.season; }, setSeason: function (y) { state.season = y; }, doLogin: doLogin, doLogout: doLogout, doPull: doPull, doPush: doPush, sync: sync, pushPayload: pushPayload, selectQuery: selectQuery, applyPulled: applyPulled, setPlayers: setPlayers, state: state, entries: function () { return entries; }, view: view, t: t, setCell: setCell, applyPaste: applyPaste, addPlayer: addPlayer, addable: addable, underContract: underContract, moveRow: moveRow, resetOrder: resetOrder, hasOrder: hasOrder, reset: reset, rowInfo: rowInfo, totalsHTML: totalsHTML,
              pids: pids, startOa: startOa, alertCount: alertCount, removePlayer: removePlayer, restoreRemoved: restoreRemoved, needsConfirmRemove: needsConfirmRemove, removedCount: removedCount, pidName: pidName, gpCheck: gpCheck, helpHTML: helpHTML, fmt: fmt, csvRows: csvRows, jsonExport: jsonExport, countEntries: countEntries, storageOk: storageOk, refusal: refusal, snapshot: snapshot, restore: restore, value: value, cols: cols, alertsText: alertsText, derivedHeads: derivedHeads, seasonLabel: seasonLabel };
   }
 

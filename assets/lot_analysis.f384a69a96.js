@@ -1634,6 +1634,11 @@
       });
       return h + '</ol></div></div>';
     }
+    // « Corriger dans Effectif › Transactions » (revue 4g) : ouvre la saison de la transaction (events_ui.js, ?tr=<id>)
+    function fixLink(tr) {
+      var SH = root.FTSHELL, q = SH && SH.search && root.location ? SH.search(root.location.search || '') : '';
+      return '<a class="ft-xlink" data-to="roster.trades" href="roster.html' + (q ? q + '&' : '?') + 'tr=' + tr.id + '#trades">' + esc(t('nav.fix_in', [t('nav.g.roster') + ' › ' + t('nav.t.roster.trades')])) + (SH ? SH.icon('go') : '') + '</a>';
+    }
     function cardHref(a) { return 'cards.html?pid=' + a.pid + '#' + (a.grp === 'G' || a.pos === 'G' ? 'goalie' : 'player'); }
     function ownedHref(a) { return 'draft.html?pick=' + encodeURIComponent(pickKey(a)) + '#owned'; }
     function rankTxt(basis, overall) { return overall == null ? '' : t(basis === 'recorded' || basis === 'exact' ? 'ah.tr.pick_rank' : basis === 'middle' ? 'ah.tr.pick_mid' : 'ah.tr.pick_proj', [ordL(overall)]); }
@@ -1716,7 +1721,7 @@
       var X = TX(), i = list.indexOf(tr), older = list[i + 1], newer = list[i - 1], C = X.cap(tr), pay = C.net(tr.season) || 0, val = X.pickValue(tr, 'in') - X.pickValue(tr, 'out');
       var allOpen = tr.assets.every(function (a) { return S.open[a.aid]; });
       return '<article class="ah-td" aria-labelledby="h-td" data-trade="' + tr.id + '"><div class="ah-td-head"><h2 class="ah-td-no" id="h-td"><span>' + esc(t('ah.tr.no')) + '</span><b>' + tr.no + '</b></h2>' +
-        '<div class="ah-td-meta"><span>' + esc(t('ah.tr.date_season', [dlong(tr.on), sl(tr.season)])) + '</span></div>' +
+        '<div class="ah-td-meta"><span>' + esc(t('ah.tr.date_season', [dlong(tr.on), sl(tr.season)])) + '</span>' + fixLink(tr) + '</div>' +
         '<div class="ah-td-nav"><button type="button" class="btn" data-ctl="paths" data-v="' + (allOpen ? 'close' : 'open') + '">' + esc(t(allOpen ? 'ah.tr.paths_close' : 'ah.tr.paths_open')) + '</button><span class="sp"></span>' +
         '<button type="button" class="btn" data-ctl="trnav" data-v="older"' + (older ? '' : ' aria-disabled="true"') + '>' + esc(t('ah.tr.prev')) + '</button><button type="button" class="btn" data-ctl="trnav" data-v="newer"' + (newer ? '' : ' aria-disabled="true"') + '>' + esc(t('ah.tr.next')) + '</button></div></div>' +
         '<div class="ah-sum">' + teamBlock(tr, true, pay, val) + teamBlock(tr, false, -pay, -val) + '</div>' + capTable(tr) + '</article>';
