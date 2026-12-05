@@ -2079,8 +2079,11 @@
   function logoURL(code) { return FTLOGO.url(code); }
   function moneyText(v, lang) { return v === '' || v == null || isNaN(v) ? '' : String(Math.round(+v)).replace(/\B(?=(\d{3})+(?!\d))/g, lang === 'en' ? ',' : '\u00a0'); }   // milliers : 8,500,000 (EN) / 8 500 000 (FR)
   var CUR_ROWS = [], CUR_H = null;   // lignes affichées (pour les cellules calculées qui dépendent d'autres lignes)
-  var TEAM_LOGOS = {};   // logos des équipes personnalisées (image intégrée), par code
-  function logoHTML(code) { if (TEAM_LOGOS[code]) return '<img class="tlogo" src="' + TEAM_LOGOS[code] + '" alt="">'; var u = FTLOGO.url(code); return u ? '<img class="tlogo" src="' + u + '" alt="" loading="lazy" onerror="this.style.visibility=\'hidden\'">' : ''; }
+  // pastille de logo des grilles (Séries, bandeau du champion, colonnes de logo…) : FTLOGO.chip, repli sur le disque aux couleurs de l'équipe
+  // (constat n° 1 de la revue de design, 2026-12-05). TEAM_INFO : logo personnalisé et couleurs par code, rempli par makeGridApp ;
+  // ton équipe prend les couleurs de la franchise (--base1, --base2), comme events/events_ui.js (teamLogo) ; équipe inconnue : disque neutre.
+  var TEAM_INFO = {};
+  function logoHTML(code) { if (!code) return ''; var x = TEAM_INFO[code] || {}; return FTLOGO.url(code, x.logo) ? FTLOGO.chip(code, { c1: x.c1, c2: x.c2, custom: x.logo, esc: esc, noCode: true, cls: 'tlogo' }) : ''; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
   function makeGridApp(DATA, CFG, store) {
@@ -2090,7 +2093,8 @@
     var TEAMS = {}; DATA.teams.forEach(function (tm) { TEAMS[tm.code] = tm; TEAMS[tm.en] = tm; });
     var byName = {}; DATA.players.forEach(function (p) { byName[p.name.toLowerCase()] = p; });
     var byId = {}; DATA.players.forEach(function (p) { byId[p.id] = p; });
-    var teamIdx = IMP ? IMP.buildTeamIndex(DATA.teams) : {}; TEAM_LOGOS = {}; (DATA.teams || []).forEach(function (x) { if (x.logo) TEAM_LOGOS[x.code] = x.logo; });
+    var teamIdx = IMP ? IMP.buildTeamIndex(DATA.teams) : {}; TEAM_INFO = {}; (DATA.teams || []).forEach(function (x) { TEAM_INFO[x.code] = { logo: x.logo, c1: x.c1, c2: x.c2 }; });
+    var FC = DATA.franchise && DATA.franchise.colors; if (FC && FC[0] && DATA.franchise.code) TEAM_INFO[DATA.franchise.code] = { logo: (TEAM_INFO[DATA.franchise.code] || {}).logo, c1: FC[0], c2: FC[1] };
     function teamCode(v) { v = String(v == null ? '' : v).trim(); if (!v) return ''; if (TEAMS[v]) return TEAMS[v].code; return IMP ? (IMP.matchTeam(v, teamIdx) || '') : ''; }
 
     function t(key, short) { var e = DATA.labels[key]; if (!e) return key; var v = e[state.lang] || e.en || [key, key]; return short && v[1] ? v[1] : v[0]; }
