@@ -1,0 +1,40 @@
+main.entry .pick{margin-bottom:var(--sp-3)}   /* largeur : conteneur commun (--wrap, prototype/style.css) */
+.acts{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}
+/* (boutons : composant commun .btn de prototype/style.css) */
+/* Grille de saisie : bordures sur les cellules (pas de border-collapse avec des cellules « sticky ») et hauteur identique pour toutes les cellules d'une ligne.
+   La colonne des noms s'appelle « pl » : le nom « who » est déjà pris par la fiche joueur (affichage flex avec marge) et décalait les lignes. */
+table.grid{font-size:var(--fs-2);border-collapse:separate;border-spacing:0;width:auto;min-width:100%}
+table.grid th,table.grid td{box-sizing:border-box;height:var(--row-h-in);padding:0 4px;border-bottom:1px solid var(--line);vertical-align:middle;line-height:1.2;white-space:nowrap}
+table.grid th.pl{position:sticky;left:0;background:var(--panel);z-index:1;min-width:214px;padding:0 6px 0 4px;text-align:left;font-size:var(--fs-2);font-weight:var(--w-semi);color:var(--fg);border-right:1px solid var(--line-strong)}
+/* nom à gauche : poignée et nom groupés, Fiche et × repoussés à droite */
+.plin{display:flex;align-items:center;justify-content:flex-start;gap:4px}.plin .nm{flex:1 1 auto;white-space:nowrap}.plin .nm .muted{font-weight:var(--w-reg);margin-left:2px}
+/* bouton × : focus = anneau commun (audit E5 : plus d'outline:none) */
+button.rm{font:inherit;font-size:var(--fs-3);line-height:1;width:22px;height:22px;padding:0;border-radius:50%;border:1px solid transparent;background:transparent;color:var(--muted);cursor:pointer}
+button.rm:hover,button.rm:focus-visible{color:var(--st-err-ink);border-color:var(--st-err)}
+table.grid thead th{position:sticky;top:0;background:var(--panel);z-index:2;font-size:var(--fs-1);border-bottom-color:var(--line-strong)}
+table.grid thead th:first-child{left:0;z-index:3}
+table.grid thead tr.cols.has-grp th{top:var(--row-h-in)}
+table.grid th.grp{text-align:center;color:var(--fg);font-weight:700;border-left:1px solid var(--line);border-right:1px solid var(--line)}
+.scroll-top{overflow-x:auto;overflow-y:hidden;height:14px;margin:0 0 2px}.scroll-top>div{height:1px}
+.linkbtn{background:none;border:none;color:var(--ink1);text-decoration:underline;cursor:pointer;font:inherit;padding:0}
+/* Case saisissable : variante A commune (prototype/style.css, « Case de saisie des grilles ») ; ici, la case occupe toute sa colonne */
+td.ci{padding:0}input.cell{display:block;width:100%;min-width:58px;box-sizing:border-box;margin:0;font:inherit;font-size:var(--fs-2);text-align:right;padding:0 10px;color:var(--fg);font-variant-numeric:tabular-nums}
+/* Case calculée en lecture seule (cellRO) : bande --panel-2 et en-tête en italique (règle commune) */
+td.d{padding:0 10px}th.d{color:var(--muted)}
+/* Pastille d'alertes : texte de statut lisible (--st-*-ink sur une teinte légère), plus de blanc sur orange (2,9:1) */
+.badge{display:inline-block;min-width:18px;padding:0 6px;border-radius:9px;border:1px solid var(--st-warn);background:color-mix(in srgb,var(--st-warn) 14%,var(--panel));color:var(--st-warn-ink);font-size:var(--fs-1);font-weight:600;text-align:center}
+.badge.bad{border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 12%,var(--panel));color:var(--st-err-ink)}
+.foot{display:flex;gap:18px;flex-wrap:wrap;padding:10px 4px;font-size:var(--fs-2);border-top:1px solid var(--line);margin-top:6px}.foot .bad{color:var(--st-err-ink);font-weight:600}.foot .ok{color:var(--st-ok-ink);font-weight:600}
+a.navlink{color:var(--on-base1);text-decoration:underline;align-self:center;font-size:var(--fs-2)}
+
+/* Chiffres à droite (titres de colonnes compris, avec la même marge que la case), groupes Domicile / Étranger centrés sur leurs colonnes */
+table.grid thead th.num{text-align:right;padding:0 10px}table.grid td.num,table.grid td.d{text-align:right}table.grid th.grp{text-align:center}
+table.grid thead th:first-child{padding-left:30px}
+table.grid th.num{min-width:58px}
+
+
+/* En-tête de la grille fixe : la liste défile dans son cadre, le titre des colonnes reste visible ; le cadre s'arrête sous l'en-tête de page */
+#scrollmain{position:relative;max-height:calc(100vh - 210px);min-height:260px;overflow:auto;border-top:1px solid var(--line)}
+/* Glisser-déposer des joueurs */
+.dh{cursor:grab;color:var(--muted);font-size:var(--fs-3);line-height:1;padding:0 4px;user-select:none}.dh:active{cursor:grabbing}.dh:hover,.dh:focus-visible{color:var(--ink1)}
+tr.dragging{opacity:.45}tr.drop-before>th,tr.drop-before>td{box-shadow:inset 0 3px 0 var(--ink1)}tr.drop-after>th,tr.drop-after>td{box-shadow:inset 0 -3px 0 var(--ink1)}

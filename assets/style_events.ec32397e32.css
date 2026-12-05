@@ -1,4 +1,4 @@
-main.entry{max-width:1280px}main.entry .pick{margin-bottom:14px}
+main.entry .pick{margin-bottom:var(--sp-3)}   /* largeur : conteneur commun (--wrap, prototype/style.css) */
 .acts{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}
 /* (boutons : composant commun .btn de prototype/style.css) */
 table.grid{font-size:13px}table.grid th,table.grid td{padding:2px 4px}table.grid th.who{position:sticky;left:0;background:var(--panel);z-index:1;min-width:150px;font-size:13px;color:var(--fg)}
@@ -17,15 +17,12 @@ table.ev th{white-space:nowrap}table.ev td.ci{padding:0 2px}
 /* ===================== Grilles du moteur (Début de saison, Saison morte) ===================== */
 /* Bordures sur les cellules et même hauteur partout (la colonne des noms s'appelle « pl » : « who » est déjà pris par la fiche joueur) */
 table.grid.ev{border-collapse:separate;border-spacing:0;width:auto;min-width:0}
-table.grid.ev th,table.grid.ev td{box-sizing:border-box;height:36px;padding:0 4px;border-bottom:1px solid var(--line);vertical-align:middle;line-height:1.2;white-space:nowrap}
+table.grid.ev th,table.grid.ev td{box-sizing:border-box;height:var(--row-h-in);padding:0 4px;border-bottom:1px solid var(--line);vertical-align:middle;line-height:1.2;white-space:nowrap}
 table.grid.ev th.pl{position:sticky;left:0;background:var(--panel);z-index:1;text-align:left;min-width:170px;color:var(--fg);font-size:var(--fs-2);border-right:1px solid var(--line-strong)}
 table.grid.ev thead th{position:sticky;top:0;background:var(--panel);z-index:2;font-size:var(--fs-1);border-bottom-color:var(--line-strong)}table.grid.ev thead th.pl{z-index:3}
-/* cellules à saisir un peu plus en évidence */
-table.grid.ev td.ci input.cell,table.grid.ev td.ci select.cell{height:30px;box-sizing:border-box;border:1px solid var(--field-line);border-radius:var(--r-1);background:var(--panel)}
-table.grid.ev td.ci input.cell:hover,table.grid.ev td.ci select.cell:hover{border-color:var(--fg)}
-table.grid.ev td.ci input.cell:focus,table.grid.ev td.ci select.cell:focus{border-color:var(--focus);background:var(--panel)}
-table.grid.ev td.ci.err input.cell,table.grid.ev td.ci.err select.cell{border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 14%,var(--panel))}table.grid.ev td.ci.warn input.cell,table.grid.ev td.ci.warn select.cell{border-color:var(--st-warn);background:color-mix(in srgb,var(--st-warn) 14%,var(--panel))}
-table.grid.ev th.d,table.grid.ev td.d{text-align:center}
+/* cases à saisir : variante A commune (prototype/style.css, « Case de saisie des grilles ») ; valeurs calculées à droite (chiffres) */
+table.grid.ev td.ci :is(input.cell,select.cell){box-sizing:border-box}
+table.grid.ev td.d{text-align:right;padding:0 8px}table.grid.ev thead th.d{background:var(--panel-2)}table.grid.ev thead th.d,table.grid.ev thead th.num{text-align:right;padding:0 8px}
 /* alignement : groupes (capitaine et assistants, trios, paires, gardiens, réservistes) */
 /* une nuance de gris par type de rôle (audit M2 : plus de teintes en dur qui se lisent comme des couleurs d'équipe) ; le titre du groupe dit le rôle */
 tr.g-lead{--kc:color-mix(in srgb,var(--fg) 80%,var(--panel))}tr.g-fwd{--kc:color-mix(in srgb,var(--fg) 60%,var(--panel))}tr.g-def{--kc:color-mix(in srgb,var(--fg) 42%,var(--panel))}tr.g-gk{--kc:color-mix(in srgb,var(--fg) 28%,var(--panel))}tr.g-ext{--kc:var(--line-strong)}
@@ -39,14 +36,14 @@ input.cell.player{width:230px}
 .autodot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ink1);margin-right:8px}.auto-note{color:var(--fg)}
 /* cotes */
 table.grid.ev.ratings th.pl{min-width:200px}.nm{font-weight:600}.poschip{margin-left:8px;font-size:11px;padding:0 7px;border-radius:var(--r-1);border:1px solid var(--field-line);background:var(--panel);color:var(--fg);font-weight:700}
-table.ratings input.cell.int{width:76px;text-align:center}table.ratings td.ci{text-align:center}table.ratings th:not(.pl){text-align:center}
+table.ratings input.cell.int{width:76px;text-align:right}
 tr.grphead th,table.ratings tr.grphead th{position:static!important;height:30px;text-align:left!important;font-size:var(--fs-2);font-weight:700;color:var(--fg);background:var(--panel-2);border-right:0}
 .up{color:var(--st-ok-ink);font-weight:700}.down{color:var(--st-err-ink);font-weight:700}.flat{color:var(--muted)}
 .summary{display:flex;align-items:center;gap:16px;margin:10px 0;font-size:14px;flex-wrap:wrap}.summary .bar{flex:1 1 200px;max-width:380px;margin:0}
 .toolbar{display:flex;gap:14px;align-items:flex-end;flex-wrap:wrap;margin:6px 0 10px}.fld.sm{margin:0;font-size:12px;color:var(--muted);display:flex;flex-direction:column;gap:3px}.fld.sm input{font:inherit;font-size:14px;height:34px;padding:0 10px;border:1px solid var(--field-line);border-radius:var(--r-2);background:var(--panel);color:var(--fg);width:220px}
 .toolbar .btn.small{min-height:34px;padding:0 14px;font-size:var(--fs-2)}.btn.on{background:var(--c1);color:var(--on-c1);border-color:var(--c1)}
 /* calendrier : colonnes Match et Écart étroites, logo de l'adversaire */
-table.grid.ev.sched th.pl{min-width:56px;width:56px;text-align:center;font-weight:600}
+table.grid.ev.sched th.pl{min-width:56px;width:56px;text-align:right;padding-right:10px;font-weight:600}
 table.grid.ev.sched th.d.gap,table.grid.ev.sched td.gap{width:64px;min-width:64px}table.grid.ev.sched th.d.logo,table.grid.ev.sched td.logo{width:46px;min-width:46px;padding:0}
 .tlogo{width:28px;height:28px;object-fit:contain;vertical-align:middle}
 input.cell.teamlist{width:270px;text-align:left}
@@ -78,7 +75,7 @@ table.grid.ev.ratings th.pl{min-width:200px}
 .colrow.unset{position:relative}.colrow.unset input[type=color]{opacity:0}.colrow.unset::before{content:"";position:absolute;left:0;top:0;width:38px;height:100%;border:1px dashed var(--field-line);border-radius:6px;background:repeating-linear-gradient(135deg,transparent 0 4px,var(--hatch) 4px 5px);pointer-events:none}
 .cu-c3hint{margin:2px 0 8px;max-width:72ch}
 .cu-prev{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0 0 10px;font-size:var(--fs-1);color:var(--muted)}.cu-prev .cu-bar{display:inline-flex;gap:10px;align-items:center;min-width:240px;padding:8px 14px 10px;border-radius:var(--r-2);font-size:var(--fs-2)}
-.logo-prev img{width:64px;height:64px;object-fit:contain;background:var(--logo-bg);border-radius:50%;padding:4px;border:1px solid var(--line)}.chk{display:flex;gap:8px;align-items:center;margin:8px 0}
+.logo-prev img{width:64px;height:64px;object-fit:contain;background:var(--logo-bg);border-radius:50%;padding:4px;border:1px solid var(--line)}/* :not(td) : td.chk est aussi une case à cocher des grilles (Contrats), qui doit rester une cellule de tableau */ :not(td).chk{display:flex;gap:8px;align-items:center;margin:8px 0}
 .divs{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:8px 0}.div{border:1px solid var(--line);border-radius:10px;padding:8px 10px}.div h5{margin:0 0 6px;font-size:var(--fs-2);font-weight:700;color:var(--fg)}.div .cnt{background:var(--panel-2);font-weight:600;border-radius:9px;padding:0 8px;margin-left:4px}
 .dv{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:2px 0;font-size:13px}.dv.cust span{font-weight:700;color:var(--ink1)}.dv.moved span{text-decoration:underline dotted}.dv select{font:inherit;font-size:12px;padding:1px 4px;border:1px solid var(--field-line);border-radius:6px;background:var(--panel);color:var(--fg)}
 
@@ -93,13 +90,13 @@ main.entry>.help{grid-column:1/-1;margin:0}   /* aide en contexte de l'écran Fr
 .setup-grid .card>p.muted{font-size:13px;line-height:1.4}.setup-grid .card h4{font-size:13px;margin:10px 0 4px}
 
 /* ===== Saison morte : plafond, loterie, top 3, nos choix ===== */
-table.grid.ev.cap th,table.grid.ev.cap td{text-align:center}table.grid.ev.cap th.pl{text-align:left;min-width:96px}table.grid.ev.cap input.cell.money{width:130px;text-align:right}table.grid.ev.cap td.calc{color:var(--muted);background:color-mix(in srgb,var(--fg) 5%,var(--panel));font-variant-numeric:tabular-nums}
-table.grid.ev td.ro{text-align:center;font-variant-numeric:tabular-nums}table.grid.ev td.ro.calc{text-align:right;padding-right:14px}
+table.grid.ev.cap th.pl{text-align:left;min-width:96px}table.grid.ev.cap input.cell.money{width:130px;text-align:right}table.grid.ev.cap td.calc{color:var(--muted);background:color-mix(in srgb,var(--fg) 5%,var(--panel));font-variant-numeric:tabular-nums}
+table.grid.ev td.ro{text-align:left;font-variant-numeric:tabular-nums}table.grid.ev td.ro.calc{text-align:right;padding-right:14px}
 .tn{margin-left:6px}.olg .tlogo,td.ro .tlogo{vertical-align:middle}
-table.grid.ev.lottery th.pl{min-width:70px;text-align:center}table.grid.ev.lottery input.cell.int{width:70px;text-align:center}table.grid.ev.lottery td.ro{text-align:left;min-width:230px}table.grid.ev.lottery select.cell{min-width:190px}.olg{display:inline-block;margin-left:6px;vertical-align:middle}
-table.grid.ev.top3 th.pl{min-width:84px;text-align:center}table.grid.ev.top3 td.ro.pk{width:54px}table.grid.ev.top3 td.ro{text-align:left}table.grid.ev.top3 input.cell.text{width:210px}
+table.grid.ev.lottery th.pl{min-width:70px;text-align:right;padding-right:12px}table.grid.ev.lottery input.cell.int{width:70px;text-align:right}table.grid.ev.lottery td.ro{text-align:left;min-width:230px}table.grid.ev.lottery select.cell{min-width:190px}.olg{display:inline-block;margin-left:6px;vertical-align:middle}
+table.grid.ev.top3 th.pl{min-width:84px;text-align:right;padding-right:12px}table.grid.ev.top3 td.ro.pk{width:54px;text-align:right}table.grid.ev.top3 td.ro{text-align:left}table.grid.ev.top3 input.cell.text{width:210px}
 tr.g-year.ga1>th,tr.g-year.ga1>td{background-image:linear-gradient(color-mix(in srgb,var(--fg) 4%,transparent),color-mix(in srgb,var(--fg) 4%,transparent))}tr.g-year.gfirst>th,tr.g-year.gfirst>td{border-top:2px solid color-mix(in srgb,var(--fg) 25%,var(--line))}tr.g-year:not(.gfirst) th.pl{color:var(--muted);font-weight:400}
-table.grid.ev.picks input.cell{width:100%;min-width:56px}table.grid.ev.picks input.cell.text{min-width:110px}table.grid.ev.picks input.cell.int{width:62px;text-align:center}table.grid.ev.picks input.cell.date{width:118px}table.grid.ev.picks th.pl{min-width:90px}
+table.grid.ev.picks input.cell{width:100%;min-width:56px}table.grid.ev.picks input.cell.text{min-width:110px}table.grid.ev.picks input.cell.int{width:62px;text-align:right}table.grid.ev.picks input.cell.date{width:118px}table.grid.ev.picks th.pl{min-width:90px}
 .scroll.vs{max-height:calc(100vh - 230px);overflow:auto}.scroll.vs thead th{position:sticky;top:0;z-index:4}
 /* définitions sous le tableau */
 
@@ -119,13 +116,13 @@ table.grid.ev.picks select.cell[data-c="country"]{min-width:128px}table.grid.ev.
 /* trophées */
 table.grid.ev.awards th.pl{width:44px;min-width:44px;padding:0 4px;text-align:center}svg.trophy,img.trophy{width:26px;height:26px;vertical-align:middle}
 table.grid.ev.awards td.awn{font-weight:600;min-width:210px;white-space:nowrap}table.grid.ev.awards input.cell[data-c="name"]{width:270px}table.grid.ev.awards input.cell[data-c="name2"],table.grid.ev.awards input.cell[data-c="name3"]{width:200px}
-table.grid.ev.awards input.cell[data-c="value"],table.grid.ev.awards input.cell[data-c="val2"]{width:84px;text-align:right}table.grid.ev.awards select.cell{min-width:64px}table.grid.ev.awards select.cell[data-c="team"]{min-width:170px}
+table.grid.ev.awards input.cell[data-c="value"],table.grid.ev.awards input.cell[data-c="val2"]{width:84px}table.grid.ev.awards select.cell{min-width:64px}table.grid.ev.awards select.cell[data-c="team"]{min-width:170px}
 table.grid.ev td.fix{text-align:center;font-weight:600;color:var(--muted)}
 table.grid.ev.awards th[data-c="pos2"],table.grid.ev.awards td:nth-child(8){border-left:2px solid color-mix(in srgb,var(--fg) 25%,var(--line))}
 table.grid.ev.awards th{white-space:normal;line-height:1.2;vertical-align:bottom}table.grid.ev.awards th:nth-child(5){max-width:120px;min-width:100px}table.grid.ev.awards td.awn{min-width:190px}table.grid.ev.awards select.cell[data-c="team"]{min-width:180px}
 table.grid.ev.lottery td.ro:not(.lg){min-width:0;width:200px}
 table.grid.ev.picks select.cell[data-c="country"]{min-width:112px;max-width:126px}table.grid.ev.picks select.cell[data-c="ptype"]{min-width:150px;max-width:160px}table.grid.ev.picks input.cell[data-c="first"],table.grid.ev.picks input.cell[data-c="last"]{min-width:78px;max-width:104px}table.grid.ev.picks input.cell[data-c="birth"]{width:106px}img.flag{margin-left:3px;width:20px}
-table.grid.ev.picks input.cell[data-c="height"]{width:76px;min-width:76px;text-align:center}table.grid.ev.picks input.cell[data-c="ptype"],table.grid.ev.picks select.cell[data-c="ptype"]{min-width:176px;max-width:184px}table.grid.ev.picks select.cell[data-c="hand"]{min-width:62px;max-width:70px}
+table.grid.ev.picks input.cell[data-c="height"]{width:76px;min-width:76px}table.grid.ev.picks input.cell[data-c="ptype"],table.grid.ev.picks select.cell[data-c="ptype"]{min-width:176px;max-width:184px}table.grid.ev.picks select.cell[data-c="hand"]{min-width:62px;max-width:70px}
 
 /* trophées : colonnes resserrées, vignettes, info-bulle des valeurs */
 table.grid.ev.awards input.cell[data-c="name"]{width:206px}table.grid.ev.awards input.cell[data-c="name2"],table.grid.ev.awards input.cell[data-c="name3"]{width:168px}table.grid.ev.awards input.cell[data-c="value"],table.grid.ev.awards input.cell[data-c="val2"]{width:66px}
@@ -169,10 +166,10 @@ table.grid.ev.awards td:hover .tip,table.grid.ev.awards td:focus-within .tip{dis
 .members{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:16px}.mgrp{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:color-mix(in srgb,var(--fg) 2.5%,var(--panel))}.mgrp h4{margin:0 0 8px;font-size:var(--fs-2);font-weight:700;color:var(--fg)}
 .mrow{display:flex;align-items:center;gap:8px;margin-bottom:5px}.mnum{width:22px;text-align:right;font-size:11px;color:var(--muted)}.mrow input.cell{flex:1;min-width:0;border:1px solid var(--field-line);border-radius:var(--r-1);background:var(--panel);color:inherit;font:inherit;padding:5px 8px}.mrow .lcell.err input.cell{border-color:var(--st-err)}
 /* ===== retraites ===== */
-table.grid.ev.retire th{white-space:normal;line-height:1.15;vertical-align:bottom;text-align:center}table.grid.ev.retire td,table.grid.ev.retire th{padding:0 3px}
-table.grid.ev.retire input.cell{width:100%;min-width:46px}table.grid.ev.retire input.cell[data-c="season"]{width:62px;min-width:62px;text-align:center}table.grid.ev.retire input.cell[data-c="name"]{min-width:170px;width:190px}table.grid.ev.retire input.cell[data-c="hof"]{width:70px;text-align:center}
-table.grid.ev.retire select.cell[data-c="team"]{min-width:150px;max-width:170px}table.grid.ev.retire select.cell[data-c="pos"],table.grid.ev.retire select.cell[data-c="nominee"]{min-width:58px}table.grid.ev.retire input.cell[data-c="gp"],table.grid.ev.retire input.cell[data-c="g"],table.grid.ev.retire input.cell[data-c="a"],table.grid.ev.retire input.cell[data-c="pm"],table.grid.ev.retire input.cell[data-c="w"],table.grid.ev.retire input.cell[data-c="so"]{width:54px;min-width:54px;text-align:center}
-table.grid.ev.retire input.cell[data-c="svp"],table.grid.ev.retire input.cell[data-c="gaa"]{width:56px;min-width:56px;text-align:center}table.grid.ev.retire td.calc{text-align:center;font-weight:600}
+table.grid.ev.retire th{white-space:normal;line-height:1.15;vertical-align:bottom;text-align:left}table.grid.ev.retire thead th.num{text-align:right}table.grid.ev.retire td,table.grid.ev.retire th{padding:0 3px}
+table.grid.ev.retire input.cell{width:100%;min-width:46px}table.grid.ev.retire input.cell[data-c="season"]{width:62px;min-width:62px}table.grid.ev.retire input.cell[data-c="name"]{min-width:170px;width:190px}table.grid.ev.retire input.cell[data-c="hof"]{width:70px}
+table.grid.ev.retire select.cell[data-c="team"]{min-width:150px;max-width:170px}table.grid.ev.retire select.cell[data-c="pos"],table.grid.ev.retire select.cell[data-c="nominee"]{min-width:58px}table.grid.ev.retire input.cell[data-c="gp"],table.grid.ev.retire input.cell[data-c="g"],table.grid.ev.retire input.cell[data-c="a"],table.grid.ev.retire input.cell[data-c="pm"],table.grid.ev.retire input.cell[data-c="w"],table.grid.ev.retire input.cell[data-c="so"]{width:54px;min-width:54px}
+table.grid.ev.retire input.cell[data-c="svp"],table.grid.ev.retire input.cell[data-c="gaa"]{width:56px;min-width:56px}table.grid.ev.retire td.calc{text-align:right;font-weight:600}
 /* retouches : cases des membres de la Coupe pleine largeur, champion stylé */
 .mrow .lcell{flex:1;display:flex;min-width:0}.mrow .lcell input.cell{width:100%}
 .cupchamp .lcell{display:inline-flex}.cupchamp select.cell{border:1px solid var(--field-line);border-radius:var(--r-2);background:var(--panel);color:inherit;font:inherit;padding:6px 8px}
@@ -185,8 +182,8 @@ table.grid.ev.retire input.cell[data-c="svp"],table.grid.ev.retire input.cell[da
 /* barre des onglets : le sélecteur de saison passe toujours sous les onglets (comme en français) */
 section.pick{flex-wrap:wrap}section.pick>.seg.tabs{max-width:100%;flex-wrap:wrap}section.pick>.seg.tabs+label{flex:0 0 100%}
 /* retraites : jalons, honneurs, année d'intronisation centrée, info-bulle des titres */
-table.grid.ev.retire input.cell[data-c="hof"]{display:block;margin:0 auto}
-table.grid.ev.retire input.cell[data-c^="m"]:not([data-c="mwins"]),table.grid.ev.retire input.cell[data-c="mwins"]{width:40px;min-width:40px;padding:0 1px;text-align:center}
+table.grid.ev.retire input.cell[data-c="hof"]{display:block;margin:0 0 0 auto}
+table.grid.ev.retire input.cell[data-c^="m"]:not([data-c="mwins"]),table.grid.ev.retire input.cell[data-c="mwins"]{width:40px;min-width:40px;padding:0 4px 0 1px}
 table.grid.ev.retire td.calc.zero{color:var(--muted);font-weight:400}table.grid.ev.retire th[data-c]{}
 table.grid.ev.retire th[data-tip]{position:sticky;cursor:help}table.grid.ev.retire th[data-tip]:hover::after,table.grid.ev th[data-tip]:hover::after{content:attr(data-tip);position:absolute;top:100%;left:50%;transform:translateX(-50%);min-width:180px;max-width:300px;white-space:normal;text-align:left;background:var(--fg);color:var(--panel);padding:5px 9px;border-radius:7px;font-size:12px;font-weight:600;line-height:1.3;z-index:50;box-shadow:var(--sh-2);pointer-events:none}
 
@@ -196,25 +193,26 @@ section.pick>.seg.tabs+label>select,section.pick>.seg.tabs+label>input{width:aut
 .topscroll{overflow-x:auto;overflow-y:hidden;height:14px;margin:0 0 2px}.topscroll>div{height:1px}
 img.trophy.hi{height:34px;width:auto;max-width:30px;object-fit:contain;display:block;margin:0 auto}
 /* menu d'équipe : liste déroulante + saisie au clavier */
-input.cell.tcombo{min-width:150px}input.tcombo::-webkit-calendar-picker-indicator{opacity:.75;cursor:pointer}
+input.cell.tcombo{min-width:150px}input.cell:is(.tcombo,.text){text-align:left}input.cell.text[data-c="height"]{text-align:right}td.ci:has(>input.cell.text[data-c="height"]){text-align:right}   /* taille en cm : un nombre */   /* revue de design 2026-12-05 : noms à gauche, chiffres à droite */
+input.tcombo::-webkit-calendar-picker-indicator{opacity:.75;cursor:pointer}
 table.grid.ev.retire input.cell.tcombo[data-c="team"]{min-width:126px;max-width:136px;font-size:12px}table.grid.ev.awards input.cell.tcombo[data-c="team"]{min-width:180px}table.grid.ev.lottery input.cell.tcombo{min-width:190px}
 .lineup input.cell.tcombo{text-align:left;font-weight:400;font-size:12px;padding:5px 2px 5px 6px}
 
 /* événements : mouvements et blessures */
 table.grid.ev.mv tr.saved.edited>td{background:color-mix(in srgb,var(--st-warn) 11%,transparent)}
-table.grid.ev.mv select.cell[data-c="pid"]{min-width:200px}table.grid.ev.mv td.num.d{text-align:center;font-weight:600}
+table.grid.ev.mv select.cell[data-c="pid"]{min-width:200px}table.grid.ev.mv td.num.d{text-align:right;font-weight:600}
 
 /* contrats et offres hostiles */
 table.grid.ev.ct tr.saved.edited>td{background:color-mix(in srgb,var(--st-warn) 11%,transparent)}
 table.grid.ev.ct select.cell[data-c="pid"],table.grid.ev.os select.cell[data-c="pid"]{min-width:190px}table.grid.ev.ct select.cell[data-c^="cl"]{min-width:104px;font-size:12px}table.grid.ev.ct th,table.grid.ev.os th{white-space:normal;line-height:1.15;vertical-align:bottom}
-table.grid.ev.ct select.cell[data-c="years"],table.grid.ev.ct select.cell[data-c="first"]{min-width:90px}table.grid.ev.os input.cell.tcombo{min-width:120px}table.grid.ev.os input.cell.int{width:70px;text-align:center}table.grid.ev.os select.cell[data-c$="r"]{min-width:56px}
+table.grid.ev.ct select.cell[data-c="years"],table.grid.ev.ct select.cell[data-c="first"]{min-width:90px}table.grid.ev.os input.cell.tcombo{min-width:120px}table.grid.ev.os input.cell.int{width:70px}table.grid.ev.os select.cell[data-c$="r"]{min-width:56px}
 
 /* transactions : formulaire à deux équipes et liste en cartes */
 .tcard{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0 0 14px;background:var(--panel)}.tcard.editing{border-color:var(--st-warn);box-shadow:0 0 0 2px color-mix(in srgb,var(--st-warn) 25%,transparent)}
 .tch{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:8px}.tch label{display:flex;flex-direction:column;font-size:12px;gap:3px;color:var(--muted)}.tch .tedit{color:var(--st-warn-ink);font-weight:700;font-size:13px}.tch .x{margin-left:auto}
 table.trg{border-collapse:separate;border-spacing:0}table.trg th.side{background:color-mix(in srgb,var(--fg) 6%,transparent);text-align:left;padding:6px 10px;font-size:14px}table.trg th.side .tlogo{width:26px;height:26px;margin-right:8px}
 table.trg th.grp{border-bottom:2px solid var(--line);font-size:12px}table.trg th.el{text-align:left;font-weight:600;white-space:nowrap;padding-right:10px;color:var(--muted)}table.trg td.gap,table.trg th.gap{width:18px;min-width:18px;padding:0;background:transparent;border:0}
-table.trg select.cell,table.trg input.cell{min-width:0;font-size:13px}table.trg select.cell[data-c$=":pid"]{min-width:170px}table.trg select.cell[data-c$=":type"]{min-width:84px}table.trg input.cell.tcombo{min-width:130px}table.trg input.cell.int{width:84px;text-align:center}table.trg select.cell[data-c$=":round"]{min-width:56px}
+table.trg select.cell,table.trg input.cell{min-width:0;font-size:13px}table.trg select.cell[data-c$=":pid"]{min-width:170px}table.trg select.cell[data-c$=":type"]{min-width:84px}table.trg input.cell.tcombo{min-width:130px}table.trg input.cell.int{width:84px}table.trg select.cell[data-c$=":round"]{min-width:56px}
 .trlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px;margin-top:8px}.trc{border:1px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--panel)}.trc.editing{border-color:var(--st-warn);opacity:.85}
 .trc header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}.trc header .d{font-weight:700;font-variant-numeric:tabular-nums}.trc header .tt{display:inline-flex;align-items:center;gap:5px}.trc header .arr{color:var(--muted)}.trc header .btn{margin-left:auto}
 .trc .cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}.trc h5{margin:0 0 4px;font-size:var(--fs-1);font-weight:700;color:var(--muted)}.trc ul{list-style:none;margin:0;padding:0;font-size:13px}.trc li{padding:3px 0;border-top:1px dashed var(--line)}.trc li:first-child{border-top:0}
@@ -235,12 +233,12 @@ table.trg select.cell[data-c$=":type"]{min-width:132px;width:134px}table.trg sel
 /* nouveaux joueurs : largeurs de saisie ; liste des joueurs */
 table.grid.ev.np input.cell[data-c="first"],table.grid.ev.np input.cell[data-c="last"]{min-width:150px;width:150px}
 table.grid.ev.np select.cell[data-c="pos"],table.grid.ev.np select.cell[data-c="pos2"]{min-width:62px;width:66px;padding-left:5px;padding-right:18px}
-table.grid.ev.np input.cell[data-c="weight"],table.grid.ev.np input.cell[data-c="height"],table.grid.ev.np input.cell[data-c="num"]{width:58px;min-width:0;text-align:center}
+table.grid.ev.np input.cell[data-c="weight"],table.grid.ev.np input.cell[data-c="height"],table.grid.ev.np input.cell[data-c="num"]{width:58px;min-width:0}
 table.grid.ev.np select.cell[data-c="hand"]{min-width:84px}table.grid.ev.np select.cell[data-c="country"]{min-width:150px}table.grid.ev.np select.cell[data-c="ptype"]{min-width:150px}
-table.grid.ev.np input.cell[data-c="dyear"],table.grid.ev.np input.cell[data-c="dround"],table.grid.ev.np input.cell[data-c="dpick"]{width:62px;min-width:0;text-align:center}
+table.grid.ev.np input.cell[data-c="dyear"],table.grid.ev.np input.cell[data-c="dround"],table.grid.ev.np input.cell[data-c="dpick"]{width:62px;min-width:0}
 table.grid.ev.np td.via0{color:var(--muted);font-weight:600;white-space:nowrap}td img.flag{width:20px;height:14px;object-fit:cover;vertical-align:middle;margin-left:4px;border-radius:2px}
 .plf{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 10px}.plf input[type=search]{min-width:260px;padding:6px 10px;border:1px solid var(--field-line);border-radius:var(--r-2);background:var(--panel);color:var(--fg);font:inherit}.plf select{padding:6px 8px;border:1px solid var(--field-line);border-radius:var(--r-2);background:var(--panel);color:var(--fg);font:inherit}.plf .plcount{color:var(--muted);font-size:13px}
-table.grid.ev.pl th{white-space:normal;line-height:1.15;vertical-align:bottom;position:sticky;top:0;background:var(--panel);z-index:2}table.grid.ev.pl td{white-space:nowrap;font-size:13px}table.grid.ev.pl td.num{text-align:center}
+table.grid.ev.pl th{white-space:normal;line-height:1.15;vertical-align:bottom;position:sticky;top:0;background:var(--panel);z-index:2}table.grid.ev.pl td{white-space:nowrap;font-size:var(--fs-2)}table.grid.ev.pl td.num{text-align:right}
 
 /* Menu de joueur (FTPC, connect/player_combo.js) : liste (datalist) + saisie libre, sur le modèle du menu d'équipe (tcombo).
    Trait plein = le nom est lié à une fiche de la base ; trait pointillé = pas de fiche (texte libre ou joueur à créer).
@@ -413,13 +411,13 @@ table.grid.ev.pl tr.ple-row>td{height:auto;padding:0 0 14px;white-space:normal;b
    Sélecteurs stables (le rendu remplace innerHTML) : table.grid.ev.standings ; cellules .cell[data-r][data-c="team|w|l"] ; calculées td.d[data-d="0..6"] ;
    lettre de qualification .std-q[data-q="Z|Y|X|W"] ; ligne de la franchise tr:has(td.lg.mine). */
 table.grid.ev.standings th,table.grid.ev.standings td{padding:0 4px}
-table.grid.ev.standings thead th{text-align:center;vertical-align:bottom;padding-bottom:5px}
-table.grid.ev.standings thead th.pl{text-align:center}
-table.grid.ev.standings th.pl{min-width:38px;width:38px;text-align:center;font-weight:700;font-variant-numeric:tabular-nums;padding:0 4px}
+table.grid.ev.standings thead th{text-align:left;vertical-align:bottom;padding-bottom:5px}table.grid.ev.standings td.d:has(.std-q){text-align:center}
+table.grid.ev.standings thead th.pl{text-align:right}
+table.grid.ev.standings th.pl{min-width:38px;width:38px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums;padding:0 4px}
 table.grid.ev.standings td.lg,table.grid.ev.standings th:empty{width:36px;min-width:36px;padding:0 2px}
 table.grid.ev.standings input.cell.tcombo{min-width:0;width:192px;text-align:left}
-table.grid.ev.standings input.cell.int{width:46px;text-align:center}
-table.grid.ev.standings td.d{min-width:42px;text-align:center;font-variant-numeric:tabular-nums}
+table.grid.ev.standings input.cell.int{width:46px;text-align:right}
+table.grid.ev.standings td.d{min-width:42px;text-align:right;font-variant-numeric:tabular-nums}
 table.grid.ev.standings td.d.sc-pts{color:var(--fg);font-weight:700}                      /* PTS : la valeur à comparer avec le jeu */
 table.grid.ev.standings td.d.sc-seed{min-width:62px}
 table.grid.ev.standings td.d.sc-conf,table.grid.ev.standings td.d.sc-div{min-width:48px}
@@ -433,7 +431,7 @@ table.grid.ev.standings td.d .na{color:var(--muted)}
 /* Ligne de la franchise : filet à gauche du rang et rang en couleur d'équipe lisible (--ink1) ; V et D repris de la fiche Équipe, en lecture seule (info-bulle std.row_auto) */
 table.grid.ev.standings tr:has(td.lg.mine)>th.pl{box-shadow:inset 4px 0 0 var(--ink1);color:var(--ink1)}
 table.grid.ev.standings td.ro.calc.own{color:var(--fg);font-weight:600;background:color-mix(in srgb,var(--fg) 5%,var(--panel))}
-table.grid.ev.standings td.ro.own .std-own{display:flex;align-items:center;justify-content:center;gap:3px;height:100%;cursor:help}
+table.grid.ev.standings td.ro.own .std-own{display:flex;align-items:center;justify-content:flex-end;gap:3px;height:100%;cursor:help}
 table.grid.ev.standings td.ro.own svg{width:11px;height:11px;flex:none;color:var(--ink1)}
 
 /* Légende des pastilles de Résultat, sous la grille */
@@ -449,3 +447,6 @@ table.grid.ev.picks select.cell[data-c="pos"],table.grid.ev.picks select.cell[da
 .lineup h4.as-logo .fc-as{width:72px;height:auto;filter:drop-shadow(0 2px 3px rgba(0,0,0,.3))}
 /* Ligne de rachat (Effectif › Contrats) : cap mort par saison, calculé, en lecture seule (décision de Gabriel du 2026-12-01) */
 table.grid.ev td.ro.buyout{text-align:left;padding:0 10px;white-space:nowrap;color:var(--fg)}table.grid.ev td.ro.buyout .lbl{color:var(--muted);font-size:var(--fs-1);margin-right:4px}
+/* Logos des grilles centrés dans leur colonne : td.lg porte aussi .d (chiffres à droite) ou .ro (lecture seule à gauche) ; même spécificité que
+   table.grid.ev.standings td.d et table.grid.ev.top3 td.ro, placée après elles (revue de design du 2026-12-05) */
+table.grid.ev td.lg.d,table.grid.ev td.lg.ro{text-align:center}

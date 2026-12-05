@@ -1756,6 +1756,13 @@
      rowName(r) / colName(c) → nom de la ligne et abréviation de la colonne (ligne de correction sur téléphone)
    Barre d'état (maquette docs/maquettes/saisie_moteur_commun.html, variante A) : dernier enfant de <main>, toujours visible ;
    case refusée : le texte tapé reste, td.err.rej, bulle .gi-tip qui dit comment corriger.
+   Revue de design du 2026-12-05 (maquette docs/maquettes/revue_design.html, approuvée) :
+   - actions(t, esc, o) : barre d'actions commune des pages de saisie : bouton-menu « Exporter » (menu à divulgation : flèches, Début, Fin, Échap ;
+     entrées CSV et sauvegarde avec leur ligne d'explication), séparateur, « Effacer mes saisies » en .btn.danger.
+     Sélecteurs stables : .gi-pop > button[data-gi-menu="export"][aria-expanded][aria-controls="gi-export"] ; #gi-export > button.gi-mi[data-act="csv|json"] ;
+     button.btn.danger[data-act="reset"].
+   - sélecteur segmenté .seg[role=radiogroup] > button[role=radio][aria-checked] : un seul arrêt de Tab, ← → ↑ ↓ Début Fin choisissent ; le focus reste dessus après le redessin.
+   - grilles : th.num posé sur l'en-tête des colonnes de chiffres (chiffres à droite) ; repère de lecture th.gi-cur sur l'en-tête de la colonne qui a le focus.
 */
 (function (root) {
   var C = root.FTGIC || (typeof require !== 'undefined' ? require('./grid_input_core.js') : null);
@@ -1778,9 +1785,26 @@
     warn: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 1.5 15.2 14H.8L8 1.5Zm-.8 4.3v4.4h1.6V5.8H7.2Zm0 5.6v1.6h1.6v-1.6H7.2Z"/></svg>',
     ok: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="m3 8.5 3.2 3L13 4.5"/></svg>',
     undo: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M5.5 3 2.5 6l3 3M3 6h6.5a4 4 0 0 1 0 8H6"/></svg>',
+    dl: '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v7.5M4.8 7 8 10.2 11.2 7M3 13.5h10"/></g></svg>',
+    trash: '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5"/></g></svg>',
+    chev: '<svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.5 4.2 6 7.8l3.5-3.6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
     disk: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" d="M2.5 2.5h9l2 2v9h-11zM5 2.5v4h6v-4M5 13.5v-4h6v4"/><path stroke="currentColor" stroke-width="2" d="M3 13 13 3"/></svg>'
   };
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  // ---- barre d'actions commune (Statistiques, Effectif, Début de saison, Résultats, Honneurs, Repêchage…) ----
+  // o.csvSub : clé de la ligne d'explication de l'export CSV (null : pas de ligne) ; o.before : HTML placé avant le menu (ex. bouton Importer)
+  function actions(t, e, o) {
+    o = o || {}; e = e || esc;
+    var sub = function (k) { return k ? '<small>' + e(t(k)) + '</small>' : ''; };
+    return '<div class="acts gi-acts">' + (o.before || '') + '<div class="gi-pop"><button type="button" class="btn" data-gi-menu="export" aria-expanded="false" aria-controls="gi-export">' + IC.dl + '<span>' + e(t('entry.export')) + '</span>' + IC.chev + '</button>' +
+      '<div class="gi-pop-list" id="gi-export" role="group" aria-label="' + e(t('entry.export')) + '" hidden>' +
+      '<button type="button" class="gi-mi" data-act="csv"><span>' + e(t('entry.export_csv')) + '</span>' + sub(o.csvSub === undefined ? 'entry.export_csv_sub' : o.csvSub) + '</button>' +
+      '<button type="button" class="gi-mi" data-act="json"><span>' + e(t('entry.export_json')) + '</span>' + sub('entry.export_json_sub') + '</button></div></div>' +
+      '<span class="gi-sep" aria-hidden="true"></span><button type="button" class="btn danger" data-act="reset">' + IC.trash + '<span>' + e(t('entry.reset')) + '</span></button></div>';
+  }
+  // sélecteur segmenté à un seul arrêt de Tab : attributs d'une option (tabindex roulant)
+  function radio(on) { return ' role="radio" aria-checked="' + !!on + '" tabindex="' + (on ? 0 : -1) + '"'; }
 
   function attach(o) {
     var rootEl = o.rootEl, host = o.host, ad = o.adapter, doc = rootEl.ownerDocument || document, win = doc.defaultView || root;
@@ -1962,7 +1986,71 @@
       if (liveEl.dataset.html !== lh) { liveEl.innerHTML = lh; liveEl.dataset.html = lh; }
       if (bar.parentNode !== main || main.lastElementChild !== bar) main.appendChild(bar);
     }
-    function render() { if (!rootEl.querySelector) return; if (app()) applyRefused(); refreshBar(); }   // pas encore de données (page lite avant connexion) : rien à reposer
+    // ---- en-têtes des colonnes de chiffres (th.num : à droite, comme leurs valeurs) et repère de lecture (th.gi-cur) ----
+    function numCell(c) {
+      if (!c || !c.classList) return false;
+      if (c.classList.contains('num') || c.classList.contains('calc')) return true;
+      var el = c.querySelector && c.querySelector('input.cell'); if (!el || el.type === 'checkbox') return false;
+      if (/(^|\s)(int|money|num|weight|dec\d*)(\s|$)/.test(el.className) || /^(decimal|numeric)$/.test(el.getAttribute('inputmode') || '')) return true;
+      return !!(doc.defaultView && doc.defaultView.getComputedStyle && doc.defaultView.getComputedStyle(el).textAlign === 'right');   // case texte affichée à droite (ex. taille) : l'en-tête suit
+    }
+    function headRow(tb) { var h = tb.tHead; return h && h.rows.length ? h.rows[h.rows.length - 1] : null; }
+    function tagNum() {
+      [].forEach.call(rootEl.querySelectorAll('table.grid'), function (tb) {
+        var hr = headRow(tb), body = tb.tBodies && tb.tBodies[0]; if (!hr || !body) return;
+        var row = [].filter.call(body.rows, function (r) { return r.cells.length === hr.cells.length && r.querySelector('.cell'); })[0]; if (!row) return;
+        [].forEach.call(hr.cells, function (th, i) { if (!th.classList.contains('num') && numCell(row.cells[i])) th.classList.add('num'); });
+      });
+    }
+    function markCol(el) {
+      [].forEach.call(rootEl.querySelectorAll('th.gi-cur'), function (x) { x.classList.remove('gi-cur'); });
+      var td = el && el.closest ? el.closest('td') : null, tb = td ? td.closest('table.grid') : null, hr = tb ? headRow(tb) : null;
+      if (hr && hr.cells.length === td.parentNode.cells.length && hr.cells[td.cellIndex]) hr.cells[td.cellIndex].classList.add('gi-cur');
+    }
+    on(rootEl, 'focusin', function (e) { if (isCell(e.target)) markCol(e.target); });
+    on(rootEl, 'focusout', function () { setTimeout(function () { if (!isCell(doc.activeElement) || !rootEl.contains(doc.activeElement)) markCol(null); }, 0); });
+
+    // ---- menu « Exporter » (bouton à divulgation, non modal) ----
+    function menuParts() { var b = rootEl.querySelector('[data-gi-menu]'), l = b ? doc.getElementById(b.getAttribute('aria-controls')) : null; return { b: b, l: l }; }
+    function menuSet(open, focus) {
+      var m = menuParts(); if (!m.b || !m.l) return;
+      m.b.setAttribute('aria-expanded', String(!!open)); m.l.hidden = !open;
+      if (open && focus) { var f = m.l.querySelector('.gi-mi'); if (f) f.focus(); } else if (!open && focus) m.b.focus();
+    }
+    on(rootEl, 'click', function (e) {
+      var t0 = e.target && e.target.closest ? e.target : null; if (!t0) return;
+      var mb = t0.closest('[data-gi-menu]'); if (mb && mb.dataset && mb.dataset.giMenu) { var m0 = menuParts(); menuSet(!!(m0.l && m0.l.hidden), true); return; }
+      if (t0.closest('.gi-mi')) { setTimeout(function () { menuSet(false, true); }, 0); return; }
+      // sélecteur segmenté : le focus reste sur l'option choisie après le redessin de la page
+      var rb = t0.closest('.seg[role=radiogroup] [role=radio]'); if (rb) refocus(rb);
+    });
+    on(doc, 'click', function (e) { var m = menuParts(); if (m.l && !m.l.hidden && !(e.target.closest && e.target.closest('.gi-pop'))) menuSet(false, false); });
+    on(rootEl, 'focusout', function (e) { var pop = e.target.closest && e.target.closest('.gi-pop'); if (!pop) return; setTimeout(function () { var m = menuParts(); if (m.l && !m.l.hidden && !(doc.activeElement && doc.activeElement.closest && doc.activeElement.closest('.gi-pop'))) menuSet(false, false); }, 0); });
+    on(rootEl, 'keydown', function (e) {
+      var el = e.target; if (!el || !el.closest) return;
+      var pop = el.closest('.gi-pop');
+      if (pop) {
+        var m = menuParts(), items = m.l ? [].slice.call(m.l.querySelectorAll('.gi-mi')) : [], i = items.indexOf(el), open = m.l && !m.l.hidden;
+        if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); menuSet(false, true); return; }
+        if (el === m.b && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); menuSet(true, false); (e.key === 'ArrowDown' ? items[0] : items[items.length - 1]).focus(); return; }
+        if (i >= 0) {
+          var j = e.key === 'ArrowDown' ? (i + 1) % items.length : e.key === 'ArrowUp' ? (i - 1 + items.length) % items.length : e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : -1;
+          if (j >= 0) { e.preventDefault(); items[j].focus(); }
+        }
+        return;
+      }
+      var rb = el.closest('.seg[role=radiogroup] [role=radio]'); if (!rb) return;
+      var all = [].slice.call(rb.parentNode.querySelectorAll('[role=radio]')), k = all.indexOf(rb);
+      var n = { ArrowRight: k + 1, ArrowDown: k + 1, ArrowLeft: k - 1, ArrowUp: k - 1, Home: 0, End: all.length - 1 }[e.key];
+      if (n == null) return; e.preventDefault(); n = (n + all.length) % all.length;
+      if (all[n] !== rb) all[n].click(); else all[n].focus();
+    });
+    function refocus(rb) {
+      var k = Object.keys(rb.dataset || {})[0], sel = k ? '.seg[role=radiogroup] [role=radio][data-' + k.replace(/[A-Z]/g, function (x) { return '-' + x.toLowerCase(); }) + '="' + String(rb.dataset[k]).replace(/"/g, '\\"') + '"]' : null;
+      setTimeout(function () { var x = sel ? rootEl.querySelector(sel) : null; if (x) x.focus(); }, 0);
+    }
+
+    function render() { if (!rootEl.querySelector) return; if (app()) applyRefused(); tagNum(); refreshBar(); }   // pas encore de données (page lite avant connexion) : rien à reposer
     // après chaque dessin de la page (ou recalcul d'une ligne) : on repose les cases refusées et la barre
     var pendingRender = false;
     if (typeof MutationObserver !== 'undefined') new MutationObserver(function (ms) {
@@ -1975,7 +2063,7 @@
     return { refresh: render, clearUndo: function () { undo.clear(); }, undoSize: function () { return undo.size(); }, commit: commit, edit: edit };
   }
 
-  var api = { attach: attach, cellSel: cellSel, committed: committed, dirty: dirty, esc: esc };
+  var api = { attach: attach, cellSel: cellSel, committed: committed, dirty: dirty, esc: esc, actions: actions, radio: radio, IC: IC };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTGI = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -2276,6 +2364,8 @@
     // onglet de saisie avec une vue de consultation (Résultats › Classement › Historique, phase 4e.4) : viewIf(vs) dit quand render() remplace
     // la grille ; la vue est en lecture seule (noPush : pas de bouton « Envoyer », data-nobar : pas de barre d'état des saisies) ;
     // top(ctx) : bandeau dessiné au-dessus de la grille en mode saisie (bascule Saisie / Historique)
+    // barre d'actions commune (menu Exporter, Effacer ; revue de design du 2026-12-05) : connect/grid_input.js
+    function GIA() { return root.FTGI || require('../connect/grid_input.js'); }
     function isView(tb) { return !!tb.render && (!tb.viewIf || !!tb.viewIf(vctx(tb).vs)); }
     function viewAct(ds) { var tb = tab(); if ((tb.render || tb.top) && tb.act) { var c = vctx(tb); return tb.act(c.vs, ds, c); } return false; }
     function viewSet(name, value, ds) { var tb = tab(); if ((tb.render || tb.top) && tb.set) { var c = vctx(tb); tb.set(c.vs, name, value, c, ds || {}); return true; } return false; }
@@ -2290,8 +2380,7 @@
       var nAuto = tb.mode === 'fixed' ? rows(tb).filter(function (r) { return r.auto; }).length : 0;
       return headerHTML() +
         '<main class="entry">' + FTP.panel(t, esc, sync) + (tb.top ? tb.top(vctx(tb)) : '') + '<section class="pick">' + (typeof window !== 'undefined' && window.FT_PAGE ? '' : '<div class="seg tabs" role="group">' + tabs + '</div>') + (list.length ? '<label>' + esc(t(tb.seasonKind === 'year' ? 'col.draft_year' : 'ui.season')) + '<select id="sn">' + opts + '</select></label>' : '') +
-        '<div class="acts"><button class="btn" data-act="csv">' + esc(t('entry.export_csv')) + '</button>' + (tb.import ? '<button class="btn" data-act="import">' + esc(t('imp.button')) + '</button><input type="file" id="impfile" accept=".csv,.txt,.xlsx" hidden>' : '') +
-        '<button class="btn" data-act="json">' + esc(t('entry.export_json')) + '</button><button class="btn ghost" data-act="reset">' + esc(t('entry.reset')) + '</button></div><datalist id="plist">' + plist + '</datalist><datalist id="klist">' + klist + '</datalist>' + listsHTML(tb) + '</section>' +
+        GIA().actions(t, esc, { csvSub: tb.multi ? 'entry.export_csv_sub_all' : 'entry.export_csv_sub_tab', before: tb.import ? '<button type="button" class="btn" data-act="import">' + esc(t('imp.button')) + '</button><input type="file" id="impfile" accept=".csv,.txt,.xlsx" hidden>' : '' }) + '<datalist id="plist">' + plist + '</datalist><datalist id="klist">' + klist + '</datalist>' + listsHTML(tb) + '</section>' +
         '<section class="card wide">' + (nAuto ? '<p class="note auto-note"><span class="autodot"></span>' + esc(fmt(tb.autoNoteKey || 'pre.auto_note', [nAuto])) + '</p>' : '') + baseHTML(tb) + importHTML(tb) + summaryHTML(tb) + toolbarHTML(tb) + (hasHelp(tb) ? helpHTML(tb) : '<p class="note muted">' + hintText(tb) + '</p>') + (tb.banner ? tb.banner(rows(tb), H(), t, DATA) : '') + g.html + datalistsHTML(tb) + teamsListHTML() + (tb.footer ? tb.footer(rows(tb), H(), t, DATA) : '') +
         '<p class="note muted">' + esc(t('entry.local_note')) + '</p></section></main>';   // saisies en attente et alertes : barre d'état du moteur commun
     }
@@ -2382,16 +2471,29 @@
     if (CFG.help && root.FTHELP) FTHELP.bind(rootEl);   // aide en contexte : ouvrir/fermer sans redessiner la page
     function draw(focus) { host.draw(focus ? '.cell[data-r="' + focus[0] + '"][data-c="' + focus[1] + '"]' : null); }
     // la largeur des champs ne change pas : si un nom (ou un nom d'équipe) est trop long, la police rapetisse jusqu'à ce qu'il soit entièrement visible
-    var fitCanvas = (function () { try { return document.createElement('canvas').getContext('2d'); } catch (e) { return null; } })();
-    function fitOne(el) {
-      if (!fitCanvas) return;
-      var cs = window.getComputedStyle(el), base = parseFloat(el.dataset.fs || cs.fontSize); el.dataset.fs = base;
-      var txt = el.tagName === 'SELECT' ? ((el.options[el.selectedIndex] || {}).text || '') : el.value, avail = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - (el.tagName === 'SELECT' ? 24 : 6), size = base;
-      if (avail > 0) while (size > 8) { fitCanvas.font = cs.fontStyle + ' ' + cs.fontWeight + ' ' + size + 'px ' + cs.fontFamily; if (fitCanvas.measureText(txt).width <= avail) break; size -= 0.5; }
-      el.style.fontSize = size === base ? '' : size + 'px';
+    // (jamais sous FIT_MIN ; au-delà, points de suspension et nom complet en infobulle).
+    // Toutes les lectures (style, largeur) d'abord, puis toutes les écritures : une seule mise en page, même pour les ~800 champs de Retraites
+    // (revue de design du 2026-12-05 : lecture et écriture alternées = une mise en page forcée par champ, 11 à 15 s de gel).
+    var fitCanvas = (function () { try { return document.createElement('canvas').getContext('2d'); } catch (e) { return null; } })(), FIT_MIN = 8;
+    function fitRead(el) {
+      var cs = window.getComputedStyle(el), base = parseFloat(el.dataset.fs || cs.fontSize);
+      var txt = el.tagName === 'SELECT' ? ((el.options[el.selectedIndex] || {}).text || '') : el.value;
+      return { el: el, base: base, txt: txt, font: cs.fontStyle + ' ' + cs.fontWeight + ' ' + base + 'px ' + cs.fontFamily,
+        avail: el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - (el.tagName === 'SELECT' ? 24 : 6) };
     }
+    function fitWrite(m) {
+      var size = m.base, cut = false;
+      if (m.avail > 0 && m.txt) {
+        fitCanvas.font = m.font; var w = fitCanvas.measureText(m.txt).width;   // la largeur du texte est proportionnelle à la taille : une seule mesure
+        if (w > m.avail) { size = Math.floor(m.base * m.avail / w * 2) / 2; if (size < FIT_MIN) { size = Math.min(FIT_MIN, m.base); cut = true; } }
+      }
+      m.el.dataset.fs = m.base; m.el.style.fontSize = size === m.base ? '' : size + 'px';
+      m.el.style.textOverflow = cut ? 'ellipsis' : ''; if (cut) m.el.title = m.txt; else if (m.el.title === m.txt || m.el.dataset.fitTitle) m.el.removeAttribute('title');
+      if (cut) m.el.dataset.fitTitle = '1'; else delete m.el.dataset.fitTitle;
+    }
+    function fitOne(el) { if (fitCanvas) fitWrite(fitRead(el)); }
     var FITSEL = '.lineup input.cell, .lineup select.cell, table.retire input.cell[data-c="name"], table.retire input.cell[data-c="team"]', fitT = null;
-    function fitAll() { [].forEach.call(rootEl.querySelectorAll(FITSEL), fitOne); }
+    function fitAll() { if (fitCanvas) [].map.call(rootEl.querySelectorAll(FITSEL), fitRead).forEach(fitWrite); }
     // barre de défilement horizontale en haut des grandes tables (retraites), synchronisée avec celle du bas
     function topScrollAll() {
       [].forEach.call(rootEl.querySelectorAll('.scroll'), function (sc) {
@@ -2740,7 +2842,15 @@
     return { rows: rows, groups: groups, minPO: thr(M, 'team_gp', 1) };
   }
 
-  var api = { table: table, index: index, scopeOf: scopeOf, inScope: inScope, thr: thr, SKS: SKS, GKS: GKS, SK_FIX: SK_FIX, SK_CHOICE: SK_CHOICE, GK_FIX: GK_FIX, GK_CHOICE: GK_CHOICE,
+  // Cellule de statut des classements (team_records, league_records) : forme longue .l + forme courte .s (t(key, true), « Ret. ») avec la forme longue en
+  // infobulle ; le CSS (prototype/style.css, Records 1.5) n'affiche la courte que si deux classements sont côte à côte (décision de Gabriel, 2026-12-05).
+  // Sans forme courte distincte : la forme longue seule. Seul ajout de mise en forme de ce module : les deux pages le chargent déjà.
+  function statusHTML(t, esc, key) {
+    var l = t(key), s = t(key, true);
+    return s && s !== l ? '<span class="l">' + esc(l) + '</span><span class="s" aria-hidden="true" title="' + esc(l) + '">' + esc(s) + '</span>' : esc(l);
+  }
+
+  var api = { statusHTML: statusHTML, table: table, index: index, scopeOf: scopeOf, inScope: inScope, thr: thr, SKS: SKS, GKS: GKS, SK_FIX: SK_FIX, SK_CHOICE: SK_CHOICE, GK_FIX: GK_FIX, GK_CHOICE: GK_CHOICE,
     FR_FILTERS: FR_FILTERS, frFilters: frFilters, frOnly: frOnly, passPlayer: passPlayer, rowsFor: rowsFor, minFor: minFor, rank: rank, competition: competition, trackNote: trackNote, toiSince: toiSince, mainGrp: mainGrp,
     HL_SK: HL_SK, HL_GK: HL_GK, leaders: leaders, MS: MS, crossings: crossings, MK_SK: MK_SK, MK_GK: MK_GK, marks: marks, streak30: streak30, TS: TS, topN: topN, teamRows: teamRows, team: team };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTREC = api;

@@ -279,7 +279,15 @@
     return { rows: rows, groups: groups, minPO: thr(M, 'team_gp', 1) };
   }
 
-  var api = { table: table, index: index, scopeOf: scopeOf, inScope: inScope, thr: thr, SKS: SKS, GKS: GKS, SK_FIX: SK_FIX, SK_CHOICE: SK_CHOICE, GK_FIX: GK_FIX, GK_CHOICE: GK_CHOICE,
+  // Cellule de statut des classements (team_records, league_records) : forme longue .l + forme courte .s (t(key, true), « Ret. ») avec la forme longue en
+  // infobulle ; le CSS (prototype/style.css, Records 1.5) n'affiche la courte que si deux classements sont côte à côte (décision de Gabriel, 2026-12-05).
+  // Sans forme courte distincte : la forme longue seule. Seul ajout de mise en forme de ce module : les deux pages le chargent déjà.
+  function statusHTML(t, esc, key) {
+    var l = t(key), s = t(key, true);
+    return s && s !== l ? '<span class="l">' + esc(l) + '</span><span class="s" aria-hidden="true" title="' + esc(l) + '">' + esc(s) + '</span>' : esc(l);
+  }
+
+  var api = { statusHTML: statusHTML, table: table, index: index, scopeOf: scopeOf, inScope: inScope, thr: thr, SKS: SKS, GKS: GKS, SK_FIX: SK_FIX, SK_CHOICE: SK_CHOICE, GK_FIX: GK_FIX, GK_CHOICE: GK_CHOICE,
     FR_FILTERS: FR_FILTERS, frFilters: frFilters, frOnly: frOnly, passPlayer: passPlayer, rowsFor: rowsFor, minFor: minFor, rank: rank, competition: competition, trackNote: trackNote, toiSince: toiSince, mainGrp: mainGrp,
     HL_SK: HL_SK, HL_GK: HL_GK, leaders: leaders, MS: MS, crossings: crossings, MK_SK: MK_SK, MK_GK: MK_GK, marks: marks, streak30: streak30, TS: TS, topN: topN, teamRows: teamRows, team: team };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTREC = api;
@@ -380,36 +388,39 @@
       ];
       return state.tab === 'goalies' ? defs.filter(function (d) { return d[0] !== 'fp'; }) : defs;
     }
+    // revue de design du 2026-12-05 : tous les choix sur UNE rangée (retour à la ligne à 900 px) ; recordTools() rend la suite de la rangée et le panneau
     function recordTools() {
       var isG = state.tab === 'goalies', defs = filterDefs(), active = defs.filter(function (d) { return state.f[d[0]]; });
       var chips = active.map(function (d) {
         var x = d[2].filter(function (y) { return y[0] === state.f[d[0]]; })[0], lbl = t(d[1]) + ' : ' + (x ? x[1] : state.f[d[0]]);
         return '<li><button type="button" class="rc-chip' + (d[3] ? ' fr' : '') + '" data-f="' + d[0] + '" aria-label="' + esc(t('rec.chip_remove', [lbl])) + '"><span><b>' + esc(t(d[1])) + '</b> ' + esc(x ? x[1] : '') + '</span>' + IC.x + '</button></li>';
       }).join('');
-      var row2 = '<div class="fc-row">' + seg('rt', t('rec.rtype'), [['career', t('ui.career')], ['season', t('ui.season')]], state.rt) +
+      var row2 = seg('rt', t('rec.rtype'), [['career', t('ui.career')], ['season', t('ui.season')]], state.rt) +
         (isG ? '' : seg('st', t('rec.stype'), [['total', t('rec.stype_total')], ['gp', t('rec.stype_gp')], ['60', t('rec.stype_60')]], state.st)) +
         '<span class="rc-sep" aria-hidden="true"></span>' +
         '<div class="fc-fld"><span aria-hidden="true">&nbsp;</span><button type="button" class="rc-ftg" data-ctl="fo" data-v="toggle" aria-expanded="' + state.fo + '" aria-controls="rc-fpanel">' + IC.filter + '<span>' + esc(t('rec.filters')) + '</span>' +
         (active.length ? '<span class="n">' + active.length + '</span>' : '') + IC.chev + '</button></div>' +
-        (active.length ? '<div class="fc-fld" style="flex:1 1 260px"><span aria-hidden="true">&nbsp;</span><ul class="rc-chips">' + chips + '<li><button type="button" class="btn quiet rc-clear" data-ctl="fclear" data-v="all">' + esc(t('rec.filters_clear')) + '</button></li></ul></div>' : '') + '</div>';
+        (active.length ? '<div class="fc-fld" style="flex:1 1 260px"><span aria-hidden="true">&nbsp;</span><ul class="rc-chips">' + chips + '<li><button type="button" class="btn quiet rc-clear" data-ctl="fclear" data-v="all">' + esc(t('rec.filters_clear')) + '</button></li></ul></div>' : '');
       var panel = '<div class="rc-fpanel" id="rc-fpanel" role="group" aria-label="' + esc(t('rec.filters')) + '"' + (state.fo ? '' : ' hidden') + '>' + defs.map(function (d) {
         return sel(d[0], t(d[1]), d[2], state.f[d[0]], '', d[3], d[4] || (d[3] ? t('rec.f.fr_title', [sl(M.firstFr)]) : ''));
       }).join('') + '</div>';
-      return row2 + panel;
+      return { row: row2, panel: panel };
     }
     function tools() {
-      var r1 = '<div class="fc-row">' + (state.tab === 'team' ? '' : viewSeg() + '<span class="rc-sep" aria-hidden="true"></span>') + scopeSel() + gtSeg() + '</div>';
-      return '<div class="fc-tools">' + r1 + (state.tab !== 'team' && state.view === 'records' ? recordTools() : '') + '</div>' +
+      var rec = state.tab !== 'team' && state.view === 'records' ? recordTools() : { row: '', panel: '' };
+      var r1 = '<div class="fc-row">' + (state.tab === 'team' ? '' : viewSeg() + '<span class="rc-sep" aria-hidden="true"></span>') + scopeSel() + gtSeg() + rec.row + '</div>';
+      return '<div class="fc-tools">' + r1 + rec.panel + '</div>' +
         (state.scope !== 'all' && state.scope !== 'franchise' ? '<p class="fc-erahint">' + esc(t('card.era_hint')) + '</p>' : '');
     }
     function frMsg() {
       if (!RC.frOnly(M, o())) return '';
       return '<div class="ft-msg rc-msg" role="status" data-state="fr-only">' + IC.msg + '<div><b>' + esc(t('rec.fr_only_lead')) + '</b> ' + esc(t('rec.fr_only_body', [sl(M.firstFr)])) + '</div></div>';
     }
-    function howTo() {
+    // « Comment lire » à droite de la rangée Rangs + légende (bar = contenu de cette rangée) ; le panneau s'ouvre dessous, au-dessus des classements
+    function howTo(bar) {
       var H = root.FTHELP, open = H ? H.state('records', { open: false }).open : false, keys = ['rank', 'career', 'min', 'untracked', 'cgp'];
       var txt = function (k) { return H ? H.text(t('rec.how_' + k), esc, true) : esc(t('rec.how_' + k)); };
-      return '<div class="help" data-help="records"><div class="help-bar"><button type="button" class="help-tg" data-help-tg="open" aria-expanded="' + open + '" aria-controls="help-records">' + IC.help + '<span class="help-tl">' + esc(t('card.dr_how')) + '</span>' + IC.hchev + '</button></div>' +
+      return '<div class="help rc-help" data-help="records"><div class="help-bar rc-bar">' + (bar || '') + '<button type="button" class="help-tg" data-help-tg="open" aria-expanded="' + open + '" aria-controls="help-records">' + IC.help + '<span class="help-tl">' + esc(t('card.dr_how')) + '</span>' + IC.hchev + '</button></div>' +
         '<section class="help-body" id="help-records" aria-label="' + esc(t('card.dr_how')) + '"' + (open ? '' : ' hidden') + '><ul>' + keys.map(function (k) { return '<li>' + txt(k) + '</li>'; }).join('') + '</ul></section></div>';
     }
 
@@ -428,7 +439,9 @@
       return def.signed ? sg(v) : nf(v);
     }
     function posOf(u) { var p = M.PL[u.pid] || {}; if (p.pos && p.pos !== 'G') return t('pc.' + p.pos, true); var g = RC.mainGrp(u); return g ? t('pc.' + g, true) : '—'; }
-    function statusCell(p) { return p && p.status ? esc(t('rec.nhl.status.' + p.status, true)) : '—'; }
+    // statut : forme longue (.l) ; forme courte (.s, « Ret. ») affichée par le CSS seulement quand deux classements sont côte à côte (décision de Gabriel,
+    // 2026-12-05) : la forme longue reste alors lue par les lecteurs d'écran (.l masquée visuellement) et sert d'infobulle à la forme courte
+    function statusCell(p) { return p && p.status ? RC.statusHTML(t, esc, 'rec.nhl.status.' + p.status) : '—'; }
     function board(rows, id, isG, choice) {
       var R = RC.rank(M, o(), isG, id, rows), def = R.def, per = R.per, from = (state.rg - 1) * 20, part = R.list.slice(from, from + 20), top = R.list[0];
       var name = t(def.k) + (per === 'gp' ? ' ' + t('rec.stype_gp_sfx') : per === '60' ? ' ' + t('rec.stype_60_sfx') : '');
@@ -459,9 +472,9 @@
       var maxR = isG ? 3 : 5, total = Math.max.apply(null, boards.map(function (b) { return b.n; }));
       if (!total) return frMsg() + '<div class="ft-empty" role="status" data-state="nomatch">' + IC.empty + '<p class="lead">' + esc(t('rec.none_all_lead')) + '</p><p>' + esc(t('rec.none_all_body')) + '</p><button type="button" class="btn" data-ctl="fclear" data-v="all">' + esc(t('rec.filters_clear')) + '</button></div>';
       var ranges = []; for (var i = 1; i <= maxR; i++) ranges.push([i, t('ui.season_range', [(i - 1) * 20 + 1, i * 20])]);
-      var bar = '<div class="rc-bar">' + seg('rg', t('rec.range'), ranges, Math.min(state.rg, maxR)) +
-        '<p class="rc-key"><span><span class="best">123</span>' + esc(t('rec.key_record')) + '</span><span>' + esc(t('rec.key_dag')) + '</span><span>' + esc(t('ui.dash_hint')) + '</span></p></div>';
-      return frMsg() + howTo() + bar + '<div class="rc-boards">' + boards.map(function (b) { return b.html; }).join('') + '</div>';
+      var bar = seg('rg', t('rec.range'), ranges, Math.min(state.rg, maxR)) +
+        '<p class="rc-key"><span><span class="best">123</span>' + esc(t('rec.key_record')) + '</span><span>' + esc(t('rec.key_dag')) + '</span><span>' + esc(t('ui.dash_hint')) + '</span></p>';
+      return frMsg() + howTo(bar) + '<div class="rc-boards">' + boards.map(function (b) { return b.html; }).join('') + '</div>';
     }
 
     // ---------- Faits saillants ----------

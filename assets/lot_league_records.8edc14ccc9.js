@@ -979,7 +979,15 @@
     return { rows: rows, groups: groups, minPO: thr(M, 'team_gp', 1) };
   }
 
-  var api = { table: table, index: index, scopeOf: scopeOf, inScope: inScope, thr: thr, SKS: SKS, GKS: GKS, SK_FIX: SK_FIX, SK_CHOICE: SK_CHOICE, GK_FIX: GK_FIX, GK_CHOICE: GK_CHOICE,
+  // Cellule de statut des classements (team_records, league_records) : forme longue .l + forme courte .s (t(key, true), « Ret. ») avec la forme longue en
+  // infobulle ; le CSS (prototype/style.css, Records 1.5) n'affiche la courte que si deux classements sont côte à côte (décision de Gabriel, 2026-12-05).
+  // Sans forme courte distincte : la forme longue seule. Seul ajout de mise en forme de ce module : les deux pages le chargent déjà.
+  function statusHTML(t, esc, key) {
+    var l = t(key), s = t(key, true);
+    return s && s !== l ? '<span class="l">' + esc(l) + '</span><span class="s" aria-hidden="true" title="' + esc(l) + '">' + esc(s) + '</span>' : esc(l);
+  }
+
+  var api = { statusHTML: statusHTML, table: table, index: index, scopeOf: scopeOf, inScope: inScope, thr: thr, SKS: SKS, GKS: GKS, SK_FIX: SK_FIX, SK_CHOICE: SK_CHOICE, GK_FIX: GK_FIX, GK_CHOICE: GK_CHOICE,
     FR_FILTERS: FR_FILTERS, frFilters: frFilters, frOnly: frOnly, passPlayer: passPlayer, rowsFor: rowsFor, minFor: minFor, rank: rank, competition: competition, trackNote: trackNote, toiSince: toiSince, mainGrp: mainGrp,
     HL_SK: HL_SK, HL_GK: HL_GK, leaders: leaders, MS: MS, crossings: crossings, MK_SK: MK_SK, MK_GK: MK_GK, marks: marks, streak30: streak30, TS: TS, topN: topN, teamRows: teamRows, team: team };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTREC = api;
@@ -1360,6 +1368,7 @@
 (function (root) {
   'use strict';
   var LG = root.FTLG || (typeof require !== 'undefined' ? require('./league_core.js') : null);
+  var RCS = root.FTREC || (typeof require !== 'undefined' ? require('./records_core.js') : null);   // statusHTML : statut long / court des classements
   var LOGO = root.FTLOGO || (typeof require !== 'undefined' ? require('../connect/ft_logo.js') : null);
   var FTP = root.FTP || (typeof require !== 'undefined' ? require('../connect/sync_panel.js') : null);
   var TROPHY = root.FT_TROPHY_IMG || (function () { try { return typeof require !== 'undefined' ? require('../cards/trophies.js') : {}; } catch (e) { return {}; } })() || {};
@@ -1464,7 +1473,7 @@
       var row = function (x, rk, cls) {
         var v = esc(fmtCat(cat, x.v)), isRec = rec && x.v === rec.v;
         return '<tr class="' + (x.src === 'act' ? 'mine ' : '') + (x.pid === HL && HL != null ? 'is-me ' : '') + (cls || '') + '" data-src="' + x.src + '"' + (x.pid === HL && HL != null ? ' aria-current="true"' : '') + '><td class="rk">' + rk + '</td><td class="nm">' + plLink(x.pid, x.name, isG) + '</td><td class="v ro">' + (isRec ? '<span class="best">' + v + '</span>' : v) + '</td>' +
-          '<td class="tl st">' + esc(t('rec.nhl.status.' + x.st, true)) + (x.snap && SNAPY ? ' <span class="lg-v24" title="' + esc(t('rec.lg.snap_hint', [SNAPY])) + '">' + esc(t('rec.lg.snap', true).split('{0}').join(SNAPY)) + '</span>' : '') + '</td>' +
+          '<td class="tl st">' + RCS.statusHTML(t, esc, 'rec.nhl.status.' + x.st) + (x.snap && SNAPY ? ' <span class="lg-v24" title="' + esc(t('rec.lg.snap_hint', [SNAPY])) + '">' + esc(t('rec.lg.snap', true).split('{0}').join(SNAPY)) + '</span>' : '') + '</td>' +
           '<td class="tl">' + (x.team ? chip(x.team) : '<span class="lg-dash" title="' + esc(t('ui.dash_hint')) + '">—</span>') + '</td></tr>';
       };
       var body = B.top.map(function (x) { return row(x, x.rk); }).join('');

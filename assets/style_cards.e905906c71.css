@@ -6,7 +6,7 @@
    Sélecteurs stables : voir l'en-tête de cards/cards_ui.js.
    ===================================================================================================== */
 /* ---------- 1. Page de consultation : largeur, grille de 12 colonnes ---------- */
-main.fc{display:block;max-width:1280px;margin:0;padding:var(--sp-4) var(--sp-5) 0;container-type:inline-size}
+main.fc{display:block;max-width:var(--wrap);margin:0;padding:var(--sp-4) var(--pad-x) 0;container-type:inline-size}
 .fc-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--sp-4);margin:0 0 var(--sp-4)}
 .fc-grid>*{grid-column:span 12;min-width:0}
 .fc-grid>.s6{grid-column:span 6}.fc-grid>.s4{grid-column:span 4}.fc-grid>.s8{grid-column:span 8}.fc-grid>.s3{grid-column:span 3}
@@ -20,19 +20,19 @@ main.fc{display:block;max-width:1280px;margin:0;padding:var(--sp-4) var(--sp-5) 
 /* ---------- 2. Barre de fiche collante : choix du joueur, comparaison, Saison/Séries, portée ; index des sections ---------- */
 /* .fc-tools, .fc-row, .fc-fld, .fc-sel, .seg.page dans la barre : montés dans prototype/style.css (2026-11-28, partagés avec Records de l'équipe) */
 .seg.page button:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 5px var(--focus-halo)}
-.fc-who{display:inline-flex;align-items:center;gap:6px;margin-left:auto;font-size:var(--fs-1);color:var(--muted)}
-.fc-who i{display:inline-block;width:18px;height:10px;border-radius:2px;background:var(--c1);box-shadow:inset 0 0 0 1.5px var(--ink1)}
-.fc-who i.s2{background:transparent;box-shadow:none;border-top:2px dashed var(--ink2);height:0;width:18px}
-/* index des sections : liens internes (boutons) ; la section visible est soulignée (aria-current), comme les onglets de consultation */
-.fc-secnav{margin-top:var(--sp-2)}
+/* index des sections : liens internes (boutons) ; la section visible est soulignée (aria-current), comme les onglets de consultation.
+   Revue de design du 2026-12-05 : sur la rangée des choix, poussé à droite (une seule rangée à 1440 px) ; plus de légende isolée (.fc-who retirée). */
+.fc-secnav{margin:0 0 0 auto}
+.fc-secnav button{height:34px}
 .fc-secnav ul{display:flex;flex-wrap:wrap;gap:2px;margin:0;padding:0;list-style:none}
 .fc-secnav button{font:inherit;font-size:var(--fs-2);font-weight:var(--w-semi);height:30px;padding:0 10px;border:0;border-radius:var(--r-1);background:transparent;color:var(--muted);cursor:pointer;white-space:nowrap}
 .fc-secnav button:hover{color:var(--fg);background:var(--panel-2)}
 .fc-secnav button[aria-current=true]{color:var(--fg);box-shadow:inset 0 -3px 0 var(--ink1)}
-/* titres de section : ancre de l'index, focus programmé (tabindex=-1) visible */
-.fc-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px var(--sp-3);margin:var(--sp-5) 0 var(--sp-3);padding-top:var(--sp-3);border-top:2px solid var(--line-strong);
+/* titres de section : ancre de l'index, focus programmé (tabindex=-1) visible ; filet de 1 px (revue de design du 2026-12-05) */
+.fc-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px var(--sp-3);margin:var(--sp-5) 0 var(--sp-3);padding-top:var(--sp-3);border-top:1px solid var(--line-strong);
   font-size:var(--fs-4);font-weight:var(--w-bold);line-height:1.3;scroll-margin-top:calc(var(--ft-top-h,0px) + var(--fc-tools-h,110px))}
 .fc-h:first-of-type{margin-top:0}
+.fc-tools+.fc-h{border-top:0;padding-top:0;margin-top:var(--sp-2)}   /* sous la barre d'outils : son filet suffit (plus de double filet) */
 .fc-h:focus{outline:none}.fc-h:focus-visible{outline:2px solid var(--focus);outline-offset:4px}
 .fc-h small{font-size:var(--fs-2);font-weight:var(--w-reg);color:var(--muted)}
 
@@ -62,12 +62,25 @@ main.fc{display:block;max-width:1280px;margin:0;padding:var(--sp-4) var(--sp-5) 
 .fc-chart{position:relative;width:100%;height:260px}
 .fc-chart.tall{height:330px}.fc-chart.short{height:200px}
 .fc-chart>svg{width:100%;height:100%;display:block;overflow:visible}
-.fc-chart .ax{font-size:11px;fill:var(--muted)}.fc-chart .axn{font-size:11px;fill:var(--muted);font-style:italic}
+.fc-chart .ax{font-size:var(--fs-1);fill:var(--muted)}.fc-chart .axn{font-size:var(--fs-1);fill:var(--muted);font-style:italic}
 .fc-chart .gl{stroke:var(--line)}.fc-chart .base{stroke:var(--line-strong)}
-.fc-chart .lbl{font-size:11px;fill:var(--fg);font-weight:var(--w-semi)}
+.fc-chart .lbl{font-size:var(--fs-1);fill:var(--fg);font-weight:var(--w-semi)}
+.fc-chart .hlt{font-size:var(--fs-1);fill:var(--fg);font-weight:var(--w-bold)}
+.fc-chart .area{fill:color-mix(in srgb,var(--c1) 12%,transparent);stroke:none}
+.fc-chart .endl{font-size:var(--fs-1);fill:var(--muted);font-variant-numeric:tabular-nums}.fc-chart .endl.s1{fill:var(--fg);font-weight:var(--w-semi)}
 .fc-legend{display:flex;flex-wrap:wrap;gap:4px var(--sp-4);margin:var(--sp-2) 0 0;padding:0;list-style:none;font-size:var(--fs-1);color:var(--muted)}
 .fc-legend li{display:inline-flex;align-items:center;gap:6px}
-.fc-legend i{display:inline-block;width:14px;height:10px;border-radius:2px;flex:none}
+.fc-legend i{display:inline-block;width:14px;height:10px;border-radius:var(--r-1);flex:none}
+/* en-tête d'un graphique (revue de design du 2026-12-05) : titre-conclusion à gauche, légende à droite dans l'en-tête, sous-titre sur toute la largeur */
+.fc .ft-cardhead.fc-ch{align-items:baseline;gap:var(--sp-1) var(--sp-4);margin-bottom:var(--sp-2)}
+.fc-ch>h3{flex:1 1 280px;margin:0}
+.fc-ch>.fc-legend{margin:0;gap:2px var(--sp-3)}
+.fc-ch>.fc-legend li{white-space:nowrap}
+.fc-ch>.sub{flex-basis:100%;margin:0}
+/* barres de la fiche Patineur : base en teinte contourée, valeur mise en évidence en plein --c1-hl (jetons de prototype/style.css) */
+.fc-legend i.k-soft{background:var(--c1-soft);box-shadow:inset 0 0 0 1px var(--ink1)}
+.fc-legend i.k-soft2{background:var(--c1-soft-2);box-shadow:inset 0 0 0 1px var(--ink1)}
+.fc-legend i.k-hl{background:var(--c1-hl);box-shadow:inset 0 0 0 1.5px var(--ink1)}
 .fc-legend i.k-c1{background:var(--c1);box-shadow:inset 0 0 0 1px var(--ink1)}
 .fc-legend i.k-c1b{background:color-mix(in srgb,var(--c1) 40%,var(--panel));box-shadow:inset 0 0 0 1px var(--ink1)}
 .fc-legend i.k-c2{background:var(--c2);box-shadow:inset 0 0 0 1px var(--ink2)}
@@ -75,10 +88,10 @@ main.fc{display:block;max-width:1280px;margin:0;padding:var(--sp-4) var(--sp-5) 
 .fc-legend i.k-empty{background:var(--panel);box-shadow:inset 0 0 0 1px var(--field-line)}
 .fc-legend i.k-line1{height:0;border-top:3px solid var(--ink1);border-radius:0}
 .fc-legend i.k-line2{height:0;border-top:2.5px dashed var(--ink2);border-radius:0}
-.fc-legend i.k-ref{height:0;border-top:2px dashed var(--muted);border-radius:0}
-.fc-legend i.k-ref2{height:0;border-top:2px dotted var(--muted);border-radius:0}
+.fc-legend i.k-ref{height:0;border-top:2px dashed var(--ref);border-radius:0}
+.fc-legend i.k-ref2{height:0;border-top:2px dotted var(--ref);border-radius:0}
 .fc-legend i.k-mark{width:10px;height:10px;border-radius:50%;background:var(--ink1)}
-.fc-legend i.k-sel{width:12px;height:12px;border-radius:2px;background:var(--ksel,var(--ink2));box-shadow:inset 0 0 0 1.5px var(--fg)}
+.fc-legend i.k-sel{width:12px;height:12px;border-radius:var(--r-1);background:var(--ksel,var(--ink2));box-shadow:inset 0 0 0 1.5px var(--fg)}
 /* révision 4e (maquette 4e_revision, approuvée le 2026-11-27) : menu des ères, mention de l'ère, section Repêchage et « Comment lire » */
 .fc-draft .help{margin:0 0 var(--sp-3)}
 .fc-draft .help-bar .help-tg{margin-left:0}
@@ -98,6 +111,13 @@ main.fc{display:block;max-width:1280px;margin:0;padding:var(--sp-4) var(--sp-5) 
 .fc .rec-h{display:flex;gap:6px}
 .fc .rec-b .mk{position:absolute;top:-2px;bottom:-2px;width:2px;background:var(--fg)}
 .fc .rec.own .rec-l::after{content:"";display:inline-block;width:8px;height:8px;margin-left:5px;border-radius:50%;background:var(--ink1);vertical-align:1px}
+/* fiche Patineur (revue de design du 2026-12-05) : part du record en teinte contourée ; record détenu en plein --c1-hl, étoile et texte appuyé au lieu du point */
+.fc[data-tab=player] .rec .fill1{background:var(--c1-soft);box-shadow:inset 0 0 0 1px var(--ink1);border-radius:var(--r-1)}
+.fc[data-tab=player] .rec.own .fill1{background:var(--c1-hl);box-shadow:inset 0 0 0 1.5px var(--ink1)}
+.fc[data-tab=player] .rec-b{border-radius:var(--r-1);box-shadow:inset 0 0 0 1px var(--line)}
+.fc[data-tab=player] .rec.own .rec-l::after{content:none}
+.fc[data-tab=player] .rec.own .rec-h{color:var(--fg);font-weight:var(--w-semi);align-items:center}
+.fc-star{width:12px;height:12px;flex:none;color:var(--ink1)}
 
 /* ---------- 7. Faits en liste (contrat, blessures) : libellé à gauche, valeur à droite, chiffres tabulaires ---------- */
 .fc-dl{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));column-gap:var(--sp-6);margin:0}
@@ -110,7 +130,8 @@ main.fc{display:block;max-width:1280px;margin:0;padding:var(--sp-4) var(--sp-5) 
 
 /* ---------- 8. Répartition des rôles : barres horizontales, nombre de saisons ---------- */
 .fc-split{display:grid;grid-template-columns:auto minmax(60px,1fr) auto;gap:6px var(--sp-3);align-items:center;margin:var(--sp-2) 0 0;font-size:var(--fs-2)}
-.fc-split .b{height:10px;border-radius:5px;background:var(--panel-2);overflow:hidden}.fc-split .b i{display:block;height:100%;background:var(--c1);box-shadow:inset 0 0 0 1px var(--ink1);border-radius:5px}
+.fc-split .b{height:10px;border-radius:var(--r-pill);background:var(--panel-2);overflow:hidden}.fc-split .b i{display:block;height:100%;background:var(--c1);box-shadow:inset 0 0 0 1px var(--ink1);border-radius:var(--r-pill)}
+.fc[data-tab=player] .fc-split .b i{background:var(--c1-soft)}   /* barre de base en teinte contourée (fiche Patineur, revue de design du 2026-12-05) */
 .fc-split .n{font-variant-numeric:tabular-nums;text-align:right;color:var(--muted)}.fc-split .n b{color:var(--fg)}
 
 /* ---------- 9. Tuiles de l'équipe : valeur, comparaisons, position parmi les saisons du club ---------- */
@@ -149,7 +170,7 @@ table.ft-stats tr.sel>td:first-child{box-shadow:inset 3px 0 0 var(--ink1),inset 
 .fc-tblbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2) var(--sp-4);margin:0 0 var(--sp-2)}
 .fc-key{display:flex;flex-wrap:wrap;gap:4px var(--sp-4);font-size:var(--fs-1);color:var(--muted)}
 /* légende du sommet ou du record : même style que la cellule (table.ft-stats .best, prototype/style.css ; jeton --best-bg) */
-.fc-key .best{display:inline-block;min-width:2ch;margin-right:2px;padding:0 6px;border-radius:3px;background:var(--best-bg);box-shadow:inset 0 -2px 0 var(--ink1);color:var(--fg);font-weight:var(--w-bold);line-height:22px;text-decoration:none}
+.fc-key .best{display:inline-block;min-width:2ch;margin-right:2px;padding:0 6px;border-radius:var(--r-1);background:var(--best-bg);box-shadow:inset 0 -2px 0 var(--ink1);color:var(--fg);font-weight:var(--w-bold);line-height:22px;text-decoration:none}
 .fc-key .ro{font-style:italic;padding:0 4px;background:var(--panel-2);border-radius:var(--r-1);color:var(--fg)}
 
 /* ---------- 11. Honneurs ---------- */
@@ -164,8 +185,8 @@ table.ft-stats.fc-hon td.n{font-size:var(--fs-3);font-weight:var(--w-bold)}
 .fc .ft-msg{max-width:none;margin:0 0 var(--sp-4)}
 
 @media (max-width:900px){
-  main.fc{padding:var(--sp-3) var(--sp-3) 0}
-  .fc-who{margin-left:0;flex-basis:100%}
+  main.fc{padding:var(--sp-3) var(--pad-x) 0}
+  .fc-secnav{margin-left:0;flex-basis:100%}
   .fc-line>div{min-width:60px;padding-right:var(--sp-3);margin-right:var(--sp-3)}
   .fc-line .lead{flex-basis:100%;align-items:flex-start;margin-bottom:var(--sp-1)}
 }
@@ -181,7 +202,7 @@ table.ft-stats.fc-hon td.n{font-size:var(--fs-3);font-weight:var(--w-bold)}
 .fc-emb .o{fill:none;stroke:var(--base1);stroke-width:7;stroke-linejoin:round}
 .fc-emb .f{fill:var(--base2)}
 .fc-emb .st{fill:none;stroke:color-mix(in srgb,var(--base2) 55%,#fff);stroke-width:.8;stroke-dasharray:1.6 1.4}
-.fc-legend i.k-emb{width:12px;height:14px;background:var(--base2);box-shadow:0 0 0 2px var(--base1);border-radius:3px}
+.fc-legend i.k-emb{width:12px;height:14px;background:var(--base2);box-shadow:0 0 0 2px var(--base1);border-radius:var(--r-1)}
 /* contrat : barre de progression en segments (un par année ; remplie jusqu'à l'année en cours) */
 .fc-segs{display:flex;gap:3px;margin-top:4px;justify-content:flex-end}
 .fc-segs i{display:block;width:22px;height:8px;border-radius:2px;background:var(--panel-2);box-shadow:inset 0 0 0 1px var(--field-line)}
@@ -249,7 +270,7 @@ table.ft-stats.fc-hon td.n{font-size:var(--fs-3);font-weight:var(--w-bold)}
   .fc-histkey{flex-direction:column;align-items:flex-start}
 }
 /* titres de section de la fiche Équipe : « Comparaison des résultats | Ligue et division » */
-.fc-band2{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:var(--sp-5) 0 2px;padding-top:var(--sp-3);border-top:2px solid var(--line-strong);font-size:var(--fs-4);font-weight:var(--w-bold)}
+.fc-band2{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px;margin:var(--sp-5) 0 2px;padding-top:var(--sp-3);border-top:1px solid var(--line-strong);font-size:var(--fs-4);font-weight:var(--w-bold)}
 .fc-band2 .bar{color:var(--line-strong);font-weight:var(--w-reg)}.fc-band2 .b{color:var(--muted);font-weight:var(--w-semi)}
 .fc-band2-sub{margin:0 0 var(--sp-3);font-size:var(--fs-1);color:var(--muted)}
 .fc-kpi h4{text-decoration:underline dotted 1px var(--muted);text-underline-offset:3px;text-decoration-color:color-mix(in srgb,var(--muted) 60%,transparent)}
@@ -273,10 +294,10 @@ table.ft-stats.fc-hon td.n{font-size:var(--fs-3);font-weight:var(--w-bold)}
 .fc-dres .hd>*{font-size:var(--fs-1);color:var(--muted);padding-top:0}
 .fc-dres .tot>*{border-bottom:0;border-top:2px solid var(--line-strong)}
 .fc-dres .cks{display:flex;gap:6px;margin-top:4px}
-.fc-dres .ck{display:inline-flex;align-items:center;gap:3px;padding:0 6px;border-radius:var(--r-pill);font-size:11px;line-height:18px;border:1px solid var(--field-line);color:var(--muted)}
+.fc-dres .ck{display:inline-flex;align-items:center;gap:3px;padding:0 6px;border-radius:var(--r-pill);font-size:var(--fs-1);line-height:18px;border:1px solid var(--field-line);color:var(--muted)}
 .fc-dres .ck svg{width:10px;height:10px}.fc-dres .ck.ok{color:var(--fg);border-color:var(--ink1)}
-.fc-dres .trk{position:relative;height:12px;border-radius:6px;background:var(--panel-2);box-shadow:inset 0 0 0 1px var(--line)}
-.fc-dres .trk .f{position:absolute;left:0;top:0;bottom:0;border-radius:6px;background:var(--c1);box-shadow:inset 0 0 0 1px var(--ink1)}
+.fc-dres .trk{position:relative;height:12px;border-radius:var(--r-pill);background:var(--panel-2);box-shadow:inset 0 0 0 1px var(--line)}
+.fc-dres .trk .f{position:absolute;left:0;top:0;bottom:0;border-radius:var(--r-pill);background:var(--c1);box-shadow:inset 0 0 0 1px var(--ink1)}
 .fc-dres .trk .f.over{background:var(--c1)}
 .fc-dres .trk .exp,.fc-dres .trk .ref{position:absolute;top:-4px;bottom:-4px;width:0;margin-left:-1px;border-left:3px solid var(--fg)}
 .fc-dres .trk .exp{border-left-style:dotted}

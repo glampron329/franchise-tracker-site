@@ -27,7 +27,18 @@
   --sh-1:0 1px 2px rgba(16,22,34,.10),0 1px 1px rgba(16,22,34,.06);
   --sh-2:0 8px 22px rgba(16,22,34,.20);
   --row-h:30px;
+  /* revue de design du 2026-12-05 (maquette docs/maquettes/revue_design.html, approuvée) :
+     --wrap      largeur unique du contenu de toutes les pages, aligné à gauche ; --pad-x : marge latérale (24 px, 12 px à 900 px et moins)
+     --row-h-in  hauteur d'une ligne de grille de SAISIE (les tableaux de consultation gardent --row-h)
+     --c1-soft / --c1-soft-2  remplissage d'une barre « de base » (--c1 à 40 % / 16 % sur le panneau), toujours avec un contour --ink1
+     --c1-hl     remplissage de la SEULE valeur mise en évidence (le JS des fiches le remplace si --c1 fait moins de 3:1 contre le panneau)
+     --ref       trait des références (moyenne, seuil) : gris, pointillé, jamais une couleur d'équipe
+     --tab-ic    icône d'un onglet non affiché */
+  --wrap:1440px;--pad-x:var(--sp-5);--row-h-in:32px;
+  --c1-soft:color-mix(in srgb,var(--c1) 40%,var(--panel));--c1-soft-2:color-mix(in srgb,var(--c1) 16%,var(--panel));--c1-hl:var(--c1);
+  --ref:var(--muted);--tab-ic:var(--muted);
   color-scheme:light}
+@media (max-width:900px){:root{--pad-x:var(--sp-3)}}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#0e1116;--panel:#171b23;--panel-2:#1f242e;--fg:#eef0f5;--muted:#9ba4b5;--line:#2a303c;--line-strong:#3c4454;--field-line:#6f7990;
   --hatch:color-mix(in srgb,var(--fg) 9%,transparent);--sh-1:0 1px 2px rgba(0,0,0,.5);--sh-2:0 10px 26px rgba(0,0,0,.55);color-scheme:dark}}
@@ -73,16 +84,16 @@
 /* ---------- 4. Base ---------- */
 *{box-sizing:border-box}html,body{margin:0}
 body{background:var(--bg);color:var(--fg);font:var(--w-reg) var(--fs-3)/var(--lh) var(--font)}
-kbd{font:inherit;font-size:11px;padding:0 5px;border:1px solid var(--field-line);border-bottom-width:2px;border-radius:var(--r-1);background:var(--panel-2);color:var(--fg)}
+kbd{font:inherit;font-size:var(--fs-1);padding:0 5px;border:1px solid var(--field-line);border-bottom-width:2px;border-radius:var(--r-1);background:var(--panel-2);color:var(--fg)}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 /* ---------- 5. En-tête de l'équipe (collant) : header.top, .brand, .crest, .ctl, .seg ---------- */
 .top{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;padding:14px 22px;background:var(--base1);color:var(--on-base1);border-bottom:4px solid var(--base2)}
 .brand{display:flex;gap:12px;align-items:center;min-width:0;color:inherit;text-decoration:none}
 .crest{width:34px;height:34px;border-radius:50%;flex:none;background:var(--base1);box-shadow:inset 0 0 0 5px var(--base2),0 0 0 2px var(--on-base1)}
-.brand .fr{font-weight:var(--w-bold);font-size:17px;line-height:1.2}.brand .sub{font-size:var(--fs-1);line-height:1.3}
+.brand .fr{font-weight:var(--w-bold);font-size:var(--fs-3);line-height:1.2}.brand .sub{font-size:var(--fs-1);line-height:1.3}
 .ctl{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2)}
 .seg{display:inline-flex;background:transparent;box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--on-base1) 50%,transparent);border-radius:var(--r-2);padding:2px}
-.seg button{border:0;background:transparent;color:var(--on-base1);padding:4px 10px;border-radius:6px;font:inherit;font-size:var(--fs-2);cursor:pointer}
+.seg button{border:0;background:transparent;color:var(--on-base1);padding:4px 10px;border-radius:var(--r-1);font:inherit;font-size:var(--fs-2);cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--on-base1);color:var(--base1);font-weight:var(--w-bold)}
 .seg button:focus-visible{outline:3px solid var(--on-base1);outline-offset:2px}
 /* Focus commun (décisions du 2026-11-11 et du 2026-11-18) : double anneau, aucun décalage de mise en page. Sur l'en-tête : couleur du texte de l'en-tête. */
@@ -90,11 +101,13 @@ kbd{font:inherit;font-size:11px;padding:0 5px;border:1px solid var(--field-line)
 header.top :is(a,button):focus-visible{outline:3px solid var(--on-base1);outline-offset:2px;box-shadow:none}
 :is(input,select,textarea):focus-visible,:is(input.cell,select.cell,textarea):focus{outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo)}
 a{color:var(--ink1)}
-main{max-width:1120px;margin:0 auto;padding:18px;display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}
+/* conteneur unique (revue de design du 2026-12-05) : --wrap au plus, aligné à gauche contre la barre verticale, marges --pad-x */
+main{max-width:var(--wrap);margin:0;padding:var(--sp-4) var(--pad-x) var(--sp-5);display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}
 .pick{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:14px;align-items:end}
 .pick label{display:flex;flex-direction:column;gap:4px;font-size:var(--fs-1);color:var(--muted);flex:1 1 240px}
 .pick input,.pick select{font:inherit;font-size:var(--fs-3);padding:7px 10px;border:1px solid var(--field-line);border-radius:var(--r-2);background:var(--panel);color:var(--fg)}
-.legend{display:flex;gap:14px;align-items:center;font-size:var(--fs-2)}.lg{display:inline-flex;gap:6px;align-items:center}
+/* :not(td) : td.lg est aussi la case du logo dans les grilles de saisie, qui doit rester une cellule de tableau */
+.legend{display:flex;gap:14px;align-items:center;font-size:var(--fs-2)}:not(td).lg{display:inline-flex;gap:6px;align-items:center}
 .sw1,.sw2,.sw1b{display:inline-block;width:12px;height:12px;border-radius:3px;background:var(--c1)}.sw2{background:var(--c2)}.sw1b{background:color-mix(in srgb,var(--c1) 45%,var(--panel))}
 /* ---------- Carte : titre en casse de phrase, 15 px gras, couleur du texte (décision du 2026-11-19 ; plus de majuscules espacées) ---------- */
 .card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-3);padding:var(--sp-4) 18px;min-width:0}.card.wide{grid-column:1/-1}
@@ -157,7 +170,7 @@ header.top{position:sticky;top:0;z-index:60;box-shadow:var(--sh-1)}
 .seg.page button:focus-visible,.seg.page a:focus-visible{outline-color:var(--focus)}
 
 /* En-tête compact (il reste affiché pendant le défilement) */
-header.top{padding:8px 24px;gap:6px 16px}header.top .seg button,header.top .seg a{padding:4px 10px;font-size:var(--fs-2)}header.top .brand .fr{font-size:17px}header.top .crest.logo{width:56px;height:56px}
+header.top{padding:8px 24px;gap:6px 16px}header.top .seg button,header.top .seg a{padding:4px 10px;font-size:var(--fs-2)}header.top .brand .fr{font-size:var(--fs-3)}header.top .crest.logo{width:56px;height:56px}
 .viewbar{display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding:12px 22px 0;max-width:1280px;margin:0 auto}
 
 /* Franchise active (page Franchise) : choix seulement s'il y a 2 franchises ou plus. --o1/--o2 = couleurs de CETTE franchise (style en ligne, depuis les données) ; --opt = variante lisible de --o1 (même méthode que --focus) */
@@ -270,7 +283,7 @@ html:has(.gbar) #scrollmain{max-height:calc(100vh - 210px - var(--gbar-h))}
 /* 1. Barre d'état de la saisie : dernier enfant de <main>, collée au bas de la fenêtre ; à la fin de la page elle reprend sa place
       dans le flux et ne recouvre plus rien. Bord supérieur = 2e couleur de l'équipe (écho de la bordure de l'en-tête). */
 .gbar{grid-column:1/-1;position:sticky;bottom:0;z-index:50;display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px;min-height:46px;margin:14px 0 0;padding:7px 14px;
-  background:var(--panel);border:1px solid var(--line);border-bottom:0;border-radius:10px 10px 0 0;box-shadow:inset 0 3px 0 var(--c2),0 -6px 16px rgba(0,0,0,.14);font-size:13px;line-height:1.3}
+  background:var(--panel);border:1px solid var(--line);border-bottom:0;border-radius:var(--r-3) var(--r-3) 0 0;box-shadow:inset 0 3px 0 var(--c2),0 -6px 16px rgba(0,0,0,.14);font-size:var(--fs-2);line-height:1.3}
 .gbar svg{width:15px;height:15px;flex:none}
 .gbar>span,.gbar>p{display:inline-flex;align-items:center;gap:6px;margin:0;min-width:0}
 .gbar-pend b{display:inline-block;min-width:22px;padding:1px 7px;border-radius:9px;background:var(--base1);color:var(--on-base1);text-align:center;font-variant-numeric:tabular-nums}
@@ -279,12 +292,12 @@ html:has(.gbar) #scrollmain{max-height:calc(100vh - 210px - var(--gbar-h))}
 .gbar-al{font-weight:600;color:var(--st-ok-ink)}.gbar-al.bad{color:var(--st-err-ink)}
 .gbar-live{flex:0 1 auto;color:var(--fg)}.gbar-live:empty{display:none}
 .gbar-live.bad{color:var(--st-err-ink);font-weight:600}
-.gbar-key{margin-left:auto!important;color:var(--muted);font-size:12px}
-.gbar kbd{font:inherit;font-size:11px;padding:0 5px;border:1px solid var(--field-line);border-bottom-width:2px;border-radius:var(--r-1);background:var(--panel-2);color:var(--fg)}
+.gbar-key{margin-left:auto!important;color:var(--muted);font-size:var(--fs-1)}
+.gbar kbd{font:inherit;font-size:var(--fs-1);padding:0 5px;border:1px solid var(--field-line);border-bottom-width:2px;border-radius:var(--r-1);background:var(--panel-2);color:var(--fg)}
 /* état d'erreur : le stockage local refuse d'écrire. Fond teinté, bord épais, icône, texte qui dit quoi faire, bouton d'export. */
 .gbar[data-state="err"]{background:color-mix(in srgb,var(--st-err) 12%,var(--panel));box-shadow:inset 0 4px 0 var(--st-err),0 -6px 16px rgba(0,0,0,.14);border-color:var(--st-err)}
 .gbar>p.gbar-err{flex:1 1 100%;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 10px;align-items:center;color:var(--fg)}.gbar-err b{color:var(--st-err-ink)}.gbar-err svg{width:18px;height:18px;color:var(--st-err)}
-.gbar-err .btn{padding:4px 10px;font-size:13px;white-space:nowrap}
+.gbar-err .btn{padding:4px 10px;font-size:var(--fs-2);white-space:nowrap}
 @media (max-width:640px){.gbar>p.gbar-err{grid-template-columns:auto minmax(0,1fr)}.gbar-err .btn{grid-column:2;justify-self:start}}
 @media (max-width:640px){.gbar{gap:2px 12px;padding:6px 10px}.gbar-saved,.gbar-key{display:none!important}.gbar-live{flex-basis:100%}}
 /* Ligne de correction .gbar-fix : produite quand la case qui a le focus est refusée. Large écran (variante A) : masquée, la bulle suffit.
@@ -296,11 +309,11 @@ html:has(.gbar) #scrollmain{max-height:calc(100vh - 210px - var(--gbar-h))}
 /* 2. Case dont la valeur est refusée : le texte tapé reste, la case garde le code .err, un coin marqué (pas la couleur seule)
       et une bulle qui dit comment corriger. La bulle est toujours dans le DOM (aria-describedby), visible tant que la case a le focus. */
 table.grid td.ci{position:relative}
-td.ci.rej::after{content:"";position:absolute;top:2px;right:2px;border-style:solid;border-width:0 8px 8px 0;border-color:transparent var(--st-err) transparent transparent;border-radius:0 5px 0 0;pointer-events:none}
+td.ci.rej::after{content:"";position:absolute;top:2px;right:2px;border-style:solid;border-width:0 8px 8px 0;border-color:transparent var(--st-err) transparent transparent;border-radius:0 var(--r-1) 0 0;pointer-events:none}
 td.ci.rej input.cell{border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 14%,var(--panel));color:var(--fg);font-style:italic}
 .gi-tip{display:none;position:absolute;z-index:6;left:50%;top:calc(100% + 6px);transform:translateX(-50%);width:max-content;max-width:250px;padding:6px 10px 7px;
-  background:var(--panel);color:var(--fg);border:1px solid var(--st-err);border-left-width:4px;border-radius:7px;box-shadow:var(--sh-2);
-  font-size:12.5px;line-height:1.35;white-space:normal;text-align:left;font-style:normal}
+  background:var(--panel);color:var(--fg);border:1px solid var(--st-err);border-left-width:4px;border-radius:var(--r-2);box-shadow:var(--sh-2);
+  font-size:var(--fs-1);line-height:1.35;white-space:normal;text-align:left;font-style:normal}
 .gi-tip::before{content:"";position:absolute;left:50%;top:-6px;width:10px;height:10px;margin-left:-5px;background:var(--panel);border:1px solid var(--st-err);border-width:1px 0 0 1px;transform:rotate(45deg)}
 .gi-tip.up{top:auto;bottom:calc(100% + 6px)}.gi-tip.up::before{top:auto;bottom:-6px;border-width:0 1px 1px 0}
 .gi-tip b{display:flex;gap:5px;align-items:center;color:var(--st-err-ink)}.gi-tip b svg{width:13px;height:13px;color:var(--st-err);flex:none}
@@ -446,6 +459,52 @@ table.hist .badge{display:inline-block;min-width:0;font-size:11px;line-height:16
 
 /* ===== Cases de grille communes (audit M4) : une seule règle pour la case qui ne s'applique pas ; case calculée (cellRO) en creux ===== */
 td.na{background:repeating-linear-gradient(135deg,transparent 0 5px,var(--hatch) 5px 6px)}
+/* ===== Case de saisie des grilles : variante A « feuille de match » (revue de design du 2026-12-05, maquette docs/maquettes/revue_design.html, approuvée) =====
+   Toutes les grilles de saisie (table.grid : Franchise, Point de départ, Début de saison, Effectif, Statistiques, Résultats, Honneurs, Repêchage).
+   - Au repos : pas de cadre, un trait à remplir --field-line au bas de la case (3:1 et plus contre le panneau, WCAG 1.4.11) ; survol : cadre --field-line ;
+     focus : cadre et anneau --focus (règle commune). Erreur, avertissement, case refusée : cadre et teinte de statut, sans trait (le coin et la bulle restent).
+   - Lignes de --row-h-in (32 px). Chiffres à droite en tabular-nums (th.num et td.num, posés par la page ou par connect/grid_input.js), texte à gauche.
+   - Valeur calculée (td.d, cellRO) : bande --panel-2 continue, en-tête en italique.
+   - Repère de lecture : filet --ink1 au début de la ligne qui a le focus, filet sous l'en-tête de sa colonne (th.gi-cur, connect/grid_input.js).
+   Cases à cocher : inchangées (centrées, cadre natif). */
+table.grid tbody>tr>:is(th,td){height:var(--row-h-in)}
+table.grid td.ci :is(input.cell:not([type=checkbox]),select.cell){height:calc(var(--row-h-in) - 4px);border:1px solid transparent;border-radius:var(--r-1);
+  background:linear-gradient(var(--field-line),var(--field-line)) no-repeat left 6px bottom 3px / calc(100% - 12px) 1px;color:var(--fg);font-variant-numeric:tabular-nums}
+table.grid td.ci :is(input.cell:not([type=checkbox]),select.cell):hover{border-color:var(--field-line);background-color:var(--panel)}
+table.grid td.ci :is(input.cell:not([type=checkbox]),select.cell):focus{border-color:var(--focus);background:var(--panel);position:relative;z-index:2}
+table.grid td.ci.err :is(input.cell:not([type=checkbox]),select.cell){border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 14%,var(--panel))}
+table.grid td.ci.warn :is(input.cell:not([type=checkbox]),select.cell){border-color:var(--st-warn);background:color-mix(in srgb,var(--st-warn) 14%,var(--panel))}
+table.grid td.ci.rej :is(input.cell:not([type=checkbox]),select.cell){font-style:italic}
+table.grid thead th.num,table.grid td.num,table.grid td.d.num{text-align:right}
+table.grid td.ci:has(>input.cell:is(.int,.money,.num,.weight,.dec,.dec1,.dec2,.dec3)){text-align:right}   /* case plus étroite que sa colonne : collée à droite, sous son en-tête */
+table.grid td.d{background:var(--panel-2);box-shadow:none;color:var(--fg);font-variant-numeric:tabular-nums}
+table.grid thead th.d{font-style:italic;background:var(--panel-2)}
+table.grid tbody tr:focus-within>:first-child{box-shadow:inset 3px 0 0 var(--ink1)}
+table.grid thead th.gi-cur{color:var(--fg);box-shadow:inset 0 -3px 0 var(--ink1)}
+/* placeholders lisibles partout (sombre : 3,7:1 avant, --muted 7,0:1) */
+::placeholder{color:var(--muted);opacity:1}
+/* ===== Barre d'outils des pages de saisie (revue de design du 2026-12-05) : main.entry>section.pick ; choix à gauche (largeur raisonnable), actions à droite ===== */
+main.entry>.pick{align-items:flex-end;gap:var(--sp-3) var(--sp-4)}
+main.entry>.pick label{flex:0 0 auto}
+main.entry>.pick select,main.entry>.pick input:not([type=checkbox]){font-size:var(--fs-2);height:34px;padding:0 10px}
+main.entry>.pick select{min-width:130px}
+main.entry>.pick input.gi-add{width:min(22rem,100%)}
+main.entry>.pick .seg.page{height:34px;align-items:center}main.entry>.pick .seg.page button{height:28px;padding:0 10px}
+.gi-acts{display:flex;align-items:flex-end;gap:var(--sp-3);margin-left:auto;flex-wrap:wrap}
+.gi-acts .btn .ic{width:14px;height:14px}
+.gi-sep{flex:none;width:1px;height:34px;background:var(--line-strong)}
+/* menu « Exporter » : bouton à divulgation (aria-expanded), liste des actions sous le bouton */
+.gi-pop{position:relative}
+.gi-pop>.btn .chev{width:10px;height:10px;transition:transform .15s ease}.gi-pop>.btn[aria-expanded=true] .chev{transform:rotate(180deg)}
+.gi-pop-list{position:absolute;right:0;top:calc(100% + 4px);z-index:60;display:grid;gap:2px;min-width:300px;max-width:min(380px,90vw);padding:var(--sp-1);background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--r-2);box-shadow:var(--sh-2)}
+.gi-mi{display:grid;gap:1px;text-align:left;font:inherit;font-size:var(--fs-2);font-weight:var(--w-semi);line-height:1.3;color:var(--fg);background:transparent;border:0;border-radius:var(--r-1);padding:6px 10px;cursor:pointer}
+.gi-mi small{font-size:var(--fs-1);font-weight:var(--w-reg);color:var(--muted)}
+.gi-mi:hover,.gi-mi:focus-visible{background:var(--panel-2)}
+.gi-mi:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;box-shadow:none}
+@media (prefers-reduced-motion:reduce){.gi-pop>.btn .chev{transition:none}}
+/* sélecteur segmenté à un seul arrêt de Tab (role=radiogroup) : même apparence que les pilules à aria-pressed */
+.seg.page [role=radio][aria-checked=true]{background:var(--panel);color:var(--ink1);font-weight:var(--w-bold);box-shadow:var(--sh-1),inset 0 0 0 1px var(--line-strong)}
+.seg.page [role=radio]:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 5px var(--focus-halo)}
 
 /* ===================================================================================================
    Coquille de navigation (phase 4b ; maquettes docs/maquettes/nav_*.html, docs/NAVIGATION.md).
@@ -516,13 +575,19 @@ a.ft-side-t:hover .ic{color:var(--ink1)}
 .ft-side-close{display:none;align-items:center;gap:6px;height:32px;margin:0 0 var(--sp-2);padding:0 var(--sp-2);border:0;border-radius:var(--r-2);background:transparent;color:var(--fg);font:inherit;font-size:var(--fs-2);font-weight:var(--w-semi);cursor:pointer;box-shadow:inset 0 0 0 1px var(--line)}
 .ft-side-close:hover{background:var(--panel-2)}
 .ft-side-foot{margin:var(--sp-4) 0 0;padding:var(--sp-3) var(--sp-2) 0;border-top:1px solid var(--line);font-size:var(--fs-1)}
-/* titre de page : groupe › onglet (remplace la rangée d'onglets) */
-.ft-ptitle{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px var(--sp-2);margin:0 0 var(--sp-3)}
-.ft-ptitle h1{margin:0;font-size:var(--fs-4);font-weight:var(--w-bold);display:flex;align-items:center;gap:var(--sp-2)}
-.ft-ptitle h1 .ic{width:20px;height:20px;color:var(--ink1)}
+/* titre de page (revue de design du 2026-12-05, décision de Gabriel ; remplace « titre = onglet » du 2026-11-26) : le titre est le GROUPE,
+   précédé sur la même ligne du fil « Saisir › » (span.grp, après le h1 dans le DOM, placé avant par order) ; l'onglet est le sujet, dans la rangée d'onglets.
+   Au-delà de 1500 px (barre verticale ouverte, pas de rangée d'onglets) : l'onglet affiché suit le titre (span.ft-ptab, icône et nom). */
+.ft-ptitle{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px var(--sp-2);margin:0 0 var(--sp-2)}
+.ft-ptitle h1{margin:0;font-size:var(--fs-4);font-weight:var(--w-bold);line-height:1.2}
 .ft-ptitle h1:focus{outline:none}
+.ft-ptitle h1:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
 main:focus{outline:none}
-.ft-ptitle .grp{font-size:var(--fs-2);color:var(--muted)}
+.ft-ptitle .grp{order:-1;font-size:var(--fs-2);color:var(--muted)}
+.ft-ptab{display:none;align-items:center;gap:6px;font-size:var(--fs-4);font-weight:var(--w-reg);color:var(--fg);line-height:1.2}
+.ft-ptab::before{content:"›";color:var(--muted);margin-right:2px}
+.ft-ptab .ic{width:18px;height:18px;color:var(--nav-on-ink,var(--ink1));align-self:center}
+@media (min-width:1501px){.ft-ptab{display:inline-flex}}
 /* bouton de menu (bande du haut), caché sur grand écran */
 .ft-menu{display:none;flex:none;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:var(--r-2);border:0;background:transparent;color:var(--on-base1);font:inherit;font-size:var(--fs-2);font-weight:var(--w-semi);cursor:pointer;
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--on-base1) 55%,transparent)}
@@ -548,7 +613,7 @@ main:focus{outline:none}
 .ft-empty .btn{margin-top:var(--sp-1)}
 
 /* Pied de page (outils) */
-.ft-foot{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-4);max-width:1280px;margin:var(--sp-6) auto 0;padding:var(--sp-3) var(--sp-5) var(--sp-5);border-top:1px solid var(--line);font-size:var(--fs-2);color:var(--muted)}
+.ft-foot{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-4);max-width:var(--wrap);margin:var(--sp-6) 0 0;padding:var(--sp-3) var(--pad-x) var(--sp-5);border-top:1px solid var(--line);font-size:var(--fs-2);color:var(--muted)}
 .ft-foot>span{display:inline-flex;align-items:center;gap:6px}
 .ft-foot a{font-weight:var(--w-semi)}
 
@@ -556,7 +621,7 @@ main:focus{outline:none}
    Structure : main.ft-home > section.ft-box[data-sec=enter|view] > h2 + div.ft-cells > section.ft-cell[data-g] > h3 + ul > li > a.ft-hl[data-g][data-t]
    Hiérarchie des rayons : boîte --r-3, sous-boîte --r-2, lien --r-1. Les sous-boîtes coulent en colonnes (ordre du DOM = ordre de lecture, de haut en bas). */
 .ft-homewrap{container-type:inline-size}
-main.ft-home{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-5);align-items:start;max-width:1320px;margin:0;padding:var(--sp-5)}
+main.ft-home{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-5);align-items:start;max-width:var(--wrap);margin:0;padding:var(--sp-5) var(--pad-x)}
 main.ft-home:focus{outline:none}
 /* revue 4g (2026-12-05) : bloc « où j'en suis » en tête, puis le plan complet allégé (plus de sous-boîtes ni de tuiles), intertitres dans Saisir */
 .ft-plan{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:var(--sp-4);align-items:start}
@@ -747,9 +812,10 @@ table.ft-ledger tr.pk-detail>td{padding:10px 12px 12px;background:var(--tint1);b
 .pk-det a{font-size:var(--fs-1);font-weight:var(--w-semi)}
 
 /* ---------- 4. Ordre de sélection : 1re ronde (loterie) et rondes 2 à 7 ---------- */
-.mv{display:inline-flex;align-items:center;gap:3px;font-weight:var(--w-bold);font-variant-numeric:tabular-nums}
-.mv svg{width:10px;height:10px}
-.mv.up{color:var(--fg)}.mv.down{color:var(--muted);font-weight:var(--w-semi)}
+/* span.mv seulement : la classe .mv est aussi celle de la grille Effectif › Mouvements et Blessures (table.grid.ev.mv), qui doit rester un tableau */
+span.mv{display:inline-flex;align-items:center;gap:3px;font-weight:var(--w-bold);font-variant-numeric:tabular-nums}
+span.mv svg{width:10px;height:10px}
+span.mv.up{color:var(--fg)}span.mv.down{color:var(--muted);font-weight:var(--w-semi)}
 table.ft-stats td.mine,table.ft-stats tr.mine>td{background:var(--tint1)}
 table.ft-stats tr.mine>td:first-child{box-shadow:inset 3px 0 0 var(--ink1),inset -1px 0 0 var(--line-strong)}
 .mk-mine{display:inline-flex;align-items:center;gap:4px;font-weight:var(--w-bold);color:var(--fg)}
@@ -1038,7 +1104,7 @@ main>.ft-ptitle,main>.ft-redirect,main>.ft-tabs,main>.ft-warn{grid-column:1/-1}
 main>.ft-redirect{margin:0;max-width:78ch}
 
 /* ===== Barre d'outils collante des pages de consultation (fiche Équipe, Records de l'équipe) : montée de cards/style_cards.css le 2026-11-28 ===== */
-.fc-tools{position:sticky;top:var(--ft-top-h,0px);z-index:40;margin:0 calc(-1 * var(--sp-5)) var(--sp-4);padding:var(--sp-2) var(--sp-5);
+.fc-tools{position:sticky;top:var(--ft-top-h,0px);z-index:40;margin:0 calc(-1 * var(--pad-x)) var(--sp-4);padding:var(--sp-2) var(--pad-x);
   background:var(--bg);border-bottom:1px solid var(--line-strong)}
 .fc-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--sp-2) var(--sp-4)}
 .fc-fld{display:flex;flex-direction:column;gap:3px;font-size:var(--fs-1);color:var(--muted);min-width:0}
@@ -1057,10 +1123,12 @@ main>.ft-redirect{margin:0;max-width:78ch}
    Jetons existants seulement. Sélecteurs stables : [data-ctl][data-v], select[data-ctl], section.rc-board[data-stat], button.rc-chip[data-f], #rc-fpanel,
    a.rc-pl[data-pid], a.rc-ss[data-season], th[data-sort] > button. */
 /* ---------- 1.1 Page : conteneur (les colonnes suivent la largeur du CONTENU, barre verticale ouverte ou non) ---------- */
-main.rc{display:block;max-width:1500px;margin:0;padding:var(--sp-4) var(--sp-5) var(--sp-5);container-type:inline-size}
+main.rc{display:block;max-width:var(--wrap);margin:0;padding:var(--sp-4) var(--pad-x) var(--sp-5);container-type:inline-size}
 .rc .fc-tools{margin-bottom:var(--sp-3)}
 .rc .fc-row+.fc-row{margin-top:var(--sp-2)}
 .rc-sep{flex:none;align-self:stretch;width:1px;margin:2px 0;background:var(--line-strong)}
+/* revue de design du 2026-12-05 : la liste « Saisons comptées » prend la largeur de son plus long choix, pour tenir les choix sur une rangée à 1440 px */
+main.rc:not(.lg-page) .fc-sel.era{min-width:0;width:auto}
 
 /* ---------- 1.2 Filtres des joueurs : bouton avec nombre, résumé en pastilles retirables, panneau en ligne (jamais une fenêtre modale) ----------
    button.rc-ftg[aria-expanded][aria-controls=rc-fpanel] ; ul.rc-chips > li > button.rc-chip[data-f] (retire le filtre) ; div#rc-fpanel.rc-fpanel[hidden] */
@@ -1093,7 +1161,11 @@ main.rc{display:block;max-width:1500px;margin:0;padding:var(--sp-4) var(--sp-5) 
 .rc-msg{margin:0 0 var(--sp-3)}
 
 /* ---------- 1.4 Rangée « tranche + légende » au-dessus des classements ---------- */
-.rc-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2) var(--sp-4);margin:0 0 var(--sp-3)}
+.rc-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:var(--sp-2) var(--sp-4);margin:0 0 var(--sp-3)}
+/* revue de design du 2026-12-05 : « Comment lire » rejoint la rangée Rangs + légende, à droite ; son panneau s'ouvre dessous (div.help.rc-help > div.help-bar.rc-bar) */
+.help.rc-help{margin:0 0 var(--sp-3)}
+.rc-help>.rc-bar{margin:0}
+.rc-help>.rc-bar>.help-tg{margin-left:auto}
 .rc-bar .fc-fld{flex-direction:row;align-items:center;gap:var(--sp-2)}
 .rc-key{display:flex;flex-wrap:wrap;gap:4px var(--sp-4);align-items:center;margin:0;font-size:var(--fs-1);color:var(--muted)}
 .rc-key>span{display:inline-flex;align-items:center;gap:6px}
@@ -1103,7 +1175,8 @@ main.rc{display:block;max-width:1500px;margin:0;padding:var(--sp-4) var(--sp-5) 
 /* ---------- 1.5 Tableau d'honneur : 6 classements côte à côte (3 × 2 ; 2 × 3 à 900 px ; 1 colonne sous 620 px de contenu) ----------
    section.rc-board[data-stat] > header.rc-bh (h3 + plaque du record + minimum) + div.ft-scroll > table.ft-stats.rc-t + p.rc-note (suivi) */
 .rc-boards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-4) var(--sp-3);align-items:start}
-@container (max-width:1180px){.rc-boards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* 3 classements seulement si chacun tient sans défiler (statut en forme longue) */
+@container (max-width:1340px){.rc-boards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container (max-width:620px){.rc-boards{grid-template-columns:minmax(0,1fr)}}
 .rc-board{min-width:0;display:grid;gap:var(--sp-2);padding:var(--sp-3) var(--sp-3) var(--sp-2);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-3)}
 .rc-bh{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px var(--sp-3);align-items:end}
@@ -1114,17 +1187,24 @@ main.rc{display:block;max-width:1500px;margin:0;padding:var(--sp-4) var(--sp-5) 
 /* plaque du record (rang 1, quelle que soit la tranche affichée) : la seule « grosse » valeur de la page, filet --ink1 à gauche */
 .rc-plaque{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 var(--sp-2);align-items:baseline;grid-column:1/-1;margin:2px 0 0;padding:4px 0 4px 10px;box-shadow:inset 3px 0 0 var(--ink1)}
 .rc-plaque .v{font-size:var(--fs-4);font-weight:var(--w-bold);font-variant-numeric:tabular-nums;line-height:1.2}
-.rc-plaque .who{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-2)}
+.rc-plaque .who{min-width:0;font-size:var(--fs-2)}   /* nom du détenteur jamais coupé : il passe à la ligne au besoin */
 .rc-plaque .who a{color:var(--fg)}
 .rc-plaque .yr{color:var(--muted);font-size:var(--fs-1);margin-left:4px}
 .rc-board .ft-scroll{max-height:none;border-color:var(--line);border-radius:var(--r-2)}
-table.rc-t{table-layout:fixed;min-width:360px}
-table.rc-t :is(th,td){padding:0 6px}
-table.rc-t col.c-r{width:34px}table.rc-t col.c-pos{width:40px}table.rc-t col.c-st{width:70px}table.rc-t col.c-y{width:66px}table.rc-t col.c-v{width:70px}
-table.rc-t.g col.c-st{width:72px}
+/* revue de design du 2026-12-05 : le nom n'est jamais coupé. Colonnes au contenu (table-layout:auto, aucune coupure de ligne), le nom prend le reste ;
+   statut en forme courte (« Ret. », span.s, forme longue en infobulle et pour les lecteurs d'écran) seulement quand deux classements sont côte à côte */
+table.rc-t{table-layout:auto;min-width:0}
+table.rc-t :is(th,td){padding:0 6px;white-space:nowrap}
+table.rc-t :is(th,td).nm{width:100%}
+table.rc-t td.st .s{display:none}
+@container (min-width:621px) and (max-width:1340px){
+  table.rc-t td.st .l{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  table.rc-t td.st .s{display:inline;cursor:help}
+  table.rc-t :is(th,td){padding:0 5px}
+  .rc table.rc-t td>.best{margin-right:-5px}}   /* suit le padding réduit, sinon la pastille dépasse de 1 px */
 table.rc-t td.rk{color:var(--muted);text-align:right}
 table.rc-t td.rk.tie{color:var(--muted)}
-table.rc-t :is(th,td).nm{text-align:left;overflow:hidden;text-overflow:ellipsis}
+table.rc-t :is(th,td).nm{text-align:left}
 table.rc-t :is(th,td).tl{text-align:left}
 table.rc-t td.st{color:var(--muted);font-size:var(--fs-1)}
 table.rc-t td.y{color:var(--muted)}
@@ -1173,7 +1253,7 @@ table.rc-lt tr.na td{color:var(--muted)}
 @container (max-width:1180px){.rc-ms{grid-template-columns:minmax(0,1fr)}}
 .rc-ms-wrap{max-height:520px}
 table.rc-mt{table-layout:fixed;min-width:420px}
-table.rc-mt col.c-s{width:78px}table.rc-mt col.c-j{width:128px}table.rc-mt col.c-t{width:76px}
+table.rc-mt col.c-s{width:78px}table.rc-mt col.c-j{width:156px}table.rc-mt col.c-t{width:76px}
 table.rc-mt :is(th,td).nm{text-align:left;overflow:hidden;text-overflow:ellipsis}
 table.rc-mt tbody tr.s0:not(:first-child)>td{box-shadow:inset 0 1px 0 var(--line-strong)}
 table.rc-mt tbody tr.s0:not(:first-child)>td:first-child{box-shadow:inset 0 1px 0 var(--line-strong),inset -1px 0 0 var(--line-strong)}
@@ -1250,7 +1330,7 @@ table.rc-tt tbody tr:hover>*{background:transparent}
 .lv-RIGHTS .lv-bar,.lv-RIGHTS.lv-bar{background:repeating-linear-gradient(180deg,var(--lv) 0 3px,transparent 3px 6px)}
 
 /* ---------- 1.2 Page ---------- */
-main.ae{display:block;max-width:1500px;margin:0;padding:var(--sp-4) var(--sp-5) var(--sp-5);container-type:inline-size}
+main.ae{display:block;max-width:var(--wrap);margin:0;padding:var(--sp-4) var(--pad-x) var(--sp-5);container-type:inline-size}
 .ae .fc-tools{margin-bottom:var(--sp-3)}
 .ae-sep{flex:none;align-self:stretch;width:1px;margin:2px 0;background:var(--line-strong)}
 .ae-date{font:inherit;font-size:var(--fs-2);height:34px;padding:0 8px;border:1px solid var(--field-line);border-radius:var(--r-2);background:var(--panel);color:var(--fg);font-variant-numeric:tabular-nums}
@@ -1824,7 +1904,6 @@ td.lg-n.q3{background:var(--panel);color:var(--muted);font-weight:var(--w-reg)}
 td.lg-n.e{background:transparent}
 
 /* ---------- 1.5 Joueurs : 3 tableaux d'honneur (Attaquants, Défenseurs, Gardiens), mêmes plaques que les Records de l'équipe ---------- */
-table.rc-t.lg-t col.c-st{width:84px}table.rc-t.lg-t col.c-tm{width:70px}table.rc-t.lg-t col.c-v{width:66px}
 table.lg-t .lg-pn{font-weight:var(--w-semi)}
 table.lg-t td .ft-team .tl{width:18px;height:18px}
 table.lg-t tr.mine>td{background:var(--tint1)}
@@ -2062,6 +2141,8 @@ html{scroll-padding-top:calc(var(--ft-top-h,64px) + 8px)}
 /* lien d'évitement : premier élément joignable, visible au focus */
 .ft-skip{position:absolute;left:12px;top:-60px;z-index:100;padding:8px 14px;border-radius:var(--r-2);background:var(--panel);color:var(--fg);font-weight:var(--w-bold);text-decoration:none;box-shadow:var(--sh-2);outline:2px solid var(--focus);outline-offset:2px}
 .ft-skip:focus{top:10px}
+/* « Aller à la grille » seulement quand l'onglet affiché a une grille de saisie (Franchise et Liste des joueurs n'en ont pas) */
+body:not(:has(:is(input,select).cell)) .ft-skip[data-skip=grid]{display:none}
 
 /* en-tête : Menu à gauche, commandes de la même famille que .seg (contour --hdr-line, texte --on-base1) */
 header.top>.ft-menu{order:-1}
@@ -2101,15 +2182,15 @@ header.top>.ft-menu{order:-1}
 .ft-seasons{margin:0 0 var(--sp-2);padding:0;list-style:none}
 
 /* rangée des onglets du groupe, sous le titre (barre repliée, 1500 px et moins) */
-.ft-tabs{display:none;margin:0 0 var(--sp-4);border-bottom:1px solid var(--line-strong)}
+.ft-tabs{display:none;margin:0 0 var(--sp-3);border-bottom:1px solid var(--line-strong)}
 @media (max-width:1500px){.ft-tabs{display:block}}   /* rangée visible quand la barre verticale est repliée (après la règle de base, sinon elle perd) */
 .ft-tabs ul{display:flex;gap:2px;margin:0;padding:0 0 0 2px;list-style:none;overflow-x:auto;scrollbar-width:thin;scroll-padding:0 24px}
 .ft-tab{position:relative;display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:var(--r-2) var(--r-2) 0 0;color:var(--muted);font-size:var(--fs-2);font-weight:var(--w-semi);text-decoration:none;white-space:nowrap}
-.ft-tab .ic{width:16px;height:16px;flex:none}
+.ft-tab .ic{width:16px;height:16px;flex:none;color:var(--tab-ic)}
 .ft-tab:hover{color:var(--fg);background:var(--panel-2)}
 .ft-tab[aria-current=page]{color:var(--fg);font-weight:var(--w-bold);background:var(--nav-on-bg)}
 .ft-tab[aria-current=page] .ic{color:var(--nav-on-ink)}
-.ft-tab[aria-current=page]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:3px;border-radius:2px 2px 0 0;background:var(--nav-on-ink)}
+.ft-tab[aria-current=page]::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:3px;border-radius:0;background:var(--nav-on-ink)}
 .ft-tab:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;box-shadow:inset 0 0 0 4px var(--focus-halo)}
 .ft-tab .ro{width:14px;height:14px;color:var(--muted)}
 .ft-tab .ft-cnt{margin-left:2px}

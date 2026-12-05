@@ -209,7 +209,7 @@
    Sélecteurs stables (le rendu remplace innerHTML ; le focus revient par sélecteur) :
      barre de fiche  select[data-ctl=pid|cmp|gid|gcmp|season] ; button[data-ctl=gt|scope|mode][data-v] ; button[data-act=details] (role=switch)
      sections        nav.fc-secnav button[data-sec] ; h2.fc-h#sec-<overview|contract|honors|stats> (tabindex=-1)
-     graphiques      .fc-chart[data-chart] ; radar : ul.fc-axes li[data-tip] ; Équipe : .fc-kpi[data-tip] ; tableau : tr[data-season], button[data-ctl=season-row] */
+     graphiques      .fc-chart[data-chart] ; légende dans l'en-tête : .ft-cardhead.fc-ch > ul.fc-legend (revue de design du 2026-12-05) ; radar : ul.fc-axes li[data-tip] ; Équipe : .fc-kpi[data-tip] ; tableau : tr[data-season], button[data-ctl=season-row] */
 (function (root) {
   'use strict';
   var CC = root.FTCC || (typeof require !== 'undefined' ? require('./cards_core.js') : null);
@@ -232,7 +232,8 @@
     info: '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 7v4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="8" cy="4.9" r="1" fill="currentColor"/></svg>',
     err: '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
     empty: '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13.5h12M3.5 11V9M7 11V6.5M10.5 11V8M14 11V4.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-dasharray="2 2"/></svg>',
-    radar: '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 14 6.2 11.7 13.4H4.3L2 6.2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2.2 1.8"/></svg>'
+    radar: '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 14 6.2 11.7 13.4H4.3L2 6.2z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2.2 1.8"/></svg>',
+    star: '<svg class="fc-star" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.2 7.4 4.3l3.4.3-2.6 2.2.8 3.3L6 8.4 3 10.1l.8-3.3L1.2 4.6l3.4-.3z" fill="currentColor"/></svg>'
   };
   var SECS = ['overview', 'contract', 'draft', 'honors', 'stats'];   // Repêchage : section à part après Contrat (décision du 2026-11-27)
   var DET_KEY = 'ft_card_team_details_v1';
@@ -306,13 +307,14 @@
     function chartBox(spec, cls) { CH.push(spec); return '<div class="fc-chart' + (cls ? ' ' + cls : '') + '" id="ch-' + spec.id + '" data-chart="' + spec.id + '" role="img" aria-label="' + esc(spec.title) + '"></div>'; }
     function legend(items) { return '<ul class="fc-legend">' + items.map(function (x) { return '<li><i class="k-' + x[0] + '"></i>' + esc(x[1]) + '</li>'; }).join('') + '</ul>'; }
     function cardHead(title, sub) { return '<div class="ft-cardhead"><div><h3>' + esc(title) + '</h3>' + (sub ? '<p class="sub">' + esc(sub) + '</p>' : '') + '</div></div>'; }
+    // en-tête d'un graphique (revue de design du 2026-12-05) : titre-conclusion à gauche, légende dans l'en-tête, sous-titre dessous ; sélecteur stable .fc-ch > ul.fc-legend
+    function chartHead(title, sub, items) { return '<div class="ft-cardhead fc-ch"><h3>' + esc(title) + '</h3>' + (items && items.length ? legend(items) : '') + (sub ? '<p class="sub">' + esc(sub) + '</p>' : '') + '</div>'; }
 
     // ---------- barre de fiche ----------
     function seg(ctl, label, opts, cur) { return '<div class="fc-fld"><span id="lb-' + ctl + '">' + esc(label) + '</span><div class="seg page" role="group" aria-labelledby="lb-' + ctl + '">' + opts.map(function (o) { return '<button type="button" data-ctl="' + ctl + '" data-v="' + o[0] + '" aria-pressed="' + (o[0] === cur) + '">' + esc(o[1]) + '</button>'; }).join('') + '</div></div>'; }
     function sel(ctl, label, opts, cur, cls) { return '<label class="fc-fld"><span>' + esc(label) + '</span><select class="fc-sel' + (cls ? ' ' + cls : '') + '" data-ctl="' + ctl + '">' + opts.map(function (o) { return '<option value="' + o[0] + '"' + (String(o[0]) === String(cur) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></label>'; }
     function commonSegs() { return seg('gt', t('card.game_type'), [['RS', t('ui.regular_season')], ['PO', t('ui.playoffs', true)]], state.gt); }   // portée : menu des ères de la fiche Équipe seulement (décision du 2026-11-27)
     function secNav(list) { return '<nav class="fc-secnav" aria-label="' + esc(t('card.sections')) + '"><ul>' + list.map(function (s, i) { return '<li><button type="button" data-sec="' + s + '"' + (i === 0 ? ' aria-current="true"' : '') + '>' + esc(t('card.sec.' + s)) + '</button></li>'; }).join('') + '</ul></nav>'; }
-    function whoKey(p, c) { return '<span class="fc-who" aria-hidden="true"><i></i>' + esc(p) + (c ? ' <i class="s2"></i>' + esc(c) : '') + '</span>'; }
     function pickOpts(list) { return list.map(function (p) { return [p.id, p.name]; }); }
 
     // ---------- identité ----------
@@ -339,13 +341,13 @@
     function careerLead(c) { return t('card.career_lead', [t(c.seasons_played === 1 ? 'ui.n_season_one' : 'ui.n_seasons', [c.seasons_played]), t('ui.season_range', [sl(c.first_season), sl(c.last_season)])]); }
 
     // ---------- records (composant .rec existant) ----------
-    function recRows(r, defs, cmpR, isBest) {
+    function recRows(r, defs, cmpR, isBest, star) {
       return defs.map(function (d) {
         var k = (isBest ? 'best_' : '') + d[0], v = r[k], rec = r[k + '_record'], pct = r[k + '_pct'], hold = r[k + '_holder'], c = cmpR ? cmpR[k] : null, cp = cmpR ? cmpR[k + '_pct'] : null, own = hold === r.player_id;
         var w = function (x) { return x == null ? 0 : Math.max(0, Math.min(100, x * 100)).toFixed(1); };
         return '<div class="rec' + (own ? ' own' : '') + '"><div class="rec-l">' + ab(d[1]) + '</div><div class="rec-b"><div class="fill1" style="width:' + w(pct) + '%"></div>' + (cmpR ? '<div class="fill2" style="width:' + w(cp) + '%"></div>' : '') + '</div>' +
           '<div class="rec-n"><b>' + esc(d[2](v)) + '</b>' + (cmpR ? ' <span class="s2">· ' + esc(d[2](c)) + '</span>' : '') + ' / ' + esc(d[2](rec)) + ' <span class="muted">(' + (pct == null ? '—' : pf(pct, 0)) + ')</span></div>' +
-          '<div class="rec-h muted">' + (own ? esc(t('card.rec_is_holder')) : rec == null ? '' : esc(t('card.rec_holder', [nm(hold), d[2](rec)]))) + (d[3] ? ' · ' + esc(t('card.rec_lower')) : '') + '</div></div>';
+          '<div class="rec-h muted">' + (own ? (star ? IC.star : '') + esc(t('card.rec_is_holder')) : rec == null ? '' : esc(t('card.rec_holder', [nm(hold), d[2](rec)]))) + (d[3] ? ' · ' + esc(t('card.rec_lower')) : '') + '</div></div>';
       }).join('');
     }
 
@@ -417,10 +419,12 @@
             .map(function (x) { return '<div><dt>' + esc(t(x[0])) + '</dt><dd' + (x[2] ? ' class="ro"' : '') + '>' + x[1] + '</dd></div>'; }).join('') + '</dl></section>';
       } else if (ct.length) h += '<section class="card s4" data-card="contract">' + cardHead(t('card.ct_now')) + '<p class="muted">' + esc(t('card.ct_none')) + '</p></section>';
       if (ct.length && cs && cs.max_cap_hit != null) {   // salaire le plus élevé : v_player_contract_summary.max_cap_hit*
+        // fiche Patineur (revue de design du 2026-12-05) : barres de base en teinte, plein --c1-hl pour le salaire le plus élevé, avec étiquette ; fiche Gardien inchangée
+        var hiS = isG ? -1 : ct.map(function (r) { return r.season; }).indexOf(cs.max_cap_hit_season);
         var spec = { id: 'sal', kind: 'xy', title: t('card.sal_title', [moneyM(cs.max_cap_hit), pf(cs.max_cap_hit_pct, 1), sl(cs.max_cap_hit_season)]), cats: ct.map(function (r) { return sls(r.season); }), tip: ct.map(function (r) { return sl(r.season); }),
           y: [{ name: t('card.sal_axis'), fmt: function (v) { return nf(v / 1e6, v % 1e6 ? 1 : 0); } }, { name: t('card.ct_cap_pct'), fmt: function (v) { return pf(v, 0); }, min: 0 }],
-          series: [{ name: t('col.aav'), type: 'bar', key: 'c1', data: ct.map(function (r) { return r.cap_hit; }), fmt: moneyM }, { name: t('card.ct_cap_pct'), type: 'line', key: 'ink2', axis: 1, data: ct.map(function (r) { return r.cap_pct; }), fmt: function (v) { return pf(v, 1); } }] };
-        h += '<section class="card s8">' + cardHead(spec.title) + chartBox(spec) + legend([['c1', t('col.aav')], ['line2', t('card.ct_cap_pct')]]) + '</section>';
+          series: [{ name: t('col.aav'), type: 'bar', key: isG ? 'c1' : 'soft', data: ct.map(function (r) { return r.cap_hit; }), fmt: moneyM, hl: hiS >= 0 ? [hiS] : null, hlLabel: moneyM(cs.max_cap_hit) }, { name: t('card.ct_cap_pct'), type: 'line', key: 'ink2', axis: 1, data: ct.map(function (r) { return r.cap_pct; }), fmt: function (v) { return pf(v, 1); } }] };
+        h += '<section class="card s8">' + chartHead(spec.title, '', isG ? [['c1', t('col.aav')], ['line2', t('card.ct_cap_pct')]] : [['soft', t('col.aav')]].concat(hiS >= 0 ? [['hl', t('card.lg_peak', [moneyM(cs.max_cap_hit), sl(cs.max_cap_hit_season)])]] : []).concat([['line2', t('card.ct_cap_pct')]])) + chartBox(spec) + '</section>';
       }
       var roles = CC.rows(M, 'v_player_role_season', pid), rsum = CC.rows(M, 'v_player_role_summary', pid).filter(function (r) { return r.role_code; }).slice().sort(function (a, b) { return b.seasons - a.seasons; });
       if (roles.length && rsum.length) {
@@ -428,8 +432,8 @@
         var title = capC ? t('card.role_title', [t('card.role.' + main.role_code), main.seasons, main.role_seasons_total, capC]) : t('card.role_title_nc', [t('card.role.' + main.role_code), main.seasons, main.role_seasons_total]);
         var spec2 = { id: 'roles', kind: 'xy', title: title, cats: roles.map(function (r) { return sls(r.season); }), tip: roles.map(function (r) { return sl(r.season) + ' : ' + (r.role_code ? t('card.role.' + r.role_code) : '—') + (r.captaincy ? ' (' + t(r.captaincy === 'C' ? 'card.capt_c' : 'card.capt_a') + ')' : ''); }),
           y: [{ name: t('card.role_axis'), fmt: function (v) { return nf(v); }, min: 0, max: 5 }],
-          series: [{ name: t('card.role_axis'), type: 'bar', key: 'c1', data: roles.map(function (r) { return r.role_rank; }), labels: roles.map(function (r) { return r.captaincy ? t(r.captaincy === 'C' ? 'card.capt_c' : 'card.capt_a', true) : ''; }) }] };
-        h += '<section class="card s6">' + cardHead(title) + chartBox(spec2, 'short') + legend([['c1', t('card.role_axis')]].concat(roles.some(function (r) { return r.captaincy; }) ? [['emb', t('card.capt_c') + ' / ' + t('card.capt_a')]] : [])) +
+          series: [{ name: t('card.role_axis'), type: 'bar', key: isG ? 'c1' : 'soft', data: roles.map(function (r) { return r.role_rank; }), labels: roles.map(function (r) { return r.captaincy ? t(r.captaincy === 'C' ? 'card.capt_c' : 'card.capt_a', true) : ''; }) }] };
+        h += '<section class="card s6">' + chartHead(title, '', [[isG ? 'c1' : 'soft', t('card.role_axis')]].concat(roles.some(function (r) { return r.captaincy; }) ? [['emb', t('card.capt_c') + ' / ' + t('card.capt_a')]] : [])) + chartBox(spec2, 'short') +
           '<h4 class="fc-band" style="margin-top:12px;font-size:var(--fs-2)">' + esc(t('card.role_split')) + '</h4><div class="fc-split">' + rsum.map(function (r) { return '<span>' + esc(t('card.role.' + r.role_code)) + '</span><span class="b"><i style="width:' + (r.share * 100).toFixed(1) + '%"></i></span><span class="n"><b>' + nf(r.seasons) + '</b> · ' + pf(r.share, 0) + '</span>'; }).join('') + '</div></section>';
       }
       var ds = CC.rows(M, 'v_player_durability_season', pid).filter(function (r) { return r.kind === kind && r.available_gp; }), du = CC.one(M, 'v_player_durability', pid, function (r) { return r.kind === kind; });
@@ -437,10 +441,10 @@
         var title3 = du.durability_rank != null ? t('card.health_title', [ord(du.durability_rank), du.durability_n, t('card.kind_' + du.kind), pf(du.played_pct, 1)]) : t('card.health_axis');   // part des matchs possibles joués (played_pct) ; le rang suit durability (définition de l'Excel)   // sans saison avec la franchise : pas de rang
         var p1 = function (v) { return pf(v, 1); };
         var spec3 = { id: 'health', kind: 'xy', title: title3, cats: ds.map(function (r) { return sls(r.season); }), tip: ds.map(function (r) { return sl(r.season) + ' (' + t('card.games_v', [r.available_gp]) + ')'; }), y: [{ name: t('card.health_axis'), fmt: function (v) { return pf(v, 0); }, min: 0, max: 1 }],
-          series: [{ name: t('card.h_played'), type: 'bar', stack: 'h', key: 'c1', data: ds.map(function (r) { return r.pct_played; }), fmt: p1 }, { name: t('card.h_injured'), type: 'bar', stack: 'h', key: 'hatch', data: ds.map(function (r) { return r.pct_injured; }), fmt: p1 },
+          series: [{ name: t('card.h_played'), type: 'bar', stack: 'h', key: isG ? 'c1' : 'soft', data: ds.map(function (r) { return r.pct_played; }), fmt: p1 }, { name: t('card.h_injured'), type: 'bar', stack: 'h', key: 'hatch', data: ds.map(function (r) { return r.pct_injured; }), fmt: p1 },
             { name: t('card.h_np'), type: 'bar', stack: 'h', key: 'empty', data: ds.map(function (r) { return r.origin === 'historical' ? null : r.pct_not_played; }), fmt: p1 }]
             .concat(ds.some(function (r) { return r.origin === 'historical'; }) ? [{ name: npHist(), type: 'bar', stack: 'h', key: 'empty', data: ds.map(function (r) { return r.origin === 'historical' ? r.pct_not_played : null; }), fmt: p1 }] : []) };   // saisons historiques : blessures non suivies (décision du 2026-11-26)
-        h += '<section class="card s6">' + cardHead(title3, t('card.health_sub')) + chartBox(spec3, 'short') + legend([['c1', t('card.h_played')], ['hatch', t('card.h_injured')], ['empty', t('card.h_np')]].concat(ds.some(function (r) { return r.origin === 'historical'; }) ? [['empty', npHist()]] : [])) + '</section>';
+        h += '<section class="card s6">' + chartHead(title3, t('card.health_sub'), [[isG ? 'c1' : 'soft', t('card.h_played')], ['hatch', t('card.h_injured')], ['empty', t('card.h_np')]].concat(ds.some(function (r) { return r.origin === 'historical'; }) ? [['empty', npHist()]] : [])) + chartBox(spec3, 'short') + '</section>';
       }
       if (du && du.franchise_gp) {   // blessures suivies seulement pendant le mode franchise
         var injT = du.injuries ? t(du.injuries === 1 ? 'card.inj_title_one' : 'card.inj_title', [nf(du.injuries), nf(du.games_missed)]) : t('card.inj_title_none');
@@ -451,8 +455,8 @@
       if (!isG && du && st.length && du.best_streak != null) {
         var title4 = t('card.streak_title', [nf(du.current_streak), nf(du.best_streak), sl(du.best_streak_season)]);
         var spec4 = { id: 'streak', kind: 'xy', title: title4, cats: st.map(function (r) { return sls(r.season); }), tip: st.map(function (r) { return sl(r.season); }), y: [{ name: t('card.streak_axis'), fmt: function (v) { return nf(v); } }],
-          series: [{ name: t('card.streak_axis'), type: 'bar', key: 'c1b', data: st.map(function (r) { return r.cumul_streak; }), hl: [bsi] }] };
-        h += '<section class="card s8">' + cardHead(title4, t('card.streak_sub')) + chartBox(spec4, 'short') + legend([['c1b', t('card.streak_axis')], ['mark', t('card.streak_best')]]) + '</section>';
+          series: [{ name: t('card.streak_axis'), type: 'bar', key: 'soft', data: st.map(function (r) { return r.cumul_streak; }), hl: bsi >= 0 ? [bsi] : null, hlLabel: nf(du.best_streak) }] };
+        h += '<section class="card s8">' + chartHead(title4, t('card.streak_sub'), [['soft', t('card.streak_axis')]].concat(bsi >= 0 ? [['hl', t('card.streak_best')]] : [])) + chartBox(spec4, 'short') + '</section>';
       }
       return h;
     }
@@ -560,21 +564,27 @@
         var last = p.last || p.name, pk = CC.peaks(M, p.id, 'S', state.gt, PS).row('abs', 'pts'), n100 = cr ? cr.seasons_100p : 0;   // sommet (v_player_season_peak), saisons de 100 points (v_skater_career)
         var cmpBy = {}; if (c) CC.skaterSeasons(M, c.id, state.gt, PS).forEach(function (r) { cmpBy[r.season] = r.pts; });   // une ligne par saison (clé unique de skater_season_stats)
         var gaT = !pk ? t('card.axis_cumul') : n100 ? t('card.ga_title', [last, n100, nf(pk.peak_value), sl(pk.season)]) : t('card.ga_title_peak', [last, nf(pk.peak_value), sl(pk.season)]);
+        // revue de design du 2026-12-05 : buts et passes en teinte contourée, sommet en plein --c1-hl avec son total, seuil de 100 points en référence grise (--ref)
+        var pki = pk ? rows.map(function (r) { return r.season; }).indexOf(pk.season) : -1, hlI = pki >= 0 ? [pki] : null, THR = 100;
         var spec1 = { id: 'ga', kind: 'xy', title: gaT, cats: rows.map(function (r) { return sls(r.season); }), tip: rows.map(function (r) { return sl(r.season) + ' (' + nf(r.gp) + ' ' + t('stat.gp', true) + ')'; }), y: [{ name: t('stat.pts'), fmt: I }],
-          series: [{ name: t('stat.g'), type: 'bar', stack: 'p', key: 'c1', data: rows.map(function (r) { return r.g; }) }, { name: t('stat.a'), type: 'bar', stack: 'p', key: 'c1b', data: rows.map(function (r) { return r.a; }) }]
+          series: [{ name: t('stat.g'), type: 'bar', stack: 'p', key: 'soft', data: rows.map(function (r) { return r.g; }), hl: hlI }, { name: t('stat.a'), type: 'bar', stack: 'p', key: 'soft2', data: rows.map(function (r) { return r.a; }), hl: hlI, hlLabel: pk ? nf(pk.peak_value) : '' }]
+            .concat(n100 ? [{ name: t('card.lg_threshold', [nf(THR)]), type: 'line', key: 'ref', noTip: 1, data: rows.map(function () { return THR; }) }] : [])
             .concat(c ? [{ name: t('card.cmp_pts', [c.name]), type: 'line', key: 'ink2', data: rows.map(function (r) { return cmpBy[r.season] == null ? null : cmpBy[r.season]; }) }] : []) };
+        var lg1 = [['soft', t('stat.g')], ['soft2', t('stat.a')]].concat(hlI ? [['hl', t('card.lg_peak', [nf(pk.peak_value), sl(pk.season)])]] : []).concat(n100 ? [['ref', t('card.lg_threshold', [nf(THR)])]] : []).concat(c ? [['line2', t('card.cmp_pts', [c.name])]] : []);
         var cum = function (k) { return rows.map(function (r) { return r.rates ? r.rates[PS === 'all' ? k + '_cumul' : k + '_cumul_franchise'] : null; }); };
         var cumT = cr ? t('card.cum_title', [nf(cr.pts), nf(cr.g), nf(cr.a)]) : t('card.axis_cumul');
-        var spec2 = { id: 'cum', kind: 'xy', title: cumT, cats: spec1.cats, tip: spec1.tip, y: [{ name: t('card.axis_cumul'), fmt: I }],
-          series: [{ name: t('stat.pts'), type: 'line', key: 'ink1', data: cum('pts') }, { name: t('stat.g'), type: 'line', key: 'ref', data: cum('g') }, { name: t('stat.a'), type: 'line', key: 'ref2', data: cum('a') }] };
-        h += '<div class="fc-grid"><section class="card s6">' + cardHead(gaT) + chartBox(spec1) + legend([['c1', t('stat.g')], ['c1b', t('stat.a')]].concat(c ? [['line2', t('card.cmp_pts', [c.name])]] : [])) + '</section>' +
-          '<section class="card s6">' + cardHead(cumT) + chartBox(spec2) + legend([['line1', t('stat.pts')], ['ref', t('stat.g')], ['ref2', t('stat.a')]]) + '</section>';
+        // cumul : points en trait plein --ink1 sur une aire légère ; buts et passes (composantes) en référence grise ; total au bout de chaque courbe
+        var spec2 = { id: 'cum', kind: 'xy', title: cumT, cats: spec1.cats, tip: spec1.tip, y: [{ name: t('card.axis_cumul'), fmt: I }], endLab: 1,
+          series: [{ name: t('stat.pts'), type: 'line', key: 'ink1', area: 1, end: t('stat.pts', true), data: cum('pts') }, { name: t('stat.g'), type: 'line', key: 'ref', end: t('stat.g', true), data: cum('g') }, { name: t('stat.a'), type: 'line', key: 'ref2', end: t('stat.a', true), data: cum('a') }] };
+        h += '<div class="fc-grid"><section class="card s6">' + chartHead(gaT, '', lg1) + chartBox(spec1) + '</section>' +
+          '<section class="card s6">' + chartHead(cumT, '', [['line1', t('stat.pts')], ['ref', t('stat.g')], ['ref2', t('stat.a')]]) + chartBox(spec2) + '</section>';
         var R = CC.record(M, 'S', p.id, state.gt, PS), CR = c ? CC.record(M, 'S', c.id, state.gt, PS) : null;
         if (R) {
           var defs = [['gp', 'stat.gp', I], ['g', 'stat.g', I], ['a', 'stat.a', I], ['pts', 'stat.pts', I]];
           var t1 = R.pts_holder === R.player_id ? t('card.rec_career_title_own', [nf(R.pts)]) : t('card.rec_career_title', [pf(R.pts_pct, 0), nm(R.pts_holder), nf(R.pts_record)]);
           var t2 = R.best_pts_holder === R.player_id ? t('card.rec_best_title_own', [nf(R.best_pts)]) : t('card.rec_best_title', [nf(R.best_pts), nf(Math.abs(R.best_pts_gap)), nm(R.best_pts_holder), nf(R.best_pts_record)]);   // écart au record : best_pts_gap de la vue (valeur − record), affiché sans signe
-          h += '<section class="card s6" data-card="rec-career">' + cardHead(t1, t('card.rec_career_sub')) + recRows(R, defs, CR, false) + '</section><section class="card s6" data-card="rec-best">' + cardHead(t2, t('card.rec_best_sub')) + recRows(R, defs, CR, true) + '</section>';
+          var rlg = [['hl', t('card.rec_is_holder')], ['soft', t('rec.hl.share')]];   // légende des barres « part du record » (fiche Patineur)
+          h += '<section class="card s6" data-card="rec-career">' + chartHead(t1, t('card.rec_career_sub'), rlg) + recRows(R, defs, CR, false, true) + '</section><section class="card s6" data-card="rec-best">' + chartHead(t2, t('card.rec_best_sub'), rlg) + recRows(R, defs, CR, true, true) + '</section>';
         }
         var rads = CC.skaterRadars(M, p.id, state.gt, PS), crad = c ? CC.skaterRadars(M, c.id, state.gt, PS) : [];
         var multi = rads.length > 1;   // joueur qui a joué aux deux postes : un profil par poste (décision du 2026-11-14, gardée le 2026-11-26)
@@ -602,7 +612,7 @@
         seg('mode', t('card.mode'), [['abs', t('card.mode_abs')], ['gp', t('card.mode_gp')], ['60', t('card.mode_60')]], state.mode) + '</div>' + detKey(state.mode !== 'abs' ? t('card.det_rate_note') : null) +
         detTable(rows, skCols(), state.mode === 'abs' ? cr : CC.one(M, 'v_skater_career_rates', p.id, function (r) { return r.game_type === state.gt && r.scope === PS && r.position_group === 'all'; }), CC.peaks(M, p.id, 'S', state.gt, PS)) + '</section>';
       var tools = '<div class="fc-tools"><div class="fc-row">' + sel('pid', t('nav.t.cards.player'), pickOpts(M.skaters), p.id) + sel('cmp', t('ui.compare_with'), [['', t('card.compare_none')]].concat(pickOpts(M.skaters.filter(function (x) { return x.id !== p.id; }))), c ? c.id : '') +
-        commonSegs() + whoKey(p.name, c && c.name) + '</div>' + secNav(['overview'].concat(sx.nav.slice(1))) + '</div>';
+        commonSegs() + secNav(['overview'].concat(sx.nav.slice(1))) + '</div></div>';   // index des sections sur la même rangée (revue de design du 2026-12-05)
       return tools + h;
     }
 
@@ -621,8 +631,8 @@
         var spec2 = { id: 'sv', kind: 'xy', title: bsv ? t('card.sv_title', [pf(cr.sv_pct, 1), pf(bsv.peak_value, 1), sl(bsv.season)]) : t('stat.sv_pct'), cats: spec1.cats, tip: spec1.tip,
           y: [{ name: t('stat.sv_pct', true), fmt: function (v) { return pf(v, 1); }, scale: true }, { name: t('stat.gaa', true), fmt: D2, scale: true }],
           series: [{ name: t('stat.sv_pct'), type: 'line', key: 'ink1', data: rows.map(function (r) { return shown(r) ? r.sv_pct : null; }) }, { name: t('stat.gaa'), type: 'line', key: 'ink2', axis: 1, data: rows.map(function (r) { return shown(r) ? r.gaa : null; }) }] };
-        h += '<div class="fc-grid"><section class="card s6">' + cardHead(spec1.title) + chartBox(spec1) + legend([['c1', t('stat.w')], ['empty', t('stat.l')], ['hatch', t('stat.otl')]]) + '</section>' +
-          '<section class="card s6">' + cardHead(spec2.title, t('card.sv_sub', [mn])) + chartBox(spec2) + legend([['line1', t('stat.sv_pct')], ['line2', t('stat.gaa')]]) + '</section>';
+        h += '<div class="fc-grid"><section class="card s6">' + chartHead(spec1.title, '', [['c1', t('stat.w')], ['empty', t('stat.l')], ['hatch', t('stat.otl')]]) + chartBox(spec1) + '</section>' +
+          '<section class="card s6">' + chartHead(spec2.title, t('card.sv_sub', [mn]), [['line1', t('stat.sv_pct')], ['line2', t('stat.gaa')]]) + chartBox(spec2) + '</section>';
         var R = CC.record(M, 'G', p.id, state.gt, PS), CR = c ? CC.record(M, 'G', c.id, state.gt, PS) : null;
         if (R) {
           var defs = [['gp', 'stat.gp', I], ['w', 'stat.w', I], ['so', 'stat.so', I], ['sv_pct', 'stat.sv_pct', function (v) { return pf(v, 1); }], ['gaa', 'stat.gaa', D2, 1], ['pts_pct', 'stat.pts_pct', function (v) { return pf(v, 1); }]];
@@ -654,7 +664,7 @@
       if (rows.length) h += '<h2 class="fc-h" id="sec-stats" tabindex="-1">' + esc(t('card.sec.stats')) + '</h2><section class="card" data-card="stats"><div class="fc-tblbar"><h3 style="margin:0">' + esc(t('card.det_title')) + '</h3></div>' +
         detKey(t('card.col_gaa_min', [nf(CC.peakMin(M, 'G', state.gt, 'sv_pct'))])) + detTable(rows, gkCols(), cr, CC.peaks(M, p.id, 'G', state.gt, PS)) + '</section>';
       var tools = '<div class="fc-tools"><div class="fc-row">' + sel('gid', t('nav.t.cards.goalie'), pickOpts(M.goalies), p.id) + sel('gcmp', t('ui.compare_with'), [['', t('card.compare_none')]].concat(pickOpts(M.goalies.filter(function (x) { return x.id !== p.id; }))), c ? c.id : '') +
-        commonSegs() + whoKey(p.name, c && c.name) + '</div>' + secNav(sx.nav) + '</div>';
+        commonSegs() + secNav(sx.nav) + '</div></div>';
       return tools + h;
     }
 
@@ -749,8 +759,8 @@
         series: [{ name: t('stat.pts'), type: 'bar', key: 'c1', data: rsAll.map(function (x) { return x.points; }), hl: [rsAll.map(function (x) { return x.season; }).indexOf(state.season)], hlKey: 'sel' },
           { name: t('card.lg_avg'), type: 'line', key: 'ref', data: rsAll.map(function (x) { return M.league[x.season] ? M.league[x.season].league_pts : null; }), fmt: D1b },
           { name: t('card.div_avg'), type: 'line', key: 'ref2', data: rsAll.map(function (x) { return M.league[x.season] ? M.league[x.season].division_pts : null; }), fmt: D1b }] };
-      h += '<div class="fc-grid" style="margin-top:16px"><section class="card ' + (gt === 'PO' ? 's12' : 's6') + '">' + cardHead(specE.title) + chartBox(specE) + legend([['line1', t('card.m.rating')], ['line2', t('card.t_ev_rank')]]) + '</section>' +
-        (gt === 'PO' ? '' : '<section class="card s6">' + cardHead(specP.title) + chartBox(specP) + legend([['c1', t('stat.pts')], ['sel', sl(state.season)], ['ref', t('card.lg_avg')], ['ref2', t('card.div_avg')]]) + '</section>') + '</div>';
+      h += '<div class="fc-grid" style="margin-top:16px"><section class="card ' + (gt === 'PO' ? 's12' : 's6') + '">' + chartHead(specE.title, '', [['line1', t('card.m.rating')], ['line2', t('card.t_ev_rank')]]) + chartBox(specE) + '</section>' +
+        (gt === 'PO' ? '' : '<section class="card s6">' + chartHead(specP.title, '', [['c1', t('stat.pts')], ['sel', sl(state.season)], ['ref', t('card.lg_avg')], ['ref2', t('card.div_avg')]]) + chartBox(specP) + '</section>') + '</div>';
       var cols = [['ui.season'], ['stat.gp'], ['stat.w'], ['stat.l'], ['stat.otl'], ['stat.pts', 1], ['stat.pts_pct', 1], ['stat.gf'], ['stat.ga'], ['stat.pp_pct', 1], ['stat.pk_pct', 1], ['stat.fo_pct', 1], ['stat.shot_pct', 1], ['card.t_5v5', 1], ['ui.rank'], ['col.rating', 1], ['ui.result']];
       // statistique de v_team_season_peak de chaque cellule (même ordre que cells) ; 5 c. 5 : deux nombres, un record chacun
       var PKS = ['gp', 'w', 'l', 'otl', 'points', 'pts_pct', 'gf', 'ga', 'pp_pct', 'pk_pct', 'fo_pct', 'shot_pct', ['gf_5v5', 'ga_5v5'], 'overall_rank', 'avg_rating'];
@@ -810,16 +820,24 @@
     var doc = root.document, cx2 = null;   // canevas créé au premier besoin (absent du DOM minimal des tests Node)
     function resolve(v) { if (!cx2) { var cv = doc.createElement('canvas'); cv.width = cv.height = 1; cx2 = cv.getContext('2d', { willReadFrequently: true }); } var p = doc.createElement('span'); p.style.color = 'var(' + v + ')'; p.style.display = 'none'; doc.body.appendChild(p); var c = getComputedStyle(p).color; p.remove(); cx2.clearRect(0, 0, 1, 1); cx2.fillStyle = '#000'; cx2.fillStyle = c; cx2.fillRect(0, 0, 1, 1); var d = cx2.getImageData(0, 0, 1, 1).data; return '#' + [d[0], d[1], d[2]].map(function (x) { return ('0' + x.toString(16)).slice(-2); }).join('').toUpperCase(); }
     function rgba(hex, a) { return 'rgba(' + parseInt(hex.substr(1, 2), 16) + ',' + parseInt(hex.substr(3, 2), 16) + ',' + parseInt(hex.substr(5, 2), 16) + ',' + a + ')'; }
-    function palette() { var o = {}; ['--c1', '--ink1', '--c2', '--ink2', '--muted', '--line', '--line-strong', '--fg', '--panel', '--panel-2', '--field-line'].forEach(function (v) { o[v.slice(2).replace('-', '_')] = resolve(v); }); o.font = getComputedStyle(doc.body).fontFamily; o.c1b = mixHex(o.c1, o.panel, 0.4); return o; }
+    function palette() { var o = {}; ['--c1', '--ink1', '--c2', '--ink2', '--muted', '--line', '--line-strong', '--fg', '--panel', '--panel-2', '--field-line', '--c1-soft', '--c1-soft-2', '--c1-hl', '--ref'].forEach(function (v) { o[v.slice(2).replace(/-/g, '_')] = resolve(v); }); o.font = getComputedStyle(doc.body).fontFamily; o.c1b = mixHex(o.c1, o.panel, 0.4); o.c1_hl2 = mixHex(o.c1_hl, o.panel, 0.55); return o; }
+    // --c1-hl (valeur mise en évidence, revue de design du 2026-12-05) : --c1 tel que le thème l'affiche s'il fait 3:1 contre le panneau ; sinon la règle de contraste
+    // des fiches (décision du 2026-11-26) : couleur 2 telle que le thème l'affiche, puis couleur 3, puis noir ou blanc. Posée sur <html> à chaque dessin (thème et équipe compris).
+    function setHL(colors) {
+      var st = doc.documentElement.style; st.removeProperty('--c1-hl');
+      var panel = resolve('--panel'), dark = lum(panel) < 0.2, c3 = colors && HEX.test(colors[2] || '') ? (dark ? mixHex(colors[2].toUpperCase(), '#FFFFFF', 0.72) : colors[2].toUpperCase()) : null;
+      var list = [resolve('--c1'), resolve('--c2'), c3].filter(Boolean), pick = list.filter(function (x) { return contrast(x, panel) >= 3; })[0];
+      if (pick === list[0]) return; st.setProperty('--c1-hl', pick || (contrast('#FFFFFF', panel) >= contrast('#000000', panel) ? '#FFFFFF' : '#000000'));
+    }
     var EC = [];
     // écran étroit (radar de moins de 480 px) : une étiquette de plus de 10 caractères passe sur deux lignes, coupée au premier espace
     function wrapAx(str, w) { return w < 480 && str.length > 10 && str.indexOf(' ') > 0 ? str.replace(' ', '\n') : str; }
     function nf0(x, d) { return new Intl.NumberFormat(doc.documentElement.lang === 'en' ? 'en-CA' : 'fr-CA', { minimumFractionDigits: d || 0, maximumFractionDigits: d || 0 }).format(x); }
     function ecDraw(el, s, P) {
       var reduce = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches, ch = root.echarts.init(el, null, { renderer: 'svg' }); EC.push(ch);
-      var base = { animation: !reduce, textStyle: { fontFamily: P.font, color: P.muted, fontSize: 11 }, aria: { enabled: true, label: { description: s.title } }, tooltip: { backgroundColor: P.panel, borderColor: P.line_strong, textStyle: { color: P.fg, fontFamily: P.font, fontSize: 12 }, confine: true } };
+      var base = { animation: !reduce, textStyle: { fontFamily: P.font, color: P.muted, fontSize: 12 }, aria: { enabled: true, label: { description: s.title } }, tooltip: { backgroundColor: P.panel, borderColor: P.line_strong, textStyle: { color: P.fg, fontFamily: P.font, fontSize: 12 }, confine: true } };
       if (s.kind === 'radar') {
-        var ser = [{ name: '90', value: s.axes.map(function () { return 90; }), symbol: 'none', lineStyle: { color: P.muted, width: 1.4, type: [2, 3] } }, { name: '50', value: s.axes.map(function () { return 50; }), symbol: 'none', lineStyle: { color: P.muted, width: 1.4, type: [6, 4] } }];
+        var ser = [{ name: '90', value: s.axes.map(function () { return 90; }), symbol: 'none', lineStyle: { color: P.ref, width: 1.4, type: [2, 3] } }, { name: '50', value: s.axes.map(function () { return 50; }), symbol: 'none', lineStyle: { color: P.ref, width: 1.4, type: [6, 4] } }];
         s.series.forEach(function (x) { ser.push(x.key === 'p2' ? { name: x.name, value: x.data.map(function (v) { return v == null ? 0 : v; }), symbol: 'circle', symbolSize: 5, itemStyle: { color: P.ink2 }, lineStyle: { color: P.ink2, width: 2, type: [6, 4] }, areaStyle: { color: rgba(P.c2, 0.12) } } : { name: x.name, value: x.data.map(function (v) { return v == null ? 0 : v; }), symbol: 'circle', symbolSize: 6, itemStyle: { color: P.ink1 }, lineStyle: { color: P.ink1, width: 2.5 }, areaStyle: { color: rgba(P.c1, 0.26) } }); });
         ch.setOption(Object.assign(base, {
           tooltip: Object.assign(base.tooltip, { trigger: 'item', formatter: function (p) { var x = s.series[p.seriesIndex - 2] || s.series[p.dataIndex - 2]; if (!x) return ''; var si = s.series.indexOf(x); return '<b>' + esc(x.name) + '</b><br>' + s.axes.map(function (a, i) { return esc(a.short) + ' : ' + (x.data[i] == null ? '—' : nf0(x.data[i], 0)) + ' (' + esc(a.vals[si] || '') + ')'; }).join('<br>'); } }),
@@ -830,22 +848,36 @@
         ch.on('mouseout', tipHide); return;
       }
       function itemStyle(x) {
+        if (x.key === 'soft') return { color: P.c1_soft, borderColor: P.ink1, borderWidth: 1 };
+        if (x.key === 'soft2') return { color: P.c1_soft_2, borderColor: P.ink1, borderWidth: 1 };
         if (x.key === 'c1') return { color: P.c1, borderColor: P.ink1, borderWidth: 1 };
         if (x.key === 'c1b') return { color: P.c1b, borderColor: P.ink1, borderWidth: 1 };
         if (x.key === 'hatch') return { color: P.panel, borderColor: P.fg, borderWidth: 1, decal: { symbol: 'rect', symbolSize: 1, dashArrayX: [1, 0], dashArrayY: [1.5, 3], rotation: -Math.PI / 4, color: P.fg } };
         if (x.key === 'empty') return { color: P.panel, borderColor: P.field_line, borderWidth: 1 };
         return { color: P.ink1 };
       }
-      function lineStyle(x) { return x.key === 'ink2' ? { color: P.ink2, width: 2.2, type: [6, 4] } : x.key === 'ref' ? { color: P.muted, width: 1.8, type: [6, 4] } : x.key === 'ref2' ? { color: P.muted, width: 1.8, type: [2, 3] } : { color: P.ink1, width: 2.6 }; }
+      function lineStyle(x) { return x.key === 'ink2' ? { color: P.ink2, width: 2.2, type: [6, 4] } : x.key === 'ref' ? { color: P.ref, width: 1.8, type: [6, 4] } : x.key === 'ref2' ? { color: P.ref, width: 1.8, type: [2, 3] } : { color: P.ink1, width: 2.6 }; }
+      // valeur mise en évidence (sommet, salaire le plus élevé, record détenu) : plein --c1-hl (2e niveau d'une pile : --c1-hl à 55 %), contour --ink1 de 1,5 px
+      function hlStyle(x) { return x.hlKey === 'sel' ? { color: P.ksel, borderColor: P.fg, borderWidth: 1.5 } : x.key === 'soft' ? { color: P.c1_hl, borderColor: P.ink1, borderWidth: 1.5 } : x.key === 'soft2' ? { color: P.c1_hl2, borderColor: P.ink1, borderWidth: 1.5 } : { color: P.ink1, borderColor: P.ink1 }; }
+      var gl = 54, gr = s.y.length > 1 ? 54 : s.endLab ? 76 : 16, unit = { fill: P.muted, fontFamily: P.font, fontSize: 12, fontStyle: 'italic' };
       ch.setOption(Object.assign(base, {
-        grid: { left: 54, right: s.y.length > 1 ? 54 : 16, top: 22, bottom: 30 },
-        tooltip: Object.assign(base.tooltip, { trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: rgba(P.fg, 0.05) } }, formatter: function (ps) { var i = ps[0].dataIndex; return '<b>' + esc(s.tip[i]) + '</b><br>' + s.series.map(function (x) { var v = x.data[i]; return esc(x.name) + ' : <b>' + esc(v == null ? '—' : (x.fmt || s.y[x.axis || 0].fmt)(v)) + '</b>'; }).join('<br>'); } }),
+        grid: { left: gl, right: gr, top: 30, bottom: 30 },
+        // unités au-dessus de l'axe (revue de design du 2026-12-05), à gauche ; 2e axe à droite
+        graphic: s.y.map(function (y, i) { return { type: 'text', silent: true, top: 2, left: i ? undefined : 2, right: i ? 2 : undefined, style: Object.assign({ text: y.name }, unit) }; }),
+        tooltip: Object.assign(base.tooltip, { trigger: 'axis', axisPointer: { type: 'shadow', shadowStyle: { color: rgba(P.fg, 0.05) } }, formatter: function (ps) { var i = ps[0].dataIndex; return '<b>' + esc(s.tip[i]) + '</b><br>' + s.series.filter(function (x) { return !x.noTip; }).map(function (x) { var v = x.data[i]; return esc(x.name) + ' : <b>' + esc(v == null ? '—' : (x.fmt || s.y[x.axis || 0].fmt)(v)) + '</b>'; }).join('<br>'); } }),
         xAxis: { type: 'category', data: s.cats, axisTick: { show: false }, axisLine: { lineStyle: { color: P.line_strong } }, axisLabel: { color: P.muted, interval: 'auto', hideOverlap: true } },
-        yAxis: s.y.map(function (y, i) { return { type: 'value', name: y.name, nameLocation: 'middle', nameGap: y.gap || 40, nameTextStyle: { color: P.muted, fontStyle: 'italic' }, min: y.min, max: y.max, scale: !!y.scale, inverse: !!y.inverse, position: i ? 'right' : 'left', splitLine: { show: !i, lineStyle: { color: P.line } }, axisLine: { show: false }, axisLabel: { color: P.muted, formatter: y.fmt } }; }),
+        yAxis: s.y.map(function (y, i) { return { type: 'value', min: y.min, max: y.max, scale: !!y.scale, inverse: !!y.inverse, position: i ? 'right' : 'left', splitLine: { show: !i, lineStyle: { color: P.line } }, axisLine: { show: false }, axisLabel: { color: P.muted, formatter: y.fmt } }; }),
         series: s.series.map(function (x) {
           var o = { name: x.name, type: x.type, yAxisIndex: x.axis || 0, stack: x.stack || undefined, emphasis: { disabled: true } };
-          if (x.type === 'bar') { o.barMaxWidth = 26; o.itemStyle = itemStyle(x); o.data = x.data.map(function (v, i) { return x.hl && x.hl.indexOf(i) >= 0 ? { value: v, itemStyle: x.hlKey === 'sel' ? { color: P.ksel, borderColor: P.fg, borderWidth: 1.5 } : { color: P.ink1, borderColor: P.ink1 } } : v; }); if (x.labels) o.label = { show: true, position: 'top', color: P.fg, fontWeight: 600, fontSize: 11, formatter: function (p) { return x.labels[p.dataIndex] || ''; } }; }
-          else { o.data = x.data; o.lineStyle = lineStyle(x); o.itemStyle = { color: lineStyle(x).color }; o.symbol = x.key === 'ink1' ? 'circle' : 'none'; o.symbolSize = 5; o.connectNulls = false; }
+          if (x.type === 'bar') {
+            o.barMaxWidth = 26; o.itemStyle = itemStyle(x);
+            o.data = x.data.map(function (v, i) { if (!(x.hl && x.hl.indexOf(i) >= 0)) return v; var d = { value: v, itemStyle: hlStyle(x) }; if (x.hlLabel) d.label = { show: true, position: 'top', color: P.fg, fontWeight: 700, fontSize: 12, formatter: function () { return x.hlLabel; } }; return d; });
+            if (x.labels) o.label = { show: true, position: 'top', color: P.fg, fontWeight: 600, fontSize: 12, formatter: function (p) { return x.labels[p.dataIndex] || ''; } };
+          } else {
+            o.data = x.data; o.lineStyle = lineStyle(x); o.itemStyle = { color: lineStyle(x).color }; o.symbol = x.key === 'ink1' && !x.area ? 'circle' : 'none'; o.symbolSize = 5; o.connectNulls = false; o.silent = !!x.noTip;
+            if (x.area) o.areaStyle = { color: rgba(P.c1, 0.12) };
+            if (x.end) o.endLabel = { show: true, distance: 8, color: x.key === 'ink1' ? P.fg : P.muted, fontWeight: x.key === 'ink1' ? 600 : 400, fontSize: 12, formatter: function (p) { return nf0(p.value) + ' ' + x.end; } }, o.labelLayout = { moveOverlap: 'shiftY' };
+          }
           return o;
         }) }));
     }
@@ -858,7 +890,7 @@
         var poly = function (vs) { return vs.map(function (v, i) { return pt(i, v == null ? 0 : v).map(function (x) { return x.toFixed(1); }).join(','); }).join(' '); };
         g += '<polygon class="gl" fill="none" points="' + poly(s.axes.map(function () { return 100; })) + '"/>';
         s.axes.forEach(function (a, i) { var p = pt(i, 100); g += '<line class="gl" x1="' + cx + '" y1="' + cy + '" x2="' + p[0].toFixed(1) + '" y2="' + p[1].toFixed(1) + '"/>'; });
-        g += '<polygon fill="none" stroke="var(--muted)" stroke-width="1.4" stroke-dasharray="2 3" points="' + poly(s.axes.map(function () { return 90; })) + '"/><polygon fill="none" stroke="var(--muted)" stroke-width="1.4" stroke-dasharray="6 4" points="' + poly(s.axes.map(function () { return 50; })) + '"/>';
+        g += '<polygon fill="none" stroke="var(--ref)" stroke-width="1.4" stroke-dasharray="2 3" points="' + poly(s.axes.map(function () { return 90; })) + '"/><polygon fill="none" stroke="var(--ref)" stroke-width="1.4" stroke-dasharray="6 4" points="' + poly(s.axes.map(function () { return 50; })) + '"/>';
         s.series.slice().reverse().forEach(function (x) { g += '<polygon class="' + (x.key === 'p2' ? 'poly2' : 'poly1') + '" points="' + poly(x.data) + '"><title>' + esc(x.name) + '</title></polygon>'; });
         s.axes.forEach(function (a, i) {
           var ang = -Math.PI / 2 + i * 2 * Math.PI / n, lx = cx + Math.cos(ang) * (R + 16), ly = cy + Math.sin(ang) * (R + 16), anc = Math.abs(Math.cos(ang)) < 0.2 ? 'middle' : Math.cos(ang) > 0 ? 'start' : 'end', dy = Math.sin(ang) > 0.5 ? 12 : Math.sin(ang) < -0.5 ? -16 : -2;
@@ -868,7 +900,7 @@
         });
         el.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true">' + g + '</svg>'; return;
       }
-      var Lm = 54, Rm = s.y.length > 1 ? 54 : 16, T = 22, B = 30, pw = W - Lm - Rm, ph = H - T - B, n2 = s.cats.length, bw = pw / Math.max(n2, 1);
+      var Lm = 54, Rm = s.y.length > 1 ? 54 : s.endLab ? 76 : 16, T = 30, B = 30, pw = W - Lm - Rm, ph = H - T - B, n2 = s.cats.length, bw = pw / Math.max(n2, 1);
       var scales = s.y.map(function (y, ai) {
         var vals = []; s.series.filter(function (x) { return (x.axis || 0) === ai; }).forEach(function (x) { if (x.stack) x.data.forEach(function (v, i) { vals[i] = (vals[i] || 0) + (v || 0); }); else x.data.forEach(function (v) { if (v != null) vals.push(v); }); });
         vals = vals.filter(function (v) { return v != null; }); if (!vals.length) vals = [0, 1];
@@ -879,7 +911,7 @@
       var s0 = scales[0];
       for (var v = s0.lo; v <= s0.hi + 1e-9; v += s0.step) g += '<line class="gl" x1="' + Lm + '" x2="' + (W - Rm) + '" y1="' + s0.y(v).toFixed(1) + '" y2="' + s0.y(v).toFixed(1) + '"/><text class="ax" x="' + (Lm - 6) + '" y="' + (s0.y(v) + 4).toFixed(1) + '" text-anchor="end">' + esc(s0.fmt(v)) + '</text>';
       if (scales[1]) { var s1 = scales[1]; for (var v2 = s1.lo; v2 <= s1.hi + 1e-9; v2 += s1.step) g += '<text class="ax" x="' + (W - Rm + 6) + '" y="' + (s1.y(v2) + 4).toFixed(1) + '">' + esc(s1.fmt(v2)) + '</text>'; }
-      s.y.forEach(function (y, i) { g += '<text class="axn" transform="translate(' + (i ? W - 8 : 12) + ' ' + (T + ph / 2) + ') rotate(-90)" text-anchor="middle">' + esc(y.name) + '</text>'; });
+      s.y.forEach(function (y, i) { g += '<text class="axn" x="' + (i ? W - 2 : 2) + '" y="14" text-anchor="' + (i ? 'end' : 'start') + '">' + esc(y.name) + '</text>'; });   // unités au-dessus de l'axe (revue de design du 2026-12-05)
       var stackTop = {};
       s.series.forEach(function (x) {
         var sc = scales[x.axis || 0];
@@ -887,16 +919,22 @@
           x.data.forEach(function (val, i) {
             if (val == null) return; var b0 = x.stack ? (stackTop[x.stack + i] || 0) : 0, b1 = b0 + val; if (x.stack) stackTop[x.stack + i] = b1;
             var y0 = sc.y(b0), y1 = sc.y(b1), xx = Lm + i * bw + bw * 0.2, w = Math.max(bw * 0.6, 1);
-            var st = x.hl && x.hl.indexOf(i) >= 0 ? (x.hlKey === 'sel' ? 'fill="var(--ksel,var(--ink2))" stroke="var(--fg)" stroke-width="1.5"' : 'fill="var(--ink1)" stroke="var(--ink1)"') : x.key === 'c1' ? 'fill="var(--c1)" stroke="var(--ink1)"' : x.key === 'c1b' ? 'fill="color-mix(in srgb,var(--c1) 40%,var(--panel))" stroke="var(--ink1)"' : x.key === 'hatch' ? 'fill="url(#fc-hatch)" stroke="var(--fg)"' : 'fill="var(--panel)" stroke="var(--field-line)"';
-            g += '<rect x="' + xx.toFixed(1) + '" y="' + Math.min(y0, y1).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + Math.abs(y1 - y0).toFixed(1) + '" ' + st + ' stroke-width="1"><title>' + esc(s.tip[i] + ' : ' + x.name + ' ' + (x.fmt || sc.fmt)(val)) + '</title></rect>';
+            var hi = !!(x.hl && x.hl.indexOf(i) >= 0);
+            var st = hi ? (x.hlKey === 'sel' ? 'fill="var(--ksel,var(--ink2))" stroke="var(--fg)" stroke-width="1.5"' : x.key === 'soft' ? 'fill="var(--c1-hl)" stroke="var(--ink1)" stroke-width="1.5"' : x.key === 'soft2' ? 'fill="color-mix(in srgb,var(--c1-hl) 55%,var(--panel))" stroke="var(--ink1)" stroke-width="1.5"' : 'fill="var(--ink1)" stroke="var(--ink1)" stroke-width="1"')
+              : (x.key === 'soft' ? 'fill="var(--c1-soft)" stroke="var(--ink1)"' : x.key === 'soft2' ? 'fill="var(--c1-soft-2)" stroke="var(--ink1)"' : x.key === 'c1' ? 'fill="var(--c1)" stroke="var(--ink1)"' : x.key === 'c1b' ? 'fill="color-mix(in srgb,var(--c1) 40%,var(--panel))" stroke="var(--ink1)"' : x.key === 'hatch' ? 'fill="url(#fc-hatch)" stroke="var(--fg)"' : 'fill="var(--panel)" stroke="var(--field-line)"') + ' stroke-width="1"';
+            g += '<rect x="' + xx.toFixed(1) + '" y="' + Math.min(y0, y1).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + Math.abs(y1 - y0).toFixed(1) + '" ' + st + '><title>' + esc(s.tip[i] + ' : ' + x.name + ' ' + (x.fmt || sc.fmt)(val)) + '</title></rect>';
             if (x.labels && x.labels[i]) g += '<text class="lbl" x="' + (xx + w / 2).toFixed(1) + '" y="' + (Math.min(y0, y1) - 4).toFixed(1) + '" text-anchor="middle">' + esc(x.labels[i]) + '</text>';
+            if (hi && x.hlLabel) g += '<text class="hlt" x="' + (xx + w / 2).toFixed(1) + '" y="' + (Math.min(y0, y1) - 5).toFixed(1) + '" text-anchor="middle">' + esc(x.hlLabel) + '</text>';
           });
         } else {
           var path = '', on = false;
           x.data.forEach(function (val, i) { if (val == null) { on = false; return; } path += (on ? 'L' : 'M') + (Lm + i * bw + bw / 2).toFixed(1) + ' ' + sc.y(val).toFixed(1); on = true; });
-          var st2 = x.key === 'ink2' ? 'stroke="var(--ink2)" stroke-width="2.2" stroke-dasharray="6 4"' : x.key === 'ref' ? 'stroke="var(--muted)" stroke-width="1.8" stroke-dasharray="6 4"' : x.key === 'ref2' ? 'stroke="var(--muted)" stroke-width="1.8" stroke-dasharray="2 3"' : 'stroke="var(--ink1)" stroke-width="2.6"';
+          var st2 = x.key === 'ink2' ? 'stroke="var(--ink2)" stroke-width="2.2" stroke-dasharray="6 4"' : x.key === 'ref' ? 'stroke="var(--ref)" stroke-width="1.8" stroke-dasharray="6 4"' : x.key === 'ref2' ? 'stroke="var(--ref)" stroke-width="1.8" stroke-dasharray="2 3"' : 'stroke="var(--ink1)" stroke-width="2.6"';
+          var pts = []; x.data.forEach(function (val, i) { if (val != null) pts.push([Lm + i * bw + bw / 2, sc.y(val), val]); });
+          if (x.area && pts.length > 1 && path.indexOf('M', 1) < 0) g += '<path class="area" d="' + path + 'L' + pts[pts.length - 1][0].toFixed(1) + ' ' + sc.y(sc.lo).toFixed(1) + 'L' + pts[0][0].toFixed(1) + ' ' + sc.y(sc.lo).toFixed(1) + 'Z"/>';
           g += '<path d="' + path + '" fill="none" ' + st2 + '><title>' + esc(x.name) + '</title></path>';
-          if (x.key === 'ink1') x.data.forEach(function (val, i) { if (val != null) g += '<circle cx="' + (Lm + i * bw + bw / 2).toFixed(1) + '" cy="' + sc.y(val).toFixed(1) + '" r="2.6" fill="var(--ink1)"><title>' + esc(s.tip[i] + ' : ' + x.name + ' ' + (x.fmt || sc.fmt)(val)) + '</title></circle>'; });
+          if (x.end && pts.length) { var lp = pts[pts.length - 1]; g += '<text class="endl' + (x.key === 'ink1' ? ' s1' : '') + '" x="' + (lp[0] + 8).toFixed(1) + '" y="' + (lp[1] + 4).toFixed(1) + '">' + esc(nf0(lp[2]) + ' ' + x.end) + '</text>'; }
+          if (x.key === 'ink1' && !x.area) x.data.forEach(function (val, i) { if (val != null) g += '<circle cx="' + (Lm + i * bw + bw / 2).toFixed(1) + '" cy="' + sc.y(val).toFixed(1) + '" r="2.6" fill="var(--ink1)"><title>' + esc(s.tip[i] + ' : ' + x.name + ' ' + (x.fmt || sc.fmt)(val)) + '</title></circle>'; });
         }
       });
       var every = Math.max(1, Math.ceil(n2 / Math.max(1, Math.floor(pw / 34))));
@@ -929,8 +967,9 @@
     function draw(rootEl, app) { try { draw0(rootEl, app); } catch (e) { if (root.console && root.console.error) root.console.error(e); } }
     function draw0(rootEl, app) {
       EC.forEach(function (c) { try { c.dispose(); } catch (e) { /* ignore */ } }); EC = []; tipHide();
+      var f = app.M.franchise; setHL(f && f.colors);   // avant palette() : P.c1_hl lit la valeur posée
       var lib = typeof root.echarts !== 'undefined', P = lib ? palette() : null;
-      var tm = rootEl.querySelector('.fc-team'), f = app.M.franchise; if (tm && f && f.colors) { var ink = chartInks(f.colors); tm.style.setProperty('--k1', ink.k1); tm.style.setProperty('--k2', ink.k2); tm.style.setProperty('--ksel', ink.ksel); if (P) P.ksel = ink.ksel; }
+      var tm = rootEl.querySelector('.fc-team'); if (tm && f && f.colors) { var ink = chartInks(f.colors); tm.style.setProperty('--k1', ink.k1); tm.style.setProperty('--k2', ink.k2); tm.style.setProperty('--ksel', ink.ksel); if (P) P.ksel = ink.ksel; }
       if (P && !P.ksel) P.ksel = P.ink2;
       (app.charts() || []).forEach(function (s) { var el = rootEl.querySelector('#ch-' + s.id); if (!el) return; if (lib) { try { ecDraw(el, s, P); return; } catch (e) { if (root.console) console.error(e); } } svgDraw(el, s); });
       var h = doc.querySelector('header.top'), b = rootEl.querySelector('.fc-tools'); if (b) doc.documentElement.style.setProperty('--fc-tools-h', (b.getBoundingClientRect().height + 12) + 'px');

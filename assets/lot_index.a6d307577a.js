@@ -589,10 +589,12 @@
     }).join('') + '</ul></nav>';
   }
   function menuButton(L) { return '<button type="button" class="ft-menu" aria-controls="ft-side" aria-expanded="false">' + icon('menu') + '<span>' + esc(lbl(L, 'nav.menu')) + '</span></button>'; }
-  // titre de la page (remplace la rangée d'onglets) : icône et nom de l'onglet, puis « Saisir › Groupe »
+  // titre de la page (revue de design du 2026-12-05, décision de Gabriel) : titre = GROUPE, fil « Saisir › » affiché devant (CSS order), onglet = sujet.
+  // span.ft-ptab (icône et nom de l'onglet) n'est visible qu'au-delà de 1500 px, quand la rangée d'onglets cède la place à la barre verticale.
   function pageTitle(L, gid, cur) {
-    var g = NAV.group(gid), x = NAV.tab(gid, cur) || NAV.firstReady(g); if (!x) return '';
-    return '<div class="ft-ptitle"><h1 id="ft-h1" tabindex="-1">' + icon(TAB_IC[gid + '.' + x.id]) + esc(lbl(L, 'nav.t.' + gid + '.' + x.id)) + '</h1><span class="grp">' + esc(lbl(L, 'nav.sec.' + g.sec)) + ' › ' + esc(lbl(L, 'nav.g.' + gid)) + '</span></div>';
+    var g = NAV.group(gid), x = NAV.tab(gid, cur) || NAV.firstReady(g); if (!g) return '';
+    return '<div class="ft-ptitle"><h1 id="ft-h1" tabindex="-1">' + esc(lbl(L, 'nav.g.' + gid)) + '</h1><span class="grp">' + esc(lbl(L, 'nav.sec.' + g.sec)) + ' ›</span>' +
+      (x && g.tabs.length > 1 ? '<span class="ft-ptab">' + icon(TAB_IC[gid + '.' + x.id]) + esc(lbl(L, 'nav.t.' + gid + '.' + x.id)) + '</span>' : '') + '</div>';
   }
   function soonMain(L, gid, tid) {
     var first = NAV.firstReady(NAV.group(gid));
@@ -618,6 +620,8 @@
       panel('pending', lbl(L, 'nav.pending_list'), body, open && n) + '</div>';
   }
   function skipLink(L) { return '<a class="ft-skip" href="#ft-main" data-skip="1">' + esc(lbl(L, 'nav.skip')) + '</a>'; }
+  // second lien d'évitement des onglets de saisie (revue de design du 2026-12-05) : le focus va directement dans la 1re case de la grille
+  function skipGrid(L) { return '<a class="ft-skip" href="#ft-main" data-skip="grid">' + esc(lbl(L, 'nav.skip_grid')) + '</a>'; }
   function footer(L, connectHref) { return '<footer class="ft-foot">' + IC.tool + '<span>' + esc(lbl(L, 'nav.sec.tools')) + '</span><a href="' + esc(connectHref || 'connect.html') + '">' + esc(lbl(L, 'nav.t.tools.connect')) + '</a></footer>'; }
   function movedMsg(L, gid, tid) { return '<p class="ft-redirect" role="status">' + esc(fill(lbl(L, 'nav.redirect'), [lbl(L, 'nav.g.' + gid) + ' › ' + lbl(L, 'nav.t.' + gid + '.' + tid)])) + '</p>'; }
 
@@ -782,7 +786,8 @@
     html = html.replace(/(<header class="top">[\s\S]*?<div class="sub">)[^<]*(<\/div>)/, function (m, x, y) { return x + esc(lbl(L, 'nav.g.' + gid)) + y; });   // sous-titre : le groupe
     // bande du haut : bouton Menu (barre repliée à 1500 px et moins) et compteur des saisies en attente ; l'accueil est en tête de la barre verticale
     // revue 4g (2026-12-05) : lien d'évitement en premier, bouton Menu à gauche de l'en-tête, compteur de saisies en attente (liste)
-    html = html.replace('<header class="top">', skipLink(L) + '<header class="top">' + menuButton(L));
+    var xk = S.soon ? null : NAV.tab(gid, S.tab);
+    html = html.replace('<header class="top">', skipLink(L) + (xk && xk.kind === 'enter' && c.pane === S.pane ? skipGrid(L) : '') + '<header class="top">' + menuButton(L));
     if (c.season != null) S.season = c.season; if (c.signed != null) S.signed = !!c.signed;
     var cur = seasonNow();
     html = html.replace('<div class="ctl">', seasonPop(L, cur, S.pop === 'season', S.signed) + findBox(L) + '<div class="ctl">' + pendBadge(L, pend, qs, S.pop === 'pending'));
@@ -853,7 +858,12 @@
       if (t.closest('.ft-menu')) { e.preventDefault(); menu(doc.querySelector('.ft-menu').getAttribute('aria-expanded') !== 'true'); return; }
       if (t.closest('[data-menu-close]')) { e.preventDefault(); menu(false); return; }
       if (t.closest('.ft-side-scrim')) menu(false);
-      var sk = t.closest('a[data-skip]'); if (sk) { e.preventDefault(); var m = doc.getElementById('ft-main'); if (m) { m.focus(); if (m.scrollIntoView) m.scrollIntoView({ block: 'start' }); } return; }   // le fragment de l'URL reste l'onglet
+      var sk = t.closest('a[data-skip]'); if (sk) {   // le fragment de l'URL reste l'onglet
+        e.preventDefault(); var m = doc.getElementById('ft-main');
+        var cell = sk.getAttribute('data-skip') === 'grid' && m ? [].filter.call(m.querySelectorAll('.cell[data-r]'), function (x) { return !x.disabled && x.offsetParent !== null; })[0] : null;
+        if (cell) { cell.focus(); if (cell.select) cell.select(); return; }
+        if (m) { m.focus(); if (m.scrollIntoView) m.scrollIntoView({ block: 'start' }); } return;
+      }
       var pb = t.closest('[data-pop]'); if (pb) { e.preventDefault(); pop(S.pop === pb.getAttribute('data-pop') ? null : pb.getAttribute('data-pop')); return; }
       var fo = t.closest('.ft-opt[data-pid]'); if (fo) { e.preventDefault(); findOpen([+fo.getAttribute('data-pid'), '', fo.getAttribute('data-grp')]); return; }
       if (!t.closest('.ft-find')) findClose(doc.getElementById('ft-find'));
@@ -924,7 +934,7 @@
     on(root, 'storage', function (e) { if (e.key && /^ft_(entries|events|pre|results|honors|draft)_v1/.test(e.key)) redraw(); });
   }
 
-  var api = { barExtra: barExtra, setPlayers: setPlayers, cardHref: cardHref, seasonPop: seasonPop, findBox: findBox, warnSeason: warnSeason, sl: sl, seasonNow: seasonNow, afterDraw: afterDraw, pop: pop, tabRow: tabRow, skipLink: skipLink, pendItems: pendItems, panel: panel, popAttrs: popAttrs, search: search, init: init, mount: mount, addHost: addHost, applyTo: applyTo, decorate: decorate, go: go, hashSub: hashSub, state: function () { return S; }, page: P,
+  var api = { barExtra: barExtra, setPlayers: setPlayers, cardHref: cardHref, seasonPop: seasonPop, findBox: findBox, warnSeason: warnSeason, sl: sl, seasonNow: seasonNow, afterDraw: afterDraw, pop: pop, tabRow: tabRow, skipLink: skipLink, skipGrid: skipGrid, pendItems: pendItems, panel: panel, popAttrs: popAttrs, search: search, init: init, mount: mount, addHost: addHost, applyTo: applyTo, decorate: decorate, go: go, hashSub: hashSub, state: function () { return S; }, page: P,
               side: side, foldState: foldState, FOLD_KEY: FOLD_KEY, pageTitle: pageTitle, wireMenu: wireMenu, menuButton: menuButton, menuApply: menuApply, TAB_IC: TAB_IC, icon: icon, soonMain: soonMain, pendBadge: pendBadge, footer: footer, IC: IC, esc: esc, fill: fill };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTSHELL = api;
   if (typeof window !== 'undefined' && root.FT_PAGE && root.document) init(root.FT_PAGE);
