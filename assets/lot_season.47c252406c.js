@@ -1085,7 +1085,6 @@
     var x = derived(c.DATA).teams[code] || {};
     return FTLOGO.chip(code, { c1: x.c1, c2: x.c2, title: tname(c, code), custom: x.logo, esc: c.esc });
   }
-  function teamChip(c, code) { var x = derived(c.DATA).teams[code] || {}; return '<span class="ft-team" title="' + c.esc(tname(c, code)) + '"><span class="tl" style="--o1:' + c.esc(x.c1 || '') + ';--o2:' + c.esc(x.c2 || '') + '"></span>' + c.esc(code) + '</span>'; }
   // nom court de la grille repliée : « J. Milson », « J.-P. Roy » ; un prénom déjà réduit à une initiale reste tel quel
   function shortName(n) { var w = String(n || '').trim().split(/\s+/); if (w.length < 2 || /\.$/.test(w[0])) return w.join(' '); return w[0].split('-').map(function (x) { return x.charAt(0) + '.'; }).join('-') + ' ' + w.slice(1).join(' '); }
   function posL(c, p) { return p.pos ? c.t('pc.' + p.pos, true) + (p.pos2 && p.pos !== 'G' ? '/' + c.t('pc.' + p.pos2, true) : '') : ''; }
