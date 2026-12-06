@@ -1013,8 +1013,16 @@
       var res = commit(el); if (!res) return;
       if (ad.patch && el.tagName !== 'SELECT') { ad.patch(+el.dataset.r, el); if (res.ok) markCommitted(el); return; }
       // avec Tab, le champ suivant n'a pas encore le focus au moment du « change » : on redessine juste après, puis on lui rend le focus
-      setTimeout(function () { var s = activeSel(); redraw(s ? [s] : []); }, 0);
+      // si Tab mène hors des cases (dernière case d'une nouvelle ligne : la ligne suivante n'existe qu'après le redessin), on suit l'ordre des cases
+      var r0 = el.dataset.r, c0 = el.dataset.c, dir = tabDir;
+      setTimeout(function () {
+        var s = activeSel(), got = redraw(s ? [s] : []), ae = doc.activeElement; if (got || !dir || (ae && ae !== doc.body && rootEl.contains(ae))) return;
+        var cells = [].filter.call(rootEl.querySelectorAll('.cell'), function (x) { return isCell(x) && !x.disabled && x.offsetParent !== null; }), from = rootEl.querySelector(cellSel(r0, c0)), i = cells.indexOf(from), nx = i < 0 ? null : cells[i + dir];
+        if (nx) { nx.focus(); if (nx.select) nx.select(); }
+      }, 0);
     });
+    var tabDir = 0;   // sens du dernier Tab (1, −1), 0 pour toute autre touche
+    on(rootEl, 'keydown', function (e) { tabDir = e.key === 'Tab' ? (e.shiftKey ? -1 : 1) : 0; }, true);
 
     on(rootEl, 'keydown', function (e) {
       var el = e.target;
@@ -1253,7 +1261,7 @@
     function fmt(k, p) { var s = t(k); (p || []).forEach(function (x, i) { s = s.replace('{' + i + '}', MONEY_MSG[k] && typeof x === 'number' ? money(x) : x); }); return s; }
     function tn(en) { var tm = TEAMS[en]; return tm ? (state.lang === 'fr' && tm.fr ? tm.fr : tm.en) : en; }
     function teamName(code) { var tm = TEAMS[code]; return tm ? (state.lang === 'fr' && tm.fr ? tm.fr : tm.en) : (code || ''); }
-    function money(x) { return x == null ? '' : state.lang === 'fr' ? x.toLocaleString('fr-CA') + ' $' : '$' + x.toLocaleString('en-CA'); }   // 8 500 000 $ / $8,500,000
+    function money(x) { return FU.money(x, state.lang, { empty: '' }); }   // 8 500 000 $ / $8,500,000 (connect/ft_units.js, seule définition, 2026-12-06)
     function sl(y) { return y + '-' + String((y + 1) % 100).padStart(2, '0'); }
 
     // ---- schémas des grilles ----
@@ -1262,7 +1270,7 @@
       // phase 4b : Blessures (inj) et Mouvements (mv) sont deux onglets d'une même liste (entries.mv, roster_move), envoyée d'un seul appel
       inj: [['date', 'col.date', 'date'], ['pid', 'col.player', 'pidsel'], ['ret', 'col.return', 'date'], ['games', 'col.games_missed', 'int']],
       mv: [['date', 'col.date', 'date'], ['pid', 'col.player', 'pidsel'], ['move', 'col.move', 'sel', V.MOVES.filter(function (m) { return m !== 'injury'; }).map(function (m) { return [m, 'move.' + m]; })], ['claimed', 'col.claimed', 'sel', YN.map(function (y) { return [y, 'claimed.' + y]; })]],
-      ct: [['date', 'col.date', 'date'], ['pid', 'col.player', 'pidsel'], ['event', 'col.event', 'sel', V.EVENTS.map(function (x) { return [x, 'ev.' + x]; })], ['ctype', 'col.contract_type', 'sel', CTYPES.map(function (c) { return [c, 'ctype.' + c]; })], ['chl', 'col.chl_contract', 'chk'], ['years', 'col.years', 'ysel']   /* case « Contrat LCH » entre Type et Nombre d'années (Gabriel, 2026-11-30) */, ['first', 'col.first_season', 'fsel'], ['aav', 'col.aav', 'int']].concat([1, 2, 3, 4, 5, 6, 7, 8].map(function (k) { return ['cl' + k, 'ct.col_clause' + k, 'csel']; })),
+      ct: [['date', 'col.date', 'date'], ['pid', 'col.player', 'pidsel'], ['event', 'col.event', 'sel', V.EVENTS.map(function (x) { return [x, 'ev.' + x]; })], ['ctype', 'col.contract_type', 'sel', CTYPES.map(function (c) { return [c, 'ctype.' + c]; })], ['chl', 'col.chl_contract', 'chk'], ['years', 'col.years', 'ysel']   /* case « Contrat LCH » entre Type et Nombre d'années (Gabriel, 2026-11-30) */, ['first', 'col.first_season', 'fsel'], ['aav', 'col.aav', 'money']].concat([1, 2, 3, 4, 5, 6, 7, 8].map(function (k) { return ['cl' + k, 'ct.col_clause' + k, 'csel']; })),
       os: [['date', 'col.date', 'date'], ['pid', 'col.player', 'pidsel'], ['event', 'col.event', 'sel', [['signed', 'os.signed'], ['unmatched', 'os.unmatched']]], ['comp', 'os.comp', 'sel', YN.map(function (y) { return [y, 'claimed.' + y]; })]].concat([1, 2, 3, 4].reduce(function (a, k) { return a.concat([['p' + k + 't', 'os.pick_team' + k, 'team'], ['p' + k + 'y', 'os.pick_year' + k, 'int'], ['p' + k + 'r', 'os.pick_round' + k, 'rsel']]); }, [])),
       tr: [['date', 'col.date', 'date'], ['partner', 'col.partner', 'team'], ['grp', 'col.group', 'text'], ['dir', 'col.direction', 'sel', DIRS.map(function (d) { return [d, 'dir.' + d]; })], ['type', 'col.asset_type', 'sel', ATYPES.map(function (a) { return [a, 'asset.' + a]; })], ['pid', 'col.player', 'player'], ['year', 'col.pick_year', 'int'], ['round', 'col.round', 'int'], ['orig', 'col.orig_team', 'team'], ['ret', 'col.retained', 'int'], ['ryears', 'col.retained_years', 'int']],
       pc: [['date', 'col.date', 'date'], ['pid', 'col.player', 'player'], ['fp', 'col.from_primary', 'sel', POSOPT], ['fs', 'col.from_secondary', 'sel', POSOPT], ['tp', 'col.to_primary', 'sel', POSOPT], ['ts', 'col.to_secondary', 'sel', POSOPT]]
@@ -1626,7 +1634,7 @@
       var def = SCHEMA.ct.filter(function (d) { return d[0] === c; })[0]; if (!def) return false;
       var v = String(raw == null ? '' : raw).trim(), items = ctItems(), it = items[ri];
       if (c === 'pid') { var n = v === '' ? null : /^-?\d+$/.test(v) ? +v : pidFromName(v); if (v !== '' && n == null) return false; v = n; }
-      else if (c === 'aav') { v = GIC.num(v, state.lang); if (v !== '' && isNaN(v)) return false; v = v === '' ? '' : Math.round(v); }   // format de la langue (FTGIC.num)
+      else if (c === 'aav') { v = FU.parseMoney(v, state.lang); if (v !== '' && isNaN(v)) return false; }   // 8500000, 8 500 000 $, $8,500,000, 8,500,000 (FU.parseMoney)
       else if (c === 'years' || c === 'first') { if (v !== '' && isNaN(v)) return false; v = v === '' ? '' : +v; }
       else if (c === 'chl') { v = chlOn(v); if (v && it && !chlAllowed(it.r)) chlRefK = chlRefusalKey(it.r); if (v === null || (v && it && !chlAllowed(it.r))) return false; }   // case refusée si le type ne la permet pas (val.chl_type) ou tant que le contrat n'est pas à deux volets (val.chl_one_way)
       if (!it) { entries.ct.push(blank('ct')); it = { kind: 'new', i: entries.ct.length - 1, r: entries.ct[entries.ct.length - 1] }; }
@@ -1721,7 +1729,8 @@
       else if (['out', 'in'].indexOf(parts[0]) < 0 || +parts[1] >= TR_SLOTS) return false;
       else if (field === 'pid') { var n = v === '' ? null : /^-?\d+$/.test(v) ? +v : pidFromName(v); if (v !== '' && n == null) return false; v = n; }
       else if (field === 'orig') { var oc = TC.resolve(v, DATA.teams); if (oc === null) return false; v = oc; }
-      else if (['ret', 'ryears', 'year', 'round'].indexOf(field) >= 0) { v = GIC.num(v, state.lang); if (v !== '' && isNaN(v)) return false; v = v === '' ? '' : Math.round(+v); }
+      else if (field === 'ret') { v = FU.parseMoney(v, state.lang); if (v !== '' && isNaN(v)) return false; }   // salaire retenu : montant (FU.parseMoney)
+      else if (['ryears', 'year', 'round'].indexOf(field) >= 0) { v = GIC.num(v, state.lang); if (v !== '' && isNaN(v)) return false; v = v === '' ? '' : Math.round(+v); }
       else if (field === 'type' && v !== '' && v !== 'player' && v !== 'pick') return false;
       var tr = entries.trf[ti]; if (!tr) { tr = newTrade(); entries.trf.push(tr); }
       if (parts.length === 3 && parts[0] === 'in' && (field === 'pname' || /^np_/.test(field))) { var sl0 = tr.in[+parts[1]]; if (field === 'pname') setInName(tr, sl0, String(raw == null ? '' : raw)); else { sl0.np = sl0.np || { first: '', last: '', pos: '', birth: '' }; sl0.np[field.slice(3)] = field === 'np_pos' ? v.toUpperCase() : v; } persist(); return true; }
@@ -1780,7 +1789,7 @@
     function trCardHTML(ti, m) {
       var tr = entries.trf[ti] || newTrade(), ha = m.head[ti] || [], ours = DATA.franchise.code, na = '<td class="d ro na"></td>', rOpts = [1, 2, 3, 4, 5, 6, 7];
       var total = ha.length, ae = function (a, c) { return a.filter(function (x) { return x.c === c; }); };
-      var inp = function (side, s, f, a, val, cls) { var c = side + ':' + s + ':' + f, al = ae(a, f); return '<td class="ci' + cellClass(al, f) + '"' + cellTitle(al, f) + '><input class="cell ' + (cls || 'int') + '" data-r="' + ti + '" data-c="' + c + '" value="' + esc(val == null ? '' : val) + '" autocomplete="off"></td>'; };
+      var inp = function (side, s, f, a, val, cls) { var c = side + ':' + s + ':' + f, al = ae(a, f), mo = cls === 'money'; return '<td class="ci' + cellClass(al, f) + '"' + cellTitle(al, f) + '><input class="cell ' + (mo ? 'int money' : cls || 'int') + '" data-r="' + ti + '" data-c="' + c + '" value="' + esc(mo ? money(val) : val == null ? '' : val) + '"' + (mo ? ' inputmode="numeric"' : '') + ' autocomplete="off"></td>'; };   // montant : affiché selon la langue, relu par FU.parseMoney
       var sel = function (side, s, f, a, opts, val) { var c = side + ':' + s + ':' + f, al = ae(a, f); return '<td class="ci' + cellClass(al, f) + '"' + cellTitle(al, f) + '><select class="cell" data-r="' + ti + '" data-c="' + c + '"><option value=""></option>' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(val) === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></td>'; };
       var body = '';
       for (var s = 0; s < TR_SLOTS; s++) {
@@ -1789,7 +1798,7 @@
           var sl = tr[side][s], a = trSlotAlerts(m, ti, side, s), isP = sl.type === 'player', isK = sl.type === 'pick'; total += a.length;
           var pl = side === 'out' ? mvPlayers(tr.date, sl.pid) : allPlayers().filter(function (p) { return p.id === sl.pid || !V.isDate(tr.date) || !DATA.stints || !V.activeAt(DATA.stints, p.id, tr.date); }).sort(function (x, y) { return x.name.localeCompare(y.name, state.lang); });
           body += sel(side, s, 'type', a, [['player', t('tr.type_player')], ['pick', t('tr.type_pick')]], sl.type) + (isP ? (side === 'in' ? pcbCell(ti, s, sl, a, tr) : sel(side, s, 'pid', a, pl.map(function (p) { return [p.id, p.name]; }), sl.pid)) : na) +
-            (isP ? inp(side, s, 'ryears', a, sl.ryears, 'int') + inp(side, s, 'ret', a, sl.ret, 'int') : na + na) +
+            (isP ? inp(side, s, 'ryears', a, sl.ryears, 'int') + inp(side, s, 'ret', a, sl.ret, 'money') : na + na) +
             (isK ? '<td class="ci' + cellClass(ae(a, 'orig'), 'orig') + '"' + cellTitle(ae(a, 'orig'), 'orig') + '><input class="cell tcombo" list="dl-teams" data-r="' + ti + '" data-c="' + side + ':' + s + ':orig" value="' + esc(sl.orig ? teamNm(sl.orig) : '') + '" autocomplete="off"></td>' + inp(side, s, 'year', a, sl.year, 'int') + sel(side, s, 'round', a, rOpts.map(function (x) { return [x, x]; }), sl.round) : na + na + na) + (si === 0 ? '<td class="gap"></td>' : '');
         });
         body += '</tr>';
@@ -1882,7 +1891,7 @@
         var who = function (code, label, items) { return '<div class="trcol"><h5 class="who">' + teamLogo(code) + '<b>' + esc(teamNm(code)) + '</b></h5><div class="sub">' + esc(label) + '</div><ul>' + items.map(item).join('') + '</ul></div>'; };
         return '<article class="trc' + (editing[x.id] ? ' editing' : '') + (state.focus_tr === x.id ? ' focus' : '') + '" id="tr-' + x.id + '"><header><span class="d">' + esc(x.date) + '</span><button class="btn small" data-act="edit-trade" data-id="' + x.id + '" type="button"' + (editing[x.id] ? ' disabled' : '') + '>' + esc(t(editing[x.id] ? 'tr.in_edit' : 'tr.edit')) + '</button></header><div class="cols">' + who(DATA.franchise.code, t('tr.sent'), out) + who(x.partner, t('tr.received'), inn) + '</div></article>'; }).join('') + '</div></details>';
     }
-    function fmtMoney(v) { return String(v).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0'); }
+    function fmtMoney(v) { return FU.money(v, state.lang, { sym: false }); }   // nombre seul, groupé selon la langue : le libellé porte le $
     function editTrade(id) { if (entries.trf.some(function (x) { return x.editId === id; })) return false; var b = DATA.base.tr.filter(function (x) { return x.id === id; })[0]; if (!b) return false; entries.trf.push(trFromBase(b)); persist(); return true; }
 
 
@@ -2116,6 +2125,7 @@
       if (state.tab === 'pc' && (c === 'fp' || c === 'fs')) { var fo = r.pid ? fromOf(r.pid, r.date, ri) : ['', '']; return '<td class="d ro pos0' + cellClass(al, c) + '"' + cellTitle(al, c) + '>' + esc(fo[c === 'fp' ? 0 : 1] ? posLabel(fo[c === 'fp' ? 0 : 1]) : '—') + '</td>'; }
       if (type === 'sel') return '<td class="' + cls + '"' + ttl + '><select class="cell" data-r="' + ri + '" data-c="' + c + '"' + lbl + '><option value=""></option>' + def[3].map(function (o) { return '<option value="' + esc(o[0]) + '"' + (val === o[0] ? ' selected' : '') + '>' + esc(t(o[1])) + '</option>'; }).join('') + '</select></td>';
       if (type === 'team') return '<td class="' + cls + '"' + ttl + '><input class="cell tcombo" list="dl-teams" data-r="' + ri + '" data-c="' + c + '" value="' + esc(val ? ((DATA.teams.filter(function (x) { return x.code === val; })[0] || {}).en ? tn(DATA.teams.filter(function (x) { return x.code === val; })[0].en) : val) : '') + '" autocomplete="off"' + lbl + '></td>';
+      if (type === 'money') return '<td class="' + cls + '"' + ttl + '><input class="cell int money" data-r="' + ri + '" data-c="' + c + '" value="' + esc(money(val)) + '" inputmode="numeric" autocomplete="off"' + lbl + '></td>';   // 8 500 000 $ / $8,500,000 ; largeur des cases int
       return '<td class="' + cls + '"' + ttl + '><input class="cell ' + type + '" data-r="' + ri + '" data-c="' + c + '" value="' + esc(val == null ? '' : val) + '"' + (type === 'player' ? ' list="' + (state.tab === 'pc' ? 'pl-pc-' + ri : 'plist') + '"' : '') + (type === 'date' ? ' placeholder="' + esc(t('ui.date_ph')) + '"' : '') + ' autocomplete="off"' + lbl + '></td>';
     }
     function gridHTML() {

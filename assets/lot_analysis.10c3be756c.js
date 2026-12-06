@@ -1699,7 +1699,7 @@
       if (!rows.length) return '<section class="ah-cap" aria-labelledby="h-cap"><h3 class="ae-h" id="h-cap">' + esc(t('ah.tr.cap_h')) + '</h3>' + c.note(t('ah.tr.cap_none')) + '</section>';
       var ys = []; for (var y = C.s0; y <= C.maxS; y++) ys.push(y);
       var cell = function (v) { return v == null ? '<td class="nil">—</td>' : '<td>' + esc(sgn(v / 1e6, 3)) + '</td>'; };
-      return '<section class="ah-cap" aria-labelledby="h-cap"><h3 class="ae-h" id="h-cap">' + esc(t('ah.tr.cap_h')) + '<span class="sub">' + esc(t('ah.tr.cap_sub')) + '</span></h3><div class="ft-scroll" tabindex="0" role="region" aria-labelledby="h-cap"><table class="ft-stats ah-capt"><thead><tr><th scope="col"><span class="vh">' + esc(t('ah.tr.cap_h')) + '</span>M$</th>' +
+      return '<section class="ah-cap" aria-labelledby="h-cap"><h3 class="ae-h" id="h-cap">' + esc(t('ah.tr.cap_h')) + '<span class="sub">' + esc(t('ah.tr.cap_sub')) + '</span></h3><div class="ft-scroll" tabindex="0" role="region" aria-labelledby="h-cap"><table class="ft-stats ah-capt"><thead><tr><th scope="col"><span class="vh">' + esc(t('ah.tr.cap_h')) + '</span>' + esc(t('an.musd').replace('{0}', '').trim()) + '</th>' +
         ys.map(function (x) { return '<th scope="col">' + sl(x) + '</th>'; }).join('') + '</tr></thead><tbody>' +
         rows.map(function (r) { var lb = r.ret ? t('ah.tr.cap_row_ret', [r.a.name]) : r.a.name, sub = !r.ret && r.a.ret && r.a.dir === 'in' ? t('ah.tr.cap_ret_mark', [tr.partner]) : '';
           return '<tr><th scope="row"><span class="dir" aria-hidden="true">' + (r.sg > 0 ? '+' : '−') + '</span>' + esc(lb) + (sub ? '<small>' + esc(sub) + '</small>' : '') + '</th>' + ys.map(function (x) { return cell(r.m[x]); }).join('') + '</tr>'; }).join('') +
@@ -1708,16 +1708,16 @@
     }
     // chiffre du résumé : signe et flèche ; vert = favorable à l'équipe (masse en baisse, valeur des choix en hausse), ambre = défavorable ;
     // le mot (hausse, baisse, gain, perte) n'est lu que par les lecteurs d'écran (décision de Gabriel du 2026-12-01 : « sans mots »)
-    function stat(v, kind, d, unit) {
+    function stat(v, kind, d) {   // masse : montant abrégé signé selon la langue (« −1,160 M $ » / « −$1.160M », FTUNITS.money)
       if (v == null || isZeroTxt(nf(Math.abs(kind === 'pay' ? v / 1e6 : v), d))) return '<span class="ah-net zero">' + esc(t('ah.tr.flat')) + '</span>';   // valeur arrondie à 0 : ni flèche ni couleur
       var fav = kind === 'pay' ? v < 0 : v > 0, word = kind === 'pay' ? t(v > 0 ? 'ah.tr.sr_up' : 'ah.tr.sr_down') : t(v > 0 ? 'ah.tr.sr_gain' : 'ah.tr.sr_loss');
-      return '<span class="ah-net ' + (fav ? 'fav' : 'unf') + '">' + (v > 0 ? IC.up : IC.dn) + '<b>' + esc(sgn(kind === 'pay' ? v / 1e6 : v, d) + (unit || '')) + '</b><span class="vh">' + esc(word) + '</span></span>';
+      return '<span class="ah-net ' + (fav ? 'fav' : 'unf') + '">' + (v > 0 ? IC.up : IC.dn) + '<b>' + esc(kind === 'pay' ? money(v, { abbr: 'M', dec: d, sign: true }) : sgn(v, d)) + '</b><span class="vh">' + esc(word) + '</span></span>';
     }
     function teamBlock(tr, mine, pay, val) {
       var X = TX(), dir = mine ? 'in' : 'out', as = tr.assets.filter(function (a) { return a.dir === dir; }), code = mine ? c.ourCode : tr.partner, nm = mine ? (typeof c.ourName === 'function' ? c.ourName() : c.ourName) : tname(tr.partner);
       var chip = mine ? teamChip(code, { c1: 'var(--base1)', c2: 'var(--base2)', title: nm }) : teamChip(code);   // notre logo aussi (v3)
       return '<section class="ah-team' + (mine ? ' mine' : '') + '" aria-labelledby="h-tm-' + dir + '"><div class="ah-team-h"><h3 id="h-tm-' + dir + '">' + chip + '<span>' + esc(nm) + '</span></h3>' +
-        '<dl class="ah-stats"><div><dt>' + esc(t('ah.tr.sum_pay')) + '<small>' + esc(t('ah.tr.sum_pay_sub', [sl(tr.season)])) + '</small></dt><dd>' + stat(pay, 'pay', 3, ' M$') + '</dd></div>' +
+        '<dl class="ah-stats"><div><dt>' + esc(t('ah.tr.sum_pay')) + '<small>' + esc(t('ah.tr.sum_pay_sub', [sl(tr.season)])) + '</small></dt><dd>' + stat(pay, 'pay', 3) + '</dd></div>' +
         '<div><dt>' + esc(t('ah.tr.sum_val')) + '</dt><dd>' + (X.hasPicks(tr) ? stat(val, 'val', 2) : '<span class="ah-net zero">' + esc(t('ah.tr.nothing')) + '</span>') + '</dd></div></dl></div>' +
         '<h4 class="ah-recv">' + (mine ? IC.in : IC.out) + esc(t(mine ? 'ah.tr.in_h' : 'ah.tr.out_h', [tname(tr.partner)])) + '</h4>' +
         (as.length ? '<ul class="ah-items">' + as.map(function (a) { return itemHtml(a, tr); }).join('') + '</ul>' : '<p class="ah-it-meta">' + esc(t('ah.tr.nothing')) + '</p>') +
@@ -1934,6 +1934,7 @@
   'use strict';
   var FR = root.FTROSTER || (typeof require !== 'undefined' ? require('./roster_core.js') : null);
   var FTP = root.FTP || (typeof require !== 'undefined' ? require('../connect/sync_panel.js') : null);
+  var FU = root.FTUNITS || (typeof require !== 'undefined' ? require('../connect/ft_units.js') : null);   // montants : seule mise en forme (2026-12-06)
   var AH = root.FTAHUI || (typeof require !== 'undefined' ? require('./history_ui.js') : null);   // Évolution, Composition, Transactions (2026-12-01)
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function svg(d, cls) { return '<svg class="' + (cls || 'ic') + '" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + d + '</g></svg>'; }
@@ -1987,9 +1988,9 @@
     function tb(k, v) { return esc(t(k, ['\u0000'])).replace('\u0000', '<b>' + esc(v) + '</b>'); }   // valeur en gras dans le libellé
     function loc() { return state.lang === 'en' ? 'en-CA' : 'fr-CA'; }
     function nf(x, d) { if (x == null || isNaN(x)) return '—'; d = d || 0; return new Intl.NumberFormat(loc(), { minimumFractionDigits: d, maximumFractionDigits: d }).format(x); }
-    function money(x) { return x == null ? '—' : new Intl.NumberFormat(loc(), { style: 'currency', currency: 'CAD', currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }).format(x); }
+    function money(x, o) { return FU.money(x, state.lang, o); }   // 8 500 000 $ / $8,500,000 ; o : options de FTUNITS.money (abrégé, signe)
     function m3(x) { return x == null ? '—' : nf(x / 1e6, 3); }
-    function m1(x) { return t('an.musd', [nf(x / 1e6, 1)]); }
+    function m1(x) { return money(x, { abbr: 'M', dec: 1 }); }   // « 124,0 M $ » / « $124.0M »
     // millions signés : même règle que les Transactions (FR.signed : un seul arrondi par nf, « 0,0 » sans signe) ; plus : « + » devant un positif
     function sgnM(x, plus) { return FR.signed(x / 1e6, 1, nf, !plus); }
     function sl(y) { return y == null ? '—' : y + '-' + String((y + 1) % 100).padStart(2, '0'); }

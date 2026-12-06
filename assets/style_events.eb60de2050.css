@@ -457,3 +457,6 @@ table.grid.ev td.ro.buyout{text-align:left;padding:0 10px;white-space:nowrap;col
 /* Logos des grilles centrés dans leur colonne : td.lg porte aussi .d (chiffres à droite) ou .ro (lecture seule à gauche) ; même spécificité que
    table.grid.ev.standings td.d et table.grid.ev.top3 td.ro, placée après elles (revue de design du 2026-12-05) */
 table.grid.ev td.lg.d,table.grid.ev td.lg.ro{text-align:center}
+
+/* montants au format monétaire (2026-12-06) : « 12 500 000 $ » / « $12,500,000 » entiers dans la case (AAV des Contrats, salaire retenu des Transactions) */
+table.grid.ev.ct input.cell.money{width:100px}table.trg input.cell.money{width:80px}

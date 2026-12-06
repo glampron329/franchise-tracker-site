@@ -160,7 +160,8 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTSTATS = api;
 })(typeof window !== 'undefined' ? window : this);
 
-;/* Taille et poids : conversion, mise en forme et lecture d'une saisie, communes à toutes les pages (testable avec Node).
+;/* Taille, poids et montants : conversion, mise en forme et lecture d'une saisie, communes à toutes les pages (testable avec Node).
+ * Montants : money() et parseMoney() (dollars entiers stockés ; « 8 500 000 $ » / « $8,500,000 »), seule définition depuis le 2026-12-06.
  * Stockage : pouces (height_in) et livres (weight_lb) ; affichage : cm et kg en français, pieds-pouces et livres en anglais
  * (CONVENTIONS, décision du 2026-11-26). Seule définition (décision du 2026-12-02) : fiche (cards_ui), Effectif (events_ui),
  * Repêchage et Effectif de départ (screens_cfg), Analyse (history_ui). Plage plausible d'une taille : 60 à 84 pouces (2026-11-16). */
@@ -208,8 +209,45 @@
     return lang === 'fr' ? fromMetric('w', n) : n;
   }
   function heightInRange(inches) { return !isNum(inches) || (+inches >= H_MIN && +inches <= H_MAX); }
+
+  // ---- Montants (dollars entiers) : seule mise en forme et seule lecture d'une saisie, consultation et saisie (Gabriel, 2026-12-06) ----
+  // Français : « 8 500 000 $ » (espaces insécables), abrégé « 14,3 M $ » ; anglais : « $8,500,000 », abrégé « $14.3M ». Négatif : « −8 500 000 $ » / « −$8,500,000 ».
+  var NB = ' ';
+  // chiffres groupés par 3, d décimales fixes (arrondies), selon la langue ; x ≥ 0
+  function digits(x, d, lang) {
+    var s = (+x).toFixed(d || 0), p = s.split('.'), g = lang === 'en' ? ',' : NB;
+    return p[0].replace(/\B(?=(\d{3})+(?!\d))/g, g) + (p[1] ? (lang === 'en' ? '.' : ',') + p[1] : '');
+  }
+  // v : dollars ; null, '' ou illisible → o.empty (« — » par défaut : non suivi, jamais 0).
+  // o.abbr : true = abrégé (k sous un million, M au-delà, une décimale au plus, comme les graphiques) ; 'M' = toujours en millions.
+  // o.dec : décimales fixes de l'abrégé (sinon au plus une, « 14 M $ » plutôt que « 14,0 M $ ») ; o.sign : « + » devant un positif ;
+  // o.sym === false : nombre seul, groupé selon la langue (libellé qui porte déjà le $).
+  function money(v, lang, o) {
+    o = o || {}; if (!isNum(v)) return o.empty != null ? o.empty : '—';
+    var en = lang === 'en', n = +v, a = Math.abs(n), body, suf = '';
+    if (o.abbr) {
+      var div = o.abbr === 'M' || a >= 1e6 ? 1e6 : a >= 1e3 ? 1e3 : 1, d = o.dec != null ? o.dec : 1, q = round(a / div, d);
+      if (div === 1e3 && q >= 1000 && o.dec == null) { div = 1e6; q = round(a / div, d); }   // 999 950 → « 1 M », pas « 1000 k »
+      body = digits(q, d, lang); if (o.dec == null) body = body.replace(/[.,]0+$/, '');
+      suf = div === 1e6 ? (en ? 'M' : NB + 'M') : div === 1e3 ? (en ? 'K' : NB + 'k') : '';
+    } else body = digits(Math.round(a), 0, lang);
+    var zero = !/[1-9]/.test(body), sg = zero ? '' : n < 0 ? '−' : o.sign ? '+' : '';
+    if (o.sym === false) return sg + body + suf;
+    return en ? sg + '$' + body + suf : sg + body + suf + NB + '$';
+  }
+  // saisie d'un montant → dollars (arrondis à l'unité) ; '' (vide) ; NaN (illisible). Acceptés dans les deux langues : 8500000, 8 500 000,
+  // 8,500,000, 8 500 000 $, $8,500,000 (espaces normales, insécables ou fines ; $ devant ou derrière ; − ou - devant).
+  // Une virgule hors groupes de 3 chiffres est décimale en français (2,5) et refusée en anglais ; le point est décimal.
+  function parseMoney(str, lang) {
+    var s = String(str == null ? '' : str).replace(/[\s   $]/g, '').replace(/^[−–]/, '-');
+    if (s === '') return '';
+    if (/^[-+]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) s = s.replace(/,/g, '');   // virgule des milliers (format anglais), acceptée aussi en français
+    else if (s.indexOf(',') >= 0) { if (lang === 'en' || (s.match(/,/g) || []).length > 1 || s.indexOf('.') >= 0) return NaN; s = s.replace(',', '.'); }
+    return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(s) ? Math.round(+s) : NaN;
+  }
   var api = { IN_CM: IN_CM, LB_KG: LB_KG, H_MIN: H_MIN, H_MAX: H_MAX, toMetric: toMetric, fromMetric: fromMetric, heightParts: heightParts, ftinText: ftinText,
-              fmtHeight: fmtHeight, fmtWeight: fmtWeight, parseHeight: parseHeight, parseWeight: parseWeight, heightInRange: heightInRange };
+              fmtHeight: fmtHeight, fmtWeight: fmtWeight, parseHeight: parseHeight, parseWeight: parseWeight, heightInRange: heightInRange,
+              money: money, parseMoney: parseMoney };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTUNITS = api;
 })(typeof window !== 'undefined' ? window : this);
 

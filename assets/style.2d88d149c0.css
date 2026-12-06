@@ -137,8 +137,10 @@ tr.total td{font-weight:700;border-top:2px solid var(--line-strong)}
 .trow{display:grid;grid-template-columns:1fr auto;gap:2px 12px;padding:6px 0;border-bottom:1px solid var(--line)}.trow b{font-variant-numeric:tabular-nums}.trow .muted{grid-column:1/-1;font-size:var(--fs-1)}
 tr.me td{background:var(--tint1);font-weight:600}
 
-/* Logo de l'équipe à la place du disque : pastille --logo-bg, repli sur le disque aux deux couleurs si l'image ne charge pas */
-.crest.logo{width:58px;height:58px;border-radius:50%;background:var(--logo-bg);box-shadow:none;padding:5px;flex:none;display:inline-flex;align-items:center;justify-content:center;overflow:hidden}.crest.logo img{width:100%;height:100%;object-fit:contain;display:block}.top .crest.logo{box-shadow:0 0 0 2px var(--on-base1)}
+/* Logo de l'équipe à la place du disque : pastille --logo-bg, repli sur le disque aux deux couleurs si l'image ne charge pas.
+   --crest-d = diamètre de la pastille ; marge intérieure = (1 - 1/√2) / 2 du diamètre : la boîte de l'image est le carré inscrit dans le cercle,
+   si bien qu'un logo carré (bouclier de VGK…) n'est jamais rogné par le cercle (constat de Gabriel, 2026-12-06 ; avant : 5 px, coins coupés). */
+.crest.logo{width:var(--crest-d,58px);height:var(--crest-d,58px);border-radius:50%;background:var(--logo-bg);box-shadow:none;padding:calc(var(--crest-d,58px) * .1465);flex:none;display:inline-flex;align-items:center;justify-content:center;overflow:hidden}.crest.logo img{width:100%;height:100%;object-fit:contain;display:block}.top .crest.logo{box-shadow:0 0 0 2px var(--on-base1)}
 /* Sélecteurs en pilules (langue, thème, type de données, période) : même composant partout ; « page » = sur le fond de la page */
 .seg.page{background:var(--panel-2);box-shadow:inset 0 0 0 1px var(--line)}.seg.page button{color:var(--fg)}.seg.page button[aria-pressed=true]{background:var(--panel);color:var(--ink1);box-shadow:var(--sh-1),inset 0 0 0 1px var(--line-strong)}
 .slicer{display:flex;flex-direction:column;gap:4px;font-size:var(--fs-1);color:var(--muted)}.slicer .lbl{padding-left:2px}
@@ -172,7 +174,7 @@ header.top{position:sticky;top:0;z-index:60;box-shadow:var(--sh-1)}
 .seg.page button:focus-visible,.seg.page a:focus-visible{outline-color:var(--focus)}
 
 /* En-tête compact (il reste affiché pendant le défilement) */
-header.top{padding:8px 24px;gap:6px 16px}header.top .seg button,header.top .seg a{padding:4px 10px;font-size:var(--fs-2)}header.top .brand .fr{font-size:var(--fs-3)}header.top .crest.logo{width:56px;height:56px}
+header.top{padding:8px 24px;gap:6px 16px}header.top .seg button,header.top .seg a{padding:4px 10px;font-size:var(--fs-2)}header.top .brand .fr{font-size:var(--fs-3)}header.top{--crest-d:56px}
 .viewbar{display:flex;gap:14px;flex-wrap:wrap;align-items:center;padding:12px 22px 0;max-width:1280px;margin:0 auto}
 
 /* Franchise active (page Franchise) : choix seulement s'il y a 2 franchises ou plus. --o1/--o2 = couleurs de CETTE franchise (style en ligne, depuis les données) ; --opt = variante lisible de --o1 (même méthode que --focus) */
@@ -2262,10 +2264,13 @@ tr:hover .ft-card,tr:focus-within .ft-card{color:var(--ink1)}
 header.top{flex-wrap:nowrap}
 header.top>.ctl{margin-left:auto;flex-wrap:nowrap}
 header.top .brand .fr{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-header.top>.brand{flex:0 1 auto;min-width:0;overflow:hidden}header.top>.brand>div{min-width:0}header.top>.ctl{flex:none}
+/* .brand rogne le nom trop long ; sa boîte déborde de 4 px (padding compensé par une marge négative) pour que l'anneau de 2 px de la pastille
+   ne soit jamais coupé (cause du logo « rogné » : la boîte de .brand avait exactement la taille de la pastille, l'anneau était hors de la zone visible),
+   et elle ne devient jamais plus étroite que la pastille. Test : connect/test_pages_browser.py (900 et 1440 px). */
+header.top>.brand{flex:0 1 auto;min-width:calc(var(--crest-d,34px) + 8px);overflow:hidden;padding:4px;margin:-4px}header.top>.brand>div{min-width:0}header.top>.ctl{flex:none}
 .gbar>span.ft-else{display:inline;min-width:0}
 /* téléphone : Menu et Se connecter en icône seule (nom accessible gardé), marges réduites, sans défilement horizontal à 390 px */
-@media (max-width:600px){header.top{padding:8px 12px;gap:6px 8px}header.top .ft-menu>span,header.top .ft-conn>span:last-child{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
+@media (max-width:600px){header.top{padding:8px 12px;gap:6px 8px}header.top .ft-menu>span,header.top .ft-home>span,header.top .ft-conn>span:last-child{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
 header.top :is(.ft-panel,.ft-sugg) :is(a,button,input,[role=option]):focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 4px var(--focus-halo)}
 
 /* records : ligne du joueur ouvert depuis sa fiche (?pid=, revue 4g) */

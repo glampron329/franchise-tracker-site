@@ -283,8 +283,9 @@
     function loc() { return state.lang === 'en' ? 'en-CA' : 'fr-CA'; }
     function nf(x, d) { if (x == null || isNaN(x)) return '—'; d = d || 0; return new Intl.NumberFormat(loc(), { minimumFractionDigits: d, maximumFractionDigits: d }).format(x); }
     function pf(x, d) { return x == null || isNaN(x) ? '—' : new Intl.NumberFormat(loc(), { style: 'percent', minimumFractionDigits: d == null ? 1 : d, maximumFractionDigits: d == null ? 1 : d }).format(x); }
-    function money(x) { return x == null ? '—' : new Intl.NumberFormat(loc(), { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 }).format(x); }
-    function moneyM(x) { return x == null ? '—' : new Intl.NumberFormat(loc(), { style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', notation: 'compact', maximumFractionDigits: 1 }).format(x); }
+    // montants : connect/ft_units.js (seule définition, 2026-12-06) ; abrégé des titres et des graphiques : « 14,3 M $ » / « $14.3M »
+    function money(x) { return FU.money(x, state.lang); }
+    function moneyM(x) { return FU.money(x, state.lang, { abbr: true }); }
     function sg(x, d) { return x == null ? '—' : (x > 0 ? '+' : x < 0 ? '−' : '') + nf(Math.abs(x), d); }
     function mmss(x) { if (x == null) return '—'; var m = Math.floor(x), s = Math.round((x - m) * 60); if (s === 60) { m++; s = 0; } return m + ':' + (s < 10 ? '0' : '') + s; }
     function sl(y) { return y == null ? '—' : y + '-' + String((y + 1) % 100).padStart(2, '0'); }

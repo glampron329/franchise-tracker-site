@@ -824,8 +824,16 @@
       var res = commit(el); if (!res) return;
       if (ad.patch && el.tagName !== 'SELECT') { ad.patch(+el.dataset.r, el); if (res.ok) markCommitted(el); return; }
       // avec Tab, le champ suivant n'a pas encore le focus au moment du « change » : on redessine juste après, puis on lui rend le focus
-      setTimeout(function () { var s = activeSel(); redraw(s ? [s] : []); }, 0);
+      // si Tab mène hors des cases (dernière case d'une nouvelle ligne : la ligne suivante n'existe qu'après le redessin), on suit l'ordre des cases
+      var r0 = el.dataset.r, c0 = el.dataset.c, dir = tabDir;
+      setTimeout(function () {
+        var s = activeSel(), got = redraw(s ? [s] : []), ae = doc.activeElement; if (got || !dir || (ae && ae !== doc.body && rootEl.contains(ae))) return;
+        var cells = [].filter.call(rootEl.querySelectorAll('.cell'), function (x) { return isCell(x) && !x.disabled && x.offsetParent !== null; }), from = rootEl.querySelector(cellSel(r0, c0)), i = cells.indexOf(from), nx = i < 0 ? null : cells[i + dir];
+        if (nx) { nx.focus(); if (nx.select) nx.select(); }
+      }, 0);
     });
+    var tabDir = 0;   // sens du dernier Tab (1, −1), 0 pour toute autre touche
+    on(rootEl, 'keydown', function (e) { tabDir = e.key === 'Tab' ? (e.shiftKey ? -1 : 1) : 0; }, true);
 
     on(rootEl, 'keydown', function (e) {
       var el = e.target;

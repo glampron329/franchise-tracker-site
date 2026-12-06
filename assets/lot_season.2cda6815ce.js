@@ -1865,8 +1865,16 @@
       var res = commit(el); if (!res) return;
       if (ad.patch && el.tagName !== 'SELECT') { ad.patch(+el.dataset.r, el); if (res.ok) markCommitted(el); return; }
       // avec Tab, le champ suivant n'a pas encore le focus au moment du « change » : on redessine juste après, puis on lui rend le focus
-      setTimeout(function () { var s = activeSel(); redraw(s ? [s] : []); }, 0);
+      // si Tab mène hors des cases (dernière case d'une nouvelle ligne : la ligne suivante n'existe qu'après le redessin), on suit l'ordre des cases
+      var r0 = el.dataset.r, c0 = el.dataset.c, dir = tabDir;
+      setTimeout(function () {
+        var s = activeSel(), got = redraw(s ? [s] : []), ae = doc.activeElement; if (got || !dir || (ae && ae !== doc.body && rootEl.contains(ae))) return;
+        var cells = [].filter.call(rootEl.querySelectorAll('.cell'), function (x) { return isCell(x) && !x.disabled && x.offsetParent !== null; }), from = rootEl.querySelector(cellSel(r0, c0)), i = cells.indexOf(from), nx = i < 0 ? null : cells[i + dir];
+        if (nx) { nx.focus(); if (nx.select) nx.select(); }
+      }, 0);
     });
+    var tabDir = 0;   // sens du dernier Tab (1, −1), 0 pour toute autre touche
+    on(rootEl, 'keydown', function (e) { tabDir = e.key === 'Tab' ? (e.shiftKey ? -1 : 1) : 0; }, true);
 
     on(rootEl, 'keydown', function (e) {
       var el = e.target;
@@ -2077,7 +2085,8 @@
   // logo d'équipe : connect/ft_logo.js (FTLOGO), seule définition (2026-12-02)
   var FTLOGO = root.FTLOGO || (typeof require !== 'undefined' ? require('../connect/ft_logo.js') : null);
   function logoURL(code) { return FTLOGO.url(code); }
-  function moneyText(v, lang) { return v === '' || v == null || isNaN(v) ? '' : String(Math.round(+v)).replace(/\B(?=(\d{3})+(?!\d))/g, lang === 'en' ? ',' : '\u00a0'); }   // milliers : 8,500,000 (EN) / 8 500 000 (FR)
+  var FU = root.FTUNITS || (typeof require !== 'undefined' ? require('../connect/ft_units.js') : null);   // montants : seule mise en forme et seule lecture (2026-12-06)
+  function moneyText(v, lang) { return FU.money(v, lang, { empty: '' }); }   // case vide si rien n'est saisi ; 8 500 000 $ (FR) / $8,500,000 (EN)
   var CUR_ROWS = [], CUR_H = null;   // lignes affichées (pour les cellules calculées qui dépendent d'autres lignes)
   // pastille de logo des grilles (Séries, bandeau du champion, colonnes de logo…) : FTLOGO.chip, repli sur le disque aux couleurs de l'équipe
   // (constat n° 1 de la revue de design, 2026-12-05). TEAM_INFO : logo personnalisé et couleurs par code, rempli par makeGridApp ;
@@ -2142,7 +2151,8 @@
         if (tcode === null) { var all = DATA.teams.filter(function (x) { var n = TC.norm(v); return TC.norm(x.code) === n || TC.norm(x.fr) === n || TC.norm(x.en) === n; }); if (all.length === 1) tcode = all[0].code; }   // le nom exact ou le code d'une équipe retirée de la ligue reste accepté
         if (tcode === null) return false; v = tcode;
       }
-      if (custom === undefined && (def[2] === 'int' || def[2] === 'money' || def[2] === 'dec3')) { if (v !== '') { v = GIC.num(v, state.lang); if (isNaN(v)) return false; if (def[2] === 'dec3') { v = Math.round(v * 1000) / 1000; } else if (def[4] === 'dec') { v = Math.round(v * 100) / 100; } else v = Math.round(v); } }
+      if (custom === undefined && def[2] === 'money') { if (v !== '') { v = FU.parseMoney(v, state.lang); if (isNaN(v)) return false; } }   // 8500000, 8 500 000 $, $8,500,000, 8,500,000…
+      else if (custom === undefined && (def[2] === 'int' || def[2] === 'dec3')) { if (v !== '') { v = GIC.num(v, state.lang); if (isNaN(v)) return false; if (def[2] === 'dec3') { v = Math.round(v * 1000) / 1000; } else if (def[4] === 'dec') { v = Math.round(v * 100) / 100; } else v = Math.round(v); } }
       var sk = String(seasonOf(tb)), patch = {};
       if (def[2] === 'player') { var p = DATA.players.filter(function (x) { return plLabels()[x.id] && plLabel(x).toLowerCase() === v.toLowerCase(); })[0] || byName[v.toLowerCase()]; patch[c] = p ? p.id : null; patch.pname = v; patch.auto = false; if (v === '') { patch[c] = null; } }
       else if (def[2] === 'teamlist') { var code = teamCode(v); patch[c] = code; patch.otext = code ? '' : v; }
@@ -3757,7 +3767,7 @@
     var st = c1 ? '--o1:' + c1 + ';--o2:' + c2 + (on ? ';--on-o1:' + on : '') : '';
     return '<div class="winband"' + (st ? ' style="' + st + '"' : '') + '><span class="wlogo">' + H.logo(code) + '</span><div class="wtxt"><div class="wt">' + esc(title) + '</div><div class="wn">' + esc(H.teamLabel(code)) + '</div></div></div>';
   }
-  var cap_money = function (v) { return v === '' || v == null || isNaN(v) ? '—' : String(Math.round(+v)).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0') + '\u00a0$'; };
+  function cap_money(v, H) { return FU.money(v, H && H.lang); }   // montant selon la langue (connect/ft_units.js, 2026-12-06) ; vide : « — »
   var AHL_DEFAULT = 1075000;   // exemption de la LAH suggérée
   function ahlOf(rows) { return rows && rows[0] && filled(rows[0].ahl) ? +rows[0].ahl : AHL_DEFAULT; }
   function rankTeamAt(DATA, year, rank) { var r = (DATA.ranks || {})[String(year - 1)]; if (!r || !rank) return null; for (var code in r) if (r[code] === rank) return code; return null; }
@@ -3775,12 +3785,12 @@
     k: 'cap', lbl: 'off.tab_cap', help: { where: ['off.help_cap_where'], order: ['off.help_cap_order_1', 'off.help_cap_order_2', 'off.help_cap_order_3', 'off.help_cap_order_4'], errors: ['off.help_cap_err_1', 'off.help_cap_err_2', 'off.help_cap_err_3'], alerts: ['off.help_cap_al_req', 'off.help_cap_al_floor', 'off.help_cap_al_two_way', 'off.help_cap_al_growth', 'off.help_cap_al_gap', 'off.help_cap_al_min', 'off.help_cap_al_ahl'] }, hintKey: 'cap.hint', tableClass: 'cap', mode: 'fixed', multi: true, seasons: function () { return []; }, defaultSeason: function () { return 0; },
     schema: [['season', 'ui.season', 'ro'], ['cap', 'col.cap', 'money'], ['floor', 'col.floor', 'money'], ['min', 'col.min_salary', 'money'], ['max1', 'col.max_one_way', 'money'], ['max2', 'col.max_two_way', 'money'], ['ahl', 'col.ahl_exemption', 'money']],
     roFormat: function (c, v) { return sl(v); },
-    cellRO: function (def, r, i, rows) {
-      if (def[0] === 'max1') return { text: filled(r.cap) ? cap_money(S.maxSalary(+r.cap)) : '—', cls: 'calc' };          // 20 % du plafond, arrondi au 5 000 $ supérieur
-      if (def[0] === 'ahl' && i > 0) return { text: cap_money(ahlOf(rows)), cls: 'calc' };                                  // une seule valeur, entrée à la première saison
+    cellRO: function (def, r, i, rows, H) {
+      if (def[0] === 'max1') return { text: filled(r.cap) ? cap_money(S.maxSalary(+r.cap), H) : '—', cls: 'calc' };          // 20 % du plafond, arrondi au 5 000 $ supérieur
+      if (def[0] === 'ahl' && i > 0) return { text: cap_money(ahlOf(rows), H), cls: 'calc' };                                  // une seule valeur, entrée à la première saison
       return null;
     },
-    placeholder: function (def, r, i) { return def[0] === 'ahl' && i === 0 ? cap_money(AHL_DEFAULT) : ''; },
+    placeholder: function (def, r, i, H) { return def[0] === 'ahl' && i === 0 ? cap_money(AHL_DEFAULT, H) : ''; },
     fixed: function (_s, H, DATA) {
       return seasonRange(DATA).map(function (y, i) {
         var c = DATA.cap.filter(function (x) { return x[0] === y; })[0], row = { season: y, cap: c ? c[1] : '', floor: c ? c[2] : '', min: c ? c[3] : '', max2: c ? c[5] : '', ahl: c && c[6] != null ? c[6] : '' };
