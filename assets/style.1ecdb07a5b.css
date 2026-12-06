@@ -725,7 +725,7 @@ a.ft-hl:hover .nm{text-decoration:underline;text-underline-offset:3px}
 @keyframes ft-skel{from{background-position:100% 0}to{background-position:0 0}}
 /* Pastille d'équipe : --o1/--o2 = couleurs de CETTE équipe (style en ligne, depuis les données) */
 .ft-team{display:inline-flex;align-items:center;gap:6px;min-width:0;font-weight:var(--w-semi);white-space:nowrap}
-.ft-team .tl{width:22px;height:22px;flex:none;border-radius:50%;background:var(--o1,var(--muted));box-shadow:inset 0 0 0 3px var(--o2,var(--line)),0 0 0 1px var(--line)}
+.ft-team .tl{width:22px;height:22px;flex:none;border-radius:50%;background:var(--o1,var(--muted));box-shadow:inset 0 0 0 3px var(--o2,var(--line)),0 0 0 1.5px var(--field-line)}   /* repli : anneau --field-line, 3:1 et plus contre le panneau en clair et en sombre (variante A, Gabriel 2026-12-06) */
 .ft-team .tl.logo{background:var(--logo-bg);padding:2px;box-shadow:0 0 0 1px var(--line)}.ft-team .tl img{width:100%;height:100%;object-fit:contain;display:block}
 .ft-team .code{font-size:var(--fs-1);color:var(--muted);font-weight:var(--w-reg)}
 /* Tableau de statistiques (consultation) : lignes de 30 px, chiffres tabulaires à droite, en-tête et 1re colonne collants, meilleure valeur sur fond --best-bg */
