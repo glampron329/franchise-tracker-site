@@ -145,7 +145,13 @@ main.fc{display:block;max-width:var(--wrap);margin:0;padding:var(--sp-4) var(--p
 .fc-cmp dt{color:var(--muted)}.fc-cmp dd{margin:0;text-align:right}
 .fc-cmp .d{font-weight:var(--w-bold);display:inline-flex;gap:3px;align-items:center;justify-content:flex-end}
 .fc-cmp .d svg{width:9px;height:9px}
-.fc-kpi .rk{font-size:var(--fs-1);color:var(--fg)}.fc-kpi .rk b{font-variant-numeric:tabular-nums}
+/* rang de la saison dans l'historique du club, sur la ligne de la valeur (revue de design, suite, 1-B, 2026-12-06) : 2e niveau de lecture ;
+   rang 1 (égalités comprises) = marque « record d'équipe » du tableau des saisons (--best-bg, gras, filet --ink1 ; décision du 2026-11-27) */
+.fc-grp .fc-kpi .v{display:flex;align-items:baseline;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3)}
+.fc-kpi .v .rk{margin-left:auto;font-size:var(--fs-2);font-weight:var(--w-reg);line-height:22px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.fc-kpi .v .rk b{font-size:var(--fs-3);font-weight:var(--w-bold);color:var(--fg)}
+.fc-kpi .v .rk.best{padding:0 6px;border-radius:var(--r-1);background:var(--best-bg);box-shadow:inset 0 -2px 0 var(--ink1);color:var(--fg)}
+.fc-team.nodet .fc-kpi .v .rk{display:none}   /* case repliée : titre et valeur seulement (décision du 2026-11-26) */
 /* bande des saisons du club : un point par saison, la saison choisie en couleur de l'équipe, la moyenne en trait gris */
 .fc-strip{display:block;width:100%;height:26px;margin-top:2px}
 .fc-strip .d0{fill:color-mix(in srgb,var(--fg) 28%,transparent)}
@@ -248,9 +254,10 @@ table.ft-stats.fc-hon td.n{font-size:var(--fs-3);font-weight:var(--w-bold)}
 .fc-team .fc-kpis:is([data-n="3"],[data-n="6"]){--c:3}
 .fc-team .fc-kpis[data-n="5"]{--c:5}
 .fc-team .fc-kpis[data-n="2"]{--c:2}
-.fc-kpi h5{margin:0;font-size:var(--fs-2);font-weight:var(--w-semi);color:var(--muted);text-decoration:underline dotted 1px;text-underline-offset:3px;text-decoration-color:color-mix(in srgb,var(--muted) 60%,transparent)}
-.fc-grp .fc-hist{grid-template-columns:repeat(3,auto);justify-content:space-between;column-gap:var(--sp-3)}
-.fc-hist .na{visibility:hidden}
+.fc-kpi h5{margin:0;font-size:var(--fs-2);font-weight:var(--w-semi);color:var(--fg);text-decoration:underline dotted 1px;text-underline-offset:3px;text-decoration-color:color-mix(in srgb,var(--muted) 60%,transparent)}   /* titre en --fg : il se distingue des chiffres de 3e niveau (1-B, 2026-12-06) */
+.fc-grp .fc-hist{grid-template-columns:repeat(2,auto);justify-content:space-between;column-gap:var(--sp-3);margin-top:2px}
+.fc-grp .fc-hist dd{font-weight:var(--w-reg);color:var(--muted)}
+.fc-grp .fc-hist dd small{display:inline;margin-left:var(--sp-1)}
 .fc-team.nodet .fc-kpis[data-n="6"]{--c:6}
 @container (max-width:1099px){
   .fc-team .fc-kpis:is([data-n="4"],[data-n="1"]){--c:2}

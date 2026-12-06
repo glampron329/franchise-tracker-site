@@ -735,17 +735,24 @@
       h += '<section data-card="history">' + secHead('card.t_sec_stats', 'card.t_sec_stats_sub', t('card.t_band_hist_sub', [n, sc]).split('. ')[0].replace(/\.+$/, '') + '.') +
         '<div class="fc-histkey fc-kd"><p class="fc-histlead">' + esc(t('card.t_rank_title')) + '</p>' + legend([['b1', t('card.lg_sel')], ['b0', t('card.lg_other')], ['kavg', t('card.hist_avg2')], ['krec', t('card.hist_rec')]]) + '</div>';
       var byM = {}; hist.forEach(function (m) { byM[m.measure] = m; });
-      var na = '<div class="na" aria-hidden="true"><dt>&nbsp;</dt><dd>&nbsp;</dd></div>';
+      // Tuile (revue de design, suite, 1-B, 2026-12-06) : le rang monte sur la ligne de la valeur (2e niveau de lecture), Moyenne et Record restent dessous en gris ;
+      // rang 1 (égalités comprises, décision du 2026-11-27) = marque « record d'équipe » du tableau (.best). Rang lu dans v_team_season_hist : aucune formule.
+      var rankHTML = function (m) {
+        if (m.rank == null) return '<span class="rk"><span class="vh">' + esc(t('card.rank')) + ' </span>—</span>';
+        var best = m.rank === 1, txt = esc(t('card.hist_rank2', ['\u0001', m.n])).replace('\u0001', '<b>' + esc(ord(m.rank)) + '</b>');
+        return '<span class="rk' + (best ? ' best' : '') + '" data-rank="' + m.rank + '"' + (best ? ' title="' + esc(t('card.t_det_key_best')) + '"' : '') + '><span class="vh">' + esc(t('card.rank')) + ' </span>' + txt + (best ? '<span class="vh">, ' + esc(t('card.t_det_key_best')) + '</span>' : '') + '</span>';
+      };
       var histTile = function (code) {
         var m = byM[code], d = MEAS[code]; if (!m || !d || (gt === 'PO' && d[3])) return '';
-        var body = '';
+        var body = '', rk = '';
         if (m.value != null) {
           var upto = state.season > lastSeason - 25 ? null : state.season + 12, series = CC.histSeries(M, gt, state.scope, m.measure, upto);   // 25 dernières saisons au plus, la saison affichée comprise
-          var noRank = m.rank == null && m.record == null && m.lower_is_better == null;   // mesure sans rang ni record (% des matchs en temps réglementaire) : la moyenne seule, à sa place
-          body = '<dl class="fc-hist">' + (noRank ? na : '<div><dt>' + esc(t('card.rank')) + '</dt><dd>' + (m.rank == null ? '—' : esc(t('card.hist_rank2', [ord(m.rank), m.n]))) + '</dd></div>') + '<div><dt>' + esc(t('card.hist_avg2')) + '</dt><dd>' + esc(d[1](m.hist_avg)) + '</dd></div>' +
-            (noRank ? na : '<div><dt>' + esc(t('card.hist_rec')) + '</dt><dd>' + esc(m.record == null ? '—' : d[1](m.record)) + (m.record_season != null ? ' <small>' + esc(recSeasons(m)) + '</small>' : '') + '</dd></div>') + '</dl>' + bands(series, state.season, m.hist_avg, noRank ? null : m.record);
+          var noRank = m.rank == null && m.record == null && m.lower_is_better == null;   // mesure sans rang ni record (% des matchs en temps réglementaire) : la moyenne seule
+          if (!noRank) rk = rankHTML(m);
+          body = '<dl class="fc-hist"><div><dt>' + esc(t('card.hist_avg2')) + '</dt><dd>' + esc(d[1](m.hist_avg)) + '</dd></div>' +
+            (noRank ? '' : '<div><dt>' + esc(t('card.hist_rec')) + '</dt><dd>' + esc(m.record == null ? '—' : d[1](m.record)) + (m.record_season != null ? ' <small>' + esc(recSeasons(m)) + '</small>' : '') + '</dd></div>') + '</dl>' + bands(series, state.season, m.hist_avg, noRank ? null : m.record);
         }
-        return tile(d[2], plain(d[0]), m.value == null ? '—' : esc(d[1](m.value)), body, 'h5', code);
+        return tile(d[2], plain(d[0]), (m.value == null ? '—' : esc(d[1](m.value))) + rk, body, 'h5', code);
       };
       GROUPS.forEach(function (g) {
         var tiles = g[2].map(histTile).filter(Boolean);

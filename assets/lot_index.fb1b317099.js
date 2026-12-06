@@ -1335,6 +1335,7 @@
 })(typeof window !== 'undefined' ? window : this);
 
 ;/* Index de navigation (phase 4b ; accueil en bento, décision du 2026-11-27) : deux boîtes, Saisir puis Consulter, construites depuis connect/ft_nav.js ; Outils en pied de page.
+   En tête : « où j'en suis » (revue 4g) ou, tant qu'il n'existe pas, « Pour commencer » (revue de design, suite, 4-A, 2026-12-06).
    Libellés : table label (fichier partagé FT_LABELS) ; couleurs, logo, langue et thème mémorisés par les pages (ft_colors, ft_team, ft_lang, ft_theme).
    Aucune connexion : le compteur de saisies en attente lit le stockage du navigateur pour la franchise active (ft_franchise). */
 (function (root) {
@@ -1410,6 +1411,30 @@
       '<section class="ft-col" aria-labelledby="ft-h-during"><h3 id="ft-h-during">' + esc(L('nav.during')) + ' <small>' + esc(L('nav.g.' + DURING_G)) + '</small></h3><ul class="ft-steps">' + rows.map(function (r) { return r.html; }).join('') + '</ul></section>' +
       '<section class="ft-col" aria-labelledby="ft-h-end"><h3 id="ft-h-end">' + esc(L('nav.end')) + ' <small>' + esc(L('nav.end_order')) + '</small></h3><ol class="ft-steps">' + steps.map(function (r) { return r.html; }).join('') + '</ol></section></div>' + when + '</section>';
   }
+  // ---- « Pour commencer » (revue de design, suite, 4-A, 2026-12-06) : à la place de « où j'en suis » tant que celui-ci n'existe pas (aucun ft_sum_v1_f<id>).
+  // Trois étapes (une vraie suite, donc numérotées), état lu dans le stockage existant (ft_session, ft_franchise), aucune clé nouvelle ; le plan du site reste dessous.
+  // Sélecteurs stables : section.ft-start ; ol.ft-steps > li[data-step=login|franchise|start][data-s=done|cur|next] > a.st ; a.ft-resume[data-step].
+  function signedIn() { try { var s = JSON.parse(g('ft_session') || 'null'); return !!(s && s.access_token); } catch (e) { return false; } }
+  function start() {
+    var fr = !!(+g('ft_franchise')), L3 = [
+      { id: 'login', nm: 'nav.start_login', sub: 'nav.start_login_sub', href: LINKS.connect || 'connect.html', go: 'nav.start_login', ic: 'user', done: signedIn() },
+      { id: 'franchise', nm: 'nav.start_franchise', sub: 'nav.start_franchise_sub', href: NAV.href('franchise', 'franchise'), go: 'nav.start_go_franchise', ic: 'play', done: fr },
+      { id: 'start', nm: 'nav.start_initial', sub: 'nav.start_initial_sub', href: NAV.href('start', 'roster0'), go: 'nav.start_go_initial', ic: 'play', done: false }
+    ], cur = L3.filter(function (s) { return !s.done; })[0];
+    L3.forEach(function (s) { s.s = s.done ? 'done' : s === cur ? 'cur' : 'next'; });
+    var st = function (s) {
+      if (s.s === 'done') return '<span class="ft-state sent">' + SH.icon('check') + esc(L('nav.start_done')) + '</span>';
+      return '<span class="ft-state' + (s.s === 'cur' ? ' wait' : '') + '">' + SH.icon(s.s === 'cur' ? 'play' : 'dash') + esc(L('nav.start_todo')) + '</span>';
+    };
+    var every = NAV.GROUPS.filter(function (x) { return x.sec === 'enter' && !x.once; }).map(function (x) { return L('nav.g.' + x.id); }).join(', ');
+    return '<section class="ft-now ft-start" aria-labelledby="ft-start-h"><div class="ft-now-head"><h2 id="ft-start-h">' + esc(L('nav.start_h')) + '</h2>' +
+      (cur ? '<a class="ft-resume" data-step="' + cur.id + '" href="' + esc(cur.href) + '">' + SH.icon(cur.ic) + '<span>' + esc(L(cur.go)) + '</span></a>' : '') + '</div>' +
+      '<p class="hint">' + esc(L('nav.start_lead')) + '</p>' +
+      '<ol class="ft-steps">' + L3.map(function (s, i) {
+        return '<li data-step="' + s.id + '" data-s="' + s.s + '"' + (s.s === 'cur' ? ' aria-current="step"' : '') + '><a class="st" href="' + esc(s.href) + '"><span class="no" aria-hidden="true">' + (i + 1) + '</span><span class="nm">' + esc(L(s.nm)) + '<span class="sub">' + esc(L(s.sub)) + '</span></span>' + st(s) + '</a></li>';
+      }).join('') + '</ol>' +
+      '<p class="hint ft-start-then">' + esc(fill(L('nav.start_then'), [every])) + '</p></section>';
+  }
   function view() {
     var fid = +g('ft_franchise') || null, pend = NAV.pending(g, fid), cur = theme(), to = cur === 'dark' ? 'light' : 'dark', tl = L('nav.theme_to_' + to);
     var box = function (id, icon) {
@@ -1423,7 +1448,7 @@
       '<div class="seg" role="group" aria-label="' + esc(L('ui.language')) + '"><button data-lang="fr" lang="fr" aria-label="' + esc(L('nav.lang_fr')) + '" aria-pressed="' + (lang === 'fr') + '">FR</button><button data-lang="en" lang="en" aria-label="' + esc(L('nav.lang_en')) + '" aria-pressed="' + (lang === 'en') + '">EN</button></div>' +
       '<button type="button" class="ft-hb ft-theme" data-theme-set="' + to + '" aria-label="' + esc(tl) + '" title="' + esc(tl) + '">' + SH.icon(cur === 'dark' ? 'sun' : 'moon') + '</button></div></header>' +
       '<div class="ft-layout">' + SH.side(L, 'index', null, null, 'tab', pend, '', 'index.html', SH.foldState(g)) + '<div class="ft-content">' +   // barre verticale, comme les autres pages (2026-11-26)
-      '<div class="ft-homewrap"><main class="ft-home" id="ft-main" tabindex="-1" aria-label="' + esc(L('nav.home_label')) + '"><h1 class="vh">' + esc(L('nav.index')) + '</h1>' + now(pend, fid) + '<div class="ft-plan">' + box('enter', SH.IC.pen) + box('view', SH.IC.view) + '</div></main></div>' + SH.footer(L, LINKS.connect) + '</div></div>';
+      '<div class="ft-homewrap"><main class="ft-home" id="ft-main" tabindex="-1" aria-label="' + esc(L('nav.home_label')) + '"><h1 class="vh">' + esc(L('nav.index')) + '</h1>' + (now(pend, fid) || start()) + '<div class="ft-plan">' + box('enter', SH.IC.pen) + box('view', SH.IC.view) + '</div></main></div>' + SH.footer(L, LINKS.connect) + '</div></div>';
   }
   function draw() {
     var a = D.activeElement, sel = a && a !== D.body ? (a.id ? '#' + a.id : a.getAttribute('data-lang') ? '[data-lang="' + a.getAttribute('data-lang') + '"]' : a.getAttribute('data-pop') ? '[data-pop="' + a.getAttribute('data-pop') + '"]' : a.hasAttribute('data-theme-set') ? '.ft-theme' : null) : null;

@@ -1854,8 +1854,8 @@
     var base = { animation: !reduce, textStyle: { fontFamily: P.font, color: P.muted, fontSize: 11 }, aria: { enabled: true, label: { description: s.alt } },
       tooltip: { trigger: 'axis', backgroundColor: P.panel, borderColor: P.lineS, textStyle: { color: P.fg, fontFamily: P.font, fontSize: 12 }, confine: true,
         formatter: function (ps) { var i = ps[0].dataIndex; return '<b>' + escH(s.cats[i]) + '</b><br>' + s.series.map(function (x) { return escH(x.name) + ' : <b>' + escH(x.data[i] == null ? '—' : s.fmt(x.data[i])) + '</b>'; }).join('<br>') + (s.totals ? '<br>' + escH(totalLbl) + ' : <b>' + s.totals[i] + '</b>' : ''); } },
-      grid: s.compact ? { left: 44, right: 14, top: 10, bottom: 24 } : { left: 58, right: s.kind === 'line' ? 64 : 16, top: 18, bottom: 30 },
-      xAxis: { type: 'category', data: s.cats, axisTick: { show: false }, axisLine: { lineStyle: { color: P.lineS } }, axisLabel: { color: P.muted, hideOverlap: true } },
+      grid: s.compact ? { left: 44, right: 14, top: 10, bottom: 32 } : { left: 58, right: s.kind === 'line' ? 64 : 16, top: 18, bottom: 30 },
+      xAxis: { type: 'category', data: s.cats, axisTick: { show: false }, axisLine: { lineStyle: { color: P.lineS } }, axisLabel: { color: P.muted, interval: function (i) { return catEvery(s, el.clientWidth)(i); } } },   // même cadence que le repli SVG (largeur lue à chaque dessin, resize compris) : la dernière saison toujours nommée
       yAxis: { type: 'value', name: s.compact ? '' : s.yName, splitNumber: s.compact ? 3 : undefined, nameLocation: 'middle', nameGap: 44, nameTextStyle: { color: P.muted, fontStyle: 'italic' }, scale: !!s.scale, min: s.min, interval: s.step, splitLine: { lineStyle: { color: P.line } }, axisLabel: { color: P.muted, formatter: s.axFmt || s.fmt } } };
     if (s.kind === 'line') {
       base.series = s.series.map(function (x) { var st = LSTYLE[x.key], col = P[st.c];
@@ -1871,9 +1871,16 @@
     }
     ch.setOption(base);
   }
+  // étiquettes de l'axe des saisons (revue de design, suite, 2b, 2026-12-06) : une sur « every », comptée depuis la DERNIÈRE saison (toujours nommée, jamais collée
+  // à sa voisine) ; même règle pour ECharts (axisLabel.interval) et pour le repli SVG. Marges : celles de svgDraw et du grid d'ecDraw.
+  function catEvery(s, W) {
+    var n = s.cats.length, pw = Math.max(W || 0, 200) - (s.compact ? 44 + 14 : 58 + (s.kind === 'line' ? 64 : 16));
+    var every = Math.max(1, Math.ceil(n / Math.max(1, Math.floor(pw / (s.compact ? 56 : 48)))));
+    return function (i) { return (n - 1 - i) % every === 0; };
+  }
   function nice(lo, hi, n) { if (hi === lo) hi = lo + 1; var span = hi - lo, step = Math.pow(10, Math.floor(Math.log10(span / n))), err = n / span * step; if (err <= 0.15) step *= 10; else if (err <= 0.35) step *= 5; else if (err <= 0.75) step *= 2; return { lo: Math.floor(lo / step) * step, hi: Math.ceil(hi / step) * step, step: step }; }
   function svgDraw(el, s, P) {
-    var W = Math.max(el.clientWidth, 200), H = Math.max(el.clientHeight, 120), Lm = s.compact ? 44 : 58, Rm = s.compact ? 14 : s.kind === 'line' ? 64 : 16, T = s.compact ? 10 : 18, B = s.compact ? 24 : 30, pw = W - Lm - Rm, ph = H - T - B, n = s.cats.length, bw = pw / Math.max(n, 1), g = '';
+    var W = Math.max(el.clientWidth, 200), H = Math.max(el.clientHeight, 120), Lm = s.compact ? 44 : 58, Rm = s.compact ? 14 : s.kind === 'line' ? 64 : 16, T = s.compact ? 10 : 18, B = s.compact ? 32 : 30, pw = W - Lm - Rm, ph = H - T - B, n = s.cats.length, bw = pw / Math.max(n, 1), g = '';
     var vals = []; if (s.kind === 'line') s.series.forEach(function (x) { x.data.forEach(function (v) { if (v != null) vals.push(v); }); }); else s.totals.forEach(function (v) { vals.push(v); });
     if (!vals.length) vals = [0, 1];
     var lo = s.scale ? Math.min.apply(null, vals) : 0, hi = Math.max.apply(null, vals); if (s.min != null) lo = s.min; var nn = nice(lo, hi, s.compact ? 3 : 5); if (s.step) nn = { lo: Math.floor(lo), hi: Math.ceil(hi), step: s.step };
@@ -1898,8 +1905,8 @@
           g += '<rect x="' + xx.toFixed(1) + '" y="' + y1.toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + (y0 - y1).toFixed(1) + '" fill="' + (f === 'hatch' ? 'url(#ah-hatch)' : P[f]) + '" stroke="' + (f === 'hatch' ? P.muted : P[EDGE[f]]) + '" stroke-width="1"><title>' + escH(s.cats[i] + ' : ' + sr.name + ' ' + val) + '</title></rect>'; }); });
       s.totals.forEach(function (v, i) { g += '<text class="tot" x="' + x(i).toFixed(1) + '" y="' + (y(v) - 5).toFixed(1) + '" text-anchor="middle">' + v + '</text>'; });
     }
-    var every = Math.max(1, Math.ceil(n / Math.max(1, Math.floor(pw / (s.compact ? 56 : 48)))));
-    s.cats.forEach(function (cc, i) { if (i % every === 0 || (i === n - 1 && (n - 1) % every > every / 2)) g += '<text x="' + x(i).toFixed(1) + '" y="' + (H - 10) + '" text-anchor="middle">' + escH(cc) + '</text>'; });
+    var show = catEvery(s, W), xl = s.compact ? H - 8 : H - 10;   // années comptées depuis la dernière saison, toujours nommée (revue de design, suite, 2b)
+    s.cats.forEach(function (cc, i) { if (show(i)) g += '<text x="' + x(i).toFixed(1) + '" y="' + xl + '" text-anchor="middle">' + escH(cc) + '</text>'; });
     g += '<line class="base" x1="' + Lm + '" x2="' + (W - Rm) + '" y1="' + (T + ph) + '" y2="' + (T + ph) + '"/>';
     el.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + escH(s.alt) + '"><defs><pattern id="ah-hatch" width="4.5" height="4.5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="4.5" height="4.5" fill="' + P.panel2 + '"/><line x1="0" y1="0" x2="0" y2="4.5" stroke="' + P.muted + '" stroke-width="1.5"/></pattern></defs>' + g + '</svg>';
   }

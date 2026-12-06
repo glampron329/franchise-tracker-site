@@ -1204,21 +1204,42 @@
     Object.keys(out).forEach(function (y) { if (!out[y].u && !out[y].p) delete out[y]; });
     return out;
   }
-  function barsSVG(c, X, yv) {
-    var ys = Object.keys(yv).map(Number).sort(function (a, b) { return a - b; }), W = 840, H = 230, l = 44, b = 34, tp = 12, mx = 0;
+  // Valeur par année (revue de design, suite, 2a, 2026-12-06) : SVG dessiné à la largeur réelle du cadre, hauteur fixe de 240 px (le texte reste à 11 px
+  // au lieu de grandir avec l'image) ; pas « rond » pour 4 à 6 graduations ; nom de l'axe ; valeur de la moyenne dans la marge de droite (jamais sur les barres) ;
+  // années comptées depuis la dernière (toujours nommée), une sur deux si la place manque. SVG maison : la page Repêchage ne charge pas ECharts (2026-11-19).
+  var BARS_H = 240, barsLast = null, barsW = 840;
+  function niceStep(mx) { var st = [5, 10, 20, 25, 50, 100, 200]; for (var i = 0; i < st.length; i++) if (Math.ceil(mx / st[i]) <= 5) return st[i]; return 250; }
+  function barsSVG(c, X, yv, Wd) {
+    var ys = Object.keys(yv).map(Number).sort(function (a, b) { return a - b; }), W = Math.max(Math.round(Wd || barsW), 300), H = BARS_H, l = 44, r = 40, b = 34, tp = 26, mx = 0;
     if (!ys.length) return '';
-    ys.forEach(function (y) { mx = Math.max(mx, yv[y].u + yv[y].p); }); mx = Math.ceil(mx / 50) * 50 || 50;
-    var bw = (W - l - 8) / ys.length, s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + c.esc(c.t('dft.brd_axis_value')) + '"><defs><pattern id="hatch-c1" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" style="fill:var(--panel)"/><rect width="2.6" height="6" style="fill:var(--c1)"/></pattern></defs>';
-    for (var g = 0; g <= mx; g += 50) { var yy = H - b - (H - b - tp) * g / mx; s += '<line class="grid" x1="' + l + '" x2="' + W + '" y1="' + yy + '" y2="' + yy + '"/><text class="axl" x="' + (l - 6) + '" y="' + (yy + 4) + '" text-anchor="end">' + g + '</text>'; }
+    barsLast = { c: c, X: X, yv: yv };
+    ys.forEach(function (y) { mx = Math.max(mx, yv[y].u + yv[y].p); }); var step = niceStep(mx), top = Math.ceil(mx / step) * step || step;
+    var pw = W - l - r, bw = pw / ys.length, Yp = function (v) { return H - b - (H - b - tp) * v / top; };
+    var s = '<svg class="fit" data-w="' + W + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + c.esc(c.t('dft.brd_axis_value')) + '"><defs><pattern id="hatch-c1" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" style="fill:var(--panel)"/><rect width="2.6" height="6" style="fill:var(--c1)"/></pattern></defs>';
+    s += '<text class="axn" x="' + l + '" y="11">' + c.esc(c.t('dft.brd_axis_value')) + '</text>';
+    for (var g = 0; g <= top; g += step) s += '<line class="grid" x1="' + l + '" x2="' + (W - r) + '" y1="' + Yp(g).toFixed(1) + '" y2="' + Yp(g).toFixed(1) + '"/><text class="axl" x="' + (l - 6) + '" y="' + (Yp(g) + 4).toFixed(1) + '" text-anchor="end">' + g + '</text>';
     var avg = 0, nu = 0; ys.forEach(function (y) { if (yv[y].u) { avg += yv[y].u; nu++; } }); avg = nu ? avg / nu : 0;
+    var every = bw >= 34 ? 1 : 2, last = ys.length - 1;
     ys.forEach(function (y, i) {
-      var x = l + i * bw + 3, w = Math.max(bw - 6, 2), v = yv[y].u + yv[y].p, hh = (H - b - tp) * v / mx, proj = !!yv[y].p && !yv[y].u;
-      s += '<rect class="' + (proj ? 'bar-p' : 'bar-g') + '" x="' + x + '" y="' + (H - b - hh) + '" width="' + w + '" height="' + hh + '" rx="2"><title>' + y + ' : ' + nf(v, 1, c.lang) + '</title></rect>';
-      if (i % 2 === 0 || y >= X.next) s += '<text class="axl" x="' + (x + w / 2) + '" y="' + (H - b + 14) + '" text-anchor="middle">' + y + '</text>';
+      var w = Math.max(Math.min(bw * 0.72, 40), 2), x = l + i * bw + (bw - w) / 2, v = yv[y].u + yv[y].p, hh = (H - b - tp) * v / top, proj = !!yv[y].p && !yv[y].u;
+      s += '<rect class="' + (proj ? 'bar-p' : 'bar-g') + '" x="' + x.toFixed(1) + '" y="' + (H - b - hh).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + hh.toFixed(1) + '" rx="2"><title>' + y + ' : ' + nf(v, 1, c.lang) + '</title></rect>';
+      if ((last - i) % every === 0) s += '<text class="axl" x="' + (x + w / 2).toFixed(1) + '" y="' + (H - b + 15) + '" text-anchor="middle">' + y + '</text>';
     });
-    var ya = H - b - (H - b - tp) * avg / mx; if (nu) s += '<line class="line-def" x1="' + l + '" x2="' + W + '" y1="' + ya + '" y2="' + ya + '"/><text class="axl" x="' + (l + 4) + '" y="' + (ya - 5) + '" text-anchor="start">' + c.esc(c.t('dft.brd_s_avg')) + ' ' + nf(avg, 0, c.lang) + '</text>';
+    if (nu) { var ya = Yp(avg); s += '<line class="line-def" x1="' + l + '" x2="' + (W - r) + '" y1="' + ya.toFixed(1) + '" y2="' + ya.toFixed(1) + '"><title>' + c.esc(c.t('dft.brd_s_avg')) + ' : ' + nf(avg, 1, c.lang) + '</title></line><text class="avgv" x="' + (W - r + 6) + '" y="' + (ya + 4).toFixed(1) + '">' + nf(avg, 0, c.lang) + '</text>'; }
     return s + '<text class="axl" x="' + l + '" y="' + (H - 2) + '">' + c.esc(c.t('dft.brd_axis_year')) + '</text></svg>';
   }
+  // redessin à la largeur du cadre : après chaque rendu de la vue (le moteur remplace innerHTML) et au redimensionnement de la fenêtre
+  // (ResizeObserver : la barre de navigation qui s'ouvre change aussi la largeur, sans redimensionner la fenêtre)
+  var barsT = null, barsRO = null, barsEl = null;
+  function barsLater(ms) { clearTimeout(barsT); barsT = setTimeout(barsFit, ms); }
+  function barsFit() {
+    if (typeof document === 'undefined' || !barsLast) return;
+    var el = document.querySelector('.ft-chart[data-chart="bars"]'); if (!el) return;
+    if (el !== barsEl && typeof ResizeObserver !== 'undefined') { if (!barsRO) barsRO = new ResizeObserver(function () { barsLater(80); }); barsRO.disconnect(); barsRO.observe(el); barsEl = el; }
+    var w = Math.round(el.clientWidth), sv = el.querySelector('svg'); if (w < 200 || (sv && +sv.getAttribute('data-w') === w)) return;
+    barsW = w; el.innerHTML = barsSVG(barsLast.c, barsLast.X, barsLast.yv, w);
+  }
+  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', function () { barsLater(120); });
   function curveSVG(c, X) {
     var V = X.A.values, N = V.length, W = 840, H = 220, l = 44, b = 34, tp = 10, n = (c.DATA.league && c.DATA.league.size) || 32;
     var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + c.esc(c.t('dft.brd_scale')) + '">';
@@ -1267,7 +1288,8 @@
     var last = ys.length ? Math.max.apply(null, ys) : X.first;
     var h = '<section class="card wide"><div class="ft-cardhead"><div><h3>' + c.esc(best ? c.fmt('dft.brd_chart_title', [best, nf(yv[best].u, 1, c.lang)]) : c.fmt('dft.brd_chart_proj', [X.first, last])) + '</h3><p class="sub">' + c.esc(c.t('dft.brd_chart_sub')) + '</p></div>' +
       '<div class="ft-legend" style="margin:0"><span><svg width="14" height="12" aria-hidden="true"><rect width="14" height="12" rx="2" style="fill:var(--c1);stroke:var(--ink1)"/></svg>' + c.esc(c.t('dft.brd_s_used')) + '</span><span><svg width="14" height="12" aria-hidden="true"><rect width="14" height="12" rx="2" style="fill:var(--panel);stroke:var(--ink1);stroke-dasharray:3 2"/><path d="M0 12 12 0M4 12 14 2" style="stroke:var(--c1);stroke-width:2.4"/></svg>' + c.esc(c.t('dft.brd_s_proj')) + '</span><span><svg width="18" height="4" aria-hidden="true"><path d="M0 2h18" style="stroke:var(--muted);stroke-width:2;stroke-dasharray:5 4"/></svg>' + c.esc(c.t('dft.brd_s_avg')) + '</span></div></div>' +
-      '<div class="ft-chart">' + barsSVG(c, X, yv) + '</div></section>';
+      '<div class="ft-chart bars" data-chart="bars">' + barsSVG(c, X, yv) + '</div></section>';
+    if (typeof document !== 'undefined') barsLater(0);   // le moteur pose le HTML juste après : largeur réelle au tour suivant
     h += '<section class="card wide" id="success">' + successHTML(c, X) + '</section>';
     // tableau des choix : mêmes filtres et options que la carte Réussite (Gabriel, 2026-11-23)
     var rows = DR.boardRows(X.A.board.picks, sucFilter(c.vs, c.DATA)).slice().sort(function (a, b) { return b.year - a.year || a.pick - b.pick; }), val = DR.valueOf(c.DATA.draft && c.DATA.draft.values);

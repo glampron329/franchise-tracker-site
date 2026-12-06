@@ -21,7 +21,7 @@
   --line-strong:#c5cbd6; /* séparateurs appuyés : total, colonne figée */
   --field-line:#8a93a4;  /* contour d'un champ ou d'une case : 3:1 et plus contre --panel (WCAG 1.4.11) */
   --hatch:color-mix(in srgb,var(--fg) 7%,transparent);   /* hachures d'une case qui ne s'applique pas */
-  --logo-bg:#fff;        /* pastille derrière les logos LNH (versions « _light ») */
+  --logo-bg:#fff;        /* pastille derrière les logos LNH (versions « _light ») ; en sombre, les logos du panneau (_dark, .tl.logo.dk) n'en ont pas */
   --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   --fs-1:12px;--fs-2:13px;--fs-3:15px;--fs-4:19px;--fs-5:28px;--lh:1.45;
   --w-reg:400;--w-semi:600;--w-bold:700;
@@ -669,6 +669,13 @@ ol.ft-steps li[data-s=sent] a.st .no{background:var(--panel-2);color:var(--st-ok
 .ft-steps .ft-state .ic{color:currentColor}
 .ft-state.wait{color:var(--fg);font-weight:var(--w-bold)}
 .ft-state.sent{color:var(--st-ok-ink)}
+/* « Pour commencer » (nouvel utilisateur, revue de design, suite, 4-A, 2026-12-06 ; connect/index_ui.js start()) : composant de « où j'en suis » réutilisé ;
+   étape en cours : anneau --ink1 (comme « en attente ») ; étape faite : coche verte et nom atténué ; étape à venir : numéro neutre (style par défaut) */
+ol.ft-steps li[data-s=cur] a.st .no{box-shadow:inset 0 0 0 2px var(--ink1);color:var(--ink1)}
+ol.ft-steps li[data-s=done] a.st .no{background:var(--panel-2);color:var(--st-ok-ink);box-shadow:none}
+ol.ft-steps li[data-s=done] .nm{color:var(--muted)}
+.ft-start .ft-steps{max-width:820px}   /* une étape = une ligne lisible : nom, explication, état à portée de l'œil */
+.ft-start-then{max-width:75ch}
 .ft-box{min-width:0;padding:var(--sp-3) var(--sp-4) var(--sp-4);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-3);box-shadow:inset 0 4px 0 var(--base1)}
 .ft-box[data-sec=view]{box-shadow:inset 0 4px 0 var(--base2)}
 .ft-box>h2{display:flex;align-items:center;gap:var(--sp-2);margin:var(--sp-1) 0 var(--sp-3);font-size:var(--fs-4);font-weight:var(--w-bold);line-height:1.3}
@@ -734,6 +741,7 @@ a.ft-hl:hover .nm{text-decoration:underline;text-underline-offset:3px}
 .ft-team{display:inline-flex;align-items:center;gap:6px;min-width:0;font-weight:var(--w-semi);white-space:nowrap}
 .ft-team .tl{width:22px;height:22px;flex:none;border-radius:50%;background:var(--o1,var(--muted));box-shadow:inset 0 0 0 3px var(--o2,var(--line)),0 0 0 1.5px var(--field-line)}   /* repli : anneau --field-line, 3:1 et plus contre le panneau en clair et en sombre (variante A, Gabriel 2026-12-06) */
 .ft-team .tl.logo{background:var(--logo-bg);padding:2px;box-shadow:0 0 0 1px var(--line)}.ft-team .tl img{width:100%;height:100%;object-fit:contain;display:block}
+.ft-team .tl.logo.dk{background:none;padding:0;box-shadow:none}   /* thème sombre : logo LNH {CODE}_dark.svg sans pastille, posé sur le panneau (option C, Gabriel 2026-12-06 ; classe posée par connect/ft_logo.js) */
 .ft-team .code{font-size:var(--fs-1);color:var(--muted);font-weight:var(--w-reg)}
 /* Tableau de statistiques (consultation) : lignes de 30 px, chiffres tabulaires à droite, en-tête et 1re colonne collants, meilleure valeur sur fond --best-bg */
 .ft-scroll{position:relative;overflow:auto;max-height:420px;border:1px solid var(--line);border-radius:var(--r-2)}
@@ -846,6 +854,11 @@ table.ft-order col.rk{width:44px}
 .ft-chart .bar-p{fill:url(#hatch-c1);stroke:var(--ink1);stroke-width:1.2;stroke-dasharray:3 2}
 .ft-chart .axl{font-size:11px;fill:var(--muted)}   /* hors échelle : texte SVG des graphiques à 11 px (décision du 2026-12-02) */
 .ft-chart .lbl{font-size:11px;fill:var(--fg);font-weight:600}   /* hors échelle : texte SVG des graphiques à 11 px (décision du 2026-12-02) */
+/* Repêchage › Analyse, valeur par année (revue de design, suite, 2a, 2026-12-06) : SVG à la largeur réelle du cadre (season/draft_views.js barsSVG), hauteur fixe */
+.ft-chart.bars{min-height:240px}
+.ft-chart svg.fit{display:block;width:100%;height:240px}
+.ft-chart .axn{font-size:11px;fill:var(--muted);font-style:italic}   /* hors échelle : texte SVG à 11 px (2026-12-02) ; nom de l'axe */
+.ft-chart .avgv{font-size:11px;fill:var(--fg);font-weight:600}       /* hors échelle : idem ; valeur de la moyenne, dans la marge de droite */
 .ft-chart .line-def{fill:none;stroke:var(--muted);stroke-width:2;stroke-dasharray:5 4}
 .ft-chart .line-cur{fill:none;stroke:var(--ink1);stroke-width:2.4}
 .ft-chart .dot-mod{fill:var(--panel);stroke:var(--ink1);stroke-width:2}
@@ -1311,21 +1324,23 @@ table.rc-tt tbody tr:hover>*{background:transparent}
 /* ===== Analyse de l'effectif (analysis.html : Match d'ouverture, Hiérarchie, Contrats ; analysis/analysis_ui.js) — maquette docs/maquettes/analyse_effectif.*, approuvée le 2026-11-30 =====
    Couleurs de l'équipe : seulement --ink1, --ink2, --c1, --c2, --tint1. Jetons de niveau --lv-* (clair et sombre) : ni couleur d'équipe ni couleur de statut ;
    le niveau n'est jamais porté par la couleur seule (rangée titrée, motif du filet, texte caché). Préfixe ae- (les noms .who, .rec, .bar sont déjà pris). */
-/* ---------- 1.1 Jetons de niveau (NOUVEAUX) : LNH, LAH, LCH ; Droits = sans teinte, contour pointillé ----------
-   Ni couleur d'équipe ni couleur de statut : bleu (LNH, comme l'Excel), violet (LAH ; le rouge de l'Excel se confondrait avec --st-err), sarcelle (LCH).
+/* ---------- 1.1 Jetons de niveau : LNH, LAH, LCH ; Droits = sans teinte, contour pointillé ----------
+   Rampe d'un seul bleu (revue de design, suite, 5-A, 2026-12-06 ; remplace bleu / violet / sarcelle du 2026-11-30) : LNH le plus marqué, LCH le plus discret ;
+   l'ordre des niveaux se lit à la clarté, quelle que soit la vision des couleurs. Ni couleur d'équipe ni couleur de statut (l'information reste neutre : ce bleu
+   ne porte que l'ordre des niveaux, toujours doublé d'un titre ou d'un motif).
    --lv-*     : filet et repère (3:1 et plus contre --panel, clair et sombre) ;
    --lv-*-ink : texte du nom de niveau (4,5:1 et plus contre --panel et contre la teinte --lv-*-bg) ;
-   --lv-*-bg  : teinte de cellule (le texte posé dessus reste --fg, 12:1 et plus).
+   --lv-*-bg  : teinte de cellule, dégressive (le texte posé dessus reste --fg, 8:1 et plus).
    Le niveau n'est jamais porté par la couleur seule : rangée titrée (Hiérarchie), motif du filet (plein, rayé, pointillé) et texte caché (Contrats). */
 :root{
-  --lv-nhl:#2d62b0;--lv-nhl-ink:#1f4a8a;--lv-ahl:#7a4cb8;--lv-ahl-ink:#5e3596;--lv-chl:#167a80;--lv-chl-ink:#0f5f64;--lv-rt:var(--field-line);--lv-rt-ink:var(--muted);
-  --lv-nhl-bg:color-mix(in srgb,var(--lv-nhl) 9%,var(--panel));--lv-ahl-bg:color-mix(in srgb,var(--lv-ahl) 9%,var(--panel));--lv-chl-bg:color-mix(in srgb,var(--lv-chl) 9%,var(--panel))}
+  --lv-nhl:#1f3f8f;--lv-nhl-ink:#1f3f8f;--lv-ahl:#3d6cc4;--lv-ahl-ink:#2c5bb0;--lv-chl:#6f8fc9;--lv-chl-ink:#3d5f97;--lv-rt:var(--field-line);--lv-rt-ink:var(--muted);
+  --lv-nhl-bg:color-mix(in srgb,var(--lv-nhl) 18%,var(--panel));--lv-ahl-bg:color-mix(in srgb,var(--lv-ahl) 9%,var(--panel));--lv-chl-bg:color-mix(in srgb,var(--lv-chl) 3.5%,var(--panel))}
 :root[data-theme="dark"]{
-  --lv-nhl:#6f9fe6;--lv-nhl-ink:#9cc0f2;--lv-ahl:#a987e0;--lv-ahl-ink:#c6aef0;--lv-chl:#4fb8be;--lv-chl-ink:#86d3d7;
-  --lv-nhl-bg:color-mix(in srgb,var(--lv-nhl) 15%,var(--panel));--lv-ahl-bg:color-mix(in srgb,var(--lv-ahl) 15%,var(--panel));--lv-chl-bg:color-mix(in srgb,var(--lv-chl) 15%,var(--panel))}
+  --lv-nhl:#b4cbf6;--lv-nhl-ink:#bcd2f8;--lv-ahl:#6e98e2;--lv-ahl-ink:#9ab9ef;--lv-chl:#4f6ea8;--lv-chl-ink:#8fa9d8;
+  --lv-nhl-bg:color-mix(in srgb,var(--lv-nhl) 24%,var(--panel));--lv-ahl-bg:color-mix(in srgb,var(--lv-ahl) 13%,var(--panel));--lv-chl-bg:color-mix(in srgb,var(--lv-chl) 6%,var(--panel))}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
-  --lv-nhl:#6f9fe6;--lv-nhl-ink:#9cc0f2;--lv-ahl:#a987e0;--lv-ahl-ink:#c6aef0;--lv-chl:#4fb8be;--lv-chl-ink:#86d3d7;
-  --lv-nhl-bg:color-mix(in srgb,var(--lv-nhl) 15%,var(--panel));--lv-ahl-bg:color-mix(in srgb,var(--lv-ahl) 15%,var(--panel));--lv-chl-bg:color-mix(in srgb,var(--lv-chl) 15%,var(--panel))}}
+  --lv-nhl:#b4cbf6;--lv-nhl-ink:#bcd2f8;--lv-ahl:#6e98e2;--lv-ahl-ink:#9ab9ef;--lv-chl:#4f6ea8;--lv-chl-ink:#8fa9d8;
+  --lv-nhl-bg:color-mix(in srgb,var(--lv-nhl) 24%,var(--panel));--lv-ahl-bg:color-mix(in srgb,var(--lv-ahl) 13%,var(--panel));--lv-chl-bg:color-mix(in srgb,var(--lv-chl) 6%,var(--panel))}}
 .lv-NHL{--lv:var(--lv-nhl);--lvi:var(--lv-nhl-ink);--lvb:var(--lv-nhl-bg)}
 .lv-AHL{--lv:var(--lv-ahl);--lvi:var(--lv-ahl-ink);--lvb:var(--lv-ahl-bg)}
 .lv-CHL{--lv:var(--lv-chl);--lvi:var(--lv-chl-ink);--lvb:var(--lv-chl-bg)}
@@ -2421,7 +2436,9 @@ table.grid.ev.awards td:hover .tip,table.grid.ev.awards td:focus-within .tip{dis
 .slot{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;align-items:stretch}.slbl{align-self:center;font-weight:800;font-size:var(--fs-1);letter-spacing:.08em;color:var(--ink1);border-bottom:2px solid var(--c1);padding:0 10px 1px}
 .slot input.cell,.slot select.cell{width:100%}.slot .steam{display:flex;align-items:center;gap:6px}.slot .steam select.cell{flex:1;min-width:0}.slot .steam .tlogo .tl{width:30px;height:30px}.slot.empty .slbl{color:var(--muted);border-color:var(--line)}
 /* ===== bandeau du gagnant ===== */
-.winband{display:flex;align-items:center;gap:18px;border-radius:var(--r-3);padding:12px 22px;margin:0 0 14px;color:var(--on-o1,var(--fg));background:linear-gradient(100deg,var(--o1,var(--panel-2)) 0 62%,var(--o2,var(--o1,var(--panel-2))) 100%);border:1px solid var(--line)}.winband .wlogo{display:inline-flex;background:var(--logo-bg);border-radius:50%;padding:8px;box-shadow:0 0 0 2px var(--on-o1,var(--line))}.winband .wlogo .tlogo .tl{width:72px;height:72px}.winband .wlogo .tlogo .tl.logo{background:none;padding:0;box-shadow:none}   /* la pastille blanche et l'anneau --on-o1 sont ceux de .wlogo ; repli : disque aux couleurs sur cette pastille, lisible sur le dégradé */
+/* aplat --o1 et liseré --o2 de 6 px, comme l'en-tête (revue de design, suite, 3-V1, 2026-12-06 ; remplace le dégradé) : tout le texte est posé sur --o1, pour lequel
+   --on-o1 (onColor, 4,5:1 et plus) est calculé. Logo : _light sur la pastille blanche de .wlogo dans les deux thèmes (décision du 2026-12-06). */
+.winband{display:flex;align-items:center;gap:18px;border-radius:var(--r-3);padding:12px 22px;margin:0 0 14px;color:var(--on-o1,var(--fg));background:var(--o1,var(--panel-2));box-shadow:inset 0 -6px 0 var(--o2,var(--line-strong));padding-bottom:18px;border:1px solid var(--line)}.winband .wlogo{display:inline-flex;background:var(--logo-bg);border-radius:50%;padding:8px;box-shadow:0 0 0 2px var(--on-o1,var(--line))}.winband .wlogo .tlogo .tl{width:72px;height:72px}.winband .wlogo .tlogo .tl.logo{background:none;padding:0;box-shadow:none}   /* la pastille blanche et l'anneau --on-o1 sont ceux de .wlogo ; repli : disque aux couleurs sur cette pastille, lisible sur l'aplat */
 .winband .wt{font-size:var(--fs-2);font-weight:600}.winband .wn{font-size:var(--fs-5);font-weight:800;line-height:1.15}
 /* ===== arbre des séries ===== */
 /* 900 px (barre de défilement classique comprise) : 7 colonnes de 112 px au moins, gouttières de 4 px, aucun min-width fixe (l'ancien 860 px débordait de 22 px dans les 838 px visibles) ;
@@ -2704,8 +2721,11 @@ table.grid.ev.standings thead th{text-align:left;vertical-align:bottom;padding-b
 table.grid.ev.standings thead th.pl{text-align:right}
 table.grid.ev.standings th.pl{min-width:38px;width:38px;text-align:right;font-weight:700;font-variant-numeric:tabular-nums;padding:0 4px}
 table.grid.ev.standings td.lg,table.grid.ev.standings th:empty{width:36px;min-width:36px;padding:0 2px}
-table.grid.ev.standings input.cell.tcombo{min-width:0;width:192px;text-align:left}
-table.grid.ev.standings input.cell.int{width:46px;text-align:right}
+/* 900 px (2026-12-06) : le tableau mesurait 845 px pour 838 de cadre. Colonnes d'alerte et de × à 30 px (pastille 22 px, bouton 23 px),
+   V et D à 42 px (2 chiffres), Équipe à 196 px pour que le nom le plus long (« Blue Jackets de Columbus ») ne passe plus sous la flèche de la liste. */
+table.grid.ev.standings :is(td.al,td.al+td,thead th:nth-last-child(-n+2)){width:30px;min-width:30px}
+table.grid.ev.standings input.cell.tcombo{min-width:0;width:196px;text-align:left}
+table.grid.ev.standings input.cell.int{width:42px;text-align:right}
 table.grid.ev.standings td.d{min-width:42px;text-align:right;font-variant-numeric:tabular-nums}
 table.grid.ev.standings td.d.sc-pts{color:var(--fg);font-weight:700}                      /* PTS : la valeur à comparer avec le jeu */
 table.grid.ev.standings td.d.sc-seed{min-width:62px}
@@ -2739,9 +2759,12 @@ table.grid.ev td.ro.buyout{text-align:left;padding:0 10px;white-space:nowrap;col
 /* Logos des grilles centrés dans leur colonne : td.lg porte aussi .d (chiffres à droite) ou .ro (lecture seule à gauche) ; même spécificité que
    table.grid.ev.standings td.d et table.grid.ev.top3 td.ro, placée après elles (revue de design du 2026-12-05) */
 table.grid.ev td.lg.d,table.grid.ev td.lg.ro{text-align:center}
+
+/* montants au format monétaire (2026-12-06) : « 12 500 000 $ » / « $12,500,000 » entiers dans la case (AAV des Contrats, salaire retenu des Transactions) */
+table.grid.ev.ct input.cell.money{width:100px}table.trg input.cell.money{width:80px}
 .fld{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);margin:10px 0;max-width:520px}.fld input{font:inherit;font-size:15px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg)}.ok{color:#1e8449;font-weight:600}.bad{color:#c0392b;font-weight:600}tr.badrow td{background:color-mix(in srgb,#c0392b 12%,transparent)}main.entry{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}</style></head>
 <body><div id="app"></div>
-<script id="cfg" type="application/json">{"home": "index.html", "url": "https://zbvpzklmbvvodnrlhumi.supabase.co", "key": "sb_publishable_7fo7NGJa5V5Tq9jc5ABsPQ_RNzdhCt5", "expected": {"award": 13, "franchise": 1, "historical_award_counts": 14, "label": 5720, "league_season_hist": 0, "nhl_career_record_ref": 0, "player": 1257, "player_rating": 1554, "player_stint": 348, "position_change": 10, "record_threshold": 7, "retirement": 384, "role_assignment": 648, "roster_move": 672, "salary_cap_season": 25, "schedule_game": 2050, "skater_season_stats": 5459, "stanley_cup_member": 575, "team": 39, "team_rating_param": 3, "team_rating_weight": 9, "team_season_stats": 50, "trade": 174, "trade_asset": 782, "all_star_selection": 300, "award_win": 334, "contract": 713, "contract_year": 1444, "cup_final_hist": 0, "data_issue": 604, "data_version": 0, "draft_lottery": 384, "draft_pick": 181, "draft_pick_initial": 182, "draft_pick_value": 224, "draft_success_rate": 11, "draft_top3": 72, "goalie_season_stats": 494, "hall_of_fame": 0, "historical_award_player": 471, "nhl_career_record": 357, "offer_sheet": 0, "offer_sheet_pick": 0, "playoff_series": 375, "standing": 800, "stanley_cup_result": 25}, "views": ["v_contract_year_level", "v_radar_thresholds_ppg", "v_skater_season", "v_goalie_season", "v_team_season", "v_skater_career", "v_goalie_career", "v_team_career", "v_radar_goalie", "v_radar_thresholds_goalie"]}</script>
+<script id="cfg" type="application/json">{"home": "index.html", "url": "https://zbvpzklmbvvodnrlhumi.supabase.co", "key": "sb_publishable_7fo7NGJa5V5Tq9jc5ABsPQ_RNzdhCt5", "expected": {"award": 13, "franchise": 1, "historical_award_counts": 14, "label": 5746, "league_season_hist": 0, "nhl_career_record_ref": 0, "player": 1257, "player_rating": 1554, "player_stint": 348, "position_change": 10, "record_threshold": 7, "retirement": 384, "role_assignment": 648, "roster_move": 672, "salary_cap_season": 25, "schedule_game": 2050, "skater_season_stats": 5459, "stanley_cup_member": 575, "team": 39, "team_rating_param": 3, "team_rating_weight": 9, "team_season_stats": 50, "trade": 174, "trade_asset": 782, "all_star_selection": 300, "award_win": 334, "contract": 713, "contract_year": 1444, "cup_final_hist": 0, "data_issue": 604, "data_version": 0, "draft_lottery": 384, "draft_pick": 181, "draft_pick_initial": 182, "draft_pick_value": 224, "draft_success_rate": 11, "draft_top3": 72, "goalie_season_stats": 494, "hall_of_fame": 0, "historical_award_player": 471, "nhl_career_record": 357, "offer_sheet": 0, "offer_sheet_pick": 0, "playoff_series": 375, "standing": 800, "stanley_cup_result": 25}, "views": ["v_contract_year_level", "v_radar_thresholds_ppg", "v_skater_season", "v_goalie_season", "v_team_season", "v_skater_career", "v_goalie_career", "v_team_career", "v_radar_goalie", "v_radar_thresholds_goalie"]}</script>
 <script>/* Petit client Supabase sans dépendance : connexion par courriel, lecture, écriture, comptage. Utilise seulement fetch. */
 (function (root) {
   // Tables propres à une franchise : chaque lecture et chaque modification est filtrée sur la franchise active (franchise_id).
