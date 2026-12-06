@@ -898,6 +898,81 @@
     return { n: n, gp1: gp1, gp1_pct: pct(gp1), gp100: gp100, gp100_pct: pct(gp100), years_out: recent };
   }
 
+  // ---- Analyse : valeur réalisée et indicateurs de succès (phase 4h, Gabriel, 2026-12-06 ; gabarit docs/maquettes/4h_repechage_valeur_gabarit.md) ----
+  // Niveaux : SEULE définition = v_player_draft_result (résultat retenu de la fiche, 0 / 0,5 / 1 ; db/113), jamais recalculés ici.
+  // D.draft.res = [[id, rég., impact, vedette, rég. avec l'équipe, impact avec l'équipe, vedette avec l'équipe, PJ de carrière]] ;
+  // D.draft.honors = [[id, coupes, trophées, étoiles, Temple]] (v_player_awards, portée « all ») ; D.draft.rates = [[rang de, rang à | null,
+  // régulier, impact, vedette]] (draft_success_rate). res absent (null) = vue non lue : état d'erreur de l'Analyse.
+  var YOUNG = 4;   // choix récent : saison en cours − année de repêchage < 4 (compté, hachuré)
+  var LEVELS = ['regular', 'impact', 'star'];
+  // taux attendus du rang p : [régulier, impact, vedette] ; null hors barème des taux
+  function rateOf(rates, p) {
+    if (p == null) return null;
+    for (var i = 0; i < (rates || []).length; i++) { var r = rates[i]; if (p >= r[0] && (r[1] == null || p <= r[1])) return [+r[2], +r[3], +r[4]]; }
+    return null;
+  }
+  // Clé de conversion : valeur d'un niveau = moyenne du barème V(p) sur les rangs 1 à N, pondérée par le taux attendu du niveau
+  // K_L = Σ V(p)·t_L(p) ÷ Σ t_L(p). Suit le barème (draft_pick_value) et les taux ; aucune table de conversion.
+  function levelKey(val, rates, N) {
+    var K = {};
+    LEVELS.forEach(function (L, i) {
+      var sw = 0, sv = 0;
+      for (var p = 1; p <= N; p++) { var t = rateOf(rates, p); if (!t) continue; sw += t[i]; sv += t[i] * val(p); }
+      K[L] = sw ? sv / sw : null;
+    });
+    return K;
+  }
+  // Niveaux emboîtés : un niveau supérieur atteint compte aussi pour les niveaux inférieurs. lv = [rég., impact, vedette] (0, 0,5, 1).
+  function nestLevels(lv) { if (!lv) return [0, 0, 0]; var a = +lv[0] || 0, b = +lv[1] || 0, c = +lv[2] || 0; return [Math.max(a, b, c), Math.max(b, c), c]; }
+  // marches de la clé : [K_rég., K_imp − K_rég., K_ved − K_imp]
+  function steps(K) { return [K.regular, K.impact - K.regular, K.star - K.impact]; }
+  // Valeur réalisée : Σ niveau emboîté × marche. Jamais joué ou jamais régulier = 0.
+  function realizedValue(lv, K) { var e = nestLevels(lv), s = steps(K); return e[0] * s[0] + e[1] * s[1] + e[2] * s[2]; }
+  // Valeur attendue du rang p avec la même clé : Σ taux du rang × marche (décision 2 du 2026-12-06). null sans taux.
+  function expectedValue(rates, p, K) { var t = rateOf(rates, p), s = steps(K); return t ? t[0] * s[0] + t[1] * s[1] + t[2] * s[2] : null; }
+
+  // Joueurs de l'Analyse enrichis : lv / lvT (niveaux carrière / avec l'équipe, emboîtés), gpc (PJ de carrière, ≥ PJ avec l'équipe),
+  // honneurs, valeur attendue et réalisée (null sans rang global ou sans taux : hors du graphique, compté dans les tableaux).
+  function successPicks(D, picks) {
+    var dd = D.draft || {}, res = {}, hon = {}, rates = dd.rates || [], n = (D.league && D.league.size) || 32;
+    (dd.res || []).forEach(function (r) { res[r[0]] = r; }); (dd.honors || []).forEach(function (h) { hon[h[0]] = h; });
+    var K = levelKey(valueOf(dd.values), rates, ROUNDS * n), cur = D.franchise && D.franchise.current;
+    var out = (picks || boardPicks(D)).map(function (p) {
+      var r = res[p.player_id], h = hon[p.player_id] || [], lv = nestLevels(r ? r.slice(1, 4) : null), lvT = nestLevels(r ? r.slice(4, 7) : null);
+      var e = expectedValue(rates, p.pick, K), ok = e != null && K.regular != null && K.impact != null && K.star != null;   // un niveau sans taux : aucune valeur
+      return Object.assign({}, p, { lv: lv, lvT: lvT, gpc: Math.max(r && r[7] != null ? +r[7] : 0, p.gp || 0), cup: +h[1] || 0, trophy: +h[2] || 0, allstar: +h[3] || 0, hof: +h[4] || 0,
+        exp: ok ? e : null, real: ok ? realizedValue(lv, K) : null, young: cur != null && cur - p.year < YOUNG });
+    });
+    return { picks: out, K: K, missing: dd.res == null };
+  }
+  // Valeur attendue et réalisée par année de repêchage (choix avec rang), cumulées dans l'ordre des années.
+  function valueSeries(picks, f) {
+    var by = {}, norank = 0;
+    boardFilter(picks, f).rows.forEach(function (p) {
+      if (p.exp == null) { norank++; return; }
+      var o = by[p.year] = by[p.year] || { year: p.year, n: 0, exp: 0, real: 0, young: !!p.young }; o.n++; o.exp += p.exp; o.real += p.real;
+    });
+    var ce = 0, cr = 0;
+    var years = Object.keys(by).map(Number).sort(function (a, b) { return a - b; }).map(function (y) { var o = by[y]; ce += o.exp; cr += o.real; return Object.assign(o, { cexp: ce, creal: cr }); });
+    var old = years.filter(function (o) { return !o.young; }), sum = function (a, k) { return a.reduce(function (s, o) { return s + o[k]; }, 0); };
+    return { years: years, exp: ce, real: cr, norank: norank, young: years.filter(function (o) { return o.young; }).map(function (o) { return o.year; }), exp_old: sum(old, 'exp'), real_old: sum(old, 'real') };
+  }
+  // Carrière (scope 'career') ou avec l'équipe ('team') : joueurs avec ≥ 1 et ≥ 100 PJ, puis niveaux (un niveau à 0,5 = un demi-joueur).
+  // % : 0 à 100, null si aucun joueur (jamais 0).
+  function careerSummary(picks, f, scope) {
+    var rows = boardFilter(picks, f).rows, S = { n: rows.length, gp1: 0, gp100: 0, regular: 0, impact: 0, star: 0 };
+    rows.forEach(function (p) { var gp = scope === 'team' ? p.gp || 0 : p.gpc, lv = scope === 'team' ? p.lvT : p.lv;
+      if (gp >= 1) S.gp1++; if (gp >= 100) S.gp100++; S.regular += lv[0]; S.impact += lv[1]; S.star += lv[2]; });
+    ['gp1', 'gp100', 'regular', 'impact', 'star'].forEach(function (k) { S[k + '_pct'] = S.n ? 100 * S[k] / S.n : null; });
+    return S;
+  }
+  // Honneurs (toute la carrière, avant la franchise compris) : joueurs avec ≥ 1 (nombre, %) et total des honneurs.
+  function honorsSummary(picks, f) {
+    var rows = boardFilter(picks, f).rows, S = { n: rows.length };
+    ['cup', 'trophy', 'allstar', 'hof'].forEach(function (k) { var pl = 0, tot = 0; rows.forEach(function (p) { if (p[k] > 0) { pl++; tot += p[k]; } }); S[k] = pl; S[k + '_total'] = tot; S[k + '_pct'] = S.n ? 100 * pl / S.n : null; });
+    return S;
+  }
+
   // ---- Choix de départ : validation avant l'envoi (mêmes règles que ft_private.initial_pick_error et
   // ft_private.initial_empty_rounds, migration 78) ----
   // picks : [{ year, round, team, owned }] (format de assemble().initial). own : code de l'équipe ; years : années de repêchage ;
@@ -971,7 +1046,7 @@
              owned: owned, lost: L.lost, issues: issues, orders: ordersOut, values: values, board: { top3: (D.base && D.base.top3) || {}, picks: boardPicks(D) } };
   }
 
-  var api = { SEASONS: SEASONS, ROUNDS: ROUNDS, draftYears: draftYears, pickValueDefault: pickValueDefault, valueOf: valueOf, seriesWinner: seriesWinner, playoffRanks: playoffRanks, draftOrder: draftOrder, finalOrder: finalOrder, overallOf: overallOf, projectFn: projectFn, pickRank: pickRank, ledger: ledger, boardPicks: boardPicks, boardSummary: boardSummary, boardRows: boardRows, validateInitial: validateInitial, pickTimeline: pickTimeline, assemble: assemble };
+  var api = { SEASONS: SEASONS, ROUNDS: ROUNDS, draftYears: draftYears, pickValueDefault: pickValueDefault, valueOf: valueOf, seriesWinner: seriesWinner, playoffRanks: playoffRanks, draftOrder: draftOrder, finalOrder: finalOrder, overallOf: overallOf, projectFn: projectFn, pickRank: pickRank, ledger: ledger, boardPicks: boardPicks, boardSummary: boardSummary, boardRows: boardRows, validateInitial: validateInitial, YOUNG: YOUNG, rateOf: rateOf, levelKey: levelKey, nestLevels: nestLevels, realizedValue: realizedValue, expectedValue: expectedValue, successPicks: successPicks, valueSeries: valueSeries, careerSummary: careerSummary, honorsSummary: honorsSummary, pickTimeline: pickTimeline, assemble: assemble };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTDRAFT = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -1278,10 +1353,180 @@
   if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', function () { fitLater(120); });
   function sucFilter(vs, D) { return { pos: vs.pos || '', year: vs.syear || '', round: vs.round || '', recent: vs.recent ? false : undefined, since: vs.hist && D ? D.franchise.first + 1 : undefined }; }   // since : repêchés en mode franchise
   function pctCell(c, k, n) { var pc = n ? 100 * k / n : null; return '<td class="pct"><span class="pw"><span class="ft-pbar" aria-hidden="true"><span style="width:' + (pc || 0).toFixed(1) + '%"></span></span><span class="v">' + (pc == null ? '—' : nf(pc, 0, c.lang) + ' %') + '</span></span></td>'; }
-  function successHTML(c, X) {
-    var vs = c.vs, picks = X.A.board.picks, f = sucFilter(vs, c.DATA);
-    var S = DR.boardSummary(picks, f), firstSeason = c.DATA.franchise.first + '-' + String((c.DATA.franchise.first + 1) % 100).padStart(2, '0');
-    var years = []; picks.forEach(function (p) { if (years.indexOf(p.year) < 0) years.push(p.year); }); years.sort(function (a, b) { return b - a; });
+  // =====================================================================================
+  // Analyse › Tes joueurs repêchés (phase 4h, maquette docs/maquettes/4h_valeur.*, approuvée le 2026-12-06) : un seul jeu de filtres pour la
+  // valeur attendue et réalisée, les tableaux Carrière et Honneurs et le tableau des choix. Calculs : DR.successPicks, valueSeries,
+  // careerSummary, honorsSummary (niveaux de v_player_draft_result, seule définition ; rien n'est recalculé ici).
+  // =====================================================================================
+  var SUCP = { D: null, picks: null };
+  function sucPicks(c, X) { if (SUCP.D !== c.DATA || SUCP.A !== X.A) SUCP = { D: c.DATA, A: X.A, R: DR.successPicks(c.DATA, X.A.board.picks) }; return SUCP.R; }
+  function sgn(x, d, lang) { var p = Math.pow(10, d), r = Math.round(x * p) / p; return (r > 0 ? '+' : r < 0 ? '−' : '') + nf(Math.abs(r), d, lang); }   // signe moins typographique
+  // demi-joueurs : « 12,5 » ; un entier d'une colonne qui en contient garde la place de « ,5 » (virgule fantôme .fz)
+  function half(x, pad, lang) { return x % 1 ? nf(x, 1, lang) : nf(x, 0, lang) + (pad ? '<span class="fz" aria-hidden="true">' + (lang === 'en' ? '.' : ',') + '5</span>' : ''); }
+  var IC_HATCH = '<svg width="14" height="12" aria-hidden="true"><rect width="14" height="12" rx="2" style="fill:var(--panel);stroke:var(--line-strong)"/><path d="M-1 5 5 -1M-1 11 11 -1M5 13 15 3M11 13 15 9" style="stroke:var(--muted);stroke-width:1"/></svg>';
+  var IC_ERR = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
+  function activeFilters(c, years) {
+    var vs = c.vs, a = [];
+    if (vs.pos) a.push(['F', 'D', 'G'].indexOf(vs.pos) >= 0 ? c.t('pre.grp_' + vs.pos) : c.t('pc.' + vs.pos));
+    if (vs.syear) a.push(vs.syear); if (vs.round) a.push(c.fmt('dft.round_n', [vs.round]));
+    if (vs.recent && years.length > 1) a.push(c.fmt('dft.flt_recent_short', [years[1], years[0]]));
+    if (vs.hist) a.push(c.fmt('dft.flt_hist_short', [c.DATA.franchise.first + 1]));
+    return a;
+  }
+  function fltLine(c, years) { var a = activeFilters(c, years); return a.length ? '<p class="flt">' + c.esc(c.fmt('dft.flt_active', [a.join(', ')])) + '</p>' : ''; }
+
+  // ---- 1. Valeur attendue et réalisée : courbes cumulées, écart, choix récents hachurés ; le cadre est un curseur (role=slider) ----
+  var VAL = { S: [], vy: null, c: null };
+  function vNiceStep(mx) { var st = [5, 10, 20, 25, 50, 100, 200, 250, 500, 1000]; for (var i = 0; i < st.length; i++) if (Math.ceil(mx / st[i]) <= 5) return st[i]; return 2500; }
+  function vGeo(S, Wd) {
+    var W = Math.max(Math.round(Wd || FITW.value || 840), 300), H = CHART_H, l = 44, r = 40, b = 34, tp = 26, n = S.length, pw = W - l - r, bw = pw / Math.max(n, 1);
+    var mx = 0; S.forEach(function (s) { mx = Math.max(mx, s.cexp, s.creal); }); var step = vNiceStep(mx), top = Math.ceil(mx / step) * step || step;
+    return { W: W, H: H, l: l, r: r, b: b, tp: tp, bw: bw, step: step, top: top, X: function (i) { return l + (i + 0.5) * bw; }, Y: function (v) { return H - b - (H - b - tp) * v / top; } };
+  }
+  function valueSVG(c, S, Wd, cur) {
+    var g = vGeo(S, Wd), X = g.X, Y = g.Y, H = g.H, b = g.b, tp = g.tp, W = g.W, l = g.l, r = g.r, lang = c.lang;
+    var s = '<svg class="fit" data-w="' + W + '" viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true"><defs><pattern id="hatch-n" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" style="fill:var(--panel)"/><rect width="1.2" height="6" style="fill:var(--line-strong)"/></pattern></defs>';
+    var k0 = -1; S.forEach(function (x, i) { if (x.young && k0 < 0) k0 = i; });
+    if (k0 >= 0) { var x0 = l + k0 * g.bw, wy = W - r - x0;
+      s += '<rect class="young" data-young="' + S[k0].year + '" x="' + x0.toFixed(1) + '" y="' + tp + '" width="' + wy.toFixed(1) + '" height="' + (H - b - tp) + '"/><line class="young-l" x1="' + x0.toFixed(1) + '" x2="' + x0.toFixed(1) + '" y1="' + tp + '" y2="' + (H - b) + '"/>' +
+        '<text class="rnd lbl halo" x="' + (x0 + wy / 2).toFixed(1) + '" y="' + (H - b - 8) + '" text-anchor="middle">' + c.esc(c.t('dft.val_s_recent', wy < 240).replace('{0}', DR.YOUNG)) + '</text>'; }   // en bas : les courbes cumulées finissent en haut ; forme courte si la zone est étroite
+    s += '<text class="axn" x="' + l + '" y="11">' + c.esc(c.t('dft.val_axis')) + '</text>';
+    for (var v = 0; v <= g.top; v += g.step) s += '<line class="grid" x1="' + l + '" x2="' + (W - r) + '" y1="' + Y(v).toFixed(1) + '" y2="' + Y(v).toFixed(1) + '"/><text class="axl" x="' + (l - 6) + '" y="' + (Y(v) + 4).toFixed(1) + '" text-anchor="end">' + nf(v, 0, lang) + '</text>';
+    // zones d'écart, coupées au croisement des deux courbes
+    var up = '', dn = '', P = function (x, y) { return x.toFixed(1) + ' ' + y.toFixed(1); };
+    for (var i = 0; i < S.length - 1; i++) {
+      var a = S[i], e = S[i + 1], da = a.creal - a.cexp, de = e.creal - e.cexp, xa = X(i), xe = X(i + 1);
+      if (da * de >= 0) { var poly = 'M' + P(xa, Y(a.creal)) + 'L' + P(xe, Y(e.creal)) + 'L' + P(xe, Y(e.cexp)) + 'L' + P(xa, Y(a.cexp)) + 'Z'; if (da + de >= 0) up += poly; else dn += poly; }
+      else { var tt = da / (da - de), xm = xa + (xe - xa) * tt, ym = Y(a.cexp + (e.cexp - a.cexp) * tt);
+        var p1 = 'M' + P(xa, Y(a.creal)) + 'L' + P(xm, ym) + 'L' + P(xa, Y(a.cexp)) + 'Z', p2 = 'M' + P(xm, ym) + 'L' + P(xe, Y(e.creal)) + 'L' + P(xe, Y(e.cexp)) + 'Z';
+        if (da > 0) { up += p1; dn += p2; } else { dn += p1; up += p2; } }
+    }
+    s += (up ? '<path class="gap-up" d="' + up + '"/>' : '') + (dn ? '<path class="gap-dn" d="' + dn + '"/>' : '');
+    var pe = '', pr = ''; S.forEach(function (x, j) { pe += (j ? 'L' : 'M') + P(X(j), Y(x.cexp)); pr += (j ? 'L' : 'M') + P(X(j), Y(x.creal)); });
+    s += '<path class="line-def" d="' + pe + '"/><path class="line-cur" d="' + pr + '"/>';
+    if (S.length === 1) s += '<circle class="dot-exp" cx="' + X(0).toFixed(1) + '" cy="' + Y(S[0].cexp).toFixed(1) + '" r="3.5"/>';
+    var every = g.bw >= 34 ? 1 : g.bw >= 17 ? 2 : 5, last = S.length - 1;
+    S.forEach(function (x, j) { if ((last - j) % every === 0) s += '<text class="axl" x="' + X(j).toFixed(1) + '" y="' + (H - b + 15) + '" text-anchor="middle">' + x.year + '</text>'; });
+    // valeurs que cite le titre : fin des deux courbes, dans la marge de droite (réalisée en gras, attendue en gris)
+    var z = S[last], yr = Y(z.creal), ye = Y(z.cexp); if (Math.abs(yr - ye) < 13) { if (yr <= ye) { yr = (yr + ye) / 2 - 6.5; ye = yr + 13; } else { ye = (yr + ye) / 2 - 6.5; yr = ye + 13; } }
+    s += '<circle class="hl" cx="' + X(last).toFixed(1) + '" cy="' + Y(z.creal).toFixed(1) + '" r="3.5"/><text class="endv" x="' + (W - r + 6) + '" y="' + (yr + 4).toFixed(1) + '">' + nf(z.creal, 0, lang) + '</text><text class="endv exp" x="' + (W - r + 6) + '" y="' + (ye + 4).toFixed(1) + '">' + nf(z.cexp, 0, lang) + '</text>';
+    if (cur != null && S[cur]) { var xc = X(cur); s += '<line class="cur" x1="' + xc.toFixed(1) + '" x2="' + xc.toFixed(1) + '" y1="' + tp + '" y2="' + (H - b) + '"/><circle class="dot-exp" cx="' + xc.toFixed(1) + '" cy="' + Y(S[cur].cexp).toFixed(1) + '" r="4"/><circle class="hl" cx="' + xc.toFixed(1) + '" cy="' + Y(S[cur].creal).toFixed(1) + '" r="4.5" style="stroke:var(--panel);stroke-width:1.5"/>'; }
+    return s + '<text class="axl" x="' + l + '" y="' + (H - 2) + '">' + c.esc(c.t('dft.brd_axis_year')) + '</text></svg>';
+  }
+  function valueTip(c, S, Wd, cur) {
+    if (cur == null || !S[cur]) return '';
+    var g = vGeo(S, Wd), x = S[cur], left = g.X(cur), flip = left > g.W * 0.62, pos = flip ? 'right:' + (g.W - left + 12).toFixed(0) + 'px' : 'left:' + (left + 12).toFixed(0) + 'px', L = c.lang;
+    return '<div class="ft-tip" style="top:' + (g.tp + 4) + 'px;' + pos + '" aria-hidden="true"><p class="h">' + x.year + '<span>' + c.esc(c.fmt('dft.val_tip_n', [x.n])) + '</span></p><dl>' +
+      '<dt>' + c.esc(c.t('dft.val_exp')) + '</dt><dd>' + nf(x.exp, 1, L) + '</dd><dt>' + c.esc(c.t('dft.val_real')) + '</dt><dd>' + nf(x.real, 1, L) + '</dd>' +
+      '<dt class="sep">' + c.esc(c.t('dft.val_gap')) + '</dt><dd class="sep">' + sgn(x.real - x.exp, 1, L) + '</dd><dt>' + c.esc(c.t('dft.val_cum')) + '</dt><dd class="sum">' + sgn(x.creal - x.cexp, 1, L) + '</dd></dl>' +
+      (x.young ? '<p class="yg">' + IC_HATCH + c.esc(c.t('dft.val_recent', true)) + '</p>' : '') + '</div>';
+  }
+  function valueText(c, x) { var L = c.lang; return x ? c.fmt('dft.val_valuetext', [x.year, nf(x.exp, 1, L), nf(x.real, 1, L), sgn(x.real - x.exp, 1, L), sgn(x.creal - x.cexp, 1, L)]) + (x.young ? ' — ' + c.t('dft.val_recent') : '') : ''; }
+  function valIdx() { for (var i = 0; i < VAL.S.length; i++) if (VAL.S[i].year === VAL.vy) return i; return null; }
+  function valueInner(w) { var i = valIdx(); return valueSVG(VAL.c, VAL.S, w, i) + valueTip(VAL.c, VAL.S, w, i); }
+  function valueCard(c, V, years) {
+    var S = V.years, L = c.lang; if (!S.length) return '';
+    var z = S[S.length - 1], gap = z.creal - z.cexp, tot = nf(z.creal, 0, L);
+    var title = Math.round(Math.abs(gap)) === 0 ? c.fmt('dft.val_title_same', [tot]) : c.fmt(gap > 0 ? 'dft.val_title_more' : 'dft.val_title_less', [tot, nf(Math.abs(gap), 0, L)]);
+    // sans les choix récents : écart des années plus anciennes (le titre seul trompe quand les années récentes pèsent)
+    var yy = S.filter(function (x) { return x.young; }), lead = '';
+    if (yy.length && yy.length < S.length) { var g2 = V.real_old - V.exp_old; lead = '<p class="suc-lead">' + c.esc(Math.round(Math.abs(g2)) === 0 ? c.fmt('dft.val_lead_recent_same', [yy[0].year, yy[yy.length - 1].year]) : c.fmt(g2 > 0 ? 'dft.val_lead_recent_more' : 'dft.val_lead_recent_less', [yy[0].year, yy[yy.length - 1].year, nf(Math.abs(g2), 0, L)])) + '</p>'; }
+    var hasUp = S.some(function (x) { return x.creal - x.cexp > 0.05; }), hasDn = S.some(function (x) { return x.creal - x.cexp < -0.05; });
+    var lg = '<div class="ft-legend" style="margin:0"><span><svg width="18" height="4" aria-hidden="true"><path d="M0 2h18" style="stroke:var(--ink1);stroke-width:2.4"/></svg>' + c.esc(c.t('dft.val_s_real')) + '</span>' +
+      '<span><svg width="18" height="4" aria-hidden="true"><path d="M0 2h18" style="stroke:var(--muted);stroke-width:2;stroke-dasharray:5 4"/></svg>' + c.esc(c.t('dft.val_s_exp')) + '</span>' +
+      (hasUp ? '<span><svg width="14" height="12" aria-hidden="true"><rect width="14" height="12" rx="2" style="fill:var(--c1-soft-2);stroke:var(--line-strong)"/></svg>' + c.esc(c.t('dft.val_s_up')) + '</span>' : '') +
+      (hasDn ? '<span><svg width="14" height="12" aria-hidden="true"><rect width="14" height="12" rx="2" style="fill:color-mix(in srgb,var(--fg) 10%,var(--panel));stroke:var(--line-strong)"/></svg>' + c.esc(c.t('dft.val_s_dn')) + '</span>' : '') +
+      (yy.length ? '<span>' + IC_HATCH + c.esc(c.fmt('dft.val_s_recent', [DR.YOUNG])) + '</span>' : '') + '</div>';
+    VAL.S = S; VAL.c = c; if (VAL.vy != null && valIdx() == null) VAL.vy = null;
+    var ci = valIdx(), x = ci != null ? S[ci] : z, vs = c.vs;
+    var h = '<section class="card wide" id="value" data-brd="value"><div class="ft-cardhead"><div><h3>' + c.esc(title) + '</h3>' + lead + '<p class="sub">' + c.esc(c.t('dft.val_sub')) + ' ' + c.esc(c.fmt('dft.val_vs_scale', [nf(V.exp1, 1, L), nf(V.v1, 0, L)])) + '</p>' + fltLine(c, years) + '</div>' + lg + '</div>' + valueHow(c, V.K) +
+      '<div class="ft-chart value" data-chart="value" tabindex="0" role="slider" aria-label="' + c.esc(c.t('dft.val_slider')) + '" aria-valuemin="' + S[0].year + '" aria-valuemax="' + z.year + '" aria-valuenow="' + x.year + '" aria-valuetext="' + c.esc(valueText(c, x)) + '">' + valueInner(FITW.value || 840) + '</div>' +
+      '<div class="val-foot"><p class="ft-keys">' + c.esc(c.t('dft.val_keys')) + '</p>' +
+      '<button type="button" class="btn small ft-disc" data-vact="vdetail" aria-expanded="' + !!vs.vdetail + '" aria-controls="val-yr">' + IC.chev + c.esc(c.t(vs.vdetail ? 'dft.val_detail_hide' : 'dft.val_detail_show')) + '</button></div>';
+    if (V.norank) h += '<p class="ft-hint" style="margin:8px 0 0">' + IC.info + c.esc(c.fmt('dft.val_norank', [V.norank])) + '</p>';
+    if (vs.vdetail) h += '<div id="val-yr" style="margin-top:12px">' + valueDetail(c, V) + '</div>';
+    return h + '</section>';
+  }
+  // « Comment lire » : composant d'aide commun (connect/ft_help.js), fermé par défaut, état ft_help_draft_value ; valeurs de la clé de la franchise
+  var IC_HELP = '<svg class="help-ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M7.6 7.7a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.5v.6"/><circle cx="10" cy="14.4" r="1.1" fill="currentColor"/></svg>';   // comme cards/cards_ui.js
+  var IC_HCHEV = '<svg class="help-chev" viewBox="0 0 10 10" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M1.5 3.5 5 7l3.5-3.5"/></svg>';
+  function valueHow(c, K) {
+    var H = root.FTHELP, open = H && H.state ? H.state('draft_value', { open: false }).open : false, L = c.lang;
+    var items = [c.fmt('dft.val_how_key', [nf(K.regular, 2, L), nf(K.impact, 2, L), nf(K.star, 2, L)]), c.t('dft.val_how_half'), c.t('dft.val_how_zero'), c.t('dft.val_how_exp'), c.fmt('dft.val_how_recent', [DR.YOUNG])];
+    return '<div class="help" data-help="draft_value"><div class="help-bar"><button type="button" class="help-tg" data-help-tg="open" aria-expanded="' + open + '" aria-controls="help-draft_value">' + IC_HELP + '<span class="help-tl">' + c.esc(c.t('card.dr_how')) + '</span>' + IC_HCHEV + '</button></div>' +
+      '<section class="help-body" id="help-draft_value" aria-label="' + c.esc(c.t('card.dr_how')) + '"' + (open ? '' : ' hidden') + '><ul>' + items.map(function (x) { return '<li>' + c.esc(x) + '</li>'; }).join('') + '</ul></section></div>';
+  }
+  function valueDetail(c, V) {
+    var S = V.years, L = c.lang, TH = function (k, cls) { return '<th scope="col" class="' + (cls || '') + '"><abbr title="' + c.esc(c.t(k)) + '">' + c.esc(c.t(k, true)) + '</abbr></th>'; };
+    var h = '<div class="ft-scroll suc-wrap" style="max-height:360px"><table class="ft-stats val-yr" data-brd="value-years"><colgroup><col class="c-y"><col class="c-n"><col span="4" class="c-v"></colgroup><thead><tr>' +
+      '<th scope="col">' + c.esc(c.t('picks.col_year')) + '</th>' + TH('dft.suc_drafted') + TH('dft.val_exp', 'ro') + TH('dft.val_real', 'ro') + TH('dft.val_gap', 'ro') + TH('dft.val_cum', 'ro') + '</tr></thead><tbody>';
+    S.slice().reverse().forEach(function (x) {
+      h += '<tr data-year="' + x.year + '"><td>' + x.year + (x.young ? '<span class="yt">' + c.esc(c.t('dft.val_recent', true)) + '</span>' : '') + '</td><td>' + x.n + '</td><td>' + nf(x.exp, 1, L) + '</td><td>' + nf(x.real, 1, L) + '</td><td>' + sgn(x.real - x.exp, 1, L) + '</td><td>' + sgn(x.creal - x.cexp, 1, L) + '</td></tr>';
+    });
+    var n = 0; S.forEach(function (x) { n += x.n; });
+    return h + '</tbody><tfoot><tr><td>' + c.esc(c.t('dft.brd_total')) + '</td><td>' + n + '</td><td>' + nf(V.exp, 1, L) + '</td><td>' + nf(V.real, 1, L) + '</td><td>' + sgn(V.real - V.exp, 1, L) + '</td><td></td></tr></tfoot></table></div>';
+  }
+  // curseur : redessine le graphique seul (le focus reste sur le cadre)
+  function valCursor(i, show) {
+    if (typeof document === 'undefined') return;
+    var v = document.querySelector('.ft-chart[data-chart=value]'); if (!v || !VAL.S.length || !VAL.c) return;
+    if (i == null) VAL.vy = null; else VAL.vy = VAL.S[Math.max(0, Math.min(VAL.S.length - 1, i))].year;
+    v.innerHTML = valueInner(FITW.value || v.clientWidth);
+    var ci = valIdx(), x = VAL.S[ci != null ? ci : VAL.S.length - 1]; v.setAttribute('aria-valuenow', x.year); v.setAttribute('aria-valuetext', valueText(VAL.c, x));
+    if (!show && VAL.vy == null) [].forEach.call(v.querySelectorAll('.ft-tip'), function (e) { e.remove(); });
+  }
+  if (typeof document !== 'undefined' && document.addEventListener) {
+    var onChart = function (e) { return e.target && e.target.closest ? e.target.closest('.ft-chart[data-chart=value]') : null; };
+    document.addEventListener('keydown', function (e) {
+      if (!onChart(e)) return; var i = valIdx(); if (i == null) i = VAL.S.length - 1;
+      var k = e.key, nx = k === 'ArrowLeft' || k === 'ArrowDown' ? i - 1 : k === 'ArrowRight' || k === 'ArrowUp' ? i + 1 : k === 'Home' ? 0 : k === 'End' ? VAL.S.length - 1 : null;
+      if (nx != null) { valCursor(nx); e.preventDefault(); } else if (k === 'Escape') valCursor(null);
+    });
+    document.addEventListener('focusin', function (e) { if (e.target.matches && e.target.matches('.ft-chart[data-chart=value]') && VAL.vy == null) valCursor(VAL.S.length - 1); });
+    document.addEventListener('focusout', function (e) { if (e.target.matches && e.target.matches('.ft-chart[data-chart=value]')) valCursor(null); });
+    document.addEventListener('mousemove', function (e) {
+      var v = onChart(e); if (!v || !VAL.S.length) return;
+      var g = vGeo(VAL.S, FITW.value || v.clientWidth), i = Math.floor((e.clientX - v.getBoundingClientRect().left - g.l) / g.bw);
+      if (i >= 0 && i < VAL.S.length && VAL.S[i].year !== VAL.vy) valCursor(i, true);
+    });
+    document.addEventListener('mouseout', function (e) { var v = onChart(e); if (v && !v.contains(e.relatedTarget) && document.activeElement !== v) valCursor(null); });
+  }
+
+  // ---- 2. Carrière et Honneurs : même composant que l'ancienne carte Réussite (.suc2), une ligne par ronde puis Total ----
+  function byRound(fn, f) { var out = []; for (var r = 1; r <= ROUNDS; r++) { if (f.round && r !== +f.round) continue; out.push({ r: r, S: fn(Object.assign({}, f, { round: r })) }); } return { rows: out, tot: fn(f) }; }
+  function pair(c, k, n, best, pad, cls) {
+    var pc = n ? 100 * k / n : null, isB = best != null && n && k / n === best;
+    return '<td class="k' + (cls ? ' ' + cls : '') + '">' + (n ? half(k, pad, c.lang) : '<span class="muted">—</span>') + '</td><td class="pct' + (pc == null ? ' nil' : '') + '"><span class="pw"><span class="v' + (isB ? ' best' : '') + '">' + (pc == null ? '—' : nf(pc, 0, c.lang) + ' %') + '</span><span class="ft-pbar" aria-hidden="true"><span style="width:' + (pc || 0).toFixed(1) + '%"></span></span></span></td>';
+  }
+  function bestOf(rows, k) { var m = -1; rows.forEach(function (x) { if (x.S.n) m = Math.max(m, x.S[k] / x.S.n); }); return rows.length > 1 && m > 0 ? m : null; }
+  function sTH(c, k, cls, extra) { return '<th class="' + (cls || '') + '"' + (extra || ' scope="col"') + '><abbr title="' + c.esc(c.t(k)) + '">' + c.esc(c.t(k, true)) + '</abbr></th>'; }
+  function sTG(c, k, span, cls) { return '<th scope="colgroup" colspan="' + span + '" class="g ' + (cls || '') + '">' + c.esc(c.t(k)) + '</th>'; }
+  function careerCard(c, P, f, years) {
+    var scope = c.vs.scope === 'team' ? 'team' : 'career', R = byRound(function (ff) { return DR.careerSummary(P, ff, scope); }, f), S = R.tot, keys = ['gp1', 'gp100', 'regular', 'impact', 'star'];
+    var pad = {}, best = {}; keys.forEach(function (k) { pad[k] = R.rows.some(function (x) { return x.S[k] % 1; }) || S[k] % 1 !== 0; best[k] = bestOf(R.rows, k); });
+    var seg = '<div class="seg page" role="group" aria-label="' + c.esc(c.t('dft.car_scope')) + '">' + ['career', 'team'].map(function (v) { return '<button type="button" data-vact="scope" data-v="' + v + '" aria-pressed="' + (scope === v) + '">' + c.esc(c.t(v === 'team' ? 'dft.car_scope_team' : 'ui.career')) + '</button>'; }).join('') + '</div>';
+    var h = '<section class="card wide suc-card" id="success" data-brd="career-card"><div class="ft-cardhead"><div><h3>' + c.esc(c.t('ui.career')) + '</h3><p class="suc-lead">' + c.esc(c.fmt(scope === 'team' ? 'dft.car_title_team' : 'dft.car_title', [half(S.regular, false, c.lang), S.n, half(S.star, false, c.lang)])) + '</p><p class="sub">' + c.esc(c.t(scope === 'team' ? 'dft.car_sub_team' : 'dft.car_sub_career')) + '</p>' + fltLine(c, years) + '</div><div class="acts">' + seg + '</div></div>';
+    h += '<div class="ft-scroll suc-wrap wide" style="max-height:none"><table class="ft-stats suc2 wide" data-brd="career" data-scope="' + scope + '"><colgroup><col class="c-r"><col class="c-n">' + keys.map(function () { return '<col class="c-k"><col class="c-p">'; }).join('') + '</colgroup><thead>' +
+      '<tr class="grp"><th rowspan="2" scope="col">' + c.esc(c.t('dft.suc_by_round')) + '</th>' + sTH(c, 'dft.suc_drafted', 'n', ' rowspan="2" scope="col"') +
+      sTG(c, 'dft.suc_gp1', 2) + sTG(c, 'dft.suc_gp100', 2) + sTG(c, 'card.dr_regular', 2, 'gL') + sTG(c, 'card.dr_impact', 2) + sTG(c, 'card.dr_star', 2) + '</tr><tr>' +
+      keys.map(function (k) { return sTH(c, 'dft.suc_n', 'k g0' + (k === 'regular' ? ' gL' : '')) + sTH(c, 'dft.suc_pct', 'pct'); }).join('') + '</tr></thead><tbody>';
+    R.rows.forEach(function (x) { h += '<tr data-round="' + x.r + '"><td>' + c.esc(c.fmt('dft.round_n', [x.r])) + '</td><td class="n">' + x.S.n + '</td>' + keys.map(function (k) { return pair(c, x.S[k], x.S.n, best[k], pad[k], k === 'regular' ? 'kL' : ''); }).join('') + '</tr>'; });
+    return h + '</tbody><tfoot><tr><td>' + c.esc(c.t('dft.brd_total')) + '</td><td class="n">' + S.n + '</td>' + keys.map(function (k) { return pair(c, S[k], S.n, null, pad[k], k === 'regular' ? 'kL' : ''); }).join('') + '</tr></tfoot></table></div></section>';
+  }
+  function honorsCard(c, P, f, years) {
+    var R = byRound(function (ff) { return DR.honorsSummary(P, ff); }, f), S = R.tot, G = [['cup', 'series.cup', 1], ['trophy', 'ui.trophies', 1], ['allstar', 'ui.all_star_teams', 1], ['hof', 'card.hon_hof', 0]]   // [clé, libellé, colonne Total] : un joueur n'est intronisé qu'une fois;
+    var best = {}; G.forEach(function (g) { best[g[0]] = bestOf(R.rows, g[0]); });
+    var tcell = function (v, n) { return '<td class="t">' + (n ? nf(v, 0, c.lang) : '<span class="muted">—</span>') + '</td>'; };
+    var h = '<section class="card wide suc-card" id="honors" data-brd="honors-card"><div class="ft-cardhead"><div><h3>' + c.esc(c.t('nav.g.honors')) + '</h3><p class="suc-lead">' + c.esc(c.fmt('dft.hon_title', [S.cup, S.trophy, S.hof])) + '</p><p class="sub">' + c.esc(c.t('dft.hon_sub')) + '</p>' + fltLine(c, years) + '</div></div>';
+    h += '<div class="ft-scroll suc-wrap wide" style="max-height:none"><table class="ft-stats suc2 wide" data-brd="honors"><colgroup><col class="c-r"><col class="c-n">' + G.map(function (g) { return '<col class="c-k"><col class="c-p">' + (g[2] ? '<col class="c-t">' : ''); }).join('') + '</colgroup><thead>' +
+      '<tr class="grp"><th rowspan="2" scope="col">' + c.esc(c.t('dft.suc_by_round')) + '</th>' + sTH(c, 'dft.suc_drafted', 'n', ' rowspan="2" scope="col"') + G.map(function (g) { return sTG(c, g[1], g[2] ? 3 : 2); }).join('') + '</tr><tr>' +
+      G.map(function (g) { return sTH(c, g[2] ? 'dft.hon_players' : 'dft.hon_inducted', 'k g0') + sTH(c, 'dft.suc_pct', 'pct') + (g[2] ? sTH(c, 'dft.hon_total', 't') : ''); }).join('') + '</tr></thead><tbody>';
+    R.rows.forEach(function (x) { h += '<tr data-round="' + x.r + '"><td>' + c.esc(c.fmt('dft.round_n', [x.r])) + '</td><td class="n">' + x.S.n + '</td>' + G.map(function (g) { return pair(c, x.S[g[0]], x.S.n, best[g[0]], false) + (g[2] ? tcell(x.S[g[0] + '_total'], x.S.n) : ''); }).join('') + '</tr>'; });
+    return h + '</tbody><tfoot><tr><td>' + c.esc(c.t('dft.brd_total')) + '</td><td class="n">' + S.n + '</td>' + G.map(function (g) { return pair(c, S[g[0]], S.n, null, false) + (g[2] ? tcell(S[g[0] + '_total'], S.n) : ''); }).join('') + '</tr></tfoot></table></div></section>';
+  }
+  // ---- 3. En-tête « Tes joueurs repêchés » : filtres et options communs ----
+  function draftedHead(c, years) {
+    var vs = c.vs, f = { pos: vs.pos || '', year: vs.syear || '', round: vs.round || '' };
     var o = function (v, l, cur) { return '<option value="' + v + '"' + (String(cur) === String(v) ? ' selected' : '') + '>' + c.esc(l) + '</option>'; };
     var fPos = '<label>' + c.esc(c.t('col.position')) + '<select data-vf="pos">' + o('', c.t('pl.all_pos'), f.pos) +
       '<optgroup label="' + c.esc(c.t('pre.grp_F')) + '">' + o('F', c.t('pre.grp_F'), f.pos) + ['C', 'LW', 'RW'].map(function (x) { return o(x, c.t('pc.' + x, true), f.pos); }).join('') + '</optgroup>' +
@@ -1291,23 +1536,21 @@
     var ry = years.slice(0, 2);
     var opt = '<label class="chk"><input type="checkbox" data-vf="recent"' + (vs.recent ? ' checked' : '') + (ry.length < 2 ? ' disabled' : '') + '> ' + c.esc(c.fmt('dft.suc_recent', [ry[0] || '', ry[1] || ''])) + '</label>' +
       '<label class="chk"><input type="checkbox" data-vf="hist"' + (vs.hist ? ' checked' : '') + '> ' + c.esc(c.fmt('dft.suc_hist', [c.DATA.franchise.first + 1])) + '</label>';
-    var h = '<div class="ft-cardhead"><div><h3>' + c.esc(c.t('dft.suc_heading')) + '</h3><p class="suc-lead">' + c.esc(S.n ? c.fmt('dft.suc_title', [S.gp1, S.n, S.gp100]) : c.t('dft.suc_title_none')) + '</p><p class="sub">' + c.esc(c.t('dft.suc_sub')) + '</p></div></div>';
-    h += '<div class="ft-filters" role="group" aria-label="' + c.esc(c.t('dft.suc_filters')) + '">' + fPos + fYear + fRound + '</div><div class="ft-filters opts">' + opt + '</div>';
-    if (!picks.length) return h + '<p class="muted">' + c.esc(c.t('dft.suc_empty')) + '</p>';
-    // tableau « Réussite » mis en forme (colonnes de largeur fixe, en-têtes groupés, nombre puis proportion et barre alignées,
-    // meilleure proportion de chaque groupe soulignée comme dans les autres tableaux (.best), ligne Total sur fond en creux)
-    var TH = function (k, cls, extra) { return '<th class="' + (cls || '') + '"' + (extra || ' scope="col"') + '><abbr title="' + c.esc(c.t(k)) + '">' + c.esc(c.t(k, true)) + '</abbr></th>'; };
-    var rowsR = [];
-    for (var r = 1; r <= ROUNDS; r++) { if (f.round && r !== +f.round) continue; rowsR.push({ r: r, S: DR.boardSummary(picks, Object.assign({}, f, { round: r })) }); }
-    var bestOf = function (k) { var m = -1; rowsR.forEach(function (x) { if (x.S.n) m = Math.max(m, x.S[k] / x.S.n); }); return rowsR.length > 1 && m > 0 ? m : null; };
-    var b1 = bestOf('gp1'), b100 = bestOf('gp100');
-    var cell = function (k, n, best) { var pc = n ? 100 * k / n : null, isB = best != null && n && k / n === best;
-      return '<td class="k">' + (n ? k : '<span class="muted">—</span>') + '</td><td class="pct' + (pc == null ? ' nil' : '') + '"><span class="pw"><span class="v' + (isB ? ' best' : '') + '">' + (pc == null ? '—' : nf(pc, 0, c.lang) + ' %') + '</span><span class="ft-pbar" aria-hidden="true"><span style="width:' + (pc || 0).toFixed(1) + '%"></span></span></span></td>'; };
-    h += '<div class="ft-scroll suc-wrap" style="max-height:none"><table class="ft-stats suc2" data-brd="success"><colgroup><col class="c-r"><col class="c-n"><col class="c-k"><col class="c-p"><col class="c-k"><col class="c-p"></colgroup><thead>' +
-      '<tr class="grp"><th rowspan="2" scope="col">' + c.esc(c.t('dft.suc_by_round')) + '</th>' + TH('dft.suc_drafted', 'n', ' rowspan="2" scope="col"') + TH('dft.suc_gp1', 'g', ' colspan="2" scope="colgroup"') + TH('dft.suc_gp100', 'g', ' colspan="2" scope="colgroup"') + '</tr><tr>' +
-      TH('dft.suc_n', 'k g0') + TH('dft.suc_pct', 'pct') + TH('dft.suc_n', 'k g0') + TH('dft.suc_pct', 'pct') + '</tr></thead><tbody>';
-    rowsR.forEach(function (x) { h += '<tr data-round="' + x.r + '"><td>' + c.esc(c.fmt('dft.round_n', [x.r])) + '</td><td class="n">' + x.S.n + '</td>' + cell(x.S.gp1, x.S.n, b1) + cell(x.S.gp100, x.S.n, b100) + '</tr>'; });
-    return h + '</tbody><tfoot><tr><td>' + c.esc(c.t('dft.brd_total')) + '</td><td class="n">' + S.n + '</td>' + cell(S.gp1, S.n, null) + cell(S.gp100, S.n, null) + '</tr></tfoot></table></div>';
+    return '<header><h2 id="drafted-h" tabindex="-1">' + c.esc(c.t('dft.flt_heading')) + '</h2><p class="sub">' + c.esc(c.t('dft.flt_sub')) + '</p>' +
+      '<div class="ft-filters" role="group" aria-label="' + c.esc(c.t('dft.suc_filters')) + '">' + fPos + fYear + fRound + '</div><div class="ft-filters opts">' + opt + '</div></header>';
+  }
+  function draftedCards(c, X) {
+    var SP = sucPicks(c, X), P = SP.picks, f = sucFilter(c.vs, c.DATA), years = [];
+    P.forEach(function (p) { if (years.indexOf(p.year) < 0) years.push(p.year); }); years.sort(function (a, b) { return b - a; });
+    var h = draftedHead(c, years), n = DR.boardRows(P, f).length;
+    FIT.value = null;
+    if (!P.length) return h + '<p class="muted">' + c.esc(c.t('dft.suc_empty')) + '</p>';
+    if (!n) return h + '<div class="ft-empty" role="status" data-state="empty">' + IC.clock + '<p class="lead">' + c.esc(c.t('dft.suc_title_none')) + '</p><button type="button" class="btn" data-vact="fclear">' + c.esc(c.t('dft.flt_clear')) + '</button></div>';
+    if (SP.missing) return h + '<section class="card wide" data-state="error"><div class="ft-msg" data-kind="err" role="alert">' + IC_ERR + '<span><b>' + c.esc(c.t('dft.val_err_lead')) + '</b> ' + c.esc(c.t('dft.val_err_body')) + '</span><button type="button" class="btn" data-sb="pull">' + c.esc(c.t('card.retry')) + '</button></div></section>' + honorsCard(c, P, f, years);
+    var V = DR.valueSeries(P, f), rates = (c.DATA.draft && c.DATA.draft.rates) || [];
+    V.K = SP.K; V.exp1 = DR.expectedValue(rates, 1, SP.K); V.v1 = DR.valueOf(c.DATA.draft && c.DATA.draft.values)(1);
+    FIT.value = function (w) { return valueInner(w); };
+    return h + valueCard(c, V, years) + careerCard(c, P, f, years) + honorsCard(c, P, f, years);
   }
   function boardView(c) {
     var X = derived(c.DATA), yv = yearValues(X), ys = Object.keys(yv).map(Number), best = ys.filter(function (y) { return y < X.next && yv[y].u; }).sort(function (a, b) { return yv[b].u - yv[a].u; })[0];
@@ -1317,7 +1560,7 @@
       '<div class="ft-chart bars" data-chart="bars">' + barsSVG(c, X, yv) + '</div></section>';
     FIT.bars = function (w) { return barsSVG(c, X, yv, w); }; FIT.curve = function (w) { return curveFit(c, X, w); };
     if (typeof document !== 'undefined') fitLater(0);   // le moteur pose le HTML juste après : largeur réelle au tour suivant
-    h += '<section class="card wide" id="success">' + successHTML(c, X) + '</section>';
+    h += '<section class="dft-drafted" aria-labelledby="drafted-h">' + draftedCards(c, X);
     // tableau des choix : mêmes filtres et options que la carte Réussite (Gabriel, 2026-11-23)
     var rows = DR.boardRows(X.A.board.picks, sucFilter(c.vs, c.DATA)).slice().sort(function (a, b) { return b.year - a.year || a.pick - b.pick; }), val = DR.valueOf(c.DATA.draft && c.DATA.draft.values);
     var bestP = 0; rows.forEach(function (p) { if (p.pos !== 'G') bestP = Math.max(bestP, p.pts || 0); });
@@ -1342,7 +1585,7 @@
       });
       h += '</tbody><tfoot><tr><td>' + c.esc(c.t('dft.brd_total')) + ' <span class="tc">' + c.esc(c.fmt('start.count', [rows.length])) + '</span></td><td></td><td class="gs"></td><td></td><td></td><td class="ro">' + nf(tot.v, 1, c.lang) + '</td><td class="gs">' + tot.gp + '</td><td class="gs">' + tot.g + '</td><td>' + tot.a + '</td><td>' + (tot.g + tot.a) + '</td><td></td><td class="gs"></td><td></td><td></td><td></td></tr></tfoot></table></div>';
     }
-    h += '</section>';
+    h += '</section></section>';   // fin du tableau des choix, puis de « Tes joueurs repêchés »
     var V = X.A.values, v1 = V[0] ? V[0].value : null, n = (c.DATA.league && c.DATA.league.size) || 32, v32 = V[n - 1], v64 = V[2 * n - 1];
     h += '<section class="card wide"><div class="ft-cardhead"><div><h3>' + c.esc(v32 && v64 && v32.value && v64.value ? c.fmt('dft.brd_curve_title', [nf(v1 / v32.value, 0, c.lang), nf(v1 / v64.value, 0, c.lang)]) : c.t('dft.brd_scale')) + '</h3><p class="sub">' + c.esc(c.t('dft.brd_curve_sub')) + '</p></div>' +
       curveLegend(c, V) + '</div><div class="ft-chart curve" data-chart="curve">' + curveFit(c, X) + '</div>' + scaleEditor(c, X) + '</section>';
@@ -1385,10 +1628,14 @@
     render: boardView,
     act: function (vs, ds, c) {
       if (ds.vact === 'scale') { vs.scale = !vs.scale; return true; }
+      if (ds.vact === 'scope') { vs.scope = ds.v === 'team' ? 'team' : 'career'; return '[data-vact="scope"][data-v="' + vs.scope + '"]'; }   // bascule Carrière / Avec ton équipe (4h)
+      if (ds.vact === 'vdetail') { vs.vdetail = !vs.vdetail; return '[data-vact="vdetail"]'; }
+      if (ds.vact === 'fclear') { vs.pos = vs.syear = vs.round = ''; vs.recent = vs.hist = false; VAL.vy = null; return '#drafted-h'; }
       if (ds.vact === 'scale-reset') { c.put('v', {}); c.put('reset', true); return true; }
       return false;
     },
     set: function (vs, name, v, c, ds) {
+      if (name === 'recent' || name === 'hist' || ['pos', 'syear', 'round'].indexOf(name) >= 0) VAL.vy = null;   // filtres : le curseur du graphique repart de la fin
       if (name === 'recent' || name === 'hist') vs[name] = !!v; else if (['pos', 'syear', 'round'].indexOf(name) >= 0) vs[name] = v;
       else if (name === 'sv') { var e = Object.assign({}, c.row().v || {}), cur = {}; derived(c.DATA).A.values.forEach(function (x) { cur[x.overall] = c.row().reset ? x.standard : x.value; });
         var val = scaleVal(v); if (val != null && val === cur[+ds.r]) delete e[ds.r]; else e[ds.r] = String(v).trim(); c.put('v', e); }

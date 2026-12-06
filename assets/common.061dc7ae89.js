@@ -536,7 +536,10 @@
   var ANALYSIS_VIEWS = ['v_player_season_profile', 'v_team_season'];
   // Records de la ligue (league_records.html, phase 4e.4) : saisons régulières des joueurs actifs de la franchise (fusion avec les records réels)
   var LEAGUE_VIEWS = ['v_skater_season', 'v_skater_season_rates', 'v_goalie_season'];
-  CARD_VIEWS.forEach(function (v) { OPTIONAL.push([v[0], 'select=*' + (v[3] ? '&' + v[3] : '') + '&order=' + v[1], v[2], ['cards'].concat(RECORD_VIEWS.indexOf(v[0]) >= 0 ? ['team_records'] : [], ANALYSIS_VIEWS.indexOf(v[0]) >= 0 ? ['analysis'] : [], LEAGUE_VIEWS.indexOf(v[0]) >= 0 ? ['league_records'] : [])]); });
+  // Repêchage › Analyse (phase 4h, 2026-12-06) : niveaux de la fiche (seule définition) et honneurs
+  var DRAFT_VIEWS = ['v_player_draft_result', 'v_player_awards'];
+  CARD_VIEWS.forEach(function (v) { OPTIONAL.push([v[0], 'select=*' + (v[3] ? '&' + v[3] : '') + '&order=' + v[1], v[2], ['cards'].concat(RECORD_VIEWS.indexOf(v[0]) >= 0 ? ['team_records'] : [], ANALYSIS_VIEWS.indexOf(v[0]) >= 0 ? ['analysis'] : [], LEAGUE_VIEWS.indexOf(v[0]) >= 0 ? ['league_records'] : [], DRAFT_VIEWS.indexOf(v[0]) >= 0 ? ['draft'] : [])]); });
+  OPTIONAL.push(['draft_success_rate', 'select=band,pick_from,pick_to,regular,impact,star&order=band', 0, ['draft']]);   // taux attendus par tranche (clé de la valeur réalisée)
   OPTIONAL.push(['v_player_status', 'select=player_id,status&order=player_id', 1, ['team_records', 'league_records']]);   // 91 : actif ou retraité (seule définition)
   OPTIONAL.push(['v_player_draft_team', 'select=player_id,draft_team_code&order=player_id', 1, ['team_records']]);   // 94 : équipe de repêchage → code actuel
   OPTIONAL.push(['v_season_scope', 'select=scope,ord,first_season,last_season,origin&order=ord', 0, ['team_records', 'league_records', 'results']]);   // 87 : portées (globale, sans franchise_id) ; results : ères du Classement historique (4e.5)
@@ -934,6 +937,12 @@
         nv(p.player_type), nv(p.draft_year), nv(p.draft_round), nv(p.draft_pick), nv(p.draft_team), nv(p.country), nv(s.status_at_acquisition), nv(s.rookie_gp_current), nv(s.rookie_gp_previous), s.acquired_via, s.acquired_on,
         c ? [c.id, c.signed_on, c.event_type, nv(c.contract_type), nv(c.first_season), nv(c.years), c.aav == null ? null : +c.aav, cl[c.id] || [], nv(c.planned_end_on)] : null]; });   // [8] fin prévue, glissement compris (2026-12-02)
   }
+  // honneurs de carrière par joueur (v_player_awards, portée « all » : avant la franchise compris) : [id, coupes, trophées, étoiles, Temple]
+  function draftHonors(rows) {
+    var by = {}, col = function (c) { return c === 'stanley_cup' ? 1 : c === 'all_star_1' || c === 'all_star_2' ? 3 : c === 'hall_of_fame' ? 4 : 2; };
+    rows.forEach(function (a) { if (a.scope !== 'all' || !a.times || a.player_id == null) return; var o = by[a.player_id] = by[a.player_id] || [a.player_id, 0, 0, 0, 0]; o[col(a.award_code)] += +a.times; });
+    return Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return a[0] - b[0]; });
+  }
   function draftData(R) {
     var f = franchise(R), tc = teamCode(R), trById = {}; R.trade.forEach(function (t) { trById[t.id] = t; });
     var mine = R.team.filter(function (t) { return t.code === f.abbreviation; }).sort(function (a, b) { return (a.owner_franchise_id == null ? 1 : 0) - (b.owner_franchise_id == null ? 1 : 0); })[0];
@@ -953,6 +962,12 @@
         .map(function (x) { var o = osById[x.offer_sheet_id]; return [o.signed_on, o.event_type, x.pick_year, x.pick_round, x.team_code, o.id]; }),
       values: sortBy(R.draft_pick_value || [], function (v) { return [v.overall_pick]; }).map(function (v) { return [v.overall_pick, v.value == null ? null : +v.value]; }),
       po: po,
+      // phase 4h : taux attendus [rang de, rang à, rég., impact, vedette] ; niveaux de v_player_draft_result [id, rég., impact, vedette (carrière),
+      // les mêmes avec l'équipe, PJ de carrière] (null si la vue n'est pas lue : état d'erreur) ; honneurs [id, coupes, trophées, étoiles, Temple]
+      rates: sortBy(R.draft_success_rate || [], function (b) { return [b.band]; }).map(function (b) { return [b.pick_from, b.pick_to == null ? null : b.pick_to, +b.regular, +b.impact, +b.star]; }),
+      res: R.v_player_draft_result ? sortBy(R.v_player_draft_result, function (d) { return [d.player_id]; })
+        .map(function (d) { var n = function (v) { return v == null ? null : +v; }; return [d.player_id, n(d.final_regular), n(d.final_impact), n(d.final_star), n(d.final_regular_team), n(d.final_impact_team), n(d.final_star_team), n(d.gp_career)]; }) : null,
+      honors: draftHonors(R.v_player_awards || []),
       board: sortBy(R.player.filter(function (p) { return p.draft_team && names[p.draft_team] && p.draft_year != null; }), function (p) { return [p.draft_year, p.draft_round == null ? 99 : p.draft_round, p.draft_pick == null ? 9999 : p.draft_pick, p.id]; })
         .map(function (p) { var g = p.position_group === 'G', a = g ? gk[p.id] || [0, 0, 0, 0, 0, 0] : sk[p.id] || [0, 0, 0, 0];
           return [p.id, p.draft_year, p.draft_round, p.draft_pick, p.position_original || p.position_group, p.first_name || '', p.last_name || ''].concat(g ? [a[0], null, null, null, a[1], a[2], a[3], a[4], r2(a[5])] : [a[0], a[1], a[2], a[3], null, null, null, null, null], [p.position_secondary_original || null, hgp[p.id] || 0]); })

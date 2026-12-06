@@ -1106,6 +1106,59 @@ table.ft-stats:is(.suc2,.pk2) tfoot td{background:var(--panel-2);height:32px}
 table.ft-stats:is(.suc2,.pk2) tfoot td:first-child{background:var(--panel-2)}
 table.ft-stats.suc2 tfoot .ft-pbar>span{background:var(--ink1)}
 
+/* ---------- E2. Analyse (phase 4h, maquette docs/maquettes/4h_valeur.*, approuvée le 2026-12-06) ---------- */
+/* En-tête « Tes joueurs repêchés » : un seul jeu de filtres pour les cartes qui le suivent (valeur, Carrière, Honneurs, tableau des choix) */
+.dft-drafted{display:grid;gap:var(--sp-4);grid-column:1/-1;min-width:0}
+.dft-drafted>header{display:grid;gap:var(--sp-2);padding:0 2px}
+.dft-drafted>header h2{margin:0;font-size:var(--fs-4);line-height:1.3}
+.dft-drafted>header .sub{margin:0;font-size:var(--fs-2);color:var(--muted);max-width:78ch}
+.dft-drafted>header .ft-filters{margin:0}
+.ft-cardhead .flt{margin:2px 0 0;font-size:var(--fs-1);color:var(--muted)}
+.ft-cardhead .flt b{color:var(--fg);font-weight:var(--w-semi)}
+/* Valeur attendue et réalisée : même cadre que les barres et le barème ; réalisée --ink1 plein, attendue --muted pointillé ; écart en teinte d'équipe
+   (au-dessus) ou gris (dessous), jamais rouge / vert ; choix récents en bande hachurée neutre ; le cadre est un curseur (role=slider) */
+.ft-chart.value{min-height:240px;border-radius:var(--r-2);cursor:crosshair}
+.ft-chart.value:focus-visible{outline:2px solid var(--focus);outline-offset:4px;box-shadow:0 0 0 7px var(--focus-halo)}
+.ft-chart .gap-up{fill:var(--c1-soft-2)}
+.ft-chart .gap-dn{fill:color-mix(in srgb,var(--fg) 10%,var(--panel))}
+.ft-chart .young{fill:url(#hatch-n)}
+.ft-chart .young-l{stroke:var(--line-strong);stroke-dasharray:2 3}
+.ft-chart .cur{stroke:var(--fg);stroke-width:1;stroke-dasharray:3 3}
+.ft-chart .dot-exp{fill:var(--panel);stroke:var(--muted);stroke-width:2}
+.ft-chart .endv{font-size:11px;fill:var(--fg);font-weight:600}   /* hors échelle : texte SVG à 11 px (2026-12-02) */
+.ft-chart .endv.exp{fill:var(--muted);font-weight:400}
+.ft-tip{position:absolute;z-index:5;min-width:208px;padding:var(--sp-2) var(--sp-3);background:var(--panel);color:var(--fg);border:1px solid var(--line-strong);border-radius:var(--r-2);box-shadow:var(--sh-2);font-size:var(--fs-1);line-height:1.35;pointer-events:none}
+.ft-tip .h{display:flex;justify-content:space-between;gap:var(--sp-3);margin:0 0 4px;font-size:var(--fs-2);font-weight:var(--w-bold)}
+.ft-tip .h span{font-size:var(--fs-1);font-weight:var(--w-reg);color:var(--muted)}
+.ft-tip dl{display:grid;grid-template-columns:auto auto;gap:1px var(--sp-4);margin:0}
+.ft-tip dt{color:var(--muted)}.ft-tip dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.ft-tip dd.sum{font-weight:var(--w-bold)}
+.ft-tip dt.sep,.ft-tip dd.sep{border-top:1px solid var(--line);padding-top:2px;margin-top:2px}
+.ft-tip .yg{display:flex;gap:5px;align-items:center;margin:5px 0 0;color:var(--muted)}
+.ft-tip .yg svg{width:12px;height:12px;flex:none}
+.val-foot{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);align-items:center;margin:var(--sp-2) 0 0}
+.val-foot .ft-keys{margin:0}
+table.ft-stats.val-yr{width:auto;table-layout:fixed}
+table.ft-stats.val-yr col.c-y{width:132px}table.ft-stats.val-yr col.c-n{width:96px}table.ft-stats.val-yr col.c-v{width:104px}
+table.ft-stats.val-yr td .yt{margin-left:6px;font-size:var(--fs-1);color:var(--muted)}
+table.ft-stats.val-yr tfoot td{background:var(--panel-2)}
+/* Carrière et Honneurs : composant .suc2 élargi ; sous 1180 px de carte, la barre se masque et le % reste (aucun défilement à 900 px) */
+.card.suc-card{container-type:inline-size}
+table.ft-stats.suc2.wide{width:100%}
+table.ft-stats.suc2.wide col.c-r{width:96px}table.ft-stats.suc2.wide col.c-n{width:84px}table.ft-stats.suc2.wide col.c-k{width:60px}table.ft-stats.suc2.wide col.c-p{width:auto}
+table.ft-stats.suc2.wide col.c-t{width:56px}
+table.ft-stats.suc2 :is(th.gL,td.kL){border-left:2px solid var(--line-strong)}   /* sépare les matchs joués des niveaux atteints */
+table.ft-stats.suc2 td.t{font-size:var(--fs-1);color:var(--muted)}
+.ft-scroll.suc-wrap.wide{width:auto}
+@container (max-width:1180px){
+  table.ft-stats.suc2.wide .ft-pbar{display:none}
+  table.ft-stats.suc2.wide td.pct .pw{grid-template-columns:44px;justify-content:end}
+  table.ft-stats.suc2.wide th.pct{text-align:right}
+  table.ft-stats.suc2.wide col.c-p{width:64px}
+  table.ft-stats.suc2.wide{width:auto}}
+.ft-cardhead .seg.page button{min-height:28px}
+.ft-stats .fz{visibility:hidden}   /* demi-joueurs : virgule fantôme, « 12 » aligné sous « 12,5 » */
+
 /* ---------- F. Analyse › Tes choix et la carrière : mêmes principes ---------- */
 table.ft-stats.pk2{table-layout:fixed;width:max-content;min-width:100%}
 table.ft-stats.pk2 col.c-pl{width:184px}table.ft-stats.pk2 col.c-pos{width:68px}table.ft-stats.pk2 col.c-y{width:66px}table.ft-stats.pk2 col.c-r{width:62px}
