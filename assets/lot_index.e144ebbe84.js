@@ -1345,9 +1345,10 @@
   var LINKS = root.FT_INDEX || {}, lang = g('ft_lang') === 'en' ? 'en' : 'fr';
   function L(k, short) { var e = (root.FT_LABELS || {})[k]; if (!e) return k; var v = e[lang] || e.fr || e.en; return v ? (short && v[1] ? v[1] : v[0]) : k; }
   function theme() { var t = g('ft_theme'); return t === 'dark' || t === 'light' ? t : (root.matchMedia && root.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'); }
+  // écusson sur la couleur de l'équipe : _light sur pastille blanche dans les deux thèmes (FTLOGO.url) ; image absente → disque aux couleurs (FTLOGO.err)
   function crest() {
-    var tm = String(g('ft_team') || '').toUpperCase().replace(/[^A-Z]/g, ''); if (tm === 'VEG') tm = 'VGK'; if (!tm) return '<span class="crest"></span>';
-    return '<span class="crest logo"><img src="https://assets.nhle.com/logos/nhl/svg/' + tm + '_light.svg" alt="" onerror="this.parentNode.className=\'crest\';this.remove()"></span>';
+    var u = root.FTLOGO.url(g('ft_team')); if (!u) return '<span class="crest"></span>';
+    return '<span class="crest logo"><img src="' + esc(u) + '" alt="" onerror="FTLOGO.err(this)"></span>';
   }
   function colors() {   // couleurs de l'équipe ; texte de l'en-tête = même règle que live_mount.js (onColor)
     try {

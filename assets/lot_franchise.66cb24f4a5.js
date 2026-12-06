@@ -173,6 +173,7 @@
 (function (root) {
   var TC = root.FTTC || (typeof require !== 'undefined' ? require('../connect/team_combo.js') : null);
   var FTP = root.FTP || (typeof require !== 'undefined' ? require('../connect/sync_panel.js') : null);
+  var LOGO = root.FTLOGO || (typeof require !== 'undefined' ? require('../connect/ft_logo.js') : null);
   var SVG = function (d, c) { return '<svg class="ic' + (c ? ' ' + c : '') + '" viewBox="0 0 16 16" aria-hidden="true" focusable="false">' + d + '</svg>'; };
   var ICON_ADD = SVG('<path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
       ICON_DL = SVG('<path d="M8 2.5v7.5M4.5 6.8 8 10.2l3.5-3.4M3 13.2h10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>'),
@@ -485,7 +486,12 @@
       var sv = state.saved, src = DATA.franchises || (DATA.hasFranchise && DATA.franchise ? [DATA.franchise] : sv && sv.has && sv.franchise ? [sv.franchise] : []);   // mode création : la franchise mise de côté reste listée (rappel + Annuler)
       return src.map(function (f) { var tm = (DATA.teams || []).filter(function (x) { return x.code === f.code; })[0]; return { id: f.id, name: f.name, code: f.code, colors: f.colors || null, first: f.first, current: f.current || f.first, logo: tm && tm.logo }; });
     }
-    function fraCrest(f) { var c = String(f.code || '').toUpperCase().replace(/[^A-Z]/g, ''); if (c === 'VEG') c = 'VGK'; return f.logo ? '<span class="crest logo"><img src="' + esc(f.logo) + '" alt=""></span>' : '<span class="crest logo"><img src="https://assets.nhle.com/logos/nhl/svg/' + esc(c) + '_light.svg" alt="" onerror="this.parentNode.className=\'crest\';this.remove()"></span>'; }
+    // écusson sur la couleur de l'équipe : logo personnalisé tel quel ; sinon _light sur pastille blanche (FTLOGO.url), image absente → disque (FTLOGO.err)
+    function fraCrest(f) {
+      if (f.logo) return '<span class="crest logo"><img src="' + esc(f.logo) + '" alt=""></span>';
+      var u = LOGO.url(f.code); if (!u) return '<span class="crest"></span>';
+      return '<span class="crest logo"><img src="' + esc(u) + '" alt="" onerror="FTLOGO.err(this)"></span>';
+    }
     function fraSeasons(f) { return f.first === f.current ? fmt('setup.active_season1', [sl(f.first)]) : fmt('setup.active_seasons', [sl(f.first), sl(f.current)]); }
     function fraVars(f) { return f.colors && f.colors[0] ? '--o1:' + esc(f.colors[0]) + ';--o2:' + esc(f.colors[1] || f.colors[0]) : ''; }
     function activeHTML(fs, activeId) {
