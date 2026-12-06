@@ -864,22 +864,18 @@
     });
   }
 
-  // ---- Analyse : réussite des joueurs repêchés (Gabriel, 2026-11-23) ----
-  // Parmi les choix de l'équipe (boardPicks), nombre et proportion de joueurs avec au moins 1 match et au moins 100 matchs de
-  // saison régulière AVEC L'ÉQUIPE (gp de boardPicks : même source que la colonne MJ de l'Analyse). Filtres facultatifs :
-  // pos = groupe F / D / G ou poste exact (C, LW, RW, LD, RD, G) ; year ; round. Proportion en % (0 à 100, non arrondie),
-  // null quand aucun joueur ne correspond au filtre (jamais 0). Un MJ vide compte comme 0 match.
+  // ---- Analyse : filtres communs (Gabriel, 2026-11-23) ----
+  // Lignes retenues parmi les choix de l'équipe (boardPicks ou successPicks), pour les tableaux et le tableau des choix de l'Analyse.
+  // pos = groupe F / D / G ou poste exact (C, LW, RW, LD, RD, G) ; year ; round (reçus en texte ou en nombre).
+  // recent = false retire les deux années de repêchage les plus récentes de la liste (joueurs pas encore eu le temps de jouer) ;
+  // since = première année de repêchage retenue : seulement les joueurs repêchés en mode franchise (Gabriel, 2026-11-23, option 1 :
+  // le nombre de joueurs repêchés baisse aussi).
   var GROUP = { C: 'F', LW: 'F', RW: 'F', F: 'F', LD: 'D', RD: 'D', D: 'D', G: 'G' };
-  // Options (Gabriel, 2026-11-23) : recent = false retire les deux années de repêchage les plus récentes de la liste (joueurs
-  // pas encore eu le temps de jouer) ; since = première année de repêchage retenue : seulement les joueurs repêchés en mode franchise
-  // (Gabriel, 2026-11-23, option 1 : le nombre de joueurs repêchés baisse aussi ; remplace l'ancienne option hist sur les MJ).
-  // Lignes retenues par les filtres et les options (aussi pour le tableau des choix de l'Analyse)
-  function boardRows(picks, f) { return boardFilter(picks, f).rows; }
-  function boardFilter(picks, f) {
+  function boardRows(picks, f) {
     f = f || {};
     var ys = []; (picks || []).forEach(function (p) { if (ys.indexOf(p.year) < 0) ys.push(p.year); }); ys.sort(function (a, b) { return b - a; });
     var recent = f.recent === false ? ys.slice(0, 2) : [];
-    var rows = (picks || []).filter(function (p) {
+    return (picks || []).filter(function (p) {
       if (recent.indexOf(p.year) >= 0) return false;
       if (f.since != null && p.year < f.since) return false;
       if (f.year != null && f.year !== '' && p.year !== +f.year) return false;
@@ -887,15 +883,6 @@
       if (f.pos) { if (f.pos === 'F' || f.pos === 'D' || f.pos === 'G') { if (GROUP[p.pos] !== f.pos) return false; } else if (p.pos !== f.pos) return false; }
       return true;
     });
-    return { rows: rows, recent: recent };
-  }
-  function boardSummary(picks, f) {
-    f = f || {};
-    var B = boardFilter(picks, f), rows = B.rows, recent = B.recent;
-    var n = rows.length, gp1 = 0, gp100 = 0;
-    rows.forEach(function (p) { var g = p.gp || 0; if (g >= 1) gp1++; if (g >= 100) gp100++; });
-    var pct = function (k) { return n ? 100 * k / n : null; };
-    return { n: n, gp1: gp1, gp1_pct: pct(gp1), gp100: gp100, gp100_pct: pct(gp100), years_out: recent };
   }
 
   // ---- Analyse : valeur réalisée et indicateurs de succès (phase 4h, Gabriel, 2026-12-06 ; gabarit docs/maquettes/4h_repechage_valeur_gabarit.md) ----
@@ -952,7 +939,7 @@
   // Valeur attendue et réalisée par année de repêchage (choix avec rang), cumulées dans l'ordre des années.
   function valueSeries(picks, f) {
     var by = {}, norank = 0;
-    boardFilter(picks, f).rows.forEach(function (p) {
+    boardRows(picks, f).forEach(function (p) {
       if (p.exp == null) { norank++; return; }
       var o = by[p.year] = by[p.year] || { year: p.year, n: 0, exp: 0, real: 0, young: !!p.young }; o.n++; o.exp += p.exp; o.real += p.real;
     });
@@ -964,7 +951,7 @@
   // Carrière (scope 'career') ou avec l'équipe ('team') : joueurs avec ≥ 1 et ≥ 100 PJ, puis niveaux (un niveau à 0,5 = un demi-joueur).
   // % : 0 à 100, null si aucun joueur (jamais 0).
   function careerSummary(picks, f, scope) {
-    var rows = boardFilter(picks, f).rows, S = { n: rows.length, gp1: 0, gp100: 0, regular: 0, impact: 0, star: 0 };
+    var rows = boardRows(picks, f), S = { n: rows.length, gp1: 0, gp100: 0, regular: 0, impact: 0, star: 0 };
     rows.forEach(function (p) { var gp = scope === 'team' ? p.gp || 0 : p.gpc, lv = scope === 'team' ? p.lvT : p.lv;
       if (gp >= 1) S.gp1++; if (gp >= 100) S.gp100++; S.regular += lv[0]; S.impact += lv[1]; S.star += lv[2]; });
     ['gp1', 'gp100', 'regular', 'impact', 'star'].forEach(function (k) { S[k + '_pct'] = S.n ? 100 * S[k] / S.n : null; });
@@ -972,7 +959,7 @@
   }
   // Honneurs (toute la carrière, avant la franchise compris) : joueurs avec ≥ 1 (nombre, %) et total des honneurs.
   function honorsSummary(picks, f) {
-    var rows = boardFilter(picks, f).rows, S = { n: rows.length };
+    var rows = boardRows(picks, f), S = { n: rows.length };
     ['cup', 'trophy', 'allstar', 'hof'].forEach(function (k) { var pl = 0, tot = 0; rows.forEach(function (p) { if (p[k] > 0) { pl++; tot += p[k]; } }); S[k] = pl; S[k + '_total'] = tot; S[k + '_pct'] = S.n ? 100 * pl / S.n : null; });
     return S;
   }
@@ -1050,7 +1037,7 @@
              owned: owned, lost: L.lost, issues: issues, orders: ordersOut, values: values, board: { top3: (D.base && D.base.top3) || {}, picks: boardPicks(D) } };
   }
 
-  var api = { SEASONS: SEASONS, ROUNDS: ROUNDS, draftYears: draftYears, pickValueDefault: pickValueDefault, valueOf: valueOf, seriesWinner: seriesWinner, playoffRanks: playoffRanks, draftOrder: draftOrder, finalOrder: finalOrder, overallOf: overallOf, projectFn: projectFn, pickRank: pickRank, ledger: ledger, boardPicks: boardPicks, boardSummary: boardSummary, boardRows: boardRows, validateInitial: validateInitial, YOUNG: YOUNG, rateOf: rateOf, levelKey: levelKey, nestLevels: nestLevels, realizedValue: realizedValue, keyInversion: keyInversion, expectedValue: expectedValue, successPicks: successPicks, valueSeries: valueSeries, careerSummary: careerSummary, honorsSummary: honorsSummary, pickTimeline: pickTimeline, assemble: assemble };
+  var api = { SEASONS: SEASONS, ROUNDS: ROUNDS, draftYears: draftYears, pickValueDefault: pickValueDefault, valueOf: valueOf, seriesWinner: seriesWinner, playoffRanks: playoffRanks, draftOrder: draftOrder, finalOrder: finalOrder, overallOf: overallOf, projectFn: projectFn, pickRank: pickRank, ledger: ledger, boardPicks: boardPicks, boardRows: boardRows, validateInitial: validateInitial, YOUNG: YOUNG, rateOf: rateOf, levelKey: levelKey, nestLevels: nestLevels, realizedValue: realizedValue, keyInversion: keyInversion, expectedValue: expectedValue, successPicks: successPicks, valueSeries: valueSeries, careerSummary: careerSummary, honorsSummary: honorsSummary, pickTimeline: pickTimeline, assemble: assemble };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTDRAFT = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -1356,13 +1343,12 @@
   }
   if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', function () { fitLater(120); });
   function sucFilter(vs, D) { return { pos: vs.pos || '', year: vs.syear || '', round: vs.round || '', recent: vs.recent ? false : undefined, since: vs.hist && D ? D.franchise.first + 1 : undefined }; }   // since : repêchés en mode franchise
-  function pctCell(c, k, n) { var pc = n ? 100 * k / n : null; return '<td class="pct"><span class="pw"><span class="ft-pbar" aria-hidden="true"><span style="width:' + (pc || 0).toFixed(1) + '%"></span></span><span class="v">' + (pc == null ? '—' : nf(pc, 0, c.lang) + ' %') + '</span></span></td>'; }
   // =====================================================================================
   // Analyse › Tes joueurs repêchés (phase 4h, maquette docs/maquettes/4h_valeur.*, approuvée le 2026-12-06) : un seul jeu de filtres pour la
   // valeur attendue et réalisée, les tableaux Carrière et Honneurs et le tableau des choix. Calculs : DR.successPicks, valueSeries,
   // careerSummary, honorsSummary (niveaux de v_player_draft_result, seule définition ; rien n'est recalculé ici).
   // =====================================================================================
-  var SUCP = { D: null, picks: null };
+  var SUCP = { D: null };
   function sucPicks(c, X) { if (SUCP.D !== c.DATA || SUCP.A !== X.A) SUCP = { D: c.DATA, A: X.A, R: DR.successPicks(c.DATA, X.A.board.picks) }; return SUCP.R; }
   function sgn(x, d, lang) { var p = Math.pow(10, d), r = Math.round(x * p) / p; return (r > 0 ? '+' : r < 0 ? '−' : '') + nf(Math.abs(r), d, lang); }   // signe moins typographique
   // demi-joueurs : « 12,5 » ; un entier d'une colonne qui en contient garde la place de « ,5 » (virgule fantôme .fz)
@@ -1501,7 +1487,7 @@
     document.addEventListener('mouseout', function (e) { var v = onChart(e); if (v && !v.contains(e.relatedTarget) && document.activeElement !== v) valCursor(null); });
   }
 
-  // ---- 2. Carrière et Honneurs : même composant que l'ancienne carte Réussite (.suc2), une ligne par ronde puis Total ----
+  // ---- 2. Carrière et Honneurs : même composant (.suc2), une ligne par ronde puis Total ----
   function byRound(fn, f) { var out = []; for (var r = 1; r <= ROUNDS; r++) { if (f.round && r !== +f.round) continue; out.push({ r: r, S: fn(Object.assign({}, f, { round: r })) }); } return { rows: out, tot: fn(f) }; }
   function pair(c, k, n, best, pad, cls) {
     var pc = n ? 100 * k / n : null, isB = best != null && n && k / n === best;
@@ -1570,7 +1556,7 @@
     FIT.bars = function (w) { return barsSVG(c, X, yv, w); }; FIT.curve = function (w) { return curveFit(c, X, w); };
     if (typeof document !== 'undefined') fitLater(0);   // le moteur pose le HTML juste après : largeur réelle au tour suivant
     h += '<section class="dft-drafted" aria-labelledby="drafted-h">' + draftedCards(c, X);
-    // tableau des choix : mêmes filtres et options que la carte Réussite (Gabriel, 2026-11-23)
+    // tableau des choix : mêmes filtres et options que les cartes de « Tes joueurs repêchés » (Gabriel, 2026-11-23)
     var rows = DR.boardRows(X.A.board.picks, sucFilter(c.vs, c.DATA)).slice().sort(function (a, b) { return b.year - a.year || a.pick - b.pick; }), val = DR.valueOf(c.DATA.draft && c.DATA.draft.values);
     var bestP = 0; rows.forEach(function (p) { if (p.pos !== 'G') bestP = Math.max(bestP, p.pts || 0); });
     var TH = function (k, cls) { return '<th class="' + (cls || '') + '"><abbr title="' + c.esc(c.t(k)) + '">' + c.esc(c.t(k, true)) + '</abbr></th>'; };
