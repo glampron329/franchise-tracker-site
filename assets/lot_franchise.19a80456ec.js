@@ -241,7 +241,16 @@
     }
     // ---- plusieurs franchises par compte (migration 75) : plafond, mode création, export ----
     // plafond du compte : {used, max} ; null = migration 75 absente ou non connecté (ni compteur ni bouton)
-    async function loadQuota(client) { try { var q = await client.rest('POST', 'rpc/ft_franchise_quota', { body: {} }); q = q && q.data; state.quota = q && q.max ? { used: +q.used || 0, max: +q.max } : null; } catch (e) { state.quota = null; } return state.quota; }
+    // les données de la page ne portent que la franchise active : dès que le compte en a plusieurs, la liste est lue ici (tuiles de choix)
+    async function loadQuota(client) {
+      try { var q = await client.rest('POST', 'rpc/ft_franchise_quota', { body: {} }); q = q && q.data; state.quota = q && q.max ? { used: +q.used || 0, max: +q.max } : null; } catch (e) { state.quota = null; }
+      if (needsList()) {
+        DATA.listTried = true;   // une tentative par jeu de données (rechargement compris) : jamais de boucle si la lecture échoue
+        try { var all = await client.select('franchise', 'select=id,name,abbreviation,color_primary,color_secondary,color_tertiary,first_season_start_year,current_season_start_year&order=id'); DATA.franchiseIds = all.map(function (x) { return x.id; }); DATA.franchises = all.map(function (x) { return { id: x.id, name: x.name, code: x.abbreviation, colors: [x.color_primary, x.color_secondary, x.color_tertiary], first: x.first_season_start_year, current: x.current_season_start_year }; }); } catch (e) { /* liste illisible : la tuile de la franchise active reste */ }
+      }
+      return state.quota;
+    }
+    function needsList() { return !!(state.quota && state.quota.used > 1 && !DATA.listTried && (DATA.franchises || []).length !== state.quota.used); }
     function canCreate() { return !!(state.quota && state.quota.used < state.quota.max); }
     // « Nouvelle franchise » : la page passe en mode création ; la franchise active est mise de côté (rien n'est écrit dans la base)
     function openNew() {
@@ -537,7 +546,7 @@
         (hasJob() && st === 'done' ? '<p><a href="#history_fix">' + esc(t('setup.edit_link')) + '</a></p>' : '') + '</section></div></div></main>';
       return h;
     }
-    return { loadQuota: loadQuota, canCreate: canCreate, openNew: openNew, cancelNew: cancelNew, expName: expName, chooseActive: chooseActive, franchiseList: franchiseList, teamChoices: teamChoices, confCounts: confCounts, lotterySize: lotterySize, conferencesOk: conferencesOk, leagueSizeOk: leagueSizeOk, preview: preview, openForm: openForm, setForm: setForm, setFormLogo: setFormLogo, saveForm: saveForm, validateForm: validateForm, removeCustom: removeCustom, setDivision: setDivision, resetDivisions: resetDivisions, defunctFranchises: defunctFranchises, divCounts: divCounts, payload: payload, hasHistory: hasHistory, leagueTeams: leagueTeams, inLeague: inLeague, seasonChoices: seasonChoices, loadLeague: loadLeague, helpHTML: helpHTML, saveGames: saveGames, gamesOk: gamesOk, saveLang: saveLang, sync: sync, state: state, view: view, t: t, fmt: fmt, setField: setField, poll: poll, start: start, resume: resume, doPull: doPull, doLogin: doLogin, doLogout: doLogout, active: active, counts: counts };
+    return { loadQuota: loadQuota, needsList: needsList, canCreate: canCreate, openNew: openNew, cancelNew: cancelNew, expName: expName, chooseActive: chooseActive, franchiseList: franchiseList, teamChoices: teamChoices, confCounts: confCounts, lotterySize: lotterySize, conferencesOk: conferencesOk, leagueSizeOk: leagueSizeOk, preview: preview, openForm: openForm, setForm: setForm, setFormLogo: setFormLogo, saveForm: saveForm, validateForm: validateForm, removeCustom: removeCustom, setDivision: setDivision, resetDivisions: resetDivisions, defunctFranchises: defunctFranchises, divCounts: divCounts, payload: payload, hasHistory: hasHistory, leagueTeams: leagueTeams, inLeague: inLeague, seasonChoices: seasonChoices, loadLeague: loadLeague, helpHTML: helpHTML, saveGames: saveGames, gamesOk: gamesOk, saveLang: saveLang, sync: sync, state: state, view: view, t: t, fmt: fmt, setField: setField, poll: poll, start: start, resume: resume, doPull: doPull, doLogin: doLogin, doLogout: doLogout, active: active, counts: counts };
   }
 
   var api = { makeSetupApp: makeSetupApp, esc: esc };
@@ -554,7 +563,7 @@
       if (el.dataset && el.dataset.cf) { var cf = el.dataset.cf, text = el.tagName === 'INPUT' && el.type !== 'checkbox' && el.type !== 'radio' && el.type !== 'color'; a.setForm(cf, el.type === 'checkbox' ? el.checked : el.value); if (!text) host.draw(); return; }   // champs de texte : pas de redessin (il ferait perdre le curseur)
       if (el.dataset && el.dataset.div) { a.setDivision(el.dataset.div, el.value); host.draw(); return; }
       if (el.id === 'cust-logo') { readLogo(el.files && el.files[0], a); return; }
-      if (el.name === 'ft-active') { var fid = +el.value; if (a.chooseActive(host.client, fid)) host.reload().then(function () { var r = document.getElementById('fra-' + fid); if (r) r.focus(); }); return; }
+      if (el.name === 'ft-active') { var fid = +el.value; if (a.chooseActive(host.client, fid)) { focusAfter = 'fra-' + fid; host.reload().then(focusPending); } return; }   // les tuiles reviennent avec la liste relue : le focus suit (focusPending)
       if (el.id === 'setup-team') { var tl = a.teamChoices(), code = TC.resolve(el.value, tl); a.setField('team', code === null ? (a.state.team || '') : code); host.draw(); } else if (el.id === 'setup-first') { a.setField('first', el.value); host.draw(); }   // l'année change les équipes proposées : on redessine
       else if (el.id === 'setup-games') { a.setField('games', el.value); a.saveGames(host.client).then(function () { redraw(); }); }
       else if (el.id === 'setup-lang') { a.setField('lang', el.value); host.draw(); a.saveLang(host.client).then(function () { redraw(); }); }
@@ -594,7 +603,10 @@
     function redraw() { var sel = focusSel(), el = document.activeElement, pos = el && typeof el.selectionStart === 'number' ? [el.selectionStart, el.selectionEnd] : null; host.draw(sel); var n = sel && rootEl.querySelector(sel); if (n && pos && n.setSelectionRange) try { n.setSelectionRange(pos[0], pos[1]); } catch (x) { /* champ sans sélection */ } }
     // quota de franchises (migration 75) : lu dès que la page a ses données, quel que soit le chemin de connexion (session existante, formulaire, rechargement)
     var quotaBusy = false;
-    function ensureQuota() { var a = host.app(); if (!a || quotaBusy || a.state.quota || !host.client.signedIn()) return; quotaBusy = true; a.loadQuota(host.client).then(function () { quotaBusy = false; if (host.app() && host.app().state.quota) redraw(); }, function () { quotaBusy = false; }); }
+    // l'état (quota) survit au rechargement (live_mount), pas la liste : après un changement de franchise, elle est relue
+    function ensureQuota() { var a = host.app(); if (!a || quotaBusy || (a.state.quota && !a.needsList()) || !host.client.signedIn()) return; quotaBusy = true; a.loadQuota(host.client).then(function () { quotaBusy = false; if (host.app() && host.app().state.quota) { redraw(); focusPending(); } }, function () { quotaBusy = false; }); }
+    var focusAfter = null;
+    function focusPending() { var r = focusAfter && document.getElementById(focusAfter); if (r) { r.focus(); focusAfter = null; } }
     setInterval(function () { var a = host.app(); ensureQuota(); if (a && host.client.signedIn() && !a.sync.busy && (a.active() || !a.state.job)) a.poll(host.client).then(function () { redraw(); }); }, 5000);
     host.start();
     setTimeout(function () { var a = host.app(); if (a && host.client.signedIn()) a.poll(host.client).then(function () { redraw(); }); }, 2500);
