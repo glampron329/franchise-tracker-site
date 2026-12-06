@@ -18,7 +18,7 @@
   --line-strong:#c5cbd6; /* séparateurs appuyés : total, colonne figée */
   --field-line:#8a93a4;  /* contour d'un champ ou d'une case : 3:1 et plus contre --panel (WCAG 1.4.11) */
   --hatch:color-mix(in srgb,var(--fg) 7%,transparent);   /* hachures d'une case qui ne s'applique pas */
-  --logo-bg:#fff;        /* pastille derrière les logos LNH (versions « _light ») */
+  --logo-bg:#fff;        /* pastille derrière les logos LNH (versions « _light ») ; en sombre, les logos du panneau (_dark, .tl.logo.dk) n'en ont pas */
   --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   --fs-1:12px;--fs-2:13px;--fs-3:15px;--fs-4:19px;--fs-5:28px;--lh:1.45;
   --w-reg:400;--w-semi:600;--w-bold:700;
@@ -731,6 +731,7 @@ a.ft-hl:hover .nm{text-decoration:underline;text-underline-offset:3px}
 .ft-team{display:inline-flex;align-items:center;gap:6px;min-width:0;font-weight:var(--w-semi);white-space:nowrap}
 .ft-team .tl{width:22px;height:22px;flex:none;border-radius:50%;background:var(--o1,var(--muted));box-shadow:inset 0 0 0 3px var(--o2,var(--line)),0 0 0 1.5px var(--field-line)}   /* repli : anneau --field-line, 3:1 et plus contre le panneau en clair et en sombre (variante A, Gabriel 2026-12-06) */
 .ft-team .tl.logo{background:var(--logo-bg);padding:2px;box-shadow:0 0 0 1px var(--line)}.ft-team .tl img{width:100%;height:100%;object-fit:contain;display:block}
+.ft-team .tl.logo.dk{background:none;padding:0;box-shadow:none}   /* thème sombre : logo LNH {CODE}_dark.svg sans pastille, posé sur le panneau (option C, Gabriel 2026-12-06 ; classe posée par connect/ft_logo.js) */
 .ft-team .code{font-size:var(--fs-1);color:var(--muted);font-weight:var(--w-reg)}
 /* Tableau de statistiques (consultation) : lignes de 30 px, chiffres tabulaires à droite, en-tête et 1re colonne collants, meilleure valeur sur fond --best-bg */
 .ft-scroll{position:relative;overflow:auto;max-height:420px;border:1px solid var(--line);border-radius:var(--r-2)}

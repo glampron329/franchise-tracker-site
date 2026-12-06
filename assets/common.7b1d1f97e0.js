@@ -1892,29 +1892,78 @@
 ;/* Logo d'une équipe : SEULE définition (2026-12-02, maquette v3 approuvée par Gabriel ; docs/CONVENTIONS.md, Interface > Logos).
    Équipe personnalisée → team.logo (image base 64) ; sinon logo LNH assets.nhle.com/logos/nhl/svg/{CODE}_light.svg (VEG → VGK) ;
    si l'image ne charge pas → disque aux deux couleurs de l'équipe (--o1, --o2).
+   Exception (2026-12-06, option C de la maquette docs/maquettes/pastille_sombre.html, choix de Gabriel) : en thème SOMBRE, un logo LNH
+   posé sur le panneau prend {CODE}_dark.svg SANS pastille (classe « dk » sur .tl) ; repli : _dark → _light sur la pastille blanche → disque.
+   Posés sur les couleurs de l'équipe, l'en-tête (.crest.logo, FTLOGO.url) et le bandeau du champion (option onTeam) gardent _light sur
+   pastille blanche dans les deux thèmes. Logo personnalisé : toujours sur pastille blanche.
+   Thème affiché : data-theme="dark|light" sur <html>, sinon prefers-color-scheme. Au changement (bouton, ou réglage de l'ordinateur sans
+   choix), les images déjà affichées changent de variante sans recharger la page (observateur sur data-theme + matchMedia, une fois ici) ;
+   un rendu suivant (innerHTML) choisit directement la bonne variante. Une variante _dark absente (404) est retenue pour la page : le même
+   code ne la redemande plus.
    Lu par season/grid_engine.js (logoURL, logoHTML), season/screens_cfg.js, season/draft_views.js (teamLogoChip),
-   connect/live_mount.js (crestHTML), analysis/history_ui.js (teamChip), events/events_ui.js (teamLogo, onglet Transactions) et cards/cards_ui.js (draftLine, ligne repêchage de la fiche). Chargé sur toutes les pages (connect/page_builder.py:COMMON).
-   API : FTLOGO.code(c), FTLOGO.url(c, custom), FTLOGO.img(c, custom), FTLOGO.chip(c, { c1, c2, title, custom, esc, noCode, noImg, cls }), FTLOGO.src(code).
+   connect/live_mount.js (crestHTML), analysis/history_ui.js (teamChip), events/events_ui.js (teamLogo, onglet Transactions), cards/cards_ui.js (draftLine,
+   ligne repêchage de la fiche) et records/ (league_ui.js, standings_hist.js). Chargé sur toutes les pages (connect/page_builder.py:COMMON).
+   API : FTLOGO.code(c), FTLOGO.url(c, custom) (toujours _light : en-tête), FTLOGO.img(c, custom, onTeam),
+   FTLOGO.chip(c, { c1, c2, title, custom, esc, noCode, noImg, cls, onTeam }), FTLOGO.src(code, variant), FTLOGO.dark(), FTLOGO.err(img), FTLOGO.retheme().
    cls : classe ajoutée à la pastille (.ft-team) pour la taille propre à un écran (grilles : « tlogo », season/grid_engine.js logoHTML).
+   onTeam : logo posé sur les couleurs de l'équipe (bandeau du champion) : _light sur pastille blanche dans les deux thèmes.
    noImg (phase 4e.5) : disque aux couleurs sans demander d'image (code d'époque du classement réel : QUE, MNS… n'ont pas de logo du réseau de la LNH).
    Aucun texte visible : le code d'équipe (3 lettres) est une valeur stockée ; le nom complet est en infobulle (title) fourni par l'appelant. */
 (function (root) {
   'use strict';
   var CUSTOM_RE = /^data:image\/(png|jpeg|webp|svg\+xml);base64,/;
-  var FALLBACK = "this.parentNode.classList.remove('logo');this.remove()";   // repli : la pastille redevient le disque aux couleurs
+  var NODARK = {};   // codes dont la variante _dark n'a pas chargé dans cette page : _light directement
   function esc0(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   function code(c) { c = String(c || '').toUpperCase().replace(/[^A-Z]/g, ''); return c === 'VEG' ? 'VGK' : c; }
-  // source de l'image (api.src : adresse du réseau de la LNH)
-  function url(c, custom) { if (custom && CUSTOM_RE.test(custom)) return custom; var k = code(c); return k ? api.src(k) : ''; }
-  function img(c, custom) { var u = url(c, custom); return u ? '<img src="' + esc0(u) + '" alt="" loading="lazy" decoding="async" onerror="' + FALLBACK + '">' : ''; }
+  function src(k, v) { return 'https://assets.nhle.com/logos/nhl/svg/' + k + (v === 'dark' ? '_dark' : '_light') + '.svg'; }
+  // thème affiché : data-theme l'emporte ; sans choix, réglage de l'ordinateur ; hors navigateur (tests Node) : clair
+  function dark() {
+    try {
+      var d = root.document, a = d && d.documentElement && d.documentElement.getAttribute('data-theme');
+      if (a === 'dark') return true; if (a === 'light') return false;
+      return typeof root.matchMedia === 'function' && root.matchMedia('(prefers-color-scheme: dark)').matches;
+    } catch (e) { return false; }
+  }
+  function variant(k) { return dark() && !NODARK[k] ? 'dark' : 'light'; }
+  // source pour l'en-tête et les appelants qui veulent une adresse : toujours _light (pastille blanche)
+  function url(c, custom) { if (custom && CUSTOM_RE.test(custom)) return custom; var k = code(c); return k ? src(k) : ''; }
+  // image : logo LNH sur le panneau → data-ft-logo (code) et data-v (variante), lus par err et retheme ; personnalisé ou onTeam : adresse fixe
+  function img(c, custom, onTeam) {
+    var u = url(c, custom); if (!u) return '';
+    var k = code(c), live = !(custom && CUSTOM_RE.test(custom)) && !onTeam, v = live ? variant(k) : '';
+    return '<img src="' + esc0(live ? src(k, v) : u) + '" alt="" loading="lazy" decoding="async"' + (live ? ' data-ft-logo="' + k + '" data-v="' + v + '"' : '') + ' onerror="FTLOGO.err(this)">';
+  }
+  // repli : _dark → _light sur la pastille blanche ; sinon (ou image fixe) → disque aux couleurs
+  function err(im) {
+    var p = im.parentNode, k = im.getAttribute('data-ft-logo');
+    if (k && im.getAttribute('data-v') === 'dark') { NODARK[k] = 1; im.setAttribute('data-v', 'light'); if (p) p.classList.remove('dk'); im.src = src(k, 'light'); return; }
+    if (p) { p.classList.remove('logo'); p.classList.remove('dk'); }
+    im.remove();
+  }
+  // changement de thème : chaque logo LNH affiché sur le panneau prend la variante du thème
+  function retheme() {
+    var d = root.document; if (!d || !d.querySelectorAll) return;
+    Array.prototype.forEach.call(d.querySelectorAll('img[data-ft-logo]'), function (im) {
+      var k = im.getAttribute('data-ft-logo'), v = variant(k); if (im.getAttribute('data-v') === v) return;
+      im.setAttribute('data-v', v); if (im.parentNode) im.parentNode.classList.toggle('dk', v === 'dark'); im.src = src(k, v);
+    });
+  }
   function chip(c, o) {
-    o = o || {}; var e = o.esc || esc0, im = o.noImg ? '' : img(c, o.custom);
+    o = o || {}; var e = o.esc || esc0, im = o.noImg ? '' : img(c, o.custom, o.onTeam);
     // couleur absente : la variable n'est pas écrite (« --o1: » vide rendrait un disque transparent cerclé de noir) ; le CSS prend alors son repli neutre (--muted, --line)
     var st = (o.c1 ? '--o1:' + e(o.c1) + ';' : '') + (o.c2 ? '--o2:' + e(o.c2) : '');
-    return '<span class="ft-team' + (o.cls ? ' ' + e(o.cls) : '') + '"' + (o.title ? ' title="' + e(o.title) + '"' : '') + '><span class="tl' + (im ? ' logo' : '') + '"' + (st ? ' style="' + st + '"' : '') + '>' + im + '</span>' + (o.noCode ? '' : e(c || '?')) + '</span>';
+    return '<span class="ft-team' + (o.cls ? ' ' + e(o.cls) : '') + '"' + (o.title ? ' title="' + e(o.title) + '"' : '') + '><span class="tl' + (im ? ' logo' : '') + (/ data-v="dark"/.test(im) ? ' dk' : '') + '"' + (st ? ' style="' + st + '"' : '') + '>' + im + '</span>' + (o.noCode ? '' : e(c || '?')) + '</span>';
   }
-  var api = { code: code, url: url, img: img, chip: chip, src: function (k) { return 'https://assets.nhle.com/logos/nhl/svg/' + k + '_light.svg'; } };
-  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTLOGO = api;
+  var api = { code: code, url: url, img: img, chip: chip, src: src, dark: dark, err: err, retheme: retheme };
+  if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
+  root.FTLOGO = api;
+  // bascule sans rechargement : bouton Clair/Sombre (data-theme) et réglage de l'ordinateur quand rien n'est choisi
+  try {
+    var de = root.document && root.document.documentElement;
+    if (de && typeof root.MutationObserver === 'function') new root.MutationObserver(retheme).observe(de, { attributes: true, attributeFilter: ['data-theme'] });
+    var mq = typeof root.matchMedia === 'function' && root.matchMedia('(prefers-color-scheme: dark)');
+    if (mq) { if (mq.addEventListener) mq.addEventListener('change', retheme); else if (mq.addListener) mq.addListener(retheme); }
+  } catch (e) { /* navigateur ancien : la variante change au prochain rendu */ }
 })(typeof window !== 'undefined' ? window : this);
 
 ;/* Démarrage d'une page connectée à Supabase : écran de connexion, chargement des données, reconstruction de l'application. */

@@ -2092,7 +2092,8 @@
   // (constat n° 1 de la revue de design, 2026-12-05). TEAM_INFO : logo personnalisé et couleurs par code, rempli par makeGridApp ;
   // ton équipe prend les couleurs de la franchise (--base1, --base2), comme events/events_ui.js (teamLogo) ; équipe inconnue : disque neutre.
   var TEAM_INFO = {};
-  function logoHTML(code) { if (!code) return ''; var x = TEAM_INFO[code] || {}; return FTLOGO.url(code, x.logo) ? FTLOGO.chip(code, { c1: x.c1, c2: x.c2, custom: x.logo, esc: esc, noCode: true, cls: 'tlogo' }) : ''; }
+  // onTeam : logo posé sur les couleurs de l'équipe (bandeau du champion) → _light sur pastille blanche dans les deux thèmes (FTLOGO, 2026-12-06)
+  function logoHTML(code, onTeam) { if (!code) return ''; var x = TEAM_INFO[code] || {}; return FTLOGO.url(code, x.logo) ? FTLOGO.chip(code, { c1: x.c1, c2: x.c2, custom: x.logo, esc: esc, noCode: true, cls: 'tlogo', onTeam: !!onTeam }) : ''; }
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
 
   function makeGridApp(DATA, CFG, store) {
@@ -3637,7 +3638,7 @@
       posOf: function (pid) { return posOf[pid]; },
       covered: function (pid) { var d = refDate(); return DATA.contracts.some(function (k) { return k[0] === pid && k[1] <= d && k[2] >= d; }); },
       prevOa: function (pid) { var b = DATA.base.ratings[String(y - 1)]; return b ? b[pid] : null; },
-      logo: function (code) { var G = root.FTG || (typeof require !== 'undefined' ? require('./grid_engine.js') : null); return G && G.logoHTML ? G.logoHTML(code) : ''; },
+      logo: function (code, onTeam) { var G = root.FTG || (typeof require !== 'undefined' ? require('./grid_engine.js') : null); return G && G.logoHTML ? G.logoHTML(code, onTeam) : ''; },
       prevRef: function (pid) { var e = (DATA.base.oa_end || {})[String(y - 1)], b = DATA.base.ratings[String(y - 1)]; return e && e[pid] != null ? e[pid] : (b && b[pid] != null ? b[pid] : null); },   // cote de fin de la saison précédente, sinon sa cote de début
       games: DATA.franchise.games || 82,
       prevCap: function () { var p = DATA.cap.filter(function (x) { return x[0] === y - 1; })[0]; return p ? p[1] : null; },
@@ -3765,7 +3766,7 @@
     var hex = function (v) { return /^#[0-9a-f]{6}$/i.test(v || '') ? v : null; }, c1 = hex(tm.c1), c2 = hex(tm.c2) || c1;
     var LM = typeof FTLM !== 'undefined' ? FTLM : null, on = c1 && LM ? LM.onColor(c1, tm.c3) : null;   // texte lisible sur la couleur de l'équipe gagnante (décision du 2026-11-12)
     var st = c1 ? '--o1:' + c1 + ';--o2:' + c2 + (on ? ';--on-o1:' + on : '') : '';
-    return '<div class="winband"' + (st ? ' style="' + st + '"' : '') + '><span class="wlogo">' + H.logo(code) + '</span><div class="wtxt"><div class="wt">' + esc(title) + '</div><div class="wn">' + esc(H.teamLabel(code)) + '</div></div></div>';
+    return '<div class="winband"' + (st ? ' style="' + st + '"' : '') + '><span class="wlogo">' + H.logo(code, true) + '</span><div class="wtxt"><div class="wt">' + esc(title) + '</div><div class="wn">' + esc(H.teamLabel(code)) + '</div></div></div>';
   }
   function cap_money(v, H) { return FU.money(v, H && H.lang); }   // montant selon la langue (connect/ft_units.js, 2026-12-06) ; vide : « — »
   var AHL_DEFAULT = 1075000;   // exemption de la LAH suggérée
