@@ -1073,12 +1073,11 @@
       var to = effectiveTheme() === 'dark' ? 'light' : 'dark', lb = TT('nav.theme_to_' + to, to), I = root.FTSHELL;
       return '<button type="button" class="ft-hb ft-theme" data-theme-set="' + to + '" aria-label="' + esc(lb) + '" title="' + esc(lb) + '">' + (I ? I.icon(to === 'dark' ? 'moon' : 'sun') : esc(lb)) + '</button>';
     }
-    // Logo officiel de l'équipe (réseau de distribution de la LNH) à la place du carré ; si l'image ne charge pas, le carré revient
+    // écusson sur la couleur de l'équipe : logo personnalisé (ui.logo) tel quel ; sinon _light sur pastille blanche (FTLOGO.url), image absente → disque (FTLOGO.err)
     function crestHTML(code) {
-      // adresse : connect/ft_logo.js (FTLOGO), seule définition (2026-12-02) ; équipe personnalisée : son logo (ui.logo)
       var L = root.FTLOGO || (typeof require !== 'undefined' ? require('./ft_logo.js') : null), u = L ? L.url(code, ui.logo) : '';
       if (!u) return '<span class="crest"></span>';
-      return '<span class="crest logo"><img src="' + esc(u) + '" alt=""' + (/^data:/.test(u) ? '' : ' onerror="this.parentNode.className=\'crest\';this.remove()"') + '></span>';
+      return '<span class="crest logo"><img src="' + esc(u) + '" alt=""' + (/^data:/.test(u) ? '' : ' onerror="FTLOGO.err(this)"') + '></span>';
     }
 
     // Navigation : barre de groupes et onglets de la coquille (connect/ft_shell.js, phase 4b) ; l'ancienne navigation en pilules est retirée
@@ -1095,13 +1094,14 @@
       }).replace(/<p class="bad">/g, '<p class="bad" role="alert">');
     }
     // connexion compacte dans l'en-tête (revue 4g, constat 11) : le panneau Supabase quitte le haut de la page quand il n'a rien d'urgent à montrer
-    // (non connecté, ou page de consultation) ; il reste dans la page s'il porte une erreur ou le bouton Envoyer d'une page de saisie
+    // (non connecté, ou page de consultation) ; il reste dans la page s'il porte une erreur ou le bouton Envoyer d'une page de saisie.
+    // data-conn="on|off" (revue de design, fin, 2026-12-06) : même sélecteur qu'à l'accueil ; sous 1100 px, « Connecté » reste le nom accessible du bouton (style.css)
     function connHeader(html) {
       var m = /<section class="card sb">([\s\S]*?)<\/section>/.exec(html), I = root.FTSHELL; if (!m || !I || !SH) return html;
       var card = m[1], signed = /data-sb="logout"/.test(card), push = /data-sb="push"/.test(card), bad = /<p class="bad"/.test(card);
       if (bad || (signed && push)) return html;
       var open = SH.state().pop === 'conn', lab = LBL(signed ? 'nav.conn_on' : 'nav.conn_off'), body = '<p class="ft-panel-h">' + esc(LBL('nav.conn_pop')) + '</p>' + card.replace(/<h3>[\s\S]*?<\/h3>/, '');
-      var btn = '<div class="ft-pop ft-pop-conn"><button type="button" class="ft-hb ft-conn"' + I.popAttrs('conn', open) + '>' + I.icon(signed ? 'user' : 'userOff') + '<span class="st">' + esc(lab) + '</span>' +
+      var btn = '<div class="ft-pop ft-pop-conn"><button type="button" class="ft-hb ft-conn" data-conn="' + (signed ? 'on' : 'off') + '"' + I.popAttrs('conn', open) + '>' + I.icon(signed ? 'user' : 'userOff') + '<span class="st">' + esc(lab) + '</span>' +
         (signed ? '' : '<span class="sep" aria-hidden="true">·</span><span>' + esc(LBL('sb.login')) + '</span>') + '</button>' + I.panel('conn', LBL('nav.conn_pop'), body, open) + '</div>';
       html = html.replace(m[0], '');
       return html.replace(/(<div class="ctl">(?:<div class="ft-pop ft-pop-pend"[\s\S]*?<\/div><\/div>)?)/, function (x) { return x + btn; });
@@ -1435,6 +1435,24 @@
       }).join('') + '</ol>' +
       '<p class="hint ft-start-then">' + esc(fill(L('nav.start_then'), [every])) + '</p></section>';
   }
+  // ---- Compte dans l'en-tête (revue de design, fin, point 1, variante A, approuvée le 2026-12-06) : même composant et même place que connHeader()
+  // de connect/live_mount.js (dans .ctl, après le compteur de saisies en attente). L'accueil ne charge pas connect/sb.js : déconnecté, un LIEN vers
+  // la page de connexion (même cible que l'étape 1 de « Pour commencer ») ; connecté, le même bouton « Connecté », dont le panneau dit avec quel
+  // compte et mène à la page où l'on se déconnecte. État : ft_session (comme signedIn()) ; aucune clé de stockage nouvelle.
+  // Sélecteurs stables : header.top a.ft-conn[data-conn=off] ; button.ft-conn[data-conn=on][data-pop=conn] + #ft-pop-conn ; a[data-conn-go] dans le panneau.
+  function connHTML(open) {
+    var s = null; try { s = JSON.parse(g('ft_session') || 'null'); } catch (e) { s = null; }
+    var href = LINKS.connect || 'connect.html';
+    if (!(s && s.access_token)) {
+      return '<a class="ft-hb ft-conn" data-conn="off" href="' + esc(href) + '">' + SH.icon('userOff') + '<span class="st">' + esc(L('nav.conn_off')) + '</span>' +
+        '<span class="sep" aria-hidden="true">·</span><span>' + esc(L('sb.login')) + '</span></a>';
+    }
+    var who = s.user && (s.user.email || s.user.id) || '';
+    var body = '<p class="ft-panel-h">' + esc(L('nav.conn_pop')) + '</p>' + (who ? '<p>' + esc(L('sb.connected')) + ' : <b>' + esc(who) + '</b></p>' : '') +
+      '<p class="muted">' + esc(L('nav.conn_logout_hint')) + '</p><p><a data-conn-go href="' + esc(href) + '">' + esc(L('nav.t.tools.connect')) + '</a></p>';
+    return '<div class="ft-pop ft-pop-conn"><button type="button" class="ft-hb ft-conn" data-conn="on"' + SH.popAttrs('conn', open) + '>' + SH.icon('user') + '<span class="st">' + esc(L('nav.conn_on')) + '</span></button>' +
+      SH.panel('conn', L('nav.conn_pop'), body, open) + '</div>';
+  }
   function view() {
     var fid = +g('ft_franchise') || null, pend = NAV.pending(g, fid), cur = theme(), to = cur === 'dark' ? 'light' : 'dark', tl = L('nav.theme_to_' + to);
     var box = function (id, icon) {
@@ -1444,16 +1462,17 @@
     var st = SH.state(), season = SH.seasonNow();
     return SH.skipLink(L) + '<header class="top">' + SH.menuButton(L) + '<div class="brand">' + crest() + '<div><div class="fr">Franchise Tracker</div><div class="sub">' + esc(L('nav.index')) + '</div></div></div>' +
       SH.seasonPop(L, season, st.pop === 'season', null) + SH.findBox(L) +
-      '<div class="ctl">' + SH.pendBadge(L, pend, '', st.pop === 'pending') +
+      '<div class="ctl">' + SH.pendBadge(L, pend, '', st.pop === 'pending') + connHTML(st.pop === 'conn') +
       '<div class="seg" role="group" aria-label="' + esc(L('ui.language')) + '"><button data-lang="fr" lang="fr" aria-label="' + esc(L('nav.lang_fr')) + '" aria-pressed="' + (lang === 'fr') + '">FR</button><button data-lang="en" lang="en" aria-label="' + esc(L('nav.lang_en')) + '" aria-pressed="' + (lang === 'en') + '">EN</button></div>' +
       '<button type="button" class="ft-hb ft-theme" data-theme-set="' + to + '" aria-label="' + esc(tl) + '" title="' + esc(tl) + '">' + SH.icon(cur === 'dark' ? 'sun' : 'moon') + '</button></div></header>' +
       '<div class="ft-layout">' + SH.side(L, 'index', null, null, 'tab', pend, '', 'index.html', SH.foldState(g)) + '<div class="ft-content">' +   // barre verticale, comme les autres pages (2026-11-26)
       '<div class="ft-homewrap"><main class="ft-home" id="ft-main" tabindex="-1" aria-label="' + esc(L('nav.home_label')) + '"><h1 class="vh">' + esc(L('nav.index')) + '</h1>' + (now(pend, fid) || start()) + '<div class="ft-plan">' + box('enter', SH.IC.pen) + box('view', SH.IC.view) + '</div></main></div>' + SH.footer(L, LINKS.connect) + '</div></div>';
   }
   function draw() {
-    var a = D.activeElement, sel = a && a !== D.body ? (a.id ? '#' + a.id : a.getAttribute('data-lang') ? '[data-lang="' + a.getAttribute('data-lang') + '"]' : a.getAttribute('data-pop') ? '[data-pop="' + a.getAttribute('data-pop') + '"]' : a.hasAttribute('data-theme-set') ? '.ft-theme' : null) : null;
+    // compte (2026-12-06) : [data-conn] avant [data-pop], pour que le focus suive le lien qui devient bouton (connexion dans un autre onglet : événement storage)
+    var a = D.activeElement, sel = a && a !== D.body ? (a.id ? '#' + a.id : a.hasAttribute('data-conn') ? '[data-conn]' : a.hasAttribute('data-conn-go') ? '[data-conn-go]' : a.getAttribute('data-lang') ? '[data-lang="' + a.getAttribute('data-lang') + '"]' : a.getAttribute('data-pop') ? '[data-pop="' + a.getAttribute('data-pop') + '"]' : a.hasAttribute('data-theme-set') ? '.ft-theme' : null) : null;
     D.documentElement.lang = lang; D.getElementById('app').innerHTML = view();
-    if (sel) { var el = D.querySelector(sel); if (el) el.focus(); }   // revue 4g : le focus ne retombe pas sur <body>
+    if (sel) { var el = D.querySelector(sel) || (sel === '[data-conn-go]' ? D.querySelector('[data-conn]') : null); if (el) el.focus(); }   // revue 4g : le focus ne retombe pas sur <body>
     SH.afterDraw(L('nav.index') + ' · Franchise Tracker');
   }
   D.addEventListener('click', function (e) {

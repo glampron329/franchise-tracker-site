@@ -2022,12 +2022,11 @@
       var to = effectiveTheme() === 'dark' ? 'light' : 'dark', lb = TT('nav.theme_to_' + to, to), I = root.FTSHELL;
       return '<button type="button" class="ft-hb ft-theme" data-theme-set="' + to + '" aria-label="' + esc(lb) + '" title="' + esc(lb) + '">' + (I ? I.icon(to === 'dark' ? 'moon' : 'sun') : esc(lb)) + '</button>';
     }
-    // Logo officiel de l'équipe (réseau de distribution de la LNH) à la place du carré ; si l'image ne charge pas, le carré revient
+    // écusson sur la couleur de l'équipe : logo personnalisé (ui.logo) tel quel ; sinon _light sur pastille blanche (FTLOGO.url), image absente → disque (FTLOGO.err)
     function crestHTML(code) {
-      // adresse : connect/ft_logo.js (FTLOGO), seule définition (2026-12-02) ; équipe personnalisée : son logo (ui.logo)
       var L = root.FTLOGO || (typeof require !== 'undefined' ? require('./ft_logo.js') : null), u = L ? L.url(code, ui.logo) : '';
       if (!u) return '<span class="crest"></span>';
-      return '<span class="crest logo"><img src="' + esc(u) + '" alt=""' + (/^data:/.test(u) ? '' : ' onerror="this.parentNode.className=\'crest\';this.remove()"') + '></span>';
+      return '<span class="crest logo"><img src="' + esc(u) + '" alt=""' + (/^data:/.test(u) ? '' : ' onerror="FTLOGO.err(this)"') + '></span>';
     }
 
     // Navigation : barre de groupes et onglets de la coquille (connect/ft_shell.js, phase 4b) ; l'ancienne navigation en pilules est retirée
@@ -2044,13 +2043,14 @@
       }).replace(/<p class="bad">/g, '<p class="bad" role="alert">');
     }
     // connexion compacte dans l'en-tête (revue 4g, constat 11) : le panneau Supabase quitte le haut de la page quand il n'a rien d'urgent à montrer
-    // (non connecté, ou page de consultation) ; il reste dans la page s'il porte une erreur ou le bouton Envoyer d'une page de saisie
+    // (non connecté, ou page de consultation) ; il reste dans la page s'il porte une erreur ou le bouton Envoyer d'une page de saisie.
+    // data-conn="on|off" (revue de design, fin, 2026-12-06) : même sélecteur qu'à l'accueil ; sous 1100 px, « Connecté » reste le nom accessible du bouton (style.css)
     function connHeader(html) {
       var m = /<section class="card sb">([\s\S]*?)<\/section>/.exec(html), I = root.FTSHELL; if (!m || !I || !SH) return html;
       var card = m[1], signed = /data-sb="logout"/.test(card), push = /data-sb="push"/.test(card), bad = /<p class="bad"/.test(card);
       if (bad || (signed && push)) return html;
       var open = SH.state().pop === 'conn', lab = LBL(signed ? 'nav.conn_on' : 'nav.conn_off'), body = '<p class="ft-panel-h">' + esc(LBL('nav.conn_pop')) + '</p>' + card.replace(/<h3>[\s\S]*?<\/h3>/, '');
-      var btn = '<div class="ft-pop ft-pop-conn"><button type="button" class="ft-hb ft-conn"' + I.popAttrs('conn', open) + '>' + I.icon(signed ? 'user' : 'userOff') + '<span class="st">' + esc(lab) + '</span>' +
+      var btn = '<div class="ft-pop ft-pop-conn"><button type="button" class="ft-hb ft-conn" data-conn="' + (signed ? 'on' : 'off') + '"' + I.popAttrs('conn', open) + '>' + I.icon(signed ? 'user' : 'userOff') + '<span class="st">' + esc(lab) + '</span>' +
         (signed ? '' : '<span class="sep" aria-hidden="true">·</span><span>' + esc(LBL('sb.login')) + '</span>') + '</button>' + I.panel('conn', LBL('nav.conn_pop'), body, open) + '</div>';
       html = html.replace(m[0], '');
       return html.replace(/(<div class="ctl">(?:<div class="ft-pop ft-pop-pend"[\s\S]*?<\/div><\/div>)?)/, function (x) { return x + btn; });

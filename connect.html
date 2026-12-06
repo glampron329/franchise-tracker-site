@@ -863,6 +863,12 @@ table.ft-order col.rk{width:44px}
 .ft-chart .line-cur{fill:none;stroke:var(--ink1);stroke-width:2.4}
 .ft-chart .dot-mod{fill:var(--panel);stroke:var(--ink1);stroke-width:2}
 .ft-chart .hl{fill:var(--ink1)}
+/* Repêchage › Analyse, barème (revue de design, fin, P2, 2026-12-06 ; season/draft_views.js curveFit) : même cadre que la valeur par année (svg.fit, 240 px) ;
+   rondes en bandes alternées (ronde paire sur --panel-2), nommées en haut ; valeurs repères (1er, n-ième, 2n-ième choix) sur un halo du panneau */
+.ft-chart.curve{min-height:240px}
+.ft-chart .band{fill:var(--panel-2)}
+.ft-chart .rnd{font-size:11px;fill:var(--muted);font-weight:600}   /* hors échelle : texte SVG des graphiques à 11 px (décision du 2026-12-02) ; nom de la ronde */
+.ft-chart .lbl.halo{paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round}
 .ft-chart-note{font-size:var(--fs-1);color:var(--muted);margin:4px 0 0}
 .ft-2col{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--sp-4);align-items:start}
 @media (max-width:860px){.ft-2col{grid-template-columns:1fr}}
@@ -2267,6 +2273,9 @@ tr:hover .ft-card,tr:focus-within .ft-card{color:var(--ink1)}
 .gbar .ft-next .btn{min-height:30px;text-decoration:none}
 
 @media (max-width:1100px){.ft-season .lbl,.ft-pend .lbl,.ft-conn .st,.ft-conn .sep{display:none}}
+/* bouton « Connecté » sous 1100 px (revue de design, fin, P1, 2026-12-06 ; toutes les pages et l'accueil) : icône seule à l'œil, mais « Connecté » reste
+   son nom accessible (l'icône est aria-hidden ; display:none lui retirait tout nom). Déconnecté, « Se connecter » reste visible : rien à faire. */
+@media (max-width:1100px){.ft-conn[data-conn=on] .st{display:inline;position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
 @media (max-width:1000px){
   header.top .brand .sub{display:none}
   .ft-find{flex:0 0 34px;min-width:34px;max-width:34px;position:static}
@@ -2764,7 +2773,7 @@ table.grid.ev td.lg.d,table.grid.ev td.lg.ro{text-align:center}
 table.grid.ev.ct input.cell.money{width:100px}table.trg input.cell.money{width:80px}
 .fld{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);margin:10px 0;max-width:520px}.fld input{font:inherit;font-size:15px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg)}.ok{color:#1e8449;font-weight:600}.bad{color:#c0392b;font-weight:600}tr.badrow td{background:color-mix(in srgb,#c0392b 12%,transparent)}main.entry{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}</style></head>
 <body><div id="app"></div>
-<script id="cfg" type="application/json">{"home": "index.html", "url": "https://zbvpzklmbvvodnrlhumi.supabase.co", "key": "sb_publishable_7fo7NGJa5V5Tq9jc5ABsPQ_RNzdhCt5", "expected": {"award": 13, "franchise": 1, "historical_award_counts": 14, "label": 5746, "league_season_hist": 0, "nhl_career_record_ref": 0, "player": 1257, "player_rating": 1554, "player_stint": 348, "position_change": 10, "record_threshold": 7, "retirement": 384, "role_assignment": 648, "roster_move": 672, "salary_cap_season": 25, "schedule_game": 2050, "skater_season_stats": 5459, "stanley_cup_member": 575, "team": 39, "team_rating_param": 3, "team_rating_weight": 9, "team_season_stats": 50, "trade": 174, "trade_asset": 782, "all_star_selection": 300, "award_win": 334, "contract": 713, "contract_year": 1444, "cup_final_hist": 0, "data_issue": 604, "data_version": 0, "draft_lottery": 384, "draft_pick": 181, "draft_pick_initial": 182, "draft_pick_value": 224, "draft_success_rate": 11, "draft_top3": 72, "goalie_season_stats": 494, "hall_of_fame": 0, "historical_award_player": 471, "nhl_career_record": 357, "offer_sheet": 0, "offer_sheet_pick": 0, "playoff_series": 375, "standing": 800, "stanley_cup_result": 25}, "views": ["v_contract_year_level", "v_radar_thresholds_ppg", "v_skater_season", "v_goalie_season", "v_team_season", "v_skater_career", "v_goalie_career", "v_team_career", "v_radar_goalie", "v_radar_thresholds_goalie"]}</script>
+<script id="cfg" type="application/json">{"home": "index.html", "url": "https://zbvpzklmbvvodnrlhumi.supabase.co", "key": "sb_publishable_7fo7NGJa5V5Tq9jc5ABsPQ_RNzdhCt5", "expected": {"award": 13, "franchise": 1, "historical_award_counts": 14, "label": 5748, "league_season_hist": 0, "nhl_career_record_ref": 0, "player": 1257, "player_rating": 1554, "player_stint": 348, "position_change": 10, "record_threshold": 7, "retirement": 384, "role_assignment": 648, "roster_move": 672, "salary_cap_season": 25, "schedule_game": 2050, "skater_season_stats": 5459, "stanley_cup_member": 575, "team": 39, "team_rating_param": 3, "team_rating_weight": 9, "team_season_stats": 50, "trade": 174, "trade_asset": 782, "all_star_selection": 300, "award_win": 334, "contract": 713, "contract_year": 1444, "cup_final_hist": 0, "data_issue": 604, "data_version": 0, "draft_lottery": 384, "draft_pick": 181, "draft_pick_initial": 182, "draft_pick_value": 224, "draft_success_rate": 11, "draft_top3": 72, "goalie_season_stats": 494, "hall_of_fame": 0, "historical_award_player": 471, "nhl_career_record": 357, "offer_sheet": 0, "offer_sheet_pick": 0, "playoff_series": 375, "standing": 800, "stanley_cup_result": 25}, "views": ["v_contract_year_level", "v_radar_thresholds_ppg", "v_skater_season", "v_goalie_season", "v_team_season", "v_skater_career", "v_goalie_career", "v_team_career", "v_radar_goalie", "v_radar_thresholds_goalie"]}</script>
 <script>/* Petit client Supabase sans dépendance : connexion par courriel, lecture, écriture, comptage. Utilise seulement fetch. */
 (function (root) {
   // Tables propres à une franchise : chaque lecture et chaque modification est filtrée sur la franchise active (franchise_id).

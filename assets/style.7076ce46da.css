@@ -860,6 +860,12 @@ table.ft-order col.rk{width:44px}
 .ft-chart .line-cur{fill:none;stroke:var(--ink1);stroke-width:2.4}
 .ft-chart .dot-mod{fill:var(--panel);stroke:var(--ink1);stroke-width:2}
 .ft-chart .hl{fill:var(--ink1)}
+/* Repêchage › Analyse, barème (revue de design, fin, P2, 2026-12-06 ; season/draft_views.js curveFit) : même cadre que la valeur par année (svg.fit, 240 px) ;
+   rondes en bandes alternées (ronde paire sur --panel-2), nommées en haut ; valeurs repères (1er, n-ième, 2n-ième choix) sur un halo du panneau */
+.ft-chart.curve{min-height:240px}
+.ft-chart .band{fill:var(--panel-2)}
+.ft-chart .rnd{font-size:11px;fill:var(--muted);font-weight:600}   /* hors échelle : texte SVG des graphiques à 11 px (décision du 2026-12-02) ; nom de la ronde */
+.ft-chart .lbl.halo{paint-order:stroke;stroke:var(--panel);stroke-width:3px;stroke-linejoin:round}
 .ft-chart-note{font-size:var(--fs-1);color:var(--muted);margin:4px 0 0}
 .ft-2col{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--sp-4);align-items:start}
 @media (max-width:860px){.ft-2col{grid-template-columns:1fr}}
@@ -2264,6 +2270,9 @@ tr:hover .ft-card,tr:focus-within .ft-card{color:var(--ink1)}
 .gbar .ft-next .btn{min-height:30px;text-decoration:none}
 
 @media (max-width:1100px){.ft-season .lbl,.ft-pend .lbl,.ft-conn .st,.ft-conn .sep{display:none}}
+/* bouton « Connecté » sous 1100 px (revue de design, fin, P1, 2026-12-06 ; toutes les pages et l'accueil) : icône seule à l'œil, mais « Connecté » reste
+   son nom accessible (l'icône est aria-hidden ; display:none lui retirait tout nom). Déconnecté, « Se connecter » reste visible : rien à faire. */
+@media (max-width:1100px){.ft-conn[data-conn=on] .st{display:inline;position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
 @media (max-width:1000px){
   header.top .brand .sub{display:none}
   .ft-find{flex:0 0 34px;min-width:34px;max-width:34px;position:static}

@@ -1207,12 +1207,11 @@
   // Valeur par année (revue de design, suite, 2a, 2026-12-06) : SVG dessiné à la largeur réelle du cadre, hauteur fixe de 240 px (le texte reste à 11 px
   // au lieu de grandir avec l'image) ; pas « rond » pour 4 à 6 graduations ; nom de l'axe ; valeur de la moyenne dans la marge de droite (jamais sur les barres) ;
   // années comptées depuis la dernière (toujours nommée), une sur deux si la place manque. SVG maison : la page Repêchage ne charge pas ECharts (2026-11-19).
-  var BARS_H = 240, barsLast = null, barsW = 840;
+  var CHART_H = 240;
   function niceStep(mx) { var st = [5, 10, 20, 25, 50, 100, 200]; for (var i = 0; i < st.length; i++) if (Math.ceil(mx / st[i]) <= 5) return st[i]; return 250; }
   function barsSVG(c, X, yv, Wd) {
-    var ys = Object.keys(yv).map(Number).sort(function (a, b) { return a - b; }), W = Math.max(Math.round(Wd || barsW), 300), H = BARS_H, l = 44, r = 40, b = 34, tp = 26, mx = 0;
+    var ys = Object.keys(yv).map(Number).sort(function (a, b) { return a - b; }), W = Math.max(Math.round(Wd || FITW.bars || 840), 300), H = CHART_H, l = 44, r = 40, b = 34, tp = 26, mx = 0;
     if (!ys.length) return '';
-    barsLast = { c: c, X: X, yv: yv };
     ys.forEach(function (y) { mx = Math.max(mx, yv[y].u + yv[y].p); }); var step = niceStep(mx), top = Math.ceil(mx / step) * step || step;
     var pw = W - l - r, bw = pw / ys.length, Yp = function (v) { return H - b - (H - b - tp) * v / top; };
     var s = '<svg class="fit" data-w="' + W + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + c.esc(c.t('dft.brd_axis_value')) + '"><defs><pattern id="hatch-c1" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="6" height="6" style="fill:var(--panel)"/><rect width="2.6" height="6" style="fill:var(--c1)"/></pattern></defs>';
@@ -1228,28 +1227,55 @@
     if (nu) { var ya = Yp(avg); s += '<line class="line-def" x1="' + l + '" x2="' + (W - r) + '" y1="' + ya.toFixed(1) + '" y2="' + ya.toFixed(1) + '"><title>' + c.esc(c.t('dft.brd_s_avg')) + ' : ' + nf(avg, 1, c.lang) + '</title></line><text class="avgv" x="' + (W - r + 6) + '" y="' + (ya + 4).toFixed(1) + '">' + nf(avg, 0, c.lang) + '</text>'; }
     return s + '<text class="axl" x="' + l + '" y="' + (H - 2) + '">' + c.esc(c.t('dft.brd_axis_year')) + '</text></svg>';
   }
-  // redessin à la largeur du cadre : après chaque rendu de la vue (le moteur remplace innerHTML) et au redimensionnement de la fenêtre
-  // (ResizeObserver : la barre de navigation qui s'ouvre change aussi la largeur, sans redimensionner la fenêtre)
-  var barsT = null, barsRO = null, barsEl = null;
-  function barsLater(ms) { clearTimeout(barsT); barsT = setTimeout(barsFit, ms); }
-  function barsFit() {
-    if (typeof document === 'undefined' || !barsLast) return;
-    var el = document.querySelector('.ft-chart[data-chart="bars"]'); if (!el) return;
-    if (el !== barsEl && typeof ResizeObserver !== 'undefined') { if (!barsRO) barsRO = new ResizeObserver(function () { barsLater(80); }); barsRO.disconnect(); barsRO.observe(el); barsEl = el; }
-    var w = Math.round(el.clientWidth), sv = el.querySelector('svg'); if (w < 200 || (sv && +sv.getAttribute('data-w') === w)) return;
-    barsW = w; el.innerHTML = barsSVG(barsLast.c, barsLast.X, barsLast.yv, w);
+  // Barème (revue de design, fin, 2026-12-06, approuvé par Gabriel : bandes des rondes et points repères) : même cadre que la valeur par année (largeur
+  // réelle, 240 px, marges 44 / 40, nom de l'axe des valeurs en haut à gauche), pour que les deux graphiques de l'onglet s'alignent. Graduations 0 à 100 par 25.
+  // Rondes en bandes alternées (ronde paire sur --panel-2), nommées en haut (dft.round_n, forme courte « R2 » sous 72 px) : elles relient la courbe à l'éditeur
+  // dessous (une colonne par ronde). Axe des rangs : 1, puis la fin de chaque ronde (32, 64… 224 pour 32 équipes). Repères du titre (1er, n-ième et
+  // 2n-ième choix) : point plein et valeur, sur Ton barème. Barème identique au barème par défaut : une seule courbe (la ligne par défaut serait cachée dessous).
+  function sameScale(V) { return V.every(function (v) { return v.value === v.standard; }); }
+  function curveFit(c, X, Wd) {
+    var V = X.A.values, N = V.length, n = (c.DATA.league && c.DATA.league.size) || 32, W = Math.max(Math.round(Wd || FITW.curve || 840), 300), H = CHART_H, l = 44, r = 40, b = 34, tp = 26;
+    if (N < 2) return '';
+    var pw = W - l - r, Xp = function (p) { return l + pw * (p - 1) / (N - 1); }, Yv = function (v) { return H - b - (H - b - tp) * v / 100; };
+    var s = '<svg class="fit" data-w="' + W + '" viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + c.esc(c.t('dft.brd_scale')) + '">';
+    var nr = Math.ceil(N / n), longR = pw / nr >= 72;
+    for (var k = 1; k <= nr; k++) {
+      var x0 = k === 1 ? l : Xp((k - 1) * n + 0.5), x1 = k === nr ? W - r : Xp(k * n + 0.5);
+      if (k % 2 === 0) s += '<rect class="band" x="' + x0.toFixed(1) + '" y="' + tp + '" width="' + (x1 - x0).toFixed(1) + '" height="' + (H - b - tp) + '"/>';
+      s += '<text class="rnd" data-round="' + k + '" x="' + ((x0 + x1) / 2).toFixed(1) + '" y="' + (tp + 14) + '" text-anchor="middle">' + c.esc(longR ? c.fmt('dft.round_n', [k]) : roundShort(c, k)) + '</text>';
+    }
+    s += '<text class="axn" x="' + l + '" y="11">' + c.esc(c.t('dft.brd_axis_value')) + '</text>';
+    for (var g = 0; g <= 100; g += 25) s += '<line class="grid" x1="' + l + '" x2="' + (W - r) + '" y1="' + Yv(g).toFixed(1) + '" y2="' + Yv(g).toFixed(1) + '"/><text class="axl" x="' + (l - 6) + '" y="' + (Yv(g) + 4).toFixed(1) + '" text-anchor="end">' + g + '</text>';
+    var ticks = [1]; for (var q = 1; q <= nr; q++) { var tq = Math.min(q * n, N); if (ticks.indexOf(tq) < 0) ticks.push(tq); }
+    ticks.forEach(function (p) { s += '<text class="axl rk" x="' + Xp(p).toFixed(1) + '" y="' + (H - b + 15) + '" text-anchor="middle">' + p + '</text>'; });
+    var same = sameScale(V), pd = '', pc = '', mod = '';
+    V.forEach(function (v, i) {
+      pd += (i ? 'L' : 'M') + Xp(v.overall).toFixed(1) + ' ' + Yv(v.standard).toFixed(1); pc += (i ? 'L' : 'M') + Xp(v.overall).toFixed(1) + ' ' + Yv(v.value).toFixed(1);
+      if (v.value !== v.standard) mod += '<circle class="dot-mod" cx="' + Xp(v.overall).toFixed(1) + '" cy="' + Yv(v.value).toFixed(1) + '" r="3.5"><title>' + v.overall + ' : ' + nf(v.value, 1, c.lang) + '</title></circle>';
+    });
+    var marks = [1, n, 2 * n].filter(function (p, i, a) { return p <= N && a.indexOf(p) === i && V[p - 1] && V[p - 1].value != null; }).map(function (p) {
+      var v = V[p - 1].value, x = Xp(p), y = Yv(v), first = p === 1, txt = nf(v, v % 1 ? 1 : 0, c.lang);
+      return '<circle class="hl" data-pick="' + p + '" cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="3.5"><title>' + p + ' : ' + txt + '</title></circle><text class="lbl halo" x="' + (x + (first ? 8 : 5)).toFixed(1) + '" y="' + (y + (first ? 4 : -7)).toFixed(1) + '">' + txt + '</text>';
+    }).join('');
+    return s + (same ? '' : '<path class="line-def" d="' + pd + '"/>') + '<path class="line-cur" d="' + pc + '"/>' + mod + marks + '<text class="axl" x="' + l + '" y="' + (H - 2) + '">' + c.esc(c.t('dft.brd_axis_rank')) + '</text></svg>';
   }
-  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', function () { barsLater(120); });
-  function curveSVG(c, X) {
-    var V = X.A.values, N = V.length, W = 840, H = 220, l = 44, b = 34, tp = 10, n = (c.DATA.league && c.DATA.league.size) || 32;
-    var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + c.esc(c.t('dft.brd_scale')) + '">';
-    var Xp = function (p) { return l + (W - l - 10) * (p - 1) / (N - 1); }, Yv = function (v) { return H - b - (H - b - tp) * v / 100; };
-    for (var g = 0; g <= 100; g += 25) s += '<line class="grid" x1="' + l + '" x2="' + W + '" y1="' + Yv(g) + '" y2="' + Yv(g) + '"/><text class="axl" x="' + (l - 6) + '" y="' + (Yv(g) + 4) + '" text-anchor="end">' + g + '</text>';
-    for (var r = 1; r <= ROUNDS; r++) s += '<text class="axl" x="' + Xp((r - 1) * n + 1) + '" y="' + (H - b + 14) + '">' + ((r - 1) * n + 1) + '</text>';
-    var pd = '', pc = '', mod = '';
-    V.forEach(function (v, i) { pd += (i ? 'L' : 'M') + Xp(v.overall).toFixed(1) + ' ' + Yv(v.standard).toFixed(1); pc += (i ? 'L' : 'M') + Xp(v.overall).toFixed(1) + ' ' + Yv(v.value).toFixed(1); if (v.value !== v.standard) mod += '<circle class="dot-mod" cx="' + Xp(v.overall) + '" cy="' + Yv(v.value) + '" r="4"><title>' + v.overall + ' : ' + nf(v.value, 1, c.lang) + '</title></circle>'; });
-    return s + '<path class="line-def" d="' + pd + '"/><path class="line-cur" d="' + pc + '"/>' + mod + '<text class="axl" x="' + l + '" y="' + (H - 2) + '">' + c.esc(c.t('dft.brd_axis_rank')) + '</text></svg>';
+  // Redessin à la largeur du cadre, pour les deux graphiques de l'onglet : chaque rendu de la vue (le moteur remplace innerHTML) enregistre dans FIT
+  // la fonction de son graphique (clé = data-chart du cadre), puis fitLater(0) ; au tour suivant, fitAll redessine chaque cadre à sa largeur réelle.
+  // Un seul ResizeObserver pour tous les cadres (la barre de navigation qui s'ouvre change aussi la largeur, sans redimensionner la fenêtre).
+  var FIT = {}, FITW = {}, fitT = null, fitRO = null, fitEls = [];
+  function fitLater(ms) { clearTimeout(fitT); fitT = setTimeout(fitAll, ms); }
+  function fitAll() {
+    if (typeof document === 'undefined') return;
+    var els = [].filter.call(document.querySelectorAll('.ft-chart[data-chart]'), function (el) { return !!FIT[el.getAttribute('data-chart')]; });
+    if (typeof ResizeObserver !== 'undefined' && (els.length !== fitEls.length || els.some(function (el, i) { return el !== fitEls[i]; }))) {
+      if (!fitRO) fitRO = new ResizeObserver(function () { fitLater(80); }); fitRO.disconnect(); els.forEach(function (el) { fitRO.observe(el); }); fitEls = els;
+    }
+    els.forEach(function (el) {
+      var k = el.getAttribute('data-chart'), w = Math.round(el.clientWidth), sv = el.querySelector('svg'); if (w < 200 || (sv && +sv.getAttribute('data-w') === w)) return;
+      FITW[k] = w; el.innerHTML = FIT[k](w);
+    });
   }
+  if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', function () { fitLater(120); });
   function sucFilter(vs, D) { return { pos: vs.pos || '', year: vs.syear || '', round: vs.round || '', recent: vs.recent ? false : undefined, since: vs.hist && D ? D.franchise.first + 1 : undefined }; }   // since : repêchés en mode franchise
   function pctCell(c, k, n) { var pc = n ? 100 * k / n : null; return '<td class="pct"><span class="pw"><span class="ft-pbar" aria-hidden="true"><span style="width:' + (pc || 0).toFixed(1) + '%"></span></span><span class="v">' + (pc == null ? '—' : nf(pc, 0, c.lang) + ' %') + '</span></span></td>'; }
   function successHTML(c, X) {
@@ -1289,7 +1315,8 @@
     var h = '<section class="card wide"><div class="ft-cardhead"><div><h3>' + c.esc(best ? c.fmt('dft.brd_chart_title', [best, nf(yv[best].u, 1, c.lang)]) : c.fmt('dft.brd_chart_proj', [X.first, last])) + '</h3><p class="sub">' + c.esc(c.t('dft.brd_chart_sub')) + '</p></div>' +
       '<div class="ft-legend" style="margin:0"><span><svg width="14" height="12" aria-hidden="true"><rect width="14" height="12" rx="2" style="fill:var(--c1);stroke:var(--ink1)"/></svg>' + c.esc(c.t('dft.brd_s_used')) + '</span><span><svg width="14" height="12" aria-hidden="true"><rect width="14" height="12" rx="2" style="fill:var(--panel);stroke:var(--ink1);stroke-dasharray:3 2"/><path d="M0 12 12 0M4 12 14 2" style="stroke:var(--c1);stroke-width:2.4"/></svg>' + c.esc(c.t('dft.brd_s_proj')) + '</span><span><svg width="18" height="4" aria-hidden="true"><path d="M0 2h18" style="stroke:var(--muted);stroke-width:2;stroke-dasharray:5 4"/></svg>' + c.esc(c.t('dft.brd_s_avg')) + '</span></div></div>' +
       '<div class="ft-chart bars" data-chart="bars">' + barsSVG(c, X, yv) + '</div></section>';
-    if (typeof document !== 'undefined') barsLater(0);   // le moteur pose le HTML juste après : largeur réelle au tour suivant
+    FIT.bars = function (w) { return barsSVG(c, X, yv, w); }; FIT.curve = function (w) { return curveFit(c, X, w); };
+    if (typeof document !== 'undefined') fitLater(0);   // le moteur pose le HTML juste après : largeur réelle au tour suivant
     h += '<section class="card wide" id="success">' + successHTML(c, X) + '</section>';
     // tableau des choix : mêmes filtres et options que la carte Réussite (Gabriel, 2026-11-23)
     var rows = DR.boardRows(X.A.board.picks, sucFilter(c.vs, c.DATA)).slice().sort(function (a, b) { return b.year - a.year || a.pick - b.pick; }), val = DR.valueOf(c.DATA.draft && c.DATA.draft.values);
@@ -1318,8 +1345,15 @@
     h += '</section>';
     var V = X.A.values, v1 = V[0] ? V[0].value : null, n = (c.DATA.league && c.DATA.league.size) || 32, v32 = V[n - 1], v64 = V[2 * n - 1];
     h += '<section class="card wide"><div class="ft-cardhead"><div><h3>' + c.esc(v32 && v64 && v32.value && v64.value ? c.fmt('dft.brd_curve_title', [nf(v1 / v32.value, 0, c.lang), nf(v1 / v64.value, 0, c.lang)]) : c.t('dft.brd_scale')) + '</h3><p class="sub">' + c.esc(c.t('dft.brd_curve_sub')) + '</p></div>' +
-      '<div class="ft-legend" style="margin:0"><span><svg width="18" height="4" aria-hidden="true"><path d="M0 2h18" style="stroke:var(--muted);stroke-width:2;stroke-dasharray:5 4"/></svg>' + c.esc(c.t('dft.brd_curve_def')) + '</span><span><svg width="18" height="4" aria-hidden="true"><path d="M0 2h18" style="stroke:var(--c1);stroke-width:2.5"/></svg>' + c.esc(c.t('dft.brd_curve_cur')) + '</span></div></div><div class="ft-chart">' + curveSVG(c, X) + '</div>' + scaleEditor(c, X) + '</section>';
+      curveLegend(c, V) + '</div><div class="ft-chart curve" data-chart="curve">' + curveFit(c, X) + '</div>' + scaleEditor(c, X) + '</section>';
     return h;
+  }
+  // légende du barème : barème identique au barème par défaut (aucune valeur modifiée) → une seule entrée, « Barème par défaut », sur le trait plein
+  // de la seule courbe dessinée (avant le 2026-12-06 : deux entrées, dont une ligne pointillée invisible, cachée sous l'autre)
+  function curveLegend(c, V) {
+    var cur = '<svg width="18" height="4" aria-hidden="true"><path d="M0 2h18" style="stroke:var(--ink1);stroke-width:2.5"/></svg>';
+    if (sameScale(V)) return '<div class="ft-legend" style="margin:0" data-same="1"><span>' + cur + c.esc(c.t('dft.brd_curve_def')) + '</span></div>';
+    return '<div class="ft-legend" style="margin:0"><span><svg width="18" height="4" aria-hidden="true"><path d="M0 2h18" style="stroke:var(--muted);stroke-width:2;stroke-dasharray:5 4"/></svg>' + c.esc(c.t('dft.brd_curve_def')) + '</span><span>' + cur + c.esc(c.t('dft.brd_curve_cur')) + '</span></div>';
   }
   // barème modifiable (draft_pick_value, RPC ft_save_pick_values, migration 78) : rang dans la ronde en ligne, ronde en colonne
   function scaleVal(txt) { var x = String(txt == null ? '' : txt).trim().replace(/\s/g, '').replace(',', '.'); if (!/^\d{1,3}(\.\d)?$/.test(x)) return null; var v = +x; return v >= 0 && v <= 100 ? v : null; }
@@ -1474,7 +1508,7 @@
     csv: function (rows, _s, _h) { var st = rows[0] && rows[0].p; if (!st || !P0D) return 'franchise_id,draft_year,round,original_team_code,owned\n'; return 'franchise_id,draft_year,round,original_team_code,owned\n' + p0list(P0D, st).picks.map(function (p) { return [1, p.year, p.round, p.team, p.owned].join(','); }).join('\n') + '\n'; }
   };
 
-  var api = { owned: owned, ranks: ranks, board: board, picks0: picks0, shortName: shortName, derived: derived };
+  var api = { owned: owned, ranks: ranks, board: board, picks0: picks0, shortName: shortName, derived: derived, curveFit: curveFit };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTDV = api;
 })(typeof window !== 'undefined' ? window : this);
 
