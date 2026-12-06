@@ -22,7 +22,7 @@ td.ci{padding:0}input.cell{display:block;width:100%;min-width:58px;box-sizing:bo
 /* Case calculée en lecture seule (cellRO) : bande --panel-2 et en-tête en italique (règle commune) */
 td.d{padding:0 10px}th.d{color:var(--muted)}
 /* Pastille d'alertes : texte de statut lisible (--st-*-ink sur une teinte légère), plus de blanc sur orange (2,9:1) */
-.badge{display:inline-block;min-width:18px;padding:0 6px;border-radius:9px;border:1px solid var(--st-warn);background:color-mix(in srgb,var(--st-warn) 14%,var(--panel));color:var(--st-warn-ink);font-size:var(--fs-1);font-weight:600;text-align:center}
+.badge{display:inline-block;min-width:18px;padding:0 6px;border-radius:var(--r-pill);border:1px solid var(--st-warn);background:color-mix(in srgb,var(--st-warn) 14%,var(--panel));color:var(--st-warn-ink);font-size:var(--fs-1);font-weight:600;text-align:center}
 .badge.bad{border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 12%,var(--panel));color:var(--st-err-ink)}
 .foot{display:flex;gap:18px;flex-wrap:wrap;padding:10px 4px;font-size:var(--fs-2);border-top:1px solid var(--line);margin-top:6px}.foot .bad{color:var(--st-err-ink);font-weight:600}.foot .ok{color:var(--st-ok-ink);font-weight:600}
 a.navlink{color:var(--on-base1);text-decoration:underline;align-self:center;font-size:var(--fs-2)}
