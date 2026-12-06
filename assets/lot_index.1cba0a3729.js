@@ -944,7 +944,7 @@
    Équipe personnalisée → team.logo (image base 64) ; sinon logo LNH assets.nhle.com/logos/nhl/svg/{CODE}_light.svg (VEG → VGK) ;
    si l'image ne charge pas → disque aux deux couleurs de l'équipe (--o1, --o2).
    Lu par season/grid_engine.js (logoURL, logoHTML), season/screens_cfg.js, season/draft_views.js (teamLogoChip),
-   connect/live_mount.js (crestHTML), analysis/history_ui.js (teamChip) et events/events_ui.js (teamLogo, onglet Transactions). Chargé sur toutes les pages (connect/page_builder.py:COMMON).
+   connect/live_mount.js (crestHTML), analysis/history_ui.js (teamChip), events/events_ui.js (teamLogo, onglet Transactions) et cards/cards_ui.js (draftLine, ligne repêchage de la fiche). Chargé sur toutes les pages (connect/page_builder.py:COMMON).
    API : FTLOGO.code(c), FTLOGO.url(c, custom), FTLOGO.img(c, custom), FTLOGO.chip(c, { c1, c2, title, custom, esc, noCode, noImg, cls }), FTLOGO.src(code).
    cls : classe ajoutée à la pastille (.ft-team) pour la taille propre à un écran (grilles : « tlogo », season/grid_engine.js logoHTML).
    noImg (phase 4e.5) : disque aux couleurs sans demander d'image (code d'époque du classement réel : QUE, MNS… n'ont pas de logo du réseau de la LNH).

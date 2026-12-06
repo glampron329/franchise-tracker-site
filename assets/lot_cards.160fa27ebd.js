@@ -215,6 +215,7 @@
   var CC = root.FTCC || (typeof require !== 'undefined' ? require('./cards_core.js') : null);
   var FTP = root.FTP || (typeof require !== 'undefined' ? require('../connect/sync_panel.js') : null);
   var FU = root.FTUNITS || (typeof require !== 'undefined' ? require('../connect/ft_units.js') : null);   // taille et poids (seule définition, 2026-12-02)
+  var FTLOGO = root.FTLOGO || (typeof require !== 'undefined' ? require('../connect/ft_logo.js') : null);   // logo d'équipe avec repli (seule définition, 2026-12-02)
   var FTC = root.FTC || null;   // season/countries.js : nom français et drapeau (facultatif)
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   var HEX = /^#[0-9A-Fa-f]{6}$/;
@@ -363,9 +364,12 @@
     // ---------- contrat, rôles, santé, blessures, série de matchs, repêchage ----------
     function segs(n, of) { var h = '<span class="fc-segs" role="img" aria-label="' + esc(t('card.ct_seg', [n, of])) + '">'; for (var i = 1; i <= of; i++) h += '<i class="' + (i <= n ? 'on' : '') + (i === n ? ' cur' : '') + '"></i>'; return h + '</span>'; }
     function draftLine(dr) {
-      var x = TEAM_EN[dr.draft_team], logo = x ? (x.logo ? '<img src="' + esc(x.logo) + '" alt="">' : '<img src="https://assets.nhle.com/logos/nhl/svg/' + x.code + '_light.svg" alt="" onerror="this.style.visibility=\'hidden\'">') : '', sep = '<span class="sep" aria-hidden="true">|</span>';
+      // logo : pastille FTLOGO (logo perso, sinon LNH, sinon disque aux couleurs de l'équipe ; équipe absente de DATA.teams : disque neutre) ; le nom suit, d'où noCode.
+      // Ton équipe : couleurs de la franchise (--base1, --base2) ; autre équipe : team.color_1, color_2 (c1, c2 de cards_data).
+      var x = TEAM_EN[dr.draft_team] || {}, fc = DATA.franchise || {}, own = x.code && x.code === fc.code && fc.colors && fc.colors[0], sep = '<span class="sep" aria-hidden="true">|</span>';
+      var logo = FTLOGO.chip(x.code || '', { c1: own ? fc.colors[0] : x.c1, c2: own ? fc.colors[1] : x.c2, custom: x.logo, esc: esc, noCode: true, noImg: !x.code });
       return '<p class="fc-drline"><b>' + dr.draft_year + '</b>' + sep + '<span>' + esc(t('card.dr_round_v', [ordF(dr.draft_round)])) + '</span>' + sep + '<span title="' + esc(t('ui.pick')) + '">' + esc(ord(dr.draft_pick)) + '</span>' + sep +
-        '<span class="tm"><span class="lg">' + logo + '</span>' + esc(tname(dr.draft_team)) + '</span></p>';
+        '<span class="tm">' + logo + esc(tname(dr.draft_team)) + '</span></p>';
     }
     // résultats du repêchage en image : réussite attendue (taux de la tranche) contre obtenue (résultat retenu), puis note contre la référence ;
     // valeurs de v_player_draft_result telles quelles, placées sur l'échelle de leur barre

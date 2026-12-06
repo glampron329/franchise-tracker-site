@@ -287,7 +287,7 @@ table.ft-stats.fc-hon td.n{font-size:var(--fs-3);font-weight:var(--w-bold)}
 .fc-drline{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;margin:0 0 var(--sp-3);font-size:var(--fs-3);font-weight:var(--w-semi);font-variant-numeric:tabular-nums}
 .fc-drline b{font-size:var(--fs-4)}.fc-drline .sep{color:var(--line-strong);font-weight:var(--w-reg)}
 .fc-drline .tm{display:inline-flex;align-items:center;gap:8px}
-.fc-drline .lg{width:28px;height:28px;border-radius:50%;background:var(--logo-bg);box-shadow:0 0 0 1px var(--line);display:inline-grid;place-items:center;padding:2px}.fc-drline .lg img{width:100%;height:100%;object-fit:contain}
+.fc-drline .tm .ft-team .tl{width:28px;height:28px}   /* logo de l'équipe qui a repêché (FTLOGO, connect/ft_logo.js) : pastille blanche avec anneau, disque aux couleurs en repli */
 .fc-dres{display:grid;grid-template-columns:minmax(150px,auto) minmax(0,1.2fr) minmax(0,1fr);column-gap:var(--sp-5);font-size:var(--fs-2)}
 .fc-dres>div{display:contents}
 .fc-dres>div>*{padding:8px 0;border-bottom:1px solid var(--line);min-width:0}
