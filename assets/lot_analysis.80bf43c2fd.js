@@ -1005,6 +1005,10 @@
   // marches de la clé : [K_rég., K_imp − K_rég., K_ved − K_imp]
   function steps(K) { return [K.regular, K.impact - K.regular, K.star - K.impact]; }
   // Valeur réalisée : Σ niveau emboîté × marche. Jamais joué ou jamais régulier = 0.
+  // Ordre de la clé (alerte, Gabriel 2026-12-06) : premier niveau qui vaut moins que celui du dessous, ['impact', 'regular'] ou ['star', 'impact'] ; null si
+  // la clé monte (ou est incomplète). Les valeurs restent calculées ; les taux ne se modifient qu'en SQL (draft_success_rate).
+  function keyInversion(K) { if (!K || K.regular == null || K.impact == null || K.star == null) return null;
+    return K.impact < K.regular ? ['impact', 'regular'] : K.star < K.impact ? ['star', 'impact'] : null; }
   function realizedValue(lv, K) { var e = nestLevels(lv), s = steps(K); return e[0] * s[0] + e[1] * s[1] + e[2] * s[2]; }
   // Valeur attendue du rang p avec la même clé : Σ taux du rang × marche (décision 2 du 2026-12-06). null sans taux.
   function expectedValue(rates, p, K) { var t = rateOf(rates, p), s = steps(K); return t ? t[0] * s[0] + t[1] * s[1] + t[2] * s[2] : null; }
@@ -1124,7 +1128,7 @@
              owned: owned, lost: L.lost, issues: issues, orders: ordersOut, values: values, board: { top3: (D.base && D.base.top3) || {}, picks: boardPicks(D) } };
   }
 
-  var api = { SEASONS: SEASONS, ROUNDS: ROUNDS, draftYears: draftYears, pickValueDefault: pickValueDefault, valueOf: valueOf, seriesWinner: seriesWinner, playoffRanks: playoffRanks, draftOrder: draftOrder, finalOrder: finalOrder, overallOf: overallOf, projectFn: projectFn, pickRank: pickRank, ledger: ledger, boardPicks: boardPicks, boardSummary: boardSummary, boardRows: boardRows, validateInitial: validateInitial, YOUNG: YOUNG, rateOf: rateOf, levelKey: levelKey, nestLevels: nestLevels, realizedValue: realizedValue, expectedValue: expectedValue, successPicks: successPicks, valueSeries: valueSeries, careerSummary: careerSummary, honorsSummary: honorsSummary, pickTimeline: pickTimeline, assemble: assemble };
+  var api = { SEASONS: SEASONS, ROUNDS: ROUNDS, draftYears: draftYears, pickValueDefault: pickValueDefault, valueOf: valueOf, seriesWinner: seriesWinner, playoffRanks: playoffRanks, draftOrder: draftOrder, finalOrder: finalOrder, overallOf: overallOf, projectFn: projectFn, pickRank: pickRank, ledger: ledger, boardPicks: boardPicks, boardSummary: boardSummary, boardRows: boardRows, validateInitial: validateInitial, YOUNG: YOUNG, rateOf: rateOf, levelKey: levelKey, nestLevels: nestLevels, realizedValue: realizedValue, keyInversion: keyInversion, expectedValue: expectedValue, successPicks: successPicks, valueSeries: valueSeries, careerSummary: careerSummary, honorsSummary: honorsSummary, pickTimeline: pickTimeline, assemble: assemble };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTDRAFT = api;
 })(typeof window !== 'undefined' ? window : this);
 

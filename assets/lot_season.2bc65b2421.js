@@ -927,6 +927,10 @@
   // marches de la clé : [K_rég., K_imp − K_rég., K_ved − K_imp]
   function steps(K) { return [K.regular, K.impact - K.regular, K.star - K.impact]; }
   // Valeur réalisée : Σ niveau emboîté × marche. Jamais joué ou jamais régulier = 0.
+  // Ordre de la clé (alerte, Gabriel 2026-12-06) : premier niveau qui vaut moins que celui du dessous, ['impact', 'regular'] ou ['star', 'impact'] ; null si
+  // la clé monte (ou est incomplète). Les valeurs restent calculées ; les taux ne se modifient qu'en SQL (draft_success_rate).
+  function keyInversion(K) { if (!K || K.regular == null || K.impact == null || K.star == null) return null;
+    return K.impact < K.regular ? ['impact', 'regular'] : K.star < K.impact ? ['star', 'impact'] : null; }
   function realizedValue(lv, K) { var e = nestLevels(lv), s = steps(K); return e[0] * s[0] + e[1] * s[1] + e[2] * s[2]; }
   // Valeur attendue du rang p avec la même clé : Σ taux du rang × marche (décision 2 du 2026-12-06). null sans taux.
   function expectedValue(rates, p, K) { var t = rateOf(rates, p), s = steps(K); return t ? t[0] * s[0] + t[1] * s[1] + t[2] * s[2] : null; }
@@ -1046,7 +1050,7 @@
              owned: owned, lost: L.lost, issues: issues, orders: ordersOut, values: values, board: { top3: (D.base && D.base.top3) || {}, picks: boardPicks(D) } };
   }
 
-  var api = { SEASONS: SEASONS, ROUNDS: ROUNDS, draftYears: draftYears, pickValueDefault: pickValueDefault, valueOf: valueOf, seriesWinner: seriesWinner, playoffRanks: playoffRanks, draftOrder: draftOrder, finalOrder: finalOrder, overallOf: overallOf, projectFn: projectFn, pickRank: pickRank, ledger: ledger, boardPicks: boardPicks, boardSummary: boardSummary, boardRows: boardRows, validateInitial: validateInitial, YOUNG: YOUNG, rateOf: rateOf, levelKey: levelKey, nestLevels: nestLevels, realizedValue: realizedValue, expectedValue: expectedValue, successPicks: successPicks, valueSeries: valueSeries, careerSummary: careerSummary, honorsSummary: honorsSummary, pickTimeline: pickTimeline, assemble: assemble };
+  var api = { SEASONS: SEASONS, ROUNDS: ROUNDS, draftYears: draftYears, pickValueDefault: pickValueDefault, valueOf: valueOf, seriesWinner: seriesWinner, playoffRanks: playoffRanks, draftOrder: draftOrder, finalOrder: finalOrder, overallOf: overallOf, projectFn: projectFn, pickRank: pickRank, ledger: ledger, boardPicks: boardPicks, boardSummary: boardSummary, boardRows: boardRows, validateInitial: validateInitial, YOUNG: YOUNG, rateOf: rateOf, levelKey: levelKey, nestLevels: nestLevels, realizedValue: realizedValue, keyInversion: keyInversion, expectedValue: expectedValue, successPicks: successPicks, valueSeries: valueSeries, careerSummary: careerSummary, honorsSummary: honorsSummary, pickTimeline: pickTimeline, assemble: assemble };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTDRAFT = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -1364,6 +1368,7 @@
   // demi-joueurs : « 12,5 » ; un entier d'une colonne qui en contient garde la place de « ,5 » (virgule fantôme .fz)
   function half(x, pad, lang) { return x % 1 ? nf(x, 1, lang) : nf(x, 0, lang) + (pad ? '<span class="fz" aria-hidden="true">' + (lang === 'en' ? '.' : ',') + '5</span>' : ''); }
   var IC_HATCH = '<svg width="14" height="12" aria-hidden="true"><rect width="14" height="12" rx="2" style="fill:var(--panel);stroke:var(--line-strong)"/><path d="M-1 5 5 -1M-1 11 11 -1M5 13 15 3M11 13 15 9" style="stroke:var(--muted);stroke-width:1"/></svg>';
+  var IC_WARN = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.9 14.7 13.8H1.3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 6.2v3.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="8" cy="11.8" r="1" fill="currentColor"/></svg>';
   var IC_ERR = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>';
   function activeFilters(c, years) {
     var vs = c.vs, a = [];
@@ -1439,7 +1444,7 @@
       (yy.length ? '<span>' + IC_HATCH + c.esc(c.fmt('dft.val_s_recent', [DR.YOUNG])) + '</span>' : '') + '</div>';
     VAL.S = S; VAL.c = c; if (VAL.vy != null && valIdx() == null) VAL.vy = null;
     var ci = valIdx(), x = ci != null ? S[ci] : z, vs = c.vs;
-    var h = '<section class="card wide" id="value" data-brd="value"><div class="ft-cardhead"><div><h3>' + c.esc(title) + '</h3>' + lead + '<p class="sub">' + c.esc(c.t('dft.val_sub')) + ' ' + c.esc(c.fmt('dft.val_vs_scale', [nf(V.exp1, 1, L), nf(V.v1, 0, L)])) + '</p>' + fltLine(c, years) + '</div>' + lg + '</div>' + valueHow(c, V.K) +
+    var h = '<section class="card wide" id="value" data-brd="value"><div class="ft-cardhead"><div><h3>' + c.esc(title) + '</h3>' + lead + '<p class="sub">' + c.esc(c.t('dft.val_sub')) + ' ' + c.esc(c.fmt('dft.val_vs_scale', [nf(V.exp1, 1, L), nf(V.v1, 0, L)])) + '</p>' + fltLine(c, years) + '</div>' + lg + '</div>' + keyWarn(c, V.K) + valueHow(c, V.K) +
       '<div class="ft-chart value" data-chart="value" tabindex="0" role="slider" aria-label="' + c.esc(c.t('dft.val_slider')) + '" aria-valuemin="' + S[0].year + '" aria-valuemax="' + z.year + '" aria-valuenow="' + x.year + '" aria-valuetext="' + c.esc(valueText(c, x)) + '">' + valueInner(FITW.value || 840) + '</div>' +
       '<div class="val-foot"><p class="ft-keys">' + c.esc(c.t('dft.val_keys')) + '</p>' +
       '<button type="button" class="btn small ft-disc" data-vact="vdetail" aria-expanded="' + !!vs.vdetail + '" aria-controls="val-yr">' + IC.chev + c.esc(c.t(vs.vdetail ? 'dft.val_detail_hide' : 'dft.val_detail_show')) + '</button></div>';
@@ -1447,6 +1452,10 @@
     if (vs.vdetail) h += '<div id="val-yr" style="margin-top:12px">' + valueDetail(c, V) + '</div>';
     return h + '</section>';
   }
+  // alerte : taux attendus qui donnent un niveau supérieur moins payant que celui du dessous (DR.keyInversion) ; valeurs affichées quand même
+  function keyWarn(c, K) { var q = DR.keyInversion(K); if (!q) return '';
+    return '<div class="ft-msg" data-kind="warn" role="status" data-state="key-order">' + IC_WARN + '<span><b>' + c.esc(c.t('dft.val_warn_order_lead')) + '</b> ' +
+      c.esc(c.fmt('dft.val_warn_order_body', [c.t('card.dr_' + q[0]), nf(K[q[0]], 2, c.lang), c.t('card.dr_' + q[1]), nf(K[q[1]], 2, c.lang)])) + '</span></div>'; }
   // « Comment lire » : composant d'aide commun (connect/ft_help.js), fermé par défaut, état ft_help_draft_value ; valeurs de la clé de la franchise
   var IC_HELP = '<svg class="help-ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M7.6 7.7a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.5v.6"/><circle cx="10" cy="14.4" r="1.1" fill="currentColor"/></svg>';   // comme cards/cards_ui.js
   var IC_HCHEV = '<svg class="help-chev" viewBox="0 0 10 10" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M1.5 3.5 5 7l3.5-3.5"/></svg>';
