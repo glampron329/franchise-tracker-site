@@ -961,6 +961,7 @@
    cls : classe ajoutée à la pastille (.ft-team) pour la taille propre à un écran (grilles : « tlogo », season/grid_engine.js logoHTML).
    onTeam : logo posé sur les couleurs de l'équipe (bandeau du champion) : _light sur pastille blanche dans les deux thèmes.
    noImg (phase 4e.5) : disque aux couleurs sans demander d'image (code d'époque du classement réel : QUE, MNS… n'ont pas de logo du réseau de la LNH).
+   as (2026-12-07) : code dont on montre le logo à la place de c (code d'époque de la même équipe : VEG, MDA, CBH, PHX → logo de la lignée ; sameTeam).
    Aucun texte visible : le code d'équipe (3 lettres) est une valeur stockée ; le nom complet est en infobulle (title) fourni par l'appelant. */
 (function (root) {
   'use strict';
@@ -1002,12 +1003,16 @@
     });
   }
   function chip(c, o) {
-    o = o || {}; var e = o.esc || esc0, im = o.noImg ? '' : img(c, o.custom, o.onTeam);
+    o = o || {}; var e = o.esc || esc0, im = o.noImg ? '' : img(o.as || c, o.custom, o.onTeam);   // as : code du logo, si ce n'est pas c
     // couleur absente : la variable n'est pas écrite (« --o1: » vide rendrait un disque transparent cerclé de noir) ; le CSS prend alors son repli neutre (--muted, --line)
     var st = (o.c1 ? '--o1:' + e(o.c1) + ';' : '') + (o.c2 ? '--o2:' + e(o.c2) : '');
     return '<span class="ft-team' + (o.cls ? ' ' + e(o.cls) : '') + '"' + (o.title ? ' title="' + e(o.title) + '"' : '') + '><span class="tl' + (im ? ' logo' : '') + (/ data-v="dark"/.test(im) ? ' dk' : '') + '"' + (st ? ' style="' + st + '"' : '') + '>' + im + '</span>' + (o.noCode ? '' : e(c || '?')) + '</span>';
   }
-  var api = { code: code, url: url, img: img, chip: chip, src: src, dark: dark, err: err, retheme: retheme };
+  // code d'époque de la MÊME équipe que la lignée l (Gabriel, 2026-12-07 : logo de Vegas et des Ducks dans les champions) : même code, alias
+  // (VEG → VGK) ou équipe de la table team rattachée à la lignée (MDA, CBH, PHX, ATF : team.franchise_code) ; une équipe déménagée (QUE,
+  // MNS, HFD…) n'est pas dans la table team : disque aux couleurs, comme avant. teams : { code: { fc } }.
+  function sameTeam(c, l, teams) { var x = teams && teams[c]; return c === l || code(c) === l || !!(x && x.fc === l); }
+  var api = { sameTeam: sameTeam, code: code, url: url, img: img, chip: chip, src: src, dark: dark, err: err, retheme: retheme };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.FTLOGO = api;
   // bascule sans rechargement : bouton Clair/Sombre (data-theme) et réglage de l'ordinateur quand rien n'est choisi

@@ -2606,6 +2606,7 @@
       } else {
         entries[tb.k][sk] = entries[tb.k][sk] || {}; entries[tb.k][sk][r] = Object.assign(entries[tb.k][sk][r] || {}, patch);
         if (tb.suggest) tb.suggest(rows(tb), r, c, { step: state.step, season: seasonOf(tb) }).forEach(function (p) { entries[tb.k][sk][p.i] = Object.assign(entries[tb.k][sk][p.i] || {}, p.patch); });   // ex. : date du match suivant proposée (+2 jours)
+        if (tb.cascade) tb.cascade(rows(tb), r, c).forEach(function (p) { entries[tb.k][sk][p.i] = Object.assign(entries[tb.k][sk][p.i] || {}, p.patch); });   // cases qui suivent une autre case de la ligne, sans barre de dates (Effectif de départ)
       }
       persist(); return true;
     }
@@ -2669,7 +2670,7 @@
     function cellHTML(tb, def, r, ri, al) {
       var c = def[0], type = def[2], cls = 'ci' + cellClass(al, c), lbl = ' aria-label="' + esc(t(def[1])) + '"';
       var roC = tb.cellRO ? tb.cellRO(def, r, ri, CUR_ROWS, CUR_H, t) : null;
-      if (roC) return '<td class="d ro' + (roC.cls ? ' ' + roC.cls : '') + '"' + cellTitle(al, c) + '>' + (roC.html !== undefined ? roC.html : esc(roC.text)) + '</td>';   // pas de champ : le title reste
+      if (roC) return '<td class="d ro' + (roC.cls ? ' ' + roC.cls : '') + '"' + cellTitle(al, c) + '>' + (roC.html !== undefined ? roC.html : esc(roC.text)) + (roC.cls === 'na' && !roC.html && !roC.text ? '<span class="vh">' + esc(t('ui.na_cell')) + '</span>' : '') + '</td>';   // case hachurée : « Sans objet » pour les lecteurs d'écran   // pas de champ : le title reste
       var tp = cellTip(al, c, ri), ttl = '', ta = tp.attrs, tip = tp.tip;
       // origine d'une valeur (Effectif de départ, maquette 4k acceptée le 2026-12-07) : tb.cellMark → { o: 'auto' | 'mine', title, tipHTML, restore } ;
       // auto : point (tiré de l'historique), mine : anneau (changé à la main), bulle neutre .src au focus, bouton ↺ au survol, Échap remet (onKey)
@@ -2970,7 +2971,7 @@
     // saison affichée (null : vue de toutes les saisons) ; la coquille la compare à la saison en cours (bandeau, revue 4g)
     function shownSeason() { var tb = tab(); return tb && !tb.multi && (tb.seasons(DATA) || []).length ? seasonOf(tb) : null; }
     return { season: shownSeason, setSeason: function (y) { state.season[state.tab] = y; }, viewAct: viewAct, viewRpc: viewRpc, viewSet: viewSet, homoAnswer: homoAnswer, setStep: setStep, getStep: function () { return state.step; }, stageImport: stageImport, stageImportError: stageImportError, applyImport: applyImport, cancelImport: cancelImport, importState: function () { return state.imp; }, setFilter: setFilter, visibleIdx: function () { return visibleIdx(tab()); }, lists: function () { var tb = tab(); return tb.lists ? tb.lists(H(), DATA, state.lang) : {}; }, sync: sync, doLogin: doLogin, doLogout: doLogout, doPull: doPull, doPush: doPush, state: state, view: view, t: t, tab: tab, rows: function () { return rows(tab()); }, setCell: setCell, removeRow: removeRow, reset: reset, applyPaste: applyPaste, alerts: function () { return alertsOf(tab()); },
-             csvRows: csvRows, jsonExport: jsonExport, countEntries: countEntries, isNA: isNA, restoreCell: restoreCell, canRestore: function () { return !!tab().restoreCell; }, refusal: refusal, alertCount: alertCount, storageOk: function () { return !storeErr; }, ctx: function () { return state.tab + '|' + seasonOf(tab()); }, snapshot: snapshot, restore: restore, pasteCols: pasteCols, derived: function (i) { var tb = tab(), rs = rows(tb); return tb.derived ? tb.derived(rs[i], i, rs, H(), t) : []; }, alertsText: alertsText, seasonOf: function () { return seasonOf(tab()); }, entries: function () { return entries; } };
+             csvRows: csvRows, jsonExport: jsonExport, countEntries: countEntries, isNA: isNA, restoreCell: restoreCell, canRestore: function () { var tb = tab(); if (!tb.restoreCell || !tb.cellMark) return false; var h = H(), rs = rows(tb); return rs.some(function (r, i) { return tb.schema.some(function (d) { if (d[2] === 'ro' || (tb.cellRO && tb.cellRO(d, r, i, rs, h, t))) return false; var m = tb.cellMark(d, r, i, t, esc, h); return !!(m && m.o === 'mine'); }); }); }  /* rappel Échap seulement s'il y a une case à rétablir (DESIGN.md) */, refusal: refusal, alertCount: alertCount, storageOk: function () { return !storeErr; }, ctx: function () { return state.tab + '|' + seasonOf(tab()); }, snapshot: snapshot, restore: restore, pasteCols: pasteCols, derived: function (i) { var tb = tab(), rs = rows(tb); return tb.derived ? tb.derived(rs[i], i, rs, H(), t) : []; }, alertsText: alertsText, seasonOf: function () { return seasonOf(tab()); }, entries: function () { return entries; } };
   }
 
   // ---- montage dans la page ----
@@ -3806,11 +3807,11 @@
     // nom d'une équipe-saison : code d'époque ou lignée disparue → nom d'époque (texte de Hockey-Reference) ; sinon nom traduit
     o.tnameS = function (cd, s) { var r = H.by[s] && H.by[s][cd]; if (r && r.hist && (cd !== r.lin || o.gone(r.lin) || !TEAMS[cd])) return r.name; return o.tname(cd); };
     o.chip = function (cd, noCode) { var x = TEAMS[cd] || {}; return LOGO.chip(cd, { c1: x.c1, c2: x.c2, title: o.tname(cd), custom: x.logo, esc: esc, noCode: !!noCode }); };
-    // pastille : code actuel de la lignée → logo (FTLOGO) ; code d'époque → disque aux couleurs de la lignée, sans demander d'image ;
+    // pastille : code actuel de la lignée ou code d'époque de la même équipe (FTLOGO.sameTeam) → logo ; autre code d'époque → disque aux couleurs de la lignée, sans demander d'image ;
     // lignée disparue → pastille neutre barrée (nom et « lignée disparue » en infobulle : la couleur ne porte jamais seule l'information)
     o.chipCode = function (cd, l, title, noCode) {
       if (o.gone(l)) return '<span class="lg-gone">' + LOGO.chip(cd, { c1: '', c2: '', title: title, esc: esc, noCode: !!noCode, noImg: true }) + '</span>';
-      var lt = TEAMS[l] || {}; if (cd === l) return LOGO.chip(cd, { c1: lt.c1, c2: lt.c2, title: title, custom: lt.logo, esc: esc, noCode: !!noCode });
+      var lt = TEAMS[l] || {}; if (LOGO.sameTeam(cd, l, TEAMS)) return LOGO.chip(cd, { c1: lt.c1, c2: lt.c2, title: title, custom: lt.logo, as: l, esc: esc, noCode: !!noCode });   // même équipe sous un code d'époque (VEG, MDA…) : logo de la lignée
       return LOGO.chip(cd, { c1: lt.c1, c2: lt.c2, title: title, esc: esc, noCode: !!noCode, noImg: true });
     };
     o.chipTS = function (cd, s, noCode) {
@@ -4843,7 +4844,10 @@
   var HANDFROM = { Left: 'L', Right: 'R' };
   function startFirst(DATA) { return DATA.franchise.first; }
   var roster0 = {
-    k: 'roster0', lbl: 'nav.t.start.roster0', hintKey: 'start.roster_hint', tableClass: 'r0', mode: 'fixed', seasons: function () { return []; }, defaultSeason: function () { return 0; },
+    k: 'roster0', lbl: 'nav.t.start.roster0', hintKey: 'start.roster_hint',
+    // aide derrière le bouton, comme les autres onglets (Gabriel, 2026-12-07) ; le rappel (hintKey) tient sur une ligne
+    help: { where: ['start.help_roster_where'], order: [1, 2, 3, 4, 5, 6].map(function (n) { return 'start.help_roster_order_' + n; }),
+      errors: [1, 2, 3, 4, 5, 6, 7].map(function (n) { return 'start.help_roster_err_' + n; }), alerts: [1, 2, 3, 4, 5].map(function (n) { return 'start.help_roster_al_' + n; }) }, tableClass: 'r0', mode: 'fixed', seasons: function () { return []; }, defaultSeason: function () { return 0; },
     schema: [['first', 'col.first_name', 'text'], ['last', 'col.last_name', 'text'], ['pos', 'col.position', 'sel', POSOPT], ['pos2', 'col.position2', 'sel', []], ['no', 'col.number', 'int'],
       ['height', 'picks.col_height', 'text'], ['weight', 'picks.col_weight', 'int'], ['birth', 'picks.col_birth', 'date'], ['hand', 'picks.col_hand', 'sel', HANDOPT], ['ptype', 'picks.col_ptype', 'sel', []],
       ['undr', 'col.undrafted', 'chk'], ['dyear', 'col.draft_year', 'int'], ['dround', 'col.draft_round', 'int'], ['dpick', 'col.draft_pick', 'int'], ['dteam', 'col.draft_team', 'sel', []], ['country', 'col.country', 'sel', []],
@@ -4899,7 +4903,7 @@
     cellMark: function (def, r, ri, t, esc_, H) { return startMark(def[0], r, t, esc_, H); },
     restoreCell: function (c, r) { return startRestore(c, r); },
     // Non repêché décoché : le repêchage de l'historique revient ; statut remis à Recrue : ses matchs de l'historique reviennent
-    suggest: function (rs, i, c) {
+    cascade: function (rs, i, c) {   // pas « suggest » : il ouvrirait la barre « Écart suggéré entre les matchs » du Calendrier (Gabriel, 2026-12-07)
       var r = rs[i], h = r && r.h; if (!h) return [];
       if (c === 'undr' && !+r.undr && !+h.undr) { var p = {}; START_DRAFT.forEach(function (k) { if (r[k] === '' || r[k] == null) p[k] = h[k] == null ? '' : h[k]; }); return [{ i: i, patch: p }]; }
       if (c === 'status' && r.status === 'Rookie') { var q = {}; ['gp1', 'gp2'].forEach(function (k) { if ((r[k] === '' || r[k] == null) && h[k] !== '' && h[k] != null) q[k] = h[k]; }); return [{ i: i, patch: q }]; }
@@ -5082,7 +5086,7 @@
       if (rows.some(function (o, j) { return o !== r && o.pid === r.pid; })) a.push({ c: 'first', level: 'err', k: 'val.start_copy_dup', p: [nm] });
     }
     if (r.pos2 && r.pos2 === r.pos) a.push({ c: 'pos2', level: 'err', k: 'val.pos2_same', p: [] });
-    if (r.height !== '' && r.height != null && !FU.heightInRange(r.height)) a.push({ c: 'height', level: 'warn', k: 'val.height_range', p: [] });   // même plage que l'Effectif et le Repêchage
+    if (r.height !== '' && r.height != null && !FU.heightInRange(r.height) && !a.some(function (x) { return x.k === 'val.height_range'; })) a.push({ c: 'height', level: 'warn', k: 'val.height_range', p: [] });   // même plage que l'Effectif et le Repêchage ; une seule fois (validateNewPlayer l'a peut-être déjà)
     if (!r.status) a.push({ c: 'status', level: 'err', k: 'val.required', p: [] });
     // statut non proposé (l'historique ne compte que les matchs avec l'équipe) : à vérifier dans le jeu (décision de Gabriel, 2026-12-07)
     if (!r.status && r.h && !r.h.status) a.push({ c: 'status', level: 'warn', k: 'val.start_status_check', p: [] });
@@ -5234,6 +5238,7 @@
   function teamCodeOf(DATA, name) { if (!name) return ''; var t = (DATA.teams || []).filter(function (x) { return x.code === name || x.en === name || x.fr === name; })[0]; return t ? t.code : ''; }
   function teamNameOf(DATA, code) { var t = (DATA.teams || []).filter(function (x) { return x.code === code; })[0]; return t ? t.en : code; }
   CFGS.start = part('ft_start_v1', 'nav.g.start', 'start', 'start.', [roster0, DV.picks0]);
+  CFGS.start.help.common = ['start.help_c_flow', 'start.help_c_send', 'entry.help_c_numbers', 'entry.help_c_paste', 'entry.help_c_badge', 'entry.help_c_refused', 'pre.help_c_bar'];   // pas la saison morte (off.help_c_flow, off.help_c_season)
   CFGS.draft = part('ft_draft_v1', 'nav.g.draft', 'draft', 'dft.', [DV.owned, lottery, DV.ranks, top3, picks, DV.board]);
   var api = { CFGS: CFGS, helpers: helpers };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTCFG = api;

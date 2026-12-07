@@ -1529,7 +1529,7 @@
     function tnameS(c, s) { var r = H.by[s] && H.by[s][c]; return r && r.hist && (c !== r.lin || gone(r.lin) || !TEAMS[c]) ? r.name : tname(c); }
     function chipCode(c, l, title, noCode) {
       if (gone(l)) return '<span class="lg-gone">' + LOGO.chip(c, { c1: '', c2: '', title: title, esc: esc, noCode: !!noCode, noImg: true }) + '</span>';
-      var x = TEAMS[l] || {}; return LOGO.chip(c, { c1: x.c1, c2: x.c2, title: title, custom: c === l ? x.logo : null, esc: esc, noCode: !!noCode, noImg: c !== l });
+      var x = TEAMS[l] || {}, same = LOGO.sameTeam(c, l, TEAMS); return LOGO.chip(c, { c1: x.c1, c2: x.c2, title: title, custom: same ? x.logo : null, as: same ? l : null, esc: esc, noCode: !!noCode, noImg: !same });
     }
     function chipTS(c, s, noCode) { var r = H.by[s] && H.by[s][c], l = r ? r.lin : LG.lineageOf(H, c); return chipCode(c, l, tnameS(c, s) + (gone(l) ? ' · ' + t('std.h.gone') : ''), noCode); }
     function chipLin(l, noCode) { return chipCode(l, l, linName(l) + (gone(l) ? ' · ' + t('std.h.gone') + ' · ' + linSpan(l) : ''), noCode); }

@@ -56,6 +56,9 @@ table.grid.r0 td.ci.auto .cw::after{width:6px;height:6px;top:2px;right:2px;backg
 table.grid.r0 td.ci.mine .cw::after{top:1px;right:1px;box-shadow:none}table.grid.r0 td.ci.chk .cw::after{top:-1px;right:-3px}
 table.grid.r0 td.ci.err:is(.auto,.mine) .cw::after{right:12px}   /* marque à gauche du coin d'erreur (8 px), après les règles de l'onglet */
 table.grid.ev.r0 th.chk{text-align:center}
+table.grid th.chk{display:table-cell;margin:0}   /* en-tête de case : cellule collante comme les autres (pas le flex des cases hors grille) */
+table.grid.ev.r0 :is(th,td).chk{min-width:56px;width:56px}   /* « Non rep. » et « LCH » : même largeur, « LCH » ne colle plus à « Ans » */
+table.grid td.ci.chk input.cell:focus-visible{outline:2px solid var(--focus-ink);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo)}   /* anneau commun des cases, pas la couleur d'équipe */
 .autodot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ink1);margin-right:8px}.auto-note{color:var(--fg)}
 /* cotes */
 table.grid.ev.ratings th.pl{min-width:200px}.nm{font-weight:600}.poschip{margin-left:8px;font-size:var(--fs-1);padding:0 7px;border-radius:var(--r-1);border:1px solid var(--field-line);background:var(--panel);color:var(--fg);font-weight:700}
@@ -100,7 +103,7 @@ table.grid.ev.ratings th.pl{min-width:200px}
 .colrow.unset{position:relative}.colrow.unset input[type=color]{opacity:0}.colrow.unset::before{content:"";position:absolute;left:0;top:0;width:38px;height:100%;border:1px dashed var(--field-line);border-radius:var(--r-2);background:repeating-linear-gradient(135deg,transparent 0 4px,var(--hatch) 4px 5px);pointer-events:none}
 .cu-c3hint{margin:2px 0 8px;max-width:72ch}
 .cu-prev{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0 0 10px;font-size:var(--fs-1);color:var(--muted)}.cu-prev .cu-bar{display:inline-flex;gap:10px;align-items:center;min-width:240px;padding:8px 14px 10px;border-radius:var(--r-2);font-size:var(--fs-2)}
-.logo-prev img{width:64px;height:64px;object-fit:contain;background:var(--logo-bg);border-radius:50%;padding:4px;border:1px solid var(--line)}/* :not(td) : td.chk est aussi une case à cocher des grilles (Contrats), qui doit rester une cellule de tableau */ :not(td).chk{display:flex;gap:8px;align-items:center;margin:8px 0}
+.logo-prev img{width:64px;height:64px;object-fit:contain;background:var(--logo-bg);border-radius:50%;padding:4px;border:1px solid var(--line)}/* :not(td) : td.chk est aussi une case à cocher des grilles (Contrats), qui doit rester une cellule de tableau */ :not(td,th).chk{display:flex;gap:8px;align-items:center;margin:8px 0}
 .divs{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:8px 0}.div{border:1px solid var(--line);border-radius:var(--r-2);padding:8px 10px}.div h5{margin:0 0 6px;font-size:var(--fs-2);font-weight:700;color:var(--fg)}.div .cnt{background:var(--panel-2);font-weight:600;border-radius:var(--r-pill);padding:0 8px;margin-left:4px}
 .dv{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:2px 0;font-size:var(--fs-2)}.dv.cust span{font-weight:700;color:var(--ink1)}.dv.moved span{text-decoration:underline dotted}.dv select{font:inherit;font-size:var(--fs-1);padding:1px 4px;border:1px solid var(--field-line);border-radius:var(--r-1);background:var(--panel);color:var(--fg)}
 
@@ -126,7 +129,8 @@ table.grid.ev.picks input.cell{width:100%;min-width:56px}table.grid.ev.picks inp
 /* définitions sous le tableau */
 
 /* cellules calculées sans teinte (seules les colonnes de montants calculés sont grisées) ; tableau des choix resserré */
-table.grid.ev td.ro:not(.calc){background:transparent!important;background-image:none}
+table.grid.ev td.ro:not(.calc,.na){background:transparent!important;background-image:none}   /* .na garde ses hachures (case sans objet, DESIGN.md) */
+table.grid td.ro.na:has(>.vh){position:relative}   /* le texte caché .vh reste dans la case, donc rogné par le cadre .scroll : sinon la page défile de côté */
 table.grid.ev.picks th,table.grid.ev.picks td{padding:0 3px}table.grid.ev.picks input.cell.text{min-width:96px}table.grid.ev.picks select.cell{min-width:68px;padding:0 2px}table.grid.ev.picks input.cell.int{width:56px}table.grid.ev.picks input.cell.date{width:112px}table.grid.ev.picks th{font-size:var(--fs-1);line-height:1.2;white-space:normal;vertical-align:bottom}
 table.grid.ev.picks input.cell[data-c="ptype"]{min-width:150px}table.grid.ev.picks input.cell[data-c="first"],table.grid.ev.picks input.cell[data-c="last"]{min-width:86px}table.grid.ev.picks input.cell[data-c="country"]{min-width:90px}
 
