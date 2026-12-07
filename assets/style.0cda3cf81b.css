@@ -940,13 +940,13 @@ table.grid.ev.r0 :is(tbody tr[data-row]>td,thead th):nth-child(1){left:0}
 table.grid.ev.r0 :is(tbody tr[data-row]>td,thead th):nth-child(2){left:var(--r0-c1);box-shadow:inset -1px 0 0 var(--line-strong)}
 table.grid.ev.r0 select.cell{min-width:0}
 table.grid.ev.r0 select.cell:is([data-c="pos"],[data-c="pos2"]){width:62px}table.grid.ev.r0 input.cell[data-c="no"]{width:44px;text-align:center}
-table.grid.ev.r0 input.cell:is([data-c="ht"],[data-c="wt"]){width:56px;text-align:right}table.grid.ev.r0 input.cell[data-c="birth"]{width:104px}
+table.grid.ev.r0 input.cell:is([data-c="height"],[data-c="weight"]){width:56px;text-align:right}table.grid.ev.r0 input.cell[data-c="birth"]{width:104px}
 table.grid.ev.r0 select.cell[data-c="hand"]{width:84px}table.grid.ev.r0 select.cell[data-c="ptype"]{width:168px}
-table.grid.ev.r0 input.cell:is([data-c="dy"],[data-c="dp"]){width:58px;text-align:right}table.grid.ev.r0 input.cell[data-c="dr"]{width:44px;text-align:right}
-table.grid.ev.r0 select.cell[data-c="dt"]{width:74px}table.grid.ev.r0 select.cell[data-c="ctry"]{width:132px}table.grid.ev.r0 select.cell[data-c="st"]{width:96px}
+table.grid.ev.r0 input.cell:is([data-c="dyear"],[data-c="dpick"]){width:58px;text-align:right}table.grid.ev.r0 input.cell[data-c="dround"]{width:44px;text-align:right}
+table.grid.ev.r0 select.cell[data-c="dteam"]{width:74px}table.grid.ev.r0 select.cell[data-c="country"]{width:132px}table.grid.ev.r0 select.cell[data-c="status"]{width:96px}
 table.grid.ev.r0 input.cell:is([data-c="gp1"],[data-c="gp2"]){width:58px;text-align:right}
-table.grid.ev.r0 select.cell[data-c="ev"]{width:222px}table.grid.ev.r0 select.cell[data-c="ct"]{width:106px}
-table.grid.ev.r0 select.cell[data-c="years"]{width:52px}table.grid.ev.r0 select.cell[data-c="fs"]{width:86px}
+table.grid.ev.r0 select.cell[data-c="ev"]{width:222px}table.grid.ev.r0 select.cell[data-c="ctype"]{width:106px}
+table.grid.ev.r0 select.cell[data-c="years"]{width:52px}table.grid.ev.r0 select.cell[data-c="cfirst"]{width:86px}
 table.grid.ev.r0 input.cell[data-c="aav"]{width:104px;text-align:right}table.grid.ev.r0 select.cell[data-c^="cl"]{width:92px;font-size:var(--fs-1)}
 table.grid.ev.r0 td.ci.ed :is(input,select).cell{border-color:var(--st-warn);font-weight:var(--w-bold)}
 

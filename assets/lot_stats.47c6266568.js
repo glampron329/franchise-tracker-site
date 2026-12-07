@@ -754,6 +754,7 @@
    - grilles : th.num posé sur l'en-tête des colonnes de chiffres (chiffres à droite) ; repère de lecture th.gi-cur sur l'en-tête de la colonne qui a le focus.
    Bulles des cases (maquette docs/maquettes/4j_bulles_suite.html, acceptée le 2026-12-07) :
    - FTTIP (ci-dessous, seule définition) place en position:fixed toute bulle affichée (.al-tip, .gi-tip) de la page ; branché par attach.
+   - FTTIP.reveal : la case qui reçoit le focus n'est jamais sous une colonne collante de sa ligne (scroll-padding-inline mesuré + défilement explicite).
    - barre d'état : plus de ligne de correction ; le message de refus de #gbar-live est masqué à l'écran (toujours lu) quand la bulle de la case
      active l'affiche (.gbar-live.tipd) ; --gbar-h suit la hauteur réelle de la barre (ResizeObserver).
 */
@@ -823,15 +824,42 @@
         var q = p.getBoundingClientRect(), th = p.scrollHeight > p.clientHeight && p.querySelector('thead');
         t = Math.max(t, q.top + (th ? th.getBoundingClientRect().height : 0)); b = Math.min(b, q.bottom); l = Math.max(l, q.left); ri = Math.min(ri, q.right);
       }
-      if (cell.tagName === 'TD' && cell.parentElement) {
-        var mine = false;
-        [].forEach.call(cell.parentElement.children, function (x) {
-          if (x === cell) { mine = true; return; }
-          if (css(x).position !== 'sticky') return;
-          var xr = x.getBoundingClientRect(); if (!mine) l = Math.max(l, xr.right); else ri = Math.min(ri, xr.left);
-        });
-      }
+      if (cell.tagName === 'TD') { var e = edges(cell); l = Math.max(l, e.l); ri = Math.min(ri, e.r); }
       return (b - t) >= r.height / 2 && (ri - l) >= Math.min(r.width / 2, 24);
+    }
+    // bords des colonnes collantes de la ligne autour de la case (à l'écran) : l = bord droit des collantes à sa gauche, r = bord gauche des collantes à sa droite
+    function edges(td) {
+      var l = -Infinity, r = Infinity, mine = false;
+      if (td.parentElement) [].forEach.call(td.parentElement.children, function (x) {
+        if (x === td) { mine = true; return; }
+        if (css(x).position !== 'sticky') return;
+        var xr = x.getBoundingClientRect(); if (!xr.width) return;
+        if (!mine) l = Math.max(l, xr.right); else r = Math.min(r, xr.left);
+      });
+      return { l: l, r: r };
+    }
+    // Case active jamais sous une colonne collante (Prénom et Nom à gauche, pastille d'alertes à droite), à toutes les largeurs :
+    // scroll-padding-inline du cadre qui défile = largeur RÉELLE des colonnes collantes de la ligne (mesurée à chaque focus et au redimensionnement),
+    // puis correction explicite du défilement si la case dépasse encore (défilement du navigateur déjà fait, ou case plus large que la place).
+    var MARGIN = 4;   // place de l'anneau de focus
+    function scroller(el) {
+      for (var p = el.parentElement; p && p !== el.ownerDocument.body; p = p.parentElement) {
+        if (/(auto|scroll)/.test(css(p).overflowX) && p.scrollWidth > p.clientWidth + 1) return p;
+      }
+      return null;
+    }
+    function reveal(el) {
+      if (!win || !win.getComputedStyle || !el || !el.closest) return;
+      var td = el.closest('td'); if (!td || css(td).position === 'sticky') return;   // case elle-même collante : toujours visible à l'horizontale
+      var sc = scroller(td); if (!sc) return;
+      var q = sc.getBoundingClientRect(), x0 = q.left + sc.clientLeft, x1 = x0 + sc.clientWidth, e = edges(td);
+      var padL = e.l > x0 ? Math.ceil(e.l - x0) : 0, padR = e.r < x1 ? Math.ceil(x1 - e.r) : 0;
+      if (padL) sc.style.scrollPaddingInlineStart = (padL + MARGIN) + 'px'; else sc.style.removeProperty('scroll-padding-inline-start');   // sans colonne collante : la règle CSS s'applique
+      if (padR) sc.style.scrollPaddingInlineEnd = (padR + MARGIN) + 'px'; else sc.style.removeProperty('scroll-padding-inline-end');
+      var r = td.getBoundingClientRect(), lo = x0 + padL + (padL ? MARGIN : 0), hi = x1 - padR - (padR ? MARGIN : 0), dx = 0;
+      if (r.left < lo) dx = r.left - lo;
+      else if (r.right > hi) dx = Math.min(r.right - hi, r.left - lo);   // case plus large que la place : son début reste visible
+      if (Math.abs(dx) >= 1) sc.scrollLeft += dx;
     }
     function place(tip) {
       var doc = tip.ownerDocument, cell = tip.parentElement; if (!cell) return;
@@ -858,7 +886,7 @@
       ['focusin', 'focusout', 'mouseover', 'mouseout'].forEach(function (k) { el.addEventListener(k, update); });   // placée avant d'être peinte : pas de saut
       if (!bound) { bound = true; win.addEventListener('scroll', later, { capture: true, passive: true }); win.addEventListener('resize', later); }
     }
-    return { attach: attach, update: function () { if (hosts.length) update(); } };
+    return { attach: attach, reveal: reveal, update: function () { if (hosts.length) update(); } };
   })();
 
   function attach(o) {
@@ -1065,6 +1093,9 @@
       if (hr && hr.cells.length === td.parentNode.cells.length && hr.cells[td.cellIndex]) hr.cells[td.cellIndex].classList.add('gi-cur');
     }
     on(rootEl, 'focusin', function (e) { if (isCell(e.target)) markCol(e.target); });
+    // case active entièrement visible à droite des colonnes collantes (et à gauche de la pastille collée à droite) : tout de suite, puis après le défilement du navigateur
+    on(rootEl, 'focusin', function (e) { var el = e.target; if (!isCell(el)) return; FTTIP.reveal(el); if (win && win.requestAnimationFrame) win.requestAnimationFrame(function () { if (doc.activeElement === el) FTTIP.reveal(el); }); });
+    on(win, 'resize', function () { var ae = doc.activeElement; if (isCell(ae) && rootEl.contains(ae)) FTTIP.reveal(ae); });
     on(rootEl, 'focusout', function () { setTimeout(function () { if (!isCell(doc.activeElement) || !rootEl.contains(doc.activeElement)) markCol(null); }, 0); });
 
     // ---- menu « Exporter » (bouton à divulgation, non modal) ----

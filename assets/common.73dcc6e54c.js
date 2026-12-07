@@ -897,11 +897,17 @@
   // ---------- événements (events.html) ----------
   // joueurs pour la question « Même joueur ? » et les étiquettes d'homonymes (connect/homonym_ui.js) : tous les joueurs, historiques compris,
   // années de carrière de la vue v_player_career (migration 71), sinon des statistiques chargées par la page
-  function homoPlayers(R) {
-    var span = {};
+  // withProfile (page start seulement, 2026-12-07) : profil de la fiche (table player, aucun calcul) pour préremplir une ligne de l'Effectif de
+  // départ liée par « Oui, même joueur » ; stint : 1 si le joueur a déjà un séjour dans l'équipe (table player_stint), sinon 0
+  var HOMO_PROFILE = ['first_name', 'last_name', 'position_original', 'position_secondary_original', 'height_in', 'weight_lb', 'handedness', 'country', 'player_type', 'draft_year', 'draft_round', 'draft_pick', 'draft_team'];
+  function homoPlayers(R, withProfile) {
+    var span = {}, st = {};
     if (R.v_player_career && R.v_player_career.length) R.v_player_career.forEach(function (x) { span[x.player_id] = [x.first_season, x.last_season]; });
     else (R.skater_season_stats || []).concat(R.goalie_season_stats || []).forEach(function (x) { var a = span[x.player_id]; if (!a) span[x.player_id] = [x.season, x.season]; else { a[0] = Math.min(a[0], x.season); a[1] = Math.max(a[1], x.season); } });
-    return (R.player || []).map(function (p) { var a = span[p.id]; return { id: p.id, full_name: p.full_name, position_group: p.position_group, origin: p.origin, birth_date: p.birth_date || null, first_season: a ? a[0] : null, last_season: a ? a[1] : null }; });
+    if (withProfile) (R.player_stint || []).forEach(function (s) { st[s.player_id] = 1; });
+    return (R.player || []).map(function (p) { var a = span[p.id], o = { id: p.id, full_name: p.full_name, position_group: p.position_group, origin: p.origin, birth_date: p.birth_date || null, first_season: a ? a[0] : null, last_season: a ? a[1] : null };
+      if (withProfile) { HOMO_PROFILE.forEach(function (k) { o[k] = p[k] == null ? null : p[k]; }); o.stint = st[p.id] ? 1 : 0; }
+      return o; });
   }
   function assembleEvents(R) {
     var f = franchise(R), tc = teamCode(R);
@@ -1045,7 +1051,8 @@
     var ORDER = [[1, 'WEST', 1], [1, 'WEST', 2], [1, 'WEST', 3], [1, 'WEST', 4], [1, 'EAST', 1], [1, 'EAST', 2], [1, 'EAST', 3], [1, 'EAST', 4], [2, 'WEST', 1], [2, 'WEST', 2], [2, 'EAST', 1], [2, 'EAST', 2], [3, 'WEST', 1], [3, 'EAST', 1], [4, 'FINAL', 1]], seriesBy = {};
     R.playoff_series.forEach(function (x) { (seriesBy[String(x.season)] = seriesBy[String(x.season)] || {})[x.round + '|' + x.conference + '|' + x.slot] = [x.wins_a, x.wins_b]; });
     var series = {}; Object.keys(seriesBy).forEach(function (k) { series[k] = ORDER.map(function (o) { return seriesBy[k][o.join('|')] || null; }); });
-    return { homo: homoPlayers(R),
+    // page start (vues de la copie lues) : profil des fiches pour « Même joueur ? » de l'Effectif de départ
+    return { homo: homoPlayers(R, R.v_start_roster_candidate !== undefined || R.v_start_roster_copied !== undefined),
       hist_awards: (function () { var o = {}; (R.historical_award_counts || []).forEach(function (x) { o[x.award_code] = typeof x.counts === 'string' ? JSON.parse(x.counts) : x.counts; }); return o; })(), league: Object.assign(leagueInfo(R), { teams: leagueTeams(R) }), franchise: { name: f.name, code: f.abbreviation, colors: [f.color_primary, f.color_secondary, f.color_tertiary], first: f.first_season_start_year, current: f.current_season_start_year, date: f.current_game_date, games: f.games_per_season || 82 }, players: players, teams: teams(R, true).map(function (x) { var t0 = R.team.filter(function (t) { return t.code === x.code; })[0]; x.c1 = t0 ? t0.color_1 || null : null; x.c2 = t0 ? t0.color_2 || null : null; x.c3 = t0 ? t0.color_3 || null : null; x.fc = t0 ? t0.franchise_code || x.code : x.code; var mem = leagueMembers(R); x.active = mem ? (mem[x.code] ? 1 : 0) : (t0 && (t0.is_active === true || t0.is_active === 1) ? 1 : 0); return x; }),
       cap: R.salary_cap_season.map(function (c) { return [c.season, c.cap, c.floor, c.player_min, c.player_max_one_way, c.player_max_two_way, c.ahl_exemption, c.effective_on]; }), ranks: ranks,
       base: {
@@ -1088,7 +1095,7 @@
       })(), labels: labels(R) };
   }
 
-  var api = { startRoster: startRoster, startCopy: startCopy, loadVersions: loadVersions, VERSION_DEPS: VERSION_DEPS, activeFranchise: activeFranchise, readTable: readTable, tableDefs: tableDefs, OPTIONAL: OPTIONAL, PAGE_TABLES: PAGE_TABLES, leagueInfo: leagueInfo, leagueTeams: leagueTeams, draftData: draftData, assembleSetup: assembleSetup, assembleHistory: assembleHistory, HSK: HSK, HGK: HGK, TABLES: TABLES, loadAll: loadAll, assembleCards: assembleCards, CARD_VIEWS: CARD_VIEWS, assembleRecords: assembleRecords, assembleLeagueRecords: assembleLeagueRecords, assembleAnalysis: assembleAnalysis, AN_TABLES: AN_TABLES, LV_TABLES: LV_TABLES, rawTables: rawTables, RECORD_VIEWS: RECORD_VIEWS, assembleEntry: assembleEntry, assembleEvents: assembleEvents, assembleSeason: assembleSeason };
+  var api = { startRoster: startRoster, startCopy: startCopy, homoPlayers: homoPlayers, loadVersions: loadVersions, VERSION_DEPS: VERSION_DEPS, activeFranchise: activeFranchise, readTable: readTable, tableDefs: tableDefs, OPTIONAL: OPTIONAL, PAGE_TABLES: PAGE_TABLES, leagueInfo: leagueInfo, leagueTeams: leagueTeams, draftData: draftData, assembleSetup: assembleSetup, assembleHistory: assembleHistory, HSK: HSK, HGK: HGK, TABLES: TABLES, loadAll: loadAll, assembleCards: assembleCards, CARD_VIEWS: CARD_VIEWS, assembleRecords: assembleRecords, assembleLeagueRecords: assembleLeagueRecords, assembleAnalysis: assembleAnalysis, AN_TABLES: AN_TABLES, LV_TABLES: LV_TABLES, rawTables: rawTables, RECORD_VIEWS: RECORD_VIEWS, assembleEntry: assembleEntry, assembleEvents: assembleEvents, assembleSeason: assembleSeason };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTLIVE = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -2461,13 +2468,15 @@
     function candHTML(c, o, esc, t) {
       var parts = candText(c, t).split(' · '), id = 'homo-' + o.ref + '-c' + c.id;
       return '<li class="homo-cand"><span class="homo-who" id="' + id + '"><b>' + esc(parts[0]) + '</b><span class="homo-meta"> · ' + esc(parts.slice(1).join(' · ')) + '</span></span>' +
-        '<button type="button" class="homo-btn yes" data-homo="yes" data-ref="' + o.ref + '" data-id="' + c.id + '" aria-describedby="' + id + '">' + IC.ok + esc(t('ui.homonym_yes')) + '</button></li>';
+        '<button type="button" class="homo-btn yes" data-homo="yes" data-ref="' + o.ref + '" data-id="' + c.id + '" aria-describedby="' + id + '">' + IC.ok + esc(t(o.yesKey || 'ui.homonym_yes')) + '</button></li>';
     }
-    /* o = { ref, name, group, cands:[…], answer: null | { yes: id } | 'no', birthErr: clé val.* | null, birthErrP:[…], refused: bool, dateField: { value } | null, jumpHint: bool } */
+    /* o = { ref, name, group, cands:[…], answer: null | { yes: id } | 'no', birthErr: clé val.* | null, birthErrP:[…], refused: bool, dateField: { value } | null, jumpHint: bool,
+         yesKey: libellé du bouton Oui (défaut ui.homonym_yes), yesErr / yesErrP: « Oui » impossible (clé val.*, ex. joueur déjà dans l'effectif) } */
     function boxHTML(o, esc, t) {
       var id = 'homo-' + o.ref, undo = '<button type="button" class="homo-btn undo" data-homo="undo" data-ref="' + o.ref + '">' + esc(t('ui.homonym_change')) + '</button>';
       if (o.answer && o.answer.yes != null) {
         var c = o.cands.filter(function (x) { return x.id === o.answer.yes; })[0];
+        if (o.yesErr) return '<div class="homo done other er" id="' + id + '" tabindex="-1" role="group" aria-label="' + esc(t('ui.homonym_q')) + '"><p class="homo-msg er" id="' + id + '-m" role="alert">' + IC.err + '<span>' + esc(fill(t(o.yesErr), o.yesErrP || [])) + '</span></p>' + undo + '</div>';
         return '<div class="homo done ok" id="' + id + '" tabindex="-1" role="group" aria-label="' + esc(t('ui.homonym_q')) + '"><p class="homo-msg ok">' + IC.ok + '<span>' + esc(fill(t('ui.homonym_yes_done'), [listLabel(c, t)])) + '</span></p>' + undo + '</div>';
       }
       if (o.answer === 'no') {
