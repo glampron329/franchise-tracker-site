@@ -2903,7 +2903,11 @@
       if (b.dataset.vrpc) { draw(); app.viewRpc(host.client, b.dataset).then(function (ok) { host.draw(b.dataset.focus || null); if (ok && host.afterPush) return host.afterPush(); }); return; }   // action d'onglet envoyée au serveur
       if (b.dataset.vact) { var vr; if (b.dataset.vedit) gi.edit(function () { vr = app.viewAct(b.dataset); }); else vr = app.viewAct(b.dataset); if (vr !== false) host.draw(typeof vr === 'string' ? vr : null); return; }   // onglets de consultation ; data-vedit : modifie les saisies (Ctrl+Z)
       if (b.dataset.act === 'pcb-accept') { gi.edit(function () { app.setCell(+b.dataset.r, b.dataset.c, b.dataset.name); }); draw([+b.dataset.r, b.dataset.c]); return; }   // « Lier à … »
-      if (b.dataset.lang) app.state.lang = b.dataset.lang; else if (b.dataset.tab) app.state.tab = b.dataset.tab; else if (b.dataset.rm) { gi.edit(function () { app.removeRow(+b.dataset.rm); }); }
+      if (b.dataset.lang) app.state.lang = b.dataset.lang; else if (b.dataset.tab) app.state.tab = b.dataset.tab; else if (b.dataset.rm) {   // bouton × : le focus reste dans la grille (première case de la ligne, sinon de la précédente, sinon la première case)
+        var rr = +b.dataset.rm; gi.edit(function () { app.removeRow(rr); }); host.draw(null);
+        var fc = rootEl.querySelector('.cell[data-r="' + rr + '"]') || rootEl.querySelector('.cell[data-r="' + (rr - 1) + '"]') || rootEl.querySelector('.cell');
+        if (fc) fc.focus(); return;
+      }
       else if (b.dataset.act === 'csv') { download(CFG.storeKey + '_' + app.state.tab + '.csv', app.csvRows(), 'text/csv'); return; }
       else if (b.dataset.act === 'json') { download(CFG.storeKey + '.json', app.jsonExport(), 'application/json'); return; }
       else if (b.dataset.act === 'import') { var fi = rootEl.querySelector('#impfile'); if (fi) fi.click(); return; }
