@@ -2082,7 +2082,6 @@
      alerts()              → nombre d'alertes de la vue affichée (barre d'état)
      storageOk()           → false si le navigateur a refusé d'enregistrer les saisies (barre en erreur)
      ctx()                 → clé de la vue affichée (onglet, saison…) : une valeur refusée reste attachée à sa vue
-     rowName(r) / colName(c) → plus lus depuis la maquette 4j (la ligne de correction de la barre est retirée : la bulle reste à toutes les largeurs)
    Barre d'état (maquette docs/maquettes/saisie_moteur_commun.html, variante A) : dernier enfant de <main>, toujours visible ;
    case refusée : le texte tapé reste, td.err.rej, bulle .gi-tip qui dit comment corriger.
    Revue de design du 2026-12-05 (maquette docs/maquettes/revue_design.html, approuvée) :
@@ -2603,9 +2602,6 @@
       if (c === 'height') k = 'val.bad_height'; else if (c === 'weight') k = 'val.bad_weight'; else if (c === 'svp') k = 'val.bad_svp';
       return { ok: false, k: k || 'val.bad_value', p: [String(raw == null ? '' : raw).trim()] };
     }
-    // nom de la ligne (colonne en lecture seule de l'onglet) et abréviation de la colonne : ligne de correction de la barre
-    function rowLabel(r) { var tb = tab(), d = tb.schema.filter(function (x) { return x[2] === 'ro'; })[0], row = rows(tb)[r]; return d && row ? String(roText(tb, d, row)).replace(/<[^>]*>/g, '') : ''; }
-    function colLabel(c) { var d = colDef(tab(), c); return d ? t(d[1], true) : c; }
     function alertCount() { var n = 0; alertsOf(tab()).forEach(function (a) { n += (a || []).length; }); return n; }
     function isNA(r, c) { var tb = tab(), def = colDef(tb, c); if (!def || !tb.cellRO) return false; var rs = rows(tb), ro = rs[r] ? tb.cellRO(def, rs[r], r, rs, H(), t) : null; return !!ro; }
     function snapshot() { return JSON.stringify(entries); }
@@ -2936,7 +2932,7 @@
     // saison affichée (null : vue de toutes les saisons) ; la coquille la compare à la saison en cours (bandeau, revue 4g)
     function shownSeason() { var tb = tab(); return tb && !tb.multi && (tb.seasons(DATA) || []).length ? seasonOf(tb) : null; }
     return { season: shownSeason, setSeason: function (y) { state.season[state.tab] = y; }, viewAct: viewAct, viewRpc: viewRpc, viewSet: viewSet, homoAnswer: homoAnswer, setStep: setStep, getStep: function () { return state.step; }, stageImport: stageImport, stageImportError: stageImportError, applyImport: applyImport, cancelImport: cancelImport, importState: function () { return state.imp; }, setFilter: setFilter, visibleIdx: function () { return visibleIdx(tab()); }, lists: function () { var tb = tab(); return tb.lists ? tb.lists(H(), DATA, state.lang) : {}; }, sync: sync, doLogin: doLogin, doLogout: doLogout, doPull: doPull, doPush: doPush, state: state, view: view, t: t, tab: tab, rows: function () { return rows(tab()); }, setCell: setCell, removeRow: removeRow, reset: reset, applyPaste: applyPaste, alerts: function () { return alertsOf(tab()); },
-             csvRows: csvRows, jsonExport: jsonExport, countEntries: countEntries, isNA: isNA, refusal: refusal, rowLabel: rowLabel, colLabel: colLabel, alertCount: alertCount, storageOk: function () { return !storeErr; }, ctx: function () { return state.tab + '|' + seasonOf(tab()); }, snapshot: snapshot, restore: restore, pasteCols: pasteCols, derived: function (i) { var tb = tab(), rs = rows(tb); return tb.derived ? tb.derived(rs[i], i, rs, H(), t) : []; }, alertsText: alertsText, seasonOf: function () { return seasonOf(tab()); }, entries: function () { return entries; } };
+             csvRows: csvRows, jsonExport: jsonExport, countEntries: countEntries, isNA: isNA, refusal: refusal, alertCount: alertCount, storageOk: function () { return !storeErr; }, ctx: function () { return state.tab + '|' + seasonOf(tab()); }, snapshot: snapshot, restore: restore, pasteCols: pasteCols, derived: function (i) { var tb = tab(), rs = rows(tb); return tb.derived ? tb.derived(rs[i], i, rs, H(), t) : []; }, alertsText: alertsText, seasonOf: function () { return seasonOf(tab()); }, entries: function () { return entries; } };
   }
 
   // ---- montage dans la page ----
@@ -3008,8 +3004,6 @@
       alerts: function () { return app.alertCount(); },
       storageOk: function () { return app.storageOk(); },
       ctx: function () { return app.ctx(); },
-      rowName: function (r) { return app.rowLabel(r); },
-      colName: function (c) { return app.colLabel(c); },
       rows: function (c) { var l = app.visibleIdx(); return c == null ? l : l.filter(function (r) { return !app.isNA(r, c); }); },   // Entrée et ↑/↓ sautent les cases en lecture seule de la colonne
       grow: function () { return app.tab().mode === 'log'; },
       cols: function () { return app.pasteCols(); },

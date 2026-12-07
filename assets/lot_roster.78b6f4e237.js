@@ -935,7 +935,6 @@
      alerts()              → nombre d'alertes de la vue affichée (barre d'état)
      storageOk()           → false si le navigateur a refusé d'enregistrer les saisies (barre en erreur)
      ctx()                 → clé de la vue affichée (onglet, saison…) : une valeur refusée reste attachée à sa vue
-     rowName(r) / colName(c) → plus lus depuis la maquette 4j (la ligne de correction de la barre est retirée : la bulle reste à toutes les largeurs)
    Barre d'état (maquette docs/maquettes/saisie_moteur_commun.html, variante A) : dernier enfant de <main>, toujours visible ;
    case refusée : le texte tapé reste, td.err.rej, bulle .gi-tip qui dit comment corriger.
    Revue de design du 2026-12-05 (maquette docs/maquettes/revue_design.html, approuvée) :
@@ -1435,7 +1434,6 @@
         : ty === 'team' || f === 'partner' || f === 'orig' ? 'val.bad_team' : ty === 'player' || ty === 'pidsel' || f === 'pid' || f === 'pname' ? 'val.bad_player_list' : ty === 'int' || f === 'year' || f === 'round' || f === 'years' || f === 'first' ? 'val.bad_int' : ty === 'date' ? 'val.bad_date' : 'val.bad_value';
       return { ok: false, k: k, p: [String(raw == null ? '' : raw).trim()] };
     }
-    function colLabel(c) { var f = String(c).split(':').pop(), def = (SCHEMA[state.tab] || []).filter(function (d) { return d[0] === f; })[0]; return def ? t(def[1], true) : f; }
     function pasteCols() { return (SCHEMA[state.tab] || []).map(function (d) { return d[0]; }); }
     function blank(tab) {
       var last = entries[tab][entries[tab].length - 1], r = {};
@@ -2455,7 +2453,7 @@
     npConv = convertNp();
 
     return { season: function () { return state.season; }, setSeason: function (y) { state.season = y; }, homoAnswer: homoAnswer, npCands: npCands, plTotal: function () { return (DATA.roster || []).length; }, plRows: plRows, plBodyHTML: plBodyHTML, trModel: trModel, editTrade: editTrade, saveTrade: saveTrade, plOpen: plOpen, plClose: plClose, plSet: plSet, plSave: plSave, plMissing: plMissing, plValidate: plValidate, plPayload: plPayload, plDraft: plDraft, plFirstMissing: plFirstMissing, PLE: PLE, ctItems: ctItems, ctAlerts: ctAlerts, osAlerts: osAlerts, mvItems: mvItems, mvAll: mvAll, newPlayerPayload: newPlayerPayload, mvAlerts: mvAlerts, sync: sync, doLogin: doLogin, doLogout: doLogout, doPull: doPull, doPush: doPush, state: state, entries: function () { return entries; }, view: view, t: t, setCell: setCell, removeRow: removeRow, reset: reset, applyPaste: applyPaste, rowAlerts: rowAlerts, derived: derived,
-             snapshot: snapshot, restore: restore, refusal: refusal, colLabel: colLabel, pasteCols: pasteCols, storageOk: function () { return !storeErr; }, alertCount: function () { return lastAlerts; }, nameOf: nameOf,
+             snapshot: snapshot, restore: restore, refusal: refusal, pasteCols: pasteCols, storageOk: function () { return !storeErr; }, alertCount: function () { return lastAlerts; }, nameOf: nameOf,
              csvRows: csvRows, jsonExport: jsonExport, countEntries: countEntries, alertsText: alertsText, pidFromName: pidFromName, SCHEMA: SCHEMA };
   }
 
@@ -2513,8 +2511,6 @@
       alerts: function () { return app.alertCount(); },
       storageOk: function () { return app.storageOk(); },
       ctx: function () { return app.state.tab + '|' + app.state.season; },
-      rowName: function (r) { var el = rootEl.querySelector('tr[data-row="' + r + '"] .cell[data-c="pid"], tr[data-row="' + r + '"] .cell[data-c="pname"]'); return el ? (el.tagName === 'SELECT' ? ((el.options[el.selectedIndex] || {}).text || '') : el.value) : ''; },
-      colName: function (c) { return app.colLabel(c); },
       onKey: function (e, el) {
         var ple = el.closest && el.closest('.ple');
         if (ple) {   // panneau : Ctrl+Entrée enregistre, Échap annule, Entrée passe au champ suivant

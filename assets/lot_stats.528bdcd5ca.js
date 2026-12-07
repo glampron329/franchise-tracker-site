@@ -742,7 +742,6 @@
      alerts()              → nombre d'alertes de la vue affichée (barre d'état)
      storageOk()           → false si le navigateur a refusé d'enregistrer les saisies (barre en erreur)
      ctx()                 → clé de la vue affichée (onglet, saison…) : une valeur refusée reste attachée à sa vue
-     rowName(r) / colName(c) → plus lus depuis la maquette 4j (la ligne de correction de la barre est retirée : la bulle reste à toutes les largeurs)
    Barre d'état (maquette docs/maquettes/saisie_moteur_commun.html, variante A) : dernier enfant de <main>, toujours visible ;
    case refusée : le texte tapé reste, td.err.rej, bulle .gi-tip qui dit comment corriger.
    Revue de design du 2026-12-05 (maquette docs/maquettes/revue_design.html, approuvée) :
@@ -1611,8 +1610,6 @@
       alerts: function () { return app.alertCount(); },
       storageOk: function () { return app.storageOk(); },
       ctx: function () { return app.state.tab + '|' + app.state.season + '|' + app.state.mode; },
-      rowName: function (r) { return app.state.tab === 'tm' ? '' : app.pidName(r); },
-      colName: function (c) { return app.t(FTE.LBL[c] || c, true); },
       rows: function () { var n = app.state.tab === 'tm' ? 1 : app.pids().length, out = []; for (var i = 0; i < n; i++) out.push(i); return out; },
       cols: function () { return FTE.layout(app.state.tab, app.state.mode === 1); },
       snapshot: function () { return app.snapshot(); }, restore: function (s) { app.restore(s); },

@@ -55,8 +55,10 @@
    --on-base1    : texte sur --base1 (en-tête, groupe actif, bouton principal) ; --on-c1 : texte sur --c1 (--on-c1-dark posé par le JS en sombre).
    --ink1/--ink2 : couleur de l'équipe employée comme TEXTE ou trait porteur d'information sur le panneau (4,5:1 et plus).
    --tint1       : fond de sélection très léger (le texte posé dessus reste --fg).
-   --focus       : anneau de focus (3:1 et plus contre le panneau, quelle que soit l'équipe) ; --focus-halo le sépare du champ (D1, 2026-11-11). */
-:root{--c1:var(--base1);--c2:var(--base2);--on-base1:#fff;--on-c1:var(--on-base1);
+   --focus       : anneau de focus (3:1 et plus contre le panneau, quelle que soit l'équipe) ; --focus-halo le sépare du champ (D1, 2026-11-11).
+   --focus-ink   : anneau des CASES de grille (maquette 4j, variante a, 2026-12-07) : encre neutre --fg (17,9:1 en clair, 15,6:1 en sombre contre le panneau),
+                   jamais une couleur d'équipe ni de statut, pour rester distinct du cadre d'erreur ou d'avertissement de la case. */
+:root{--focus-ink:var(--fg);--c1:var(--base1);--c2:var(--base2);--on-base1:#fff;--on-c1:var(--on-base1);
   --ink1:color-mix(in srgb,var(--base1) 45%,#000);--ink2:color-mix(in srgb,var(--base2) 45%,#000);
   --focus:color-mix(in srgb,var(--base1) 55%,#000);--focus-halo:var(--panel);--tint1:color-mix(in srgb,var(--c1) 9%,var(--panel))}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
@@ -280,6 +282,7 @@ td.gcol{width:1%}
 .gtag.lead{border-color:var(--ink1);color:var(--ink1)}
 
 /* ===== Moteur de saisie commun (connect/grid_input.js) : barre d'état toujours visible, case refusée et sa bulle — maquette docs/maquettes/saisie_moteur_commun.html (variante A, validée le 2026-11-14) ===== */
+/* --gbar-h : valeurs de repli ; connect/grid_input.js (refreshBar, ResizeObserver) la remplace par la hauteur réelle de la barre (maquette 4j) */
 :root{--gbar-h:46px}
 :root:has(.gbar[data-state="err"]){--gbar-h:84px}
 @media (max-width:640px){:root{--gbar-h:78px}:root:has(.gbar[data-state="err"]){--gbar-h:150px}}
@@ -307,32 +310,56 @@ html:has(.gbar) #scrollmain{max-height:calc(100vh - 210px - var(--gbar-h))}
 .gbar-err .btn{padding:4px 10px;font-size:var(--fs-2);white-space:nowrap}
 @media (max-width:640px){.gbar>p.gbar-err{grid-template-columns:auto minmax(0,1fr)}.gbar-err .btn{grid-column:2;justify-self:start}}
 @media (max-width:640px){.gbar{gap:2px 12px;padding:6px 10px}.gbar-saved,.gbar-key{display:none!important}.gbar-live{flex-basis:100%}}
-/* Ligne de correction .gbar-fix : produite quand la case qui a le focus est refusée. Large écran (variante A) : masquée, la bulle suffit.
-   Écran étroit (< 641 px) : la bulle serait coupée par la colonne des noms collante ; la ligne de la barre la remplace, et l'annonce
-   identique de #gbar-live est seulement masquée à l'écran (toujours lue). */
-@media (min-width:641px){.gbar[data-tip="1"] .gbar-fix{display:none}}
-@media (max-width:640px){td.ci.rej>.gi-tip,.gi-host.rej>.gi-tip{display:none!important}.gbar:has(.gbar-fix) .gbar-live.bad{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
+/* Refus de la case active (maquette 4j) : sa bulle le montre à toutes les largeurs ; l'annonce identique de #gbar-live est seulement masquée
+   à l'écran (toujours lue par les lecteurs d'écran), et la barre garde sa hauteur. */
+.gbar-live.tipd{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
-/* 2. Case dont la valeur est refusée : le texte tapé reste, la case garde le code .err, un coin marqué (pas la couleur seule)
-      et une bulle qui dit comment corriger. La bulle est toujours dans le DOM (aria-describedby), visible tant que la case a le focus. */
+/* 2. Case en erreur ou en avertissement (maquette 4i, acceptée le 2026-12-07) et case dont la valeur est refusée.
+      La couleur ne suffit pas : un coin marqué dit la gravité par son côté (en haut à droite : erreur, à corriger avant d'envoyer ;
+      en haut à gauche : avertissement, à vérifier), et une bulle dit comment corriger, ouverte au focus (clavier) comme au survol.
+      Bulle du message : .al-tip (season/grid_engine.js, cellHTML) ; bulle de la valeur refusée : .gi-tip (connect/grid_input.js), prioritaire.
+      Les deux sont toujours dans le DOM (aria-describedby). Valeur refusée : le texte tapé reste, la case garde le code .err. */
 table.grid td.ci{position:relative}
-td.ci.rej::after{content:"";position:absolute;top:2px;right:2px;border-style:solid;border-width:0 8px 8px 0;border-color:transparent var(--st-err) transparent transparent;border-radius:0 var(--r-1) 0 0;pointer-events:none}
+/* z-index:3 : sans lui, le coin passe sous le champ qui a le focus (position:relative;z-index:2, section des grilles) */
+td.ci:is(.err,.rej)::after{content:"";position:absolute;z-index:3;top:2px;right:2px;border-style:solid;border-width:0 8px 8px 0;border-color:transparent var(--st-err) transparent transparent;border-radius:0 var(--r-1) 0 0;pointer-events:none}
+/* avertissement : coin opposé, --st-warn-ink (--st-warn sur la teinte d'avertissement : 2,90:1 en clair, sous les 3:1 de WCAG 1.4.11 ; --st-warn-ink : 6,43:1, sombre 8,29:1).
+   .wrn : Repêchage › Choix de départ (season/draft_views.js). La case modifiée (.ed) garde son cadre et son gras ; l'avertissement s'y ajoute par le coin. */
+td.ci:is(.warn,.wrn)::after{content:"";position:absolute;z-index:3;top:2px;left:2px;border-style:solid;border-width:8px 8px 0 0;border-color:var(--st-warn-ink) transparent transparent transparent;border-radius:var(--r-1) 0 0 0;pointer-events:none}
 td.ci.rej input.cell{border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 14%,var(--panel));color:var(--fg);font-style:italic}
-.gi-tip{display:none;position:absolute;z-index:6;left:50%;top:calc(100% + 6px);transform:translateX(-50%);width:max-content;max-width:250px;padding:6px 10px 7px;
+:is(.gi-tip,.al-tip){display:none;position:absolute;z-index:6;left:50%;top:calc(100% + 6px);transform:translateX(-50%);width:max-content;max-width:250px;padding:6px 10px 7px;
   background:var(--panel);color:var(--fg);border:1px solid var(--st-err);border-left-width:4px;border-radius:var(--r-2);box-shadow:var(--sh-2);
-  font-size:var(--fs-1);line-height:1.35;white-space:normal;text-align:left;font-style:normal}
-.gi-tip::before{content:"";position:absolute;left:50%;top:-6px;width:10px;height:10px;margin-left:-5px;background:var(--panel);border:1px solid var(--st-err);border-width:1px 0 0 1px;transform:rotate(45deg)}
-.gi-tip.up{top:auto;bottom:calc(100% + 6px)}.gi-tip.up::before{top:auto;bottom:-6px;border-width:0 1px 1px 0}
-.gi-tip b{display:flex;gap:5px;align-items:center;color:var(--st-err-ink)}.gi-tip b svg{width:13px;height:13px;color:var(--st-err);flex:none}
+  font-size:var(--fs-1);font-weight:var(--w-reg);line-height:1.35;white-space:normal;text-align:left;font-style:normal}
+:is(.gi-tip,.al-tip)::before{content:"";position:absolute;left:50%;top:-6px;width:10px;height:10px;margin-left:-5px;background:var(--panel);border:1px solid var(--st-err);border-width:1px 0 0 1px;transform:rotate(45deg)}
+/* Placement (maquette 4j, acceptée le 2026-12-07) : FTTIP (connect/grid_input.js) pose .fx et la place en position:fixed (--tip-x, --tip-y) :
+   sous la case, ou au-dessus s'il n'y a pas la place avant la barre d'état, toujours dans la fenêtre, au-dessus des en-têtes et colonnes collantes
+   des grilles (2 à 5), sous la barre d'état (50), l'en-tête (60) et les menus (80). data-out : case sortie de son cadre, bulle cachée.
+   Sans .fx (avant le premier placement), la position absolue ci-dessus sert de repli. */
+:is(.gi-tip,.al-tip).fx{position:fixed;left:var(--tip-x,0);top:var(--tip-y,0);bottom:auto;transform:none;z-index:45;max-width:min(250px,calc(100vw - 16px))}
+:is(.gi-tip,.al-tip).fx::before{left:var(--tip-ax,18px);right:auto;top:-6px;bottom:auto;border-width:1px 0 0 1px}
+:is(.gi-tip,.al-tip).fx[data-side="up"]::before{top:auto;bottom:-6px;border-width:0 1px 1px 0}
+:is(.gi-tip,.al-tip).fx[data-out]{visibility:hidden}
+.gi-tip b{display:flex;gap:5px;align-items:center;color:var(--st-err-ink)}.gi-tip b svg{width:13px;height:13px;color:var(--st-err);flex:none}.gi-tip b .tip-ic{margin:0}
 td.ci.rej:focus-within>.gi-tip,td.ci.rej:hover>.gi-tip,.gi-host.rej:focus-within>.gi-tip,.gi-host.rej:hover>.gi-tip{display:block}
+/* bulle du message (erreur : bord et icône ⊗ --st-err ; avertissement .wn : bord et triangle --st-warn) ; une valeur refusée la masque */
+.al-tip .tip-ic{float:left;width:13px;height:13px;margin:1px 6px 0 0;color:var(--st-err)}
+:is(.gi-tip,.al-tip).wn,:is(.gi-tip,.al-tip).wn::before{border-color:var(--st-warn)}.al-tip.wn .tip-ic{color:var(--st-warn)}
+td.ci:is(.err,.warn):is(:focus-within,:hover)>.al-tip{display:block}
+td.ci.rej>.al-tip,.lcell.rej>.al-tip{display:none!important}
+/* une seule bulle : tant qu'une case a le focus, le survol d'une AUTRE case n'ouvre pas sa bulle (la pastille de fin de ligne garde son title) */
+main:has(.cell:focus) :is(td.ci,.lcell,.gi-host):not(:focus-within):hover>:is(.al-tip,.gi-tip){display:none!important}
+/* mises en page libres (Étoiles, Séries, Coupe : span.lcell dans div.layout, season/grid_engine.js) : même coin, même bulle, même cadre que td.ci (maquette 4j) ;
+   préfixe .layout : passe devant les cadres propres à chaque mise en page (events/style_events.css, .srow .lcell input.cell…) */
+.lcell{position:relative}
+.lcell:is(.err,.rej)::after{content:"";position:absolute;z-index:3;top:2px;right:2px;border-style:solid;border-width:0 8px 8px 0;border-color:transparent var(--st-err) transparent transparent;border-radius:0 var(--r-1) 0 0;pointer-events:none}
+.lcell.warn::after{content:"";position:absolute;z-index:3;top:2px;left:2px;border-style:solid;border-width:8px 8px 0 0;border-color:var(--st-warn-ink) transparent transparent transparent;border-radius:var(--r-1) 0 0 0;pointer-events:none}
+.lcell:is(.err,.warn):is(:focus-within,:hover)>.al-tip,.lcell.rej:is(:focus-within,:hover)>.gi-tip{display:block}
+.layout .lcell.err :is(input.cell,select.cell){border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 14%,var(--panel))}
+.layout .lcell.warn :is(input.cell,select.cell){border-color:var(--st-warn);background:color-mix(in srgb,var(--st-warn) 14%,var(--panel))}
+.layout .lcell.rej :is(input.cell,select.cell){font-style:italic}
 /* champ hors tableau (carte d'échange : équipe, date) : l'étiquette porte la bulle */
 .gi-host{position:relative}.gi-host.rej input.cell{border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 14%,var(--panel));font-style:italic}
-/* 1re colonne : une bulle ne passe pas sous la colonne des noms collante */
-table.grid td.ci.first>.gi-tip{left:0;transform:none}table.grid td.ci.first>.gi-tip::before{left:18px}
-@media (prefers-reduced-motion:no-preference){td.ci.rej:focus-within>.gi-tip{animation:gi-in .12s ease-out}}
+@media (prefers-reduced-motion:no-preference){:is(td.ci,.lcell).rej:focus-within>.gi-tip,:is(td.ci,.lcell):focus-within>.al-tip{animation:gi-in .12s ease-out}}
 @keyframes gi-in{from{opacity:0}to{opacity:1}}
-/* ligne de correction dans la barre (écran étroit seulement) */
-.gbar-fix{flex:1 1 100%;color:var(--fg)}.gbar-fix b{color:var(--st-err-ink)}.gbar-fix svg{color:var(--st-err)}
 /* ===== Aide en contexte (connect/ft_help.js) =====
    Composant commun aux écrans de saisie (entry, events, preseason, offseason, setup, history_edit).
    Aucune nouvelle couleur : neutres du thème (--fg, --muted, --line, --panel), accent d'équipe lisible = --ink1 (4,5:1 contre le panneau
@@ -469,7 +496,7 @@ td.na{background:repeating-linear-gradient(135deg,transparent 0 5px,var(--hatch)
 /* ===== Case de saisie des grilles : variante A « feuille de match » (revue de design du 2026-12-05, maquette docs/maquettes/revue_design.html, approuvée) =====
    Toutes les grilles de saisie (table.grid : Franchise, Point de départ, Début de saison, Effectif, Statistiques, Résultats, Honneurs, Repêchage).
    - Au repos : pas de cadre, un trait à remplir --field-line au bas de la case (3:1 et plus contre le panneau, WCAG 1.4.11) ; survol : cadre --field-line ;
-     focus : cadre et anneau --focus (règle commune). Erreur, avertissement, case refusée : cadre et teinte de statut, sans trait (le coin et la bulle restent).
+     focus : anneau d'encre neutre --focus-ink (maquette 4j, variante a), cadre d'encre sur une case sans statut. Erreur, avertissement, case refusée : cadre et teinte de statut, sans trait (le coin et la bulle restent).
    - Lignes de --row-h-in (32 px). Chiffres à droite en tabular-nums (th.num et td.num, posés par la page ou par connect/grid_input.js), texte à gauche.
    - Valeur calculée (td.d, cellRO) : bande --panel-2 continue, en-tête en italique.
    - Repère de lecture : filet --ink1 au début de la ligne qui a le focus, filet sous l'en-tête de sa colonne (th.gi-cur, connect/grid_input.js).
@@ -478,9 +505,14 @@ table.grid tbody>tr>:is(th,td){height:var(--row-h-in)}
 table.grid td.ci :is(input.cell:not([type=checkbox]),select.cell){height:calc(var(--row-h-in) - 4px);border:1px solid transparent;border-radius:var(--r-1);
   background:linear-gradient(var(--field-line),var(--field-line)) no-repeat left 6px bottom 3px / calc(100% - 12px) 1px;color:var(--fg);font-variant-numeric:tabular-nums}
 table.grid td.ci :is(input.cell:not([type=checkbox]),select.cell):hover{border-color:var(--field-line);background-color:var(--panel)}
-table.grid td.ci :is(input.cell:not([type=checkbox]),select.cell):focus{border-color:var(--focus);background:var(--panel);position:relative;z-index:2}
 table.grid td.ci.err :is(input.cell:not([type=checkbox]),select.cell){border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 14%,var(--panel))}
 table.grid td.ci.warn :is(input.cell:not([type=checkbox]),select.cell){border-color:var(--st-warn);background:color-mix(in srgb,var(--st-warn) 14%,var(--panel))}
+/* Anneau de la case active (maquette 4j, variante a, 2026-12-07 ; modifie D1 du 2026-11-11 pour les cases) : encre neutre --focus-ink 2 px + halo du panneau,
+   jamais une couleur d'équipe ni de statut. Case sans statut : cadre à l'encre ; case en erreur ou en avertissement : son cadre et sa teinte de statut
+   restent sous l'anneau. L'anneau est placé APRÈS les règles .err/.warn (même spécificité) et le cadre d'encre porte :not(.err,.warn,.rej) :
+   la case en erreur n'écrase plus le focus (avant : td.ci.err, même spécificité et plus loin, remplaçait le cadre et le fond du focus). */
+table.grid td.ci :is(input.cell:not([type=checkbox]),select.cell):focus,.lcell :is(input.cell,select.cell):focus,.gi-host input.cell:focus{outline:2px solid var(--focus-ink);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo);position:relative;z-index:2}
+table.grid td.ci:not(.err,.warn,.rej) :is(input.cell:not([type=checkbox]),select.cell):focus,.lcell:not(.err,.warn,.rej) :is(input.cell,select.cell):focus,.gi-host:not(.rej) input.cell:focus{border-color:var(--focus-ink);background:var(--panel)}
 table.grid td.ci.rej :is(input.cell:not([type=checkbox]),select.cell){font-style:italic}
 table.grid thead th.num,table.grid td.num,table.grid td.d.num{text-align:right}
 table.grid td.ci:has(>input.cell:is(.int,.money,.num,.weight,.dec,.dec1,.dec2,.dec3)){text-align:right}   /* case plus étroite que sa colonne : collée à droite, sous son en-tête */
@@ -911,16 +943,117 @@ table.grid.ev.r0 :is(tbody tr[data-row]>td,thead th):nth-child(1){left:0}
 table.grid.ev.r0 :is(tbody tr[data-row]>td,thead th):nth-child(2){left:var(--r0-c1);box-shadow:inset -1px 0 0 var(--line-strong)}
 table.grid.ev.r0 select.cell{min-width:0}
 table.grid.ev.r0 select.cell:is([data-c="pos"],[data-c="pos2"]){width:62px}table.grid.ev.r0 input.cell[data-c="no"]{width:44px;text-align:center}
-table.grid.ev.r0 input.cell:is([data-c="ht"],[data-c="wt"]){width:56px;text-align:right}table.grid.ev.r0 input.cell[data-c="birth"]{width:104px}
+table.grid.ev.r0 input.cell:is([data-c="height"],[data-c="weight"]){width:56px;text-align:right}table.grid.ev.r0 input.cell[data-c="birth"]{width:104px}
 table.grid.ev.r0 select.cell[data-c="hand"]{width:84px}table.grid.ev.r0 select.cell[data-c="ptype"]{width:168px}
-table.grid.ev.r0 input.cell:is([data-c="dy"],[data-c="dp"]){width:58px;text-align:right}table.grid.ev.r0 input.cell[data-c="dr"]{width:44px;text-align:right}
-table.grid.ev.r0 select.cell[data-c="dt"]{width:74px}table.grid.ev.r0 select.cell[data-c="ctry"]{width:132px}table.grid.ev.r0 select.cell[data-c="st"]{width:96px}
+table.grid.ev.r0 input.cell:is([data-c="dyear"],[data-c="dpick"]){width:58px;text-align:right}table.grid.ev.r0 input.cell[data-c="dround"]{width:44px;text-align:right}
+table.grid.ev.r0 select.cell[data-c="dteam"]{width:74px}table.grid.ev.r0 select.cell[data-c="country"]{width:132px}table.grid.ev.r0 select.cell[data-c="status"]{width:96px}
 table.grid.ev.r0 input.cell:is([data-c="gp1"],[data-c="gp2"]){width:58px;text-align:right}
-table.grid.ev.r0 select.cell[data-c="ev"]{width:222px}table.grid.ev.r0 select.cell[data-c="ct"]{width:106px}
-table.grid.ev.r0 select.cell[data-c="years"]{width:52px}table.grid.ev.r0 select.cell[data-c="fs"]{width:86px}
+table.grid.ev.r0 select.cell[data-c="ev"]{width:222px}table.grid.ev.r0 select.cell[data-c="ctype"]{width:106px}
+table.grid.ev.r0 select.cell[data-c="years"]{width:52px}table.grid.ev.r0 select.cell[data-c="cfirst"]{width:86px}
 table.grid.ev.r0 input.cell[data-c="aav"]{width:104px;text-align:right}table.grid.ev.r0 select.cell[data-c^="cl"]{width:92px;font-size:var(--fs-1)}
 table.grid.ev.r0 td.ci.ed :is(input,select).cell{border-color:var(--st-warn);font-weight:var(--w-bold)}
-table.grid.ev.r0 tr[data-row]>td.ci:is(:nth-child(1),:nth-child(2))>.gi-tip{left:0;transform:none}
+
+/* ---------- 7b. Effectif de départ : copier des joueurs de l'historique (phase 4h ; maquette docs/maquettes/4h_copie_historique.*, approuvée le 2026-12-06) ----------
+   Jetons existants seulement : --ink1 (repère d'équipe), --st-warn / --st-err (statuts, toujours avec une icône ou un texte), neutres, --fs-*, --r-*, --sp-*.
+   Seule variable nouvelle : --cp-g, largeur de la gouttière de ligne (36 px : ×, 60 px dès qu'une ligne copiée existe : marque + × ou annulation). */
+
+/* Gouttière de ligne (moteur : tb.rmFirst) : th.rmg / td.rmg en 1re colonne, collée à gauche avec Prénom et Nom (2e et 3e colonnes).
+   td.rmg > span.cp-mark (icône + .vh) puis button.x[data-rm] (ligne en attente) ou button.cp-undo[data-vact=copy-undo-ask] (ligne copiée envoyée). */
+table.grid.ev.r0:has(>thead>tr>th.rmg){--cp-g:36px}
+table.grid.ev.r0:has(>thead>tr>th.rmg):has(>tbody>tr[data-copy]){--cp-g:60px}
+table.grid.ev.r0:has(>thead>tr>th.rmg) tbody tr[data-row]>td:is(:nth-child(1),:nth-child(2),:nth-child(3)){position:sticky;z-index:3;background:var(--panel)}
+table.grid.ev.r0:has(>thead>tr>th.rmg) thead th:is(:nth-child(1),:nth-child(2),:nth-child(3)){position:sticky;top:0;z-index:5;background:var(--panel)}
+table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead th):nth-child(1){left:0;width:var(--cp-g);min-width:var(--cp-g);max-width:var(--cp-g);padding:0 3px;text-align:right;white-space:nowrap}   /* × et annulation toujours au même endroit, la marque à leur gauche */
+table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead th):nth-child(2){left:var(--cp-g);box-shadow:none}
+table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead th):nth-child(3){left:calc(var(--cp-g) + var(--r0-c1));box-shadow:inset -1px 0 0 var(--line-strong)}
+/* la ligne qui a le focus (ou survolée) passe devant les colonnes collantes des lignes suivantes : sa bulle n'est plus recouverte (maquette 4i, B4) */
+table.grid.ev.r0:has(>thead>tr>th.rmg) tbody tr[data-row]:is(:focus-within,:hover)>td:is(:nth-child(1),:nth-child(2),:nth-child(3)){z-index:4}   /* même préfixe :has() que la règle z-index:3 ci-dessus, sinon elle l'emporte */
+td.rmg>.cp-mark{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-right:2px;vertical-align:middle;color:var(--muted)}
+td.rmg>.cp-mark .ic{width:15px;height:15px}
+tr[data-copy="sent"]>td.rmg>.cp-mark{color:var(--ink1)}   /* envoyée : repère d'équipe ; en attente : neutre (la ligne garde son ×) */
+td.rmg>:is(button.x,button.cp-undo){display:inline-flex;align-items:center;justify-content:center;width:28px;height:26px;padding:0;vertical-align:middle;
+  border:1px solid transparent;border-radius:var(--r-1);background:transparent;color:var(--muted);font:inherit;font-size:var(--fs-4);line-height:1;cursor:pointer}
+td.rmg>button.cp-undo .ic{width:14px;height:14px}
+td.rmg>button.x:hover{color:var(--st-err-ink);border-color:var(--field-line);background:var(--panel)}
+td.rmg>button.cp-undo:hover{color:var(--fg);border-color:var(--field-line);background:var(--panel)}
+td.rmg>:is(button.x,button.cp-undo):focus-visible{outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo);color:var(--fg)}
+td.rmg>button.cp-undo[aria-expanded="true"]{color:var(--fg);border-color:var(--st-warn);background:color-mix(in srgb,var(--st-warn) 12%,var(--panel))}
+
+/* Confirmation sous la ligne : composant .homo (avertissement, collé à gauche, non modal) ; refus : .homo.bad + p[role=alert] */
+tr.cp-confirm .homo{max-width:min(640px,calc(100vw - 80px))}
+tr.cp-confirm .homo-q>svg{color:var(--st-warn)}
+tr.cp-confirm .homo-btn[data-vrpc]{color:var(--st-err-ink);border-color:var(--st-err)}
+tr.cp-confirm .homo-btn[data-vrpc]:hover{background:color-mix(in srgb,var(--st-err) 10%,var(--panel))}
+tr.cp-confirm .homo-btn.ghost{font-weight:var(--w-reg)}
+.homo.bad{border-color:color-mix(in srgb,var(--st-err) 50%,var(--line));border-left-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 7%,var(--panel))}
+.homo.bad p[role=alert]{display:flex;gap:6px;align-items:flex-start;margin:0;color:var(--fg)}
+.homo.bad p[role=alert]>svg{margin-top:1px;color:var(--st-err)}
+.homo.bad p[role=alert] b{color:var(--st-err-ink)}
+
+/* Bouton d'ouverture (barre d'actions, avant Exporter) : button.btn.cp-open[aria-expanded][aria-controls=ft-copy] */
+.cp-open .ic{width:15px;height:15px;color:var(--ink1)}
+.cp-open[aria-expanded="true"]{background:var(--panel-2);box-shadow:inset 0 -3px 0 var(--ink1)}
+.cp-open[aria-disabled="true"]{color:var(--muted);cursor:not-allowed}.cp-open[aria-disabled="true"] .ic{color:var(--muted)}
+
+/* Panneau non modal : section.card.wide.ft-copy#ft-copy ; h3#ft-copy-h[tabindex=-1] reçoit le focus à l'ouverture */
+.ft-copy{display:grid;gap:var(--sp-3);align-content:start}
+.ft-copy>h3{margin:0}
+.ft-copy>h3 .ic{color:var(--ink1)}
+:is(.ft-copy,.ft-copy-sum)>h3[tabindex]:focus{outline:none}
+:is(.ft-copy,.ft-copy-sum)>h3[tabindex]:focus-visible{outline:2px solid var(--focus);outline-offset:3px;border-radius:var(--r-1)}
+.ft-copy>p{margin:0;max-width:78ch;font-size:var(--fs-2);line-height:1.45}
+.ft-copy>h3+p.muted{margin-top:calc(var(--sp-2) - var(--sp-3))}   /* sous-titre collé au titre */
+/* franchise commencée : avertissement non bloquant, même vocabulaire que .homo (cadre, teinte, icône) */
+.ft-copy>p.warn{display:flex;gap:8px;align-items:flex-start;padding:8px 12px;line-height:1.4;
+  border:1px solid color-mix(in srgb,var(--st-warn) 50%,var(--line));border-left:4px solid var(--st-warn);border-radius:var(--r-2);background:color-mix(in srgb,var(--st-warn) 7%,var(--panel))}
+.ft-copy>p.warn>svg{width:15px;height:15px;flex:none;margin-top:1px;color:var(--st-warn)}
+/* « Tout cocher » (case à trois états) */
+.cp-all{display:inline-flex;gap:8px;align-items:center;justify-self:start;min-height:28px;padding:0 10px 0 8px;border-radius:var(--r-1);font-size:var(--fs-2);font-weight:var(--w-semi);color:var(--fg);cursor:pointer}
+.cp-all:hover{background:var(--panel-2)}
+.ft-copy input[type=checkbox]{width:16px;height:16px;margin:0;vertical-align:middle;accent-color:var(--ink1);cursor:pointer}
+.ft-copy input[type=checkbox]:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 5px var(--focus-halo)}
+.ft-copy input[type=checkbox]:disabled{cursor:not-allowed}
+/* Liste à cocher : le tableau est son propre cadre de défilement (en-tête collant, jamais de défilement horizontal de la page) */
+table.cp-list{display:block;overflow:auto;width:max-content;max-width:100%;max-height:min(34rem,56vh);justify-self:start;box-sizing:border-box;
+  border:1px solid var(--line);border-radius:var(--r-2);border-collapse:separate;border-spacing:0;font-size:var(--fs-2);font-variant-numeric:tabular-nums}
+table.cp-list thead th{position:sticky;top:0;z-index:2;height:30px;padding:0 10px;background:var(--panel-2);border-bottom:1px solid var(--line-strong);
+  font-size:var(--fs-1);font-weight:var(--w-semi);color:var(--muted);text-align:left;white-space:nowrap}
+table.cp-list td{height:30px;padding:0 10px;border-bottom:1px solid var(--line);white-space:nowrap;color:var(--fg)}
+table.cp-list :is(th,td):is(.num,.cp-po){text-align:right}
+table.cp-list :is(th,td).cp-c{width:36px;padding:0 4px 0 12px}
+table.cp-list td label{cursor:pointer}
+table.cp-list tr.grphead th{height:26px;padding:6px 12px 0;background:var(--panel);border-bottom:1px solid var(--line);font-size:var(--fs-1);font-weight:var(--w-bold);color:var(--fg)}
+/* ligne cochée : teinte neutre de l'encre d'équipe + filet au début (même repère que la ligne active de la grille) */
+table.cp-list tbody tr:has(>td.cp-c input:checked)>td{background:color-mix(in srgb,var(--ink1) 8%,var(--panel))}
+table.cp-list tbody tr:has(>td.cp-c input:checked)>td.cp-c{box-shadow:inset 3px 0 0 var(--ink1)}
+table.cp-list tbody tr[data-pid]:not(.cp-dis):hover>td{background:color-mix(in srgb,var(--ink1) 5%,var(--panel))}
+table.cp-list tbody tr[data-pid]:has(>td.cp-c input:checked):hover>td{background:color-mix(in srgb,var(--ink1) 11%,var(--panel))}
+/* homonyme : case désactivée sur hachures, texte secondaire, raison en mots + icône ; explication sur la sous-ligne */
+table.cp-list tr.cp-dis>td{color:var(--muted);border-bottom:0}
+table.cp-list tr.cp-dis>td.cp-c{background:repeating-linear-gradient(135deg,transparent 0 5px,var(--hatch) 5px 6px)}
+table.cp-list .cp-why{display:inline-flex;gap:5px;align-items:center;margin-left:10px;font-size:var(--fs-1);font-weight:var(--w-semi);color:var(--st-warn-ink)}
+table.cp-list .cp-why>svg{width:13px;height:13px;flex:none;color:var(--st-warn)}
+table.cp-list tr.cp-whyrow>td{height:auto;padding:0 10px 8px 48px;white-space:normal;font-size:var(--fs-1);line-height:1.4;color:var(--fg)}
+table.cp-list tr.cp-whyrow>td>*{display:block;max-width:64ch}
+/* pied : Ajouter, Annuler ; message « rien de coché » */
+.ft-copy>.acts{margin:0;gap:var(--sp-2) var(--sp-3);align-items:center}
+.ft-copy>p.cp-none{display:flex;gap:6px;align-items:center}
+.ft-copy>p.cp-none>svg{width:14px;height:14px;flex:none;color:var(--st-err)}
+
+/* Résumé après la copie (même place que le panneau) : section.ft-copy-sum[role=status] ; h3#ft-copy-sum-h[tabindex=-1] ;
+   champs à compléter : button.cp-go[data-r][data-c] en --fg souligné --ink1 (pas en --ink1 plein : une équipe jaune se confondrait avec l'avertissement) */
+.ft-copy-sum{grid-column:1/-1;display:grid;gap:var(--sp-2);box-sizing:border-box;width:100%;padding:12px 16px 14px;color:var(--fg);
+  border:1px solid color-mix(in srgb,var(--st-warn) 50%,var(--line));border-left:4px solid var(--st-warn);border-radius:var(--r-3);background:color-mix(in srgb,var(--st-warn) 7%,var(--panel))}
+.ft-copy-sum.ok{border-color:color-mix(in srgb,var(--st-ok) 50%,var(--line));border-left-color:var(--st-ok);background:color-mix(in srgb,var(--st-ok) 7%,var(--panel))}
+.ft-copy-sum>h3{margin:0;gap:8px}
+.ft-copy-sum>h3>svg{width:16px;height:16px;flex:none;color:var(--st-warn)}.ft-copy-sum.ok>h3>svg{color:var(--st-ok)}
+.ft-copy-sum ul{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:var(--fs-2);line-height:1.5}
+.ft-copy-sum li{max-width:90ch}
+.ft-copy-sum li b{font-weight:var(--w-semi)}
+button.cp-go{font:inherit;font-weight:var(--w-semi);padding:0 2px;margin:0 -2px;border:0;border-radius:var(--r-1);background:transparent;color:var(--fg);
+  text-decoration:underline;text-decoration-color:var(--ink1);text-decoration-thickness:2px;text-underline-offset:3px;cursor:pointer}
+button.cp-go:hover{color:var(--ink1)}
+button.cp-go:focus-visible{outline:2px solid var(--focus);outline-offset:1px;box-shadow:none}   /* lien dans une phrase : pas de halo, il masquerait la ponctuation voisine */
 
 /* Choix de départ : années × rondes ; case « ton choix » cochée par défaut ; choix d'autres équipes : une liste d'abréviations par choix,
    « + équipe » ajoute une ligne sous l'année pour un 2e choix dans la même ronde */
@@ -946,12 +1079,10 @@ table.grid.ev.p0 select.cell.oth{display:block;width:100%;height:24px;padding:0 
 table.grid.ev.p0 td.ci.ed .p0-own{outline:2px solid var(--st-warn);outline-offset:-1px}
 table.grid.ev.p0 td.ci.rej select.cell.oth{border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 14%,var(--panel));box-shadow:none}
 /* avertissement (pas une erreur) : ronde sans aucun choix ; coin orange + bulle orange + icône */
-td.ci.wrn::after{content:"";position:absolute;top:2px;right:2px;border-style:solid;border-width:0 8px 8px 0;border-color:transparent var(--st-warn) transparent transparent;border-radius:0 var(--r-1) 0 0;pointer-events:none}
+/* coin d'avertissement (en haut à gauche) et bord .wn de la bulle : section 2 (maquette 4i) */
 td.ci.wrn .p0-own{box-shadow:inset 0 0 0 2px var(--st-warn)}
-.gi-tip.wn,.gi-tip.wn::before{border-color:var(--st-warn)}
 td.ci.wrn:focus-within>.gi-tip,td.ci.wrn:hover>.gi-tip{display:block}
 .gi-tip .tip-ic{width:13px;height:13px;flex:none;vertical-align:-2px;margin-right:5px;color:var(--st-err)}.gi-tip.wn .tip-ic{color:var(--st-warn)}
-table.grid.ev.p0 tr>td:nth-last-child(-n+3)>.gi-tip{left:auto;right:0;transform:none}table.grid.ev.p0 tr>td:nth-last-child(-n+3)>.gi-tip::before{left:auto;right:22px}
 
 /* ---------- 8. Case Expansion (formulaire d'équipe personnalisée) ---------- */
 .chk.sub{margin:2px 0 8px 26px;flex-wrap:wrap;align-items:flex-start}
@@ -1108,6 +1239,59 @@ table.ft-stats:is(.suc2,.pk2) thead tr+tr th:first-child{left:auto;box-shadow:no
 table.ft-stats:is(.suc2,.pk2) tfoot td{background:var(--panel-2);height:32px}
 table.ft-stats:is(.suc2,.pk2) tfoot td:first-child{background:var(--panel-2)}
 table.ft-stats.suc2 tfoot .ft-pbar>span{background:var(--ink1)}
+
+/* ---------- E2. Analyse (phase 4h, maquette docs/maquettes/4h_valeur.*, approuvée le 2026-12-06) ---------- */
+/* En-tête « Tes joueurs repêchés » : un seul jeu de filtres pour les cartes qui le suivent (valeur, Carrière, Honneurs, tableau des choix) */
+.dft-drafted{display:grid;gap:var(--sp-4);grid-column:1/-1;min-width:0}
+.dft-drafted>header{display:grid;gap:var(--sp-2);padding:0 2px}
+.dft-drafted>header h2{margin:0;font-size:var(--fs-4);line-height:1.3}
+.dft-drafted>header .sub{margin:0;font-size:var(--fs-2);color:var(--muted);max-width:78ch}
+.dft-drafted>header .ft-filters{margin:0}
+.ft-cardhead .flt{margin:2px 0 0;font-size:var(--fs-1);color:var(--muted)}
+.ft-cardhead .flt b{color:var(--fg);font-weight:var(--w-semi)}
+/* Valeur attendue et réalisée : même cadre que les barres et le barème ; réalisée --ink1 plein, attendue --muted pointillé ; écart en teinte d'équipe
+   (au-dessus) ou gris (dessous), jamais rouge / vert ; choix récents en bande hachurée neutre ; le cadre est un curseur (role=slider) */
+.ft-chart.value{min-height:240px;border-radius:var(--r-2);cursor:crosshair}
+.ft-chart.value:focus-visible{outline:2px solid var(--focus);outline-offset:4px;box-shadow:0 0 0 7px var(--focus-halo)}
+.ft-chart .gap-up{fill:var(--c1-soft-2)}
+.ft-chart .gap-dn{fill:color-mix(in srgb,var(--fg) 10%,var(--panel))}
+.ft-chart .young{fill:url(#hatch-n)}
+.ft-chart .young-l{stroke:var(--line-strong);stroke-dasharray:2 3}
+.ft-chart .cur{stroke:var(--fg);stroke-width:1;stroke-dasharray:3 3}
+.ft-chart .dot-exp{fill:var(--panel);stroke:var(--muted);stroke-width:2}
+.ft-chart .endv{font-size:11px;fill:var(--fg);font-weight:600}   /* hors échelle : texte SVG à 11 px (2026-12-02) */
+.ft-chart .endv.exp{fill:var(--muted);font-weight:400}
+.ft-tip{position:absolute;z-index:5;min-width:208px;padding:var(--sp-2) var(--sp-3);background:var(--panel);color:var(--fg);border:1px solid var(--line-strong);border-radius:var(--r-2);box-shadow:var(--sh-2);font-size:var(--fs-1);line-height:1.35;pointer-events:none}
+.ft-tip .h{display:flex;justify-content:space-between;gap:var(--sp-3);margin:0 0 4px;font-size:var(--fs-2);font-weight:var(--w-bold)}
+.ft-tip .h span{font-size:var(--fs-1);font-weight:var(--w-reg);color:var(--muted)}
+.ft-tip dl{display:grid;grid-template-columns:auto auto;gap:1px var(--sp-4);margin:0}
+.ft-tip dt{color:var(--muted)}.ft-tip dd{margin:0;text-align:right;font-variant-numeric:tabular-nums}
+.ft-tip dd.sum{font-weight:var(--w-bold)}
+.ft-tip dt.sep,.ft-tip dd.sep{border-top:1px solid var(--line);padding-top:2px;margin-top:2px}
+.ft-tip .yg{display:flex;gap:5px;align-items:center;margin:5px 0 0;color:var(--muted)}
+.ft-tip .yg svg{width:12px;height:12px;flex:none}
+.val-foot{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);align-items:center;margin:var(--sp-2) 0 0}
+.val-foot .ft-keys{margin:0}
+table.ft-stats.val-yr{width:auto;table-layout:fixed}
+table.ft-stats.val-yr col.c-y{width:132px}table.ft-stats.val-yr col.c-n{width:96px}table.ft-stats.val-yr col.c-v{width:104px}
+table.ft-stats.val-yr td .yt{margin-left:6px;font-size:var(--fs-1);color:var(--muted)}
+table.ft-stats.val-yr tfoot td{background:var(--panel-2)}
+/* Carrière et Honneurs : composant .suc2 élargi ; sous 1180 px de carte, la barre se masque et le % reste (aucun défilement à 900 px) */
+.card.suc-card{container-type:inline-size}
+table.ft-stats.suc2.wide{width:100%}
+table.ft-stats.suc2.wide col.c-r{width:96px}table.ft-stats.suc2.wide col.c-n{width:84px}table.ft-stats.suc2.wide col.c-k{width:60px}table.ft-stats.suc2.wide col.c-p{width:auto}
+table.ft-stats.suc2.wide col.c-t{width:56px}
+table.ft-stats.suc2 :is(th.gL,td.kL){border-left:2px solid var(--line-strong)}   /* sépare les matchs joués des niveaux atteints */
+table.ft-stats.suc2 td.t{font-size:var(--fs-1);color:var(--muted)}
+.ft-scroll.suc-wrap.wide{width:auto}
+@container (max-width:1180px){
+  table.ft-stats.suc2.wide .ft-pbar{display:none}
+  table.ft-stats.suc2.wide td.pct .pw{grid-template-columns:44px;justify-content:end}
+  table.ft-stats.suc2.wide th.pct{text-align:right}
+  table.ft-stats.suc2.wide col.c-p{width:64px}
+  table.ft-stats.suc2.wide{width:auto}}
+.ft-cardhead .seg.page button{min-height:28px}
+.ft-stats .fz{visibility:hidden}   /* demi-joueurs : virgule fantôme, « 12 » aligné sous « 12,5 » */
 
 /* ---------- F. Analyse › Tes choix et la carrière : mêmes principes ---------- */
 table.ft-stats.pk2{table-layout:fixed;width:max-content;min-width:100%}
@@ -2313,7 +2497,11 @@ td.ci{padding:0}input.cell{width:56px;font:inherit;font-size:var(--fs-2);text-al
 input.cell:hover{border-color:var(--fg)}input.cell:focus{border-color:var(--focus);background:var(--panel)}
 td.ci.err input.cell{border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 14%,var(--panel))}td.ci.warn input.cell{border-color:var(--st-warn);background:color-mix(in srgb,var(--st-warn) 14%,var(--panel))}
 td.d{color:var(--fg);background:var(--panel-2)}th.d{color:var(--muted)}
-.badge{display:inline-block;min-width:18px;padding:0 6px;border-radius:var(--r-pill);border:1px solid var(--st-warn);background:color-mix(in srgb,var(--st-warn) 14%,var(--panel));color:var(--st-warn-ink);font-size:var(--fs-1);font-weight:600;text-align:center}.badge.bad{border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 12%,var(--panel));color:var(--st-err-ink)}
+.badge{display:inline-block;min-width:18px;padding:0 6px;border-radius:var(--r-pill);border:1px solid var(--st-warn);background:color-mix(in srgb,var(--st-warn) 14%,var(--panel));color:var(--st-warn-ink);font-size:var(--fs-1);font-weight:600;text-align:center}.badge.bad{border-color:var(--st-err);background:var(--st-err);color:var(--panel)}
+/* Pastille du nombre d'alertes (maquette 4i, 2026-12-07) : erreur = pastille PLEINE, avertissement = contour (la forme, pas seulement la couleur) ;
+   collée au bord droit de la zone qui défile tant que la ligne a une alerte (visible à 900 px). La case qui reçoit le focus ne passe pas dessous (WCAG 2.4.11). */
+table.grid tbody td.al:has(>.badge){position:sticky;right:0;z-index:3;background:var(--panel);box-shadow:inset 1px 0 0 var(--line);padding:0 6px}
+.scroll:has(td.al>.badge){scroll-padding-inline-end:44px}
 .foot{display:flex;gap:18px;flex-wrap:wrap;padding:10px 4px;font-size:var(--fs-2);border-top:1px solid var(--line);margin-top:6px}.foot .bad{color:var(--st-err-ink);font-weight:600}.foot .ok{color:var(--st-ok-ink);font-weight:600}
 select.cell{width:auto;min-width:96px;text-align:left}input.cell.text,input.cell.player,input.cell.date{text-align:left}input.cell.date{width:104px}input.cell.player{width:170px}input.cell.int{width:84px}
 a.navlink{color:var(--on-base1);text-decoration:underline;align-self:center;font-size:var(--fs-2)}.x{border:0;background:transparent;color:var(--muted);font-size:var(--fs-4);cursor:pointer}.x:hover{color:var(--st-err-ink)}
@@ -2773,7 +2961,7 @@ table.grid.ev td.lg.d,table.grid.ev td.lg.ro{text-align:center}
 table.grid.ev.ct input.cell.money{width:100px}table.trg input.cell.money{width:80px}
 .fld{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);margin:10px 0;max-width:520px}.fld input{font:inherit;font-size:15px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg)}.ok{color:#1e8449;font-weight:600}.bad{color:#c0392b;font-weight:600}tr.badrow td{background:color-mix(in srgb,#c0392b 12%,transparent)}main.entry{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}</style></head>
 <body><div id="app"></div>
-<script id="cfg" type="application/json">{"home": "index.html", "url": "https://zbvpzklmbvvodnrlhumi.supabase.co", "key": "sb_publishable_7fo7NGJa5V5Tq9jc5ABsPQ_RNzdhCt5", "expected": {"award": 13, "franchise": 1, "historical_award_counts": 14, "label": 5748, "league_season_hist": 0, "nhl_career_record_ref": 0, "player": 1257, "player_rating": 1554, "player_stint": 348, "position_change": 10, "record_threshold": 7, "retirement": 384, "role_assignment": 648, "roster_move": 672, "salary_cap_season": 25, "schedule_game": 2050, "skater_season_stats": 5459, "stanley_cup_member": 575, "team": 39, "team_rating_param": 3, "team_rating_weight": 9, "team_season_stats": 50, "trade": 174, "trade_asset": 782, "all_star_selection": 300, "award_win": 334, "contract": 713, "contract_year": 1444, "cup_final_hist": 0, "data_issue": 604, "data_version": 0, "draft_lottery": 384, "draft_pick": 181, "draft_pick_initial": 182, "draft_pick_value": 224, "draft_success_rate": 11, "draft_top3": 72, "goalie_season_stats": 494, "hall_of_fame": 0, "historical_award_player": 471, "nhl_career_record": 357, "offer_sheet": 0, "offer_sheet_pick": 0, "playoff_series": 375, "standing": 800, "stanley_cup_result": 25}, "views": ["v_contract_year_level", "v_radar_thresholds_ppg", "v_skater_season", "v_goalie_season", "v_team_season", "v_skater_career", "v_goalie_career", "v_team_career", "v_radar_goalie", "v_radar_thresholds_goalie"]}</script>
+<script id="cfg" type="application/json">{"home": "index.html", "url": "https://zbvpzklmbvvodnrlhumi.supabase.co", "key": "sb_publishable_7fo7NGJa5V5Tq9jc5ABsPQ_RNzdhCt5", "expected": {"award": 13, "franchise": 1, "historical_award_counts": 14, "label": 5922, "league_season_hist": 0, "nhl_career_record_ref": 0, "player": 1257, "player_rating": 1554, "player_stint": 348, "position_change": 10, "record_threshold": 7, "retirement": 384, "role_assignment": 648, "roster_move": 672, "salary_cap_season": 25, "schedule_game": 2050, "skater_season_stats": 5459, "stanley_cup_member": 575, "team": 39, "team_rating_param": 3, "team_rating_weight": 9, "team_season_stats": 50, "trade": 174, "trade_asset": 782, "all_star_selection": 300, "award_win": 334, "contract": 713, "contract_year": 1444, "cup_final_hist": 0, "data_issue": 604, "data_version": 0, "draft_lottery": 384, "draft_pick": 181, "draft_pick_initial": 182, "draft_pick_value": 224, "draft_success_rate": 11, "draft_top3": 72, "goalie_season_stats": 494, "hall_of_fame": 0, "historical_award_player": 471, "nhl_career_record": 357, "offer_sheet": 0, "offer_sheet_pick": 0, "playoff_series": 375, "standing": 800, "stanley_cup_result": 25}, "views": ["v_contract_year_level", "v_radar_thresholds_ppg", "v_skater_season", "v_goalie_season", "v_team_season", "v_skater_career", "v_goalie_career", "v_team_career", "v_radar_goalie", "v_radar_thresholds_goalie"]}</script>
 <script>/* Petit client Supabase sans dépendance : connexion par courriel, lecture, écriture, comptage. Utilise seulement fetch. */
 (function (root) {
   // Tables propres à une franchise : chaque lecture et chaque modification est filtrée sur la franchise active (franchise_id).
@@ -2788,7 +2976,8 @@ table.grid.ev.ct input.cell.money{width:100px}table.trg input.cell.money{width:8
     'v_goalie_record_compare', 'v_skater_gp_streak', 'v_player_durability_season', 'v_player_durability', 'v_player_contract_season', 'v_player_contract_summary',
     'v_player_role_season', 'v_player_role_summary', 'v_player_draft_result', 'v_player_awards', 'v_player_season_profile', 'v_team_league_compare',
     'v_team_season_hist', 'v_player_season_peak', 'v_team_season_peak', 'v_card_cache_status', 'v_player_status', 'v_player_draft_team',
-    'league_season_hist', 'cup_final_hist'];   // 91 : statut (Records de l'équipe) ; 94 : équipe de repêchage ; 109 : classement réel de la ligue ; v_season_scope est globale
+    'league_season_hist', 'cup_final_hist',   // 91 : statut (Records de l'équipe) ; 94 : équipe de repêchage ; 109 : classement réel de la ligue ; v_season_scope est globale
+    'v_start_roster_candidate', 'v_start_roster_copied'];   // 114 : copie depuis l'historique (Effectif de départ)
   // Tables enfants sans franchise_id : filtrées par leur parent (embarqué vide de PostgREST, « parent!inner() »)
   var CHILD = { contract_year: 'contract', trade_asset: 'trade' };
   var SCOPED_SET = {}; SCOPED.forEach(function (t) { SCOPED_SET[t] = 1; });
