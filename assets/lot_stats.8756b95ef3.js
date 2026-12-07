@@ -688,7 +688,14 @@
     else { if ((s.match(/,/g) || []).length > 1 || (s.indexOf(',') >= 0 && s.indexOf('.') >= 0)) return NaN; s = s.replace(',', '.'); }
     return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(s) ? +s : NaN;
   }
-  var api = { num: num, isBlock: isBlock, parsePaste: parsePaste, nextRow: nextRow, pasteTargets: pasteTargets, result: result, same: same, makeUndo: makeUndo };
+  // Icônes des bulles de case (erreur ⊗, avertissement triangle) : seule définition, pour season/grid_engine.js (.al-tip),
+  // connect/grid_input.js (.gi-tip, valeur refusée) et season/draft_views.js (Choix de départ). Maquette 4i, 2026-12-07.
+  var TIP_IC = {
+    err: '<svg class="tip-ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    warn: '<svg class="tip-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.9 14.7 13.8H1.3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 6.2v3.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="8" cy="11.8" r="1" fill="currentColor"/></svg>'
+  };
+
+  var api = { tipIc: TIP_IC, num: num, isBlock: isBlock, parsePaste: parsePaste, nextRow: nextRow, pasteTargets: pasteTargets, result: result, same: same, makeUndo: makeUndo };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTGIC = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -921,7 +928,7 @@
         if (cells[0] === td) td.classList.add('first');
         var body = tr && tr.parentNode, rowsN = body ? body.children.length : 0, idx = body ? [].indexOf.call(body.children, tr) : 0;
         var tip = doc.createElement('span'); tip.className = 'gi-tip' + (rowsN > 3 && idx >= rowsN - 2 ? ' up' : ''); tip.id = id; tip.setAttribute('role', 'tooltip');
-        tip.innerHTML = '<b>' + IC.warn + esc(fmt('entry.rejected_title', [x.raw])) + '</b>' + esc(fmt(x.k, x.p));
+        tip.innerHTML = '<b>' + C.tipIc.err + esc(fmt('entry.rejected_title', [x.raw])) + '</b>' + esc(fmt(x.k, x.p));   // ⊗ : même icône d'erreur que les bulles .al-tip (maquette 4i)
         td.appendChild(tip);
       });
     }

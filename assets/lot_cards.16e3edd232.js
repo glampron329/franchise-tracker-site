@@ -366,8 +366,9 @@
     function segs(n, of) { var h = '<span class="fc-segs" role="img" aria-label="' + esc(t('card.ct_seg', [n, of])) + '">'; for (var i = 1; i <= of; i++) h += '<i class="' + (i <= n ? 'on' : '') + (i === n ? ' cur' : '') + '"></i>'; return h + '</span>'; }
     function draftLine(dr) {
       // logo : pastille FTLOGO (logo perso, sinon LNH, sinon disque aux couleurs de l'équipe ; équipe absente de DATA.teams : disque neutre) ; le nom suit, d'où noCode.
-      // Ton équipe : couleurs de la franchise (--base1, --base2) ; autre équipe : team.color_1, color_2 (c1, c2 de cards_data).
-      var x = TEAM_EN[dr.draft_team] || {}, fc = DATA.franchise || {}, own = x.code && x.code === fc.code && fc.colors && fc.colors[0], sep = '<span class="sep" aria-hidden="true">|</span>';
+      // Ton équipe (v_player_draft_result.drafted_by_team, db/115 : même lignée, nom d'époque compris) : couleurs de la franchise (--base1,
+      // --base2) ; autre équipe : team.color_1, color_2 (c1, c2 de cards_data).
+      var x = TEAM_EN[dr.draft_team] || {}, fc = DATA.franchise || {}, own = +dr.drafted_by_team === 1 && fc.colors && fc.colors[0], sep = '<span class="sep" aria-hidden="true">|</span>';
       var logo = FTLOGO.chip(x.code || '', { c1: own ? fc.colors[0] : x.c1, c2: own ? fc.colors[1] : x.c2, custom: x.logo, esc: esc, noCode: true, noImg: !x.code });
       return '<p class="fc-drline"><b>' + dr.draft_year + '</b>' + sep + '<span>' + esc(t('card.dr_round_v', [ordF(dr.draft_round)])) + '</span>' + sep + '<span title="' + esc(t('ui.pick')) + '">' + esc(ord(dr.draft_pick)) + '</span>' + sep +
         '<span class="tm">' + logo + esc(tname(dr.draft_team)) + '</span></p>';

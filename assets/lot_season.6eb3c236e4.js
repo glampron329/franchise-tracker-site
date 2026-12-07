@@ -1654,10 +1654,8 @@
   // =====================================================================================
   // État : { own: { 'année|ronde': bool }, oth: { 'année|ronde': [codes] } } ; une seule ligne fixe (colonne p) dans les saisies en attente.
   // Par défaut (aucun choix de départ en base) : tous tes choix cochés, aucun choix d'une autre équipe (Gabriel, 2026-11-23).
-  var IC2 = {
-    warn: '<svg class="tip-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.9 14.7 13.8H1.3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 6.2v3.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="8" cy="11.8" r="1" fill="currentColor"/></svg>',
-    err: '<svg class="tip-ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>'
-  };
+  // icônes des bulles : connect/grid_input_core.js (FTGIC.tipIc), seule définition (maquette 4i, 2026-12-07) ; lues au rendu (chargé après ce fichier)
+  function IC2() { var G = root.FTGIC || (typeof require !== 'undefined' ? require('../connect/grid_input_core.js') : null); return G.tipIc; }
   var P0D = null;   // données de la page (fixed() la reçoit ; validate() et csv() ne la reçoivent pas)
   function p0years(D) { return DR.draftYears(D.franchise.first); }
   function p0base(D) {
@@ -1707,11 +1705,11 @@
             var delL = c.fmt('start.picks_del', [ot[li] || '—', r, y]);
             inner += '<span class="p0-oth' + (bad ? ' rej' : '') + '"><select class="cell oth" data-vf="oth" data-y="' + y + '" data-r="' + r + '" data-i="' + li + '" aria-label="' + c.esc(c.fmt('start.picks_other', [r, y])) + '"' + (bad ? ' aria-invalid="true"' : '') + '><option value=""></option>' + codes.map(function (x) { return '<option' + (x === ot[li] ? ' selected' : '') + '>' + c.esc(x) + '</option>'; }).join('') + '</select>' +
               '<button type="button" class="p0-del" data-vact="p0-del" data-y="' + y + '" data-r="' + r + '" data-i="' + li + '" aria-label="' + c.esc(delL) + '" title="' + c.esc(delL) + '">' + IC.del + '</button></span>';
-            if (bad) { cls += ' rej'; tip = '<span class="gi-tip" role="tooltip">' + IC2.err + c.esc(c.fmt(bad.k, bad.p)) + '</span>'; }
+            if (bad) { cls += ' rej'; tip = '<span class="gi-tip" role="tooltip">' + IC2().err + c.esc(c.fmt(bad.k, bad.p)) + '</span>'; }
             if (li === ot.length - 1) inner += add;
           } else if (li === 0) inner += add;
           var w = li === 0 && al.filter(function (a) { return a.level === 'warn' || (a.level === 'err' && a.i === -1); })[0];
-          if (w) { cls += w.level === 'err' ? ' rej' : ' wrn'; tip = '<span class="gi-tip' + (w.level === 'err' ? '' : ' wn') + '" role="tooltip">' + (w.level === 'err' ? IC2.err : IC2.warn) + c.esc(c.fmt(w.k, w.p)) + '</span>'; }
+          if (w) { cls += w.level === 'err' ? ' rej' : ' wrn'; tip = '<span class="gi-tip' + (w.level === 'err' ? '' : ' wn') + '" role="tooltip">' + (w.level === 'err' ? IC2().err : IC2().warn) + c.esc(c.fmt(w.k, w.p)) + '</span>'; }
           h += '<td class="' + cls + (inner ? '' : ' gap') + '">' + inner + tip + '</td>';
         }
         h += li ? '' : '<td class="ro calc" rowspan="' + lines + '">' + n + '</td>';
@@ -2030,7 +2028,14 @@
     else { if ((s.match(/,/g) || []).length > 1 || (s.indexOf(',') >= 0 && s.indexOf('.') >= 0)) return NaN; s = s.replace(',', '.'); }
     return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(s) ? +s : NaN;
   }
-  var api = { num: num, isBlock: isBlock, parsePaste: parsePaste, nextRow: nextRow, pasteTargets: pasteTargets, result: result, same: same, makeUndo: makeUndo };
+  // Icônes des bulles de case (erreur ⊗, avertissement triangle) : seule définition, pour season/grid_engine.js (.al-tip),
+  // connect/grid_input.js (.gi-tip, valeur refusée) et season/draft_views.js (Choix de départ). Maquette 4i, 2026-12-07.
+  var TIP_IC = {
+    err: '<svg class="tip-ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    warn: '<svg class="tip-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.9 14.7 13.8H1.3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 6.2v3.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="8" cy="11.8" r="1" fill="currentColor"/></svg>'
+  };
+
+  var api = { tipIc: TIP_IC, num: num, isBlock: isBlock, parsePaste: parsePaste, nextRow: nextRow, pasteTargets: pasteTargets, result: result, same: same, makeUndo: makeUndo };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTGIC = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -2263,7 +2268,7 @@
         if (cells[0] === td) td.classList.add('first');
         var body = tr && tr.parentNode, rowsN = body ? body.children.length : 0, idx = body ? [].indexOf.call(body.children, tr) : 0;
         var tip = doc.createElement('span'); tip.className = 'gi-tip' + (rowsN > 3 && idx >= rowsN - 2 ? ' up' : ''); tip.id = id; tip.setAttribute('role', 'tooltip');
-        tip.innerHTML = '<b>' + IC.warn + esc(fmt('entry.rejected_title', [x.raw])) + '</b>' + esc(fmt(x.k, x.p));
+        tip.innerHTML = '<b>' + C.tipIc.err + esc(fmt('entry.rejected_title', [x.raw])) + '</b>' + esc(fmt(x.k, x.p));   // ⊗ : même icône d'erreur que les bulles .al-tip (maquette 4i)
         td.appendChild(tip);
       });
     }
@@ -2511,13 +2516,31 @@
     function alertsText(al) { var tb = tab(); return al.map(function (a) { var d = a.c && colDef(tb, a.c); return (d ? t(d[1], true) + ' : ' : '') + fmt(a.k, a.p); }).join('\n'); }
     function cellClass(al, c) { var m = al.filter(function (a) { return a.c === c; }); return m.some(function (a) { return a.level === 'err'; }) ? ' err' : m.length ? ' warn' : ''; }
     function cellTitle(al, c) { var m = al.filter(function (a) { return a.c === c; }); return m.length ? ' title="' + esc(alertsText(m)) + '"' : ''; }
+    // Bulle du message d'une case en erreur ou en avertissement (maquette 4i, acceptée le 2026-12-07) : ouverte au focus et au survol
+    // (CSS .al-tip), à la place du title de la case ; le champ porte aria-describedby (et aria-invalid si erreur).
+    // up : bulle au-dessus (deux dernières lignes). Sélecteur stable : #al-<ligne>-<colonne>.
+    function cellTip(al, c, ri, up) {
+      var m = al.filter(function (a) { return a.c === c; }); if (!m.length) return { attrs: '', tip: '' };
+      var err = m.some(function (a) { return a.level === 'err'; }), id = 'al-' + ri + '-' + String(c).replace(/[^\w-]/g, '_');
+      return { attrs: ' aria-describedby="' + id + '"' + (err ? ' aria-invalid="true"' : ''),
+        tip: '<span class="al-tip' + (err ? '' : ' wn') + (up ? ' up' : '') + '" id="' + id + '" role="tooltip">' + (err ? GIC.tipIc.err : GIC.tipIc.warn) + esc(m.map(function (a) { return fmt(a.k, a.p); }).join(' ')) + '</span>' };
+    }
+    // attributs de la bulle sur le champ du sélecteur de joueur (FTPC) : son propre aria-describedby (marque) est gardé
+    function tipAttrs(html, tp) {
+      if (!tp.attrs) return html;
+      var id = /aria-describedby="([^"]+)"/.exec(tp.attrs)[1];
+      if (/<input[^>]*aria-describedby="/.test(html)) return html.replace(/(<input[^>]*aria-describedby=")([^"]*)"/, function (_, a, b) { return a + b + ' ' + id + '"' + (/aria-invalid/.test(tp.attrs) ? ' aria-invalid="true"' : ''); });
+      return html.replace(/<input /, '<input' + tp.attrs + ' ');
+    }
 
     function roText(tb, def, r) { var v = r[def[0]]; return tb.roFormat ? tb.roFormat(def[0], v, r, t, tn) : (v == null ? '' : v); }
     function listId(tb, r) { return tb.listOf ? 'pl_' + tb.listOf(r) : 'plist'; }
-    function cellHTML(tb, def, r, ri, al) {
-      var c = def[0], type = def[2], cls = 'ci' + cellClass(al, c), ttl = cellTitle(al, c), lbl = ' aria-label="' + esc(t(def[1])) + '"';
+    // lay : case d'une mise en page libre (alignement, séries…) : le message reste dans le title, sans bulle (hors maquette 4i)
+    function cellHTML(tb, def, r, ri, al, up, lay) {
+      var c = def[0], type = def[2], cls = 'ci' + cellClass(al, c), lbl = ' aria-label="' + esc(t(def[1])) + '"';
       var roC = tb.cellRO ? tb.cellRO(def, r, ri, CUR_ROWS, CUR_H, t) : null;
-      if (roC) return '<td class="d ro' + (roC.cls ? ' ' + roC.cls : '') + '"' + ttl + '>' + (roC.html !== undefined ? roC.html : esc(roC.text)) + '</td>';
+      if (roC) return '<td class="d ro' + (roC.cls ? ' ' + roC.cls : '') + '"' + cellTitle(al, c) + '>' + (roC.html !== undefined ? roC.html : esc(roC.text)) + '</td>';   // pas de champ : le title reste
+      var tp = lay ? { attrs: '', tip: '' } : cellTip(al, c, ri, up), ttl = lay ? cellTitle(al, c) : '', ta = tp.attrs, tip = tp.tip;
       var after = tb.cellAfter ? tb.cellAfter(def, r, ri, CUR_H, t) || '' : '', ph = tb.placeholder ? tb.placeholder(def, r, ri, CUR_H) || '' : '';
       if (type === 'ro') return '<th class="pl">' + (tb.roHTML ? tb.roHTML(def, r, t) : esc(roText(tb, def, r))) + '</th>';
       if (type === 'player' && r.auto) { cls += ' auto'; if (!ttl) ttl = ' title="' + esc(t('pre.auto_hint')) + '"'; }
@@ -2527,14 +2550,14 @@
       if (type === 'sel') {
         var opts = (tb.selOptions ? tb.selOptions(def, r, t, state.lang) : null) || def[3];
         if (val !== '' && val != null && !opts.some(function (o) { return String(o[0]) === String(val); })) opts = opts.concat([[val, val]]);   // une valeur déjà enregistrée reste toujours disponible
-        return '<td class="' + cls + '"' + ttl + '><select class="cell" data-r="' + ri + '" data-c="' + c + '"' + lbl + '><option value=""></option>' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(val) === String(o[0]) ? ' selected' : '') + '>' + esc(t(o[1])) + '</option>'; }).join('') + '</select>' + after + '</td>';
+        return '<td class="' + cls + '"' + ttl + '><select class="cell" data-r="' + ri + '" data-c="' + c + '"' + lbl + ta + '><option value=""></option>' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(val) === String(o[0]) ? ' selected' : '') + '>' + esc(t(o[1])) + '</option>'; }).join('') + '</select>' + after + tip + '</td>';
       }
       var pg = PC && tb.playerGroup ? tb.playerGroup(def, r) : undefined;
       if (pg !== undefined) { var pres = PC.resolve(val, pg || null, plist(), 'free', { near: !!TOUCHED[touchKey(ri, c)] }); if (PC.isWarn(pres) && cls.indexOf(' err') < 0) cls += ' warn'; }
-      if (pg !== undefined) return '<td class="' + cls + '"' + ttl + '>' + PC.cellHTML({ res: pres, r: ri, c: c, value: val, list: plist(), group: pg || null, unknown: 'free', listId: 'dl-pc-' + (pg || 'all'), label: t(def[1]), touched: !!TOUCHED[touchKey(ri, c)] }, esc, t) + after + '</td>';
-      if (type === 'team') return '<td class="' + cls + '"' + ttl + '><input class="cell tcombo" list="dl-teams" data-r="' + ri + '" data-c="' + c + '" value="' + esc(val ? teamText(val) : '') + '" placeholder="' + esc(tb.blankOption ? tb.blankOption(def, r, ri, CUR_H, t) || '' : '') + '" autocomplete="off"' + lbl + '>' + after + '</td>';
+      if (pg !== undefined) return '<td class="' + cls + '"' + ttl + '>' + tipAttrs(PC.cellHTML({ res: pres, r: ri, c: c, value: val, list: plist(), group: pg || null, unknown: 'free', listId: 'dl-pc-' + (pg || 'all'), label: t(def[1]), touched: !!TOUCHED[touchKey(ri, c)] }, esc, t), tp) + after + tip + '</td>';
+      if (type === 'team') return '<td class="' + cls + '"' + ttl + '><input class="cell tcombo" list="dl-teams" data-r="' + ri + '" data-c="' + c + '" value="' + esc(val ? teamText(val) : '') + '" placeholder="' + esc(tb.blankOption ? tb.blankOption(def, r, ri, CUR_H, t) || '' : '') + '" autocomplete="off"' + lbl + ta + '>' + after + tip + '</td>';
       var wrapO = (type === 'player' && r.auto) || (type === 'date' && r.dateAuto) || (r.autoCols && r.autoCols[c]) ? '<span class="cw">' : '', wrapC = wrapO ? '</span>' : '';
-      return '<td class="' + cls + '"' + ttl + '>' + wrapO + '<input class="cell ' + type + '" data-r="' + ri + '" data-c="' + c + '" value="' + esc(val == null ? '' : val) + '"' + (type === 'player' ? ' list="' + listId(tb, r) + '"' : type === 'key' ? ' list="klist"' : type === 'teamlist' ? ' list="tlist"' : '') + (type === 'date' ? ' placeholder="' + esc(t('ui.date_ph')) + '"' : ph ? ' placeholder="' + esc(ph) + '"' : '') + (type === 'money' ? ' inputmode="numeric"' : '') + (tb.listFor && tb.listFor(def, r) ? ' list="dl-' + tb.listFor(def, r) + '"' : '') + ' autocomplete="off"' + lbl + '>' + wrapC + after + '</td>';
+      return '<td class="' + cls + '"' + ttl + '>' + wrapO + '<input class="cell ' + type + '" data-r="' + ri + '" data-c="' + c + '" value="' + esc(val == null ? '' : val) + '"' + (type === 'player' ? ' list="' + listId(tb, r) + '"' : type === 'key' ? ' list="klist"' : type === 'teamlist' ? ' list="tlist"' : '') + (type === 'date' ? ' placeholder="' + esc(t('ui.date_ph')) + '"' : ph ? ' placeholder="' + esc(ph) + '"' : '') + (type === 'money' ? ' inputmode="numeric"' : '') + (tb.listFor && tb.listFor(def, r) ? ' list="dl-' + tb.listFor(def, r) + '"' : '') + ' autocomplete="off"' + lbl + ta + '>' + wrapC + after + tip + '</td>';
     }
     function dcell(x, k, tb) { var cl = (tb.derivedClass && tb.derivedClass[k]) || ''; return '<td class="num d ' + cl + '" data-d="' + k + '">' + (x && typeof x === 'object' && x.html !== undefined ? x.html : esc(x)) + '</td>'; }
     function gridHTML(tb) {
@@ -2543,13 +2566,14 @@
       // mise en page libre (alignement, tableau des séries) : l'onglet fournit le HTML ; api.cell(ligne, colonne) donne le champ de saisie habituel
       if (tb.layout) {
         var totalL = 0; al.forEach(function (a) { totalL += a.length; });
-        var lapi = { H: CUR_H, t: t, tn: tn, rows: rs, alerts: al, cell: function (ri, col) { var def = tb.schema.filter(function (d) { return d[0] === col; })[0], x = cellHTML(tb, def, rs[ri] || {}, ri, al[ri] || []), m = /^<(?:td|th)[^>]*?class="([^"]*)"([^>]*)>([\s\S]*)<\/(?:td|th)>$/.exec(x); return m ? '<span class="lcell ' + m[1] + '"' + m[2] + '>' + m[3] + '</span>' : x; } };
+        var lapi = { H: CUR_H, t: t, tn: tn, rows: rs, alerts: al, cell: function (ri, col) { var def = tb.schema.filter(function (d) { return d[0] === col; })[0], x = cellHTML(tb, def, rs[ri] || {}, ri, al[ri] || [], false, true), m = /^<(?:td|th)[^>]*?class="([^"]*)"([^>]*)>([\s\S]*)<\/(?:td|th)>$/.exec(x); return m ? '<span class="lcell ' + m[1] + '"' + m[2] + '>' + m[3] + '</span>' : x; } };
         return { html: '<div class="layout ' + (tb.tableClass || '') + '">' + tb.layout(rs, al, lapi) + '</div>', alerts: totalL };
       }
       var headHTML = '<tr>' + (tb.rmFirst ? '<th class="rmg"><span class="vh">' + esc(t('ev.remove')) + '</span></th>' : '') + tb.schema.map(function (d) { return '<th' + (d[2] === 'ro' ? ' class="pl"' : '') + (tb.headTip && tb.headTip(d, t) ? ' data-tip="' + esc(tb.headTip(d, t)) + '"' : ' title="' + esc(t(d[1])) + '"') + '>' + (tb.headHTML && tb.headHTML(d, t) != null ? tb.headHTML(d, t) : esc(t(d[1], sh))) + '</th>'; }).join('') + heads.map(function (h, k) { return '<th class="d ' + ((tb.derivedClass && tb.derivedClass[k]) || '') + '"' + (h ? ' title="' + esc(t(h)) + '"' : '') + '>' + (h ? esc(t(h, sh)) : '') + '</th>'; }).join('') + '<th></th>' + (tb.rmFirst ? '' : '<th></th>') + '</tr>';
       function tableOf(idxs, id) {
         var body = '', lastG = null, kcount = {}, lastHead = null;
-        idxs.forEach(function (i) {
+        idxs.forEach(function (i, k) {
+          var up = idxs.length > 3 && k >= idxs.length - 2;   // bulle au-dessus sur les deux dernières lignes (comme .gi-tip, connect/grid_input.js)
           var r = rs[i] || {}, a = al[i] || [], d = rs[i] && tb.derived ? tb.derived(rs[i], i, rs, H(), t) : heads.map(function () { return ''; }), trc = '';
           if (tb.groupHead && rs[i]) { var gh = tb.groupHead(rs[i], i, rs); if (gh && gh !== lastHead) { body += '<tr class="grphead"><th colspan="' + cols + '">' + esc(t(gh)) + '</th></tr>'; lastHead = gh; } }
           if (tb.group && rs[i]) {
@@ -2561,7 +2585,7 @@
           if (after) trc = trc ? trc.replace('class="', 'class="has-homo ') : ' class="has-homo"';
           // bouton × : en fin de ligne, ou en tête de ligne (tb.rmFirst, Effectif de départ, maquette 4h) avec la gouttière de l'onglet (tb.gutter : marque, annulation)
           var rmB = (tb.mode === 'log' && rs[i]) || (tb.mode === 'fixed' && r._edited && !tb.noReset) ? '<button class="x" data-rm="' + i + '" title="' + esc(tb.rmLabel ? tb.rmLabel(r, t) : t('ev.remove')) + '" aria-label="' + esc(tb.rmLabel ? tb.rmLabel(r, t) : t('ev.remove')) + '">×</button>' : '';
-          body += '<tr data-row="' + i + '"' + trc + (tb.rowAttrs && rs[i] ? tb.rowAttrs(r, i) : '') + '>' + (tb.rmFirst ? '<td class="rmg">' + (tb.gutter && rs[i] ? tb.gutter(r, i, t, esc) : '') + rmB + '</td>' : '') + tb.schema.map(function (def) { return cellHTML(tb, def, r, i, a); }).join('') + d.map(function (x, k) { return dcell(x, k, tb); }).join('') +
+          body += '<tr data-row="' + i + '"' + trc + (tb.rowAttrs && rs[i] ? tb.rowAttrs(r, i) : '') + '>' + (tb.rmFirst ? '<td class="rmg">' + (tb.gutter && rs[i] ? tb.gutter(r, i, t, esc) : '') + rmB + '</td>' : '') + tb.schema.map(function (def) { return cellHTML(tb, def, r, i, a, up); }).join('') + d.map(function (x, k) { return dcell(x, k, tb); }).join('') +
             '<td class="al" title="' + esc(alertsText(a)) + '">' + (a.length ? '<span class="badge' + (a.some(function (x) { return x.level === 'err'; }) ? ' bad' : '') + '">' + a.length + '</span>' : '') + '</td>' + (tb.rmFirst ? '' : '<td>' + rmB + '</td>') + '</tr>';
           if (after) body += after;
         });

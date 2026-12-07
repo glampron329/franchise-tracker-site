@@ -308,25 +308,38 @@ html:has(.gbar) #scrollmain{max-height:calc(100vh - 210px - var(--gbar-h))}
    Écran étroit (< 641 px) : la bulle serait coupée par la colonne des noms collante ; la ligne de la barre la remplace, et l'annonce
    identique de #gbar-live est seulement masquée à l'écran (toujours lue). */
 @media (min-width:641px){.gbar[data-tip="1"] .gbar-fix{display:none}}
-@media (max-width:640px){td.ci.rej>.gi-tip,.gi-host.rej>.gi-tip{display:none!important}.gbar:has(.gbar-fix) .gbar-live.bad{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
+@media (max-width:640px){td.ci.rej>.gi-tip,.gi-host.rej>.gi-tip,td.ci>.al-tip{display:none!important}.gbar:has(.gbar-fix) .gbar-live.bad{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
 
-/* 2. Case dont la valeur est refusée : le texte tapé reste, la case garde le code .err, un coin marqué (pas la couleur seule)
-      et une bulle qui dit comment corriger. La bulle est toujours dans le DOM (aria-describedby), visible tant que la case a le focus. */
+/* 2. Case en erreur ou en avertissement (maquette 4i, acceptée le 2026-12-07) et case dont la valeur est refusée.
+      La couleur ne suffit pas : un coin marqué dit la gravité par son côté (en haut à droite : erreur, à corriger avant d'envoyer ;
+      en haut à gauche : avertissement, à vérifier), et une bulle dit comment corriger, ouverte au focus (clavier) comme au survol.
+      Bulle du message : .al-tip (season/grid_engine.js, cellHTML) ; bulle de la valeur refusée : .gi-tip (connect/grid_input.js), prioritaire.
+      Les deux sont toujours dans le DOM (aria-describedby). Valeur refusée : le texte tapé reste, la case garde le code .err. */
 table.grid td.ci{position:relative}
-td.ci.rej::after{content:"";position:absolute;top:2px;right:2px;border-style:solid;border-width:0 8px 8px 0;border-color:transparent var(--st-err) transparent transparent;border-radius:0 var(--r-1) 0 0;pointer-events:none}
+/* z-index:3 : sans lui, le coin passe sous le champ qui a le focus (position:relative;z-index:2, section des grilles) */
+td.ci:is(.err,.rej)::after{content:"";position:absolute;z-index:3;top:2px;right:2px;border-style:solid;border-width:0 8px 8px 0;border-color:transparent var(--st-err) transparent transparent;border-radius:0 var(--r-1) 0 0;pointer-events:none}
+/* avertissement : coin opposé, --st-warn-ink (--st-warn sur la teinte d'avertissement : 2,90:1 en clair, sous les 3:1 de WCAG 1.4.11 ; --st-warn-ink : 6,43:1, sombre 8,29:1).
+   .wrn : Repêchage › Choix de départ (season/draft_views.js). La case modifiée (.ed) garde son cadre et son gras ; l'avertissement s'y ajoute par le coin. */
+td.ci:is(.warn,.wrn)::after{content:"";position:absolute;z-index:3;top:2px;left:2px;border-style:solid;border-width:8px 8px 0 0;border-color:var(--st-warn-ink) transparent transparent transparent;border-radius:var(--r-1) 0 0 0;pointer-events:none}
 td.ci.rej input.cell{border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 14%,var(--panel));color:var(--fg);font-style:italic}
-.gi-tip{display:none;position:absolute;z-index:6;left:50%;top:calc(100% + 6px);transform:translateX(-50%);width:max-content;max-width:250px;padding:6px 10px 7px;
+:is(.gi-tip,.al-tip){display:none;position:absolute;z-index:6;left:50%;top:calc(100% + 6px);transform:translateX(-50%);width:max-content;max-width:250px;padding:6px 10px 7px;
   background:var(--panel);color:var(--fg);border:1px solid var(--st-err);border-left-width:4px;border-radius:var(--r-2);box-shadow:var(--sh-2);
-  font-size:var(--fs-1);line-height:1.35;white-space:normal;text-align:left;font-style:normal}
-.gi-tip::before{content:"";position:absolute;left:50%;top:-6px;width:10px;height:10px;margin-left:-5px;background:var(--panel);border:1px solid var(--st-err);border-width:1px 0 0 1px;transform:rotate(45deg)}
-.gi-tip.up{top:auto;bottom:calc(100% + 6px)}.gi-tip.up::before{top:auto;bottom:-6px;border-width:0 1px 1px 0}
-.gi-tip b{display:flex;gap:5px;align-items:center;color:var(--st-err-ink)}.gi-tip b svg{width:13px;height:13px;color:var(--st-err);flex:none}
+  font-size:var(--fs-1);font-weight:var(--w-reg);line-height:1.35;white-space:normal;text-align:left;font-style:normal}
+:is(.gi-tip,.al-tip)::before{content:"";position:absolute;left:50%;top:-6px;width:10px;height:10px;margin-left:-5px;background:var(--panel);border:1px solid var(--st-err);border-width:1px 0 0 1px;transform:rotate(45deg)}
+:is(.gi-tip,.al-tip).up{top:auto;bottom:calc(100% + 6px)}:is(.gi-tip,.al-tip).up::before{top:auto;bottom:-6px;border-width:0 1px 1px 0}
+.gi-tip b{display:flex;gap:5px;align-items:center;color:var(--st-err-ink)}.gi-tip b svg{width:13px;height:13px;color:var(--st-err);flex:none}.gi-tip b .tip-ic{margin:0}
 td.ci.rej:focus-within>.gi-tip,td.ci.rej:hover>.gi-tip,.gi-host.rej:focus-within>.gi-tip,.gi-host.rej:hover>.gi-tip{display:block}
+/* bulle du message (erreur : bord et icône ⊗ --st-err ; avertissement .wn : bord et triangle --st-warn) ; une valeur refusée la masque */
+.al-tip .tip-ic{float:left;width:13px;height:13px;margin:1px 6px 0 0;color:var(--st-err)}
+:is(.gi-tip,.al-tip).wn,:is(.gi-tip,.al-tip).wn::before{border-color:var(--st-warn)}.al-tip.wn .tip-ic{color:var(--st-warn)}
+td.ci:is(.err,.warn):is(:focus-within,:hover)>.al-tip{display:block}
+td.ci.rej>.al-tip{display:none!important}
 /* champ hors tableau (carte d'échange : équipe, date) : l'étiquette porte la bulle */
 .gi-host{position:relative}.gi-host.rej input.cell{border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 14%,var(--panel));font-style:italic}
 /* 1re colonne : une bulle ne passe pas sous la colonne des noms collante */
 table.grid td.ci.first>.gi-tip{left:0;transform:none}table.grid td.ci.first>.gi-tip::before{left:18px}
-@media (prefers-reduced-motion:no-preference){td.ci.rej:focus-within>.gi-tip{animation:gi-in .12s ease-out}}
+table.grid tr>:is(th.pl,td.rmg)+td.ci>.al-tip{left:0;transform:none}table.grid tr>:is(th.pl,td.rmg)+td.ci>.al-tip::before{left:18px}
+@media (prefers-reduced-motion:no-preference){td.ci.rej:focus-within>.gi-tip,td.ci:focus-within>.al-tip{animation:gi-in .12s ease-out}}
 @keyframes gi-in{from{opacity:0}to{opacity:1}}
 /* ligne de correction dans la barre (écran étroit seulement) */
 .gbar-fix{flex:1 1 100%;color:var(--fg)}.gbar-fix b{color:var(--st-err-ink)}.gbar-fix svg{color:var(--st-err)}
@@ -917,7 +930,7 @@ table.grid.ev.r0 select.cell[data-c="ev"]{width:222px}table.grid.ev.r0 select.ce
 table.grid.ev.r0 select.cell[data-c="years"]{width:52px}table.grid.ev.r0 select.cell[data-c="fs"]{width:86px}
 table.grid.ev.r0 input.cell[data-c="aav"]{width:104px;text-align:right}table.grid.ev.r0 select.cell[data-c^="cl"]{width:92px;font-size:var(--fs-1)}
 table.grid.ev.r0 td.ci.ed :is(input,select).cell{border-color:var(--st-warn);font-weight:var(--w-bold)}
-table.grid.ev.r0 tr[data-row]>td.ci:is(:nth-child(1),:nth-child(2))>.gi-tip{left:0;transform:none}
+table.grid.ev.r0 tr[data-row]>td.ci:is(:nth-child(1),:nth-child(2))>:is(.gi-tip,.al-tip){left:0;transform:none}
 
 /* ---------- 7b. Effectif de départ : copier des joueurs de l'historique (phase 4h ; maquette docs/maquettes/4h_copie_historique.*, approuvée le 2026-12-06) ----------
    Jetons existants seulement : --ink1 (repère d'équipe), --st-warn / --st-err (statuts, toujours avec une icône ou un texte), neutres, --fs-*, --r-*, --sp-*.
@@ -932,7 +945,10 @@ table.grid.ev.r0:has(>thead>tr>th.rmg) thead th:is(:nth-child(1),:nth-child(2),:
 table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead th):nth-child(1){left:0;width:var(--cp-g);min-width:var(--cp-g);max-width:var(--cp-g);padding:0 3px;text-align:right;white-space:nowrap}   /* × et annulation toujours au même endroit, la marque à leur gauche */
 table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead th):nth-child(2){left:var(--cp-g);box-shadow:none}
 table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead th):nth-child(3){left:calc(var(--cp-g) + var(--r0-c1));box-shadow:inset -1px 0 0 var(--line-strong)}
-table.grid.ev.r0:has(>thead>tr>th.rmg) tr[data-row]>td.ci:is(:nth-child(2),:nth-child(3))>.gi-tip{left:0;transform:none}
+table.grid.ev.r0:has(>thead>tr>th.rmg) tr[data-row]>td.ci:is(:nth-child(2),:nth-child(3))>:is(.gi-tip,.al-tip){left:0;transform:none}
+table.grid.ev.r0:has(>thead>tr>th.rmg) tr[data-row]>td.ci:is(:nth-child(2),:nth-child(3))>.al-tip::before{left:18px}
+/* la ligne qui a le focus (ou survolée) passe devant les colonnes collantes des lignes suivantes : sa bulle n'est plus recouverte (maquette 4i, B4) */
+table.grid.ev.r0:has(>thead>tr>th.rmg) tbody tr[data-row]:is(:focus-within,:hover)>td:is(:nth-child(1),:nth-child(2),:nth-child(3)){z-index:4}   /* même préfixe :has() que la règle z-index:3 ci-dessus, sinon elle l'emporte */
 td.rmg>.cp-mark{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-right:2px;vertical-align:middle;color:var(--muted)}
 td.rmg>.cp-mark .ic{width:15px;height:15px}
 tr[data-copy="sent"]>td.rmg>.cp-mark{color:var(--ink1)}   /* envoyée : repère d'équipe ; en attente : neutre (la ligne garde son ×) */
@@ -1044,9 +1060,8 @@ table.grid.ev.p0 select.cell.oth{display:block;width:100%;height:24px;padding:0 
 table.grid.ev.p0 td.ci.ed .p0-own{outline:2px solid var(--st-warn);outline-offset:-1px}
 table.grid.ev.p0 td.ci.rej select.cell.oth{border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 14%,var(--panel));box-shadow:none}
 /* avertissement (pas une erreur) : ronde sans aucun choix ; coin orange + bulle orange + icône */
-td.ci.wrn::after{content:"";position:absolute;top:2px;right:2px;border-style:solid;border-width:0 8px 8px 0;border-color:transparent var(--st-warn) transparent transparent;border-radius:0 var(--r-1) 0 0;pointer-events:none}
+/* coin d'avertissement (en haut à gauche) et bord .wn de la bulle : section 2 (maquette 4i) */
 td.ci.wrn .p0-own{box-shadow:inset 0 0 0 2px var(--st-warn)}
-.gi-tip.wn,.gi-tip.wn::before{border-color:var(--st-warn)}
 td.ci.wrn:focus-within>.gi-tip,td.ci.wrn:hover>.gi-tip{display:block}
 .gi-tip .tip-ic{width:13px;height:13px;flex:none;vertical-align:-2px;margin-right:5px;color:var(--st-err)}.gi-tip.wn .tip-ic{color:var(--st-warn)}
 table.grid.ev.p0 tr>td:nth-last-child(-n+3)>.gi-tip{left:auto;right:0;transform:none}table.grid.ev.p0 tr>td:nth-last-child(-n+3)>.gi-tip::before{left:auto;right:22px}

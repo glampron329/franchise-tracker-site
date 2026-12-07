@@ -7,7 +7,11 @@ td.ci{padding:0}input.cell{width:56px;font:inherit;font-size:var(--fs-2);text-al
 input.cell:hover{border-color:var(--fg)}input.cell:focus{border-color:var(--focus);background:var(--panel)}
 td.ci.err input.cell{border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 14%,var(--panel))}td.ci.warn input.cell{border-color:var(--st-warn);background:color-mix(in srgb,var(--st-warn) 14%,var(--panel))}
 td.d{color:var(--fg);background:var(--panel-2)}th.d{color:var(--muted)}
-.badge{display:inline-block;min-width:18px;padding:0 6px;border-radius:var(--r-pill);border:1px solid var(--st-warn);background:color-mix(in srgb,var(--st-warn) 14%,var(--panel));color:var(--st-warn-ink);font-size:var(--fs-1);font-weight:600;text-align:center}.badge.bad{border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 12%,var(--panel));color:var(--st-err-ink)}
+.badge{display:inline-block;min-width:18px;padding:0 6px;border-radius:var(--r-pill);border:1px solid var(--st-warn);background:color-mix(in srgb,var(--st-warn) 14%,var(--panel));color:var(--st-warn-ink);font-size:var(--fs-1);font-weight:600;text-align:center}.badge.bad{border-color:var(--st-err);background:var(--st-err);color:var(--panel)}
+/* Pastille du nombre d'alertes (maquette 4i, 2026-12-07) : erreur = pastille PLEINE, avertissement = contour (la forme, pas seulement la couleur) ;
+   collée au bord droit de la zone qui défile tant que la ligne a une alerte (visible à 900 px). La case qui reçoit le focus ne passe pas dessous (WCAG 2.4.11). */
+table.grid tbody td.al:has(>.badge){position:sticky;right:0;z-index:3;background:var(--panel);box-shadow:inset 1px 0 0 var(--line);padding:0 6px}
+.scroll:has(td.al>.badge){scroll-padding-inline-end:44px}
 .foot{display:flex;gap:18px;flex-wrap:wrap;padding:10px 4px;font-size:var(--fs-2);border-top:1px solid var(--line);margin-top:6px}.foot .bad{color:var(--st-err-ink);font-weight:600}.foot .ok{color:var(--st-ok-ink);font-weight:600}
 select.cell{width:auto;min-width:96px;text-align:left}input.cell.text,input.cell.player,input.cell.date{text-align:left}input.cell.date{width:104px}input.cell.player{width:170px}input.cell.int{width:84px}
 a.navlink{color:var(--on-base1);text-decoration:underline;align-self:center;font-size:var(--fs-2)}.x{border:0;background:transparent;color:var(--muted);font-size:var(--fs-4);cursor:pointer}.x:hover{color:var(--st-err-ink)}

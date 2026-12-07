@@ -542,7 +542,7 @@
   CARD_VIEWS.forEach(function (v) { OPTIONAL.push([v[0], 'select=*' + (v[3] ? '&' + v[3] : '') + '&order=' + v[1], v[2], ['cards'].concat(RECORD_VIEWS.indexOf(v[0]) >= 0 ? ['team_records'] : [], ANALYSIS_VIEWS.indexOf(v[0]) >= 0 ? ['analysis'] : [], LEAGUE_VIEWS.indexOf(v[0]) >= 0 ? ['league_records'] : [], DRAFT_VIEWS.indexOf(v[0]) >= 0 ? ['draft'] : [])]); });
   OPTIONAL.push(['draft_success_rate', 'select=band,pick_from,pick_to,regular,impact,star&order=band', 0, ['draft']]);   // taux attendus par tranche (clé de la valeur réalisée)
   OPTIONAL.push(['v_player_status', 'select=player_id,status&order=player_id', 1, ['team_records', 'league_records']]);   // 91 : actif ou retraité (seule définition)
-  OPTIONAL.push(['v_player_draft_team', 'select=player_id,draft_team_code&order=player_id', 1, ['team_records']]);   // 94 : équipe de repêchage → code actuel
+  OPTIONAL.push(['v_player_draft_team', 'select=player_id,draft_team_code,drafted_by_team&order=player_id', 1, ['team_records', 'draft']]);   // 94 : équipe de repêchage → code actuel ; 115 : repêché par l'équipe (seule définition)
   OPTIONAL.push(['v_season_scope', 'select=scope,ord,first_season,last_season,origin&order=ord', 0, ['team_records', 'league_records', 'results']]);   // 87 : portées (globale, sans franchise_id) ; results : ères du Classement historique (4e.5)
   // 109 : classement réel de la LNH d'avant la franchise (une ligne par équipe et par saison terminée) et finales de 1917-18 à 1925-26
   OPTIONAL.push(['league_season_hist', 'select=season,team_code,lineage_code,team_name,gp,w,l,t,otl,points,division,conference,div_rank,div_size,result,manual&order=season,team_code', 1, ['results', 'league_records']]);
@@ -608,7 +608,8 @@
     'hall_of_fame', 'draft_pick', 'draft_success_rate', 'record_threshold', 'franchise', 'card_cache'];   // card_cache (87) : montée à chaque recalcul du cache des fiches
   CARD_VIEWS.forEach(function (v) { VERSION_DEPS[v[0]] = CARD_DEPS; });
   VERSION_DEPS.v_player_status = ['player', 'retirement', 'skater_season_stats', 'goalie_season_stats', 'team_season_stats'];   // v_season_scope : sans version (7 lignes, relue à chaque chargement)
-  VERSION_DEPS.v_player_draft_team = ['player', 'team'];   // 94
+  VERSION_DEPS.v_player_draft_team = ['player', 'team', 'franchise', 'draft_pick'];   // 94 ; 115 : lignée de la franchise et choix de draft_pick
+  VERSION_DEPS.v_player_draft_result = CARD_DEPS.concat(['team']);   // 115 : lit v_player_draft_team (équipes)
   // 114 : tables lues par les deux vues de la copie depuis l'historique (data_issue n'a pas de version : une copie ou une annulation
   // écrit toujours aussi player et player_stint)
   VERSION_DEPS.v_start_roster_candidate = ['player', 'player_stint', 'skater_season_stats', 'goalie_season_stats', 'team_season_stats', 'retirement', 'team', 'player_rating'];
@@ -798,7 +799,12 @@
   function SEASONMOD() { return typeof FTSEASON !== 'undefined' ? FTSEASON : require('./ft_season.js'); }
   function assembleRecords(R) {
     var f = franchise(R), dcode = {}, st = {}, stints = {}, rate = {}, streak = {};
-    (R.v_player_draft_team || []).forEach(function (d) { dcode[d.player_id] = d.draft_team_code; });   // db/94 : seule correspondance nom → code (sans 94 : nom tel quel)
+    (R.v_player_draft_team || []).forEach(function (d) {   // db/94 : seule correspondance nom → code (sans 94 : nom tel quel)
+      // db/115 : repêché par l'équipe = drafted_by_team (seule définition) → code de la franchise ; même code sans être de la lignée → nom tel quel (autre équipe)
+      var c = d.draft_team_code;
+      if (d.drafted_by_team != null) c = +d.drafted_by_team === 1 ? f.abbreviation : c === f.abbreviation ? null : c;
+      dcode[d.player_id] = c;
+    });
     (R.v_player_status || []).forEach(function (s) { st[s.player_id] = s.status; });
     sortBy(R.player_stint || [], function (s) { return [s.player_id, s.acquired_on || '']; }).forEach(function (s) { (stints[s.player_id] = stints[s.player_id] || []).push(s); });
     (R.v_skater_season_rates || []).forEach(function (x) { rate[x.player_id + '|' + x.season + '|' + x.game_type] = x; });
@@ -808,7 +814,7 @@
       var fr = p.origin === 'franchise', ss = stints[p.id] || [], dt = p.draft_team;
       return [p.id, p.full_name, p.position_current || p.position_original || null, p.position_group || null, fr ? 1 : 0, nz(st[p.id]), SEASONMOD().isCurrent(p, ss) ? 1 : 0,   // effectif actuel : seule définition, connect/ft_season.js (aussi Trouver un joueur)
        
-        nz(p.country), dt === 'Undrafted' || (dt == null && fr) ? 'UND' : dt == null ? null : dcode[p.id] || dt, fr && ss.length ? nz(REC_VIA[ss[0].acquired_via]) : null];
+        nz(p.country), dcode[p.id] === f.abbreviation && f.abbreviation ? f.abbreviation : dt === 'Undrafted' || (dt == null && fr) ? 'UND' : dt == null ? null : dcode[p.id] || dt, fr && ss.length ? nz(REC_VIA[ss[0].acquired_via]) : null];
     });
     var sk = sortBy(R.v_skater_season || [], function (r) { return [r.player_id, r.game_type, r.season]; }).map(function (r) {
       var k = r.player_id + '|' + r.season + '|' + r.game_type, x = rate[k] || {};
@@ -934,7 +940,7 @@
   //   values  : [[rang global, valeur]] (draft_pick_value, migration 78 ; vide avant) ;
   //   po      : { saison : [[ronde, conférence, rang, équipe A, équipe B, victoires A, victoires B]] } (playoff_series) ;
   //   board   : [[id, année, ronde, rang, poste, prénom, nom, PJ, B, A, +/-, V, BL, arrêts, tirs, minutes]] : joueurs repêchés
-  //             par l'équipe (player.draft_team = nom anglais de l'équipe), carrière en saison régulière avec l'équipe (toutes origines).
+  //             par l'équipe (v_player_draft_team.drafted_by_team, db/115), carrière en saison régulière avec l'équipe (toutes origines).
   // Point de départ › Effectif de départ (phase 4d) : même structure que season/build_season_data.py (draft.start)
   function startRoster(R) {
     var f = franchise(R), f1 = f.first_season_start_year + '-07-01', f2 = (f.first_season_start_year + 1) + '-06-30', P = {}, cl = {}, ct = {};
@@ -981,8 +987,9 @@
   }
   function draftData(R) {
     var f = franchise(R), tc = teamCode(R), trById = {}; R.trade.forEach(function (t) { trById[t.id] = t; });
-    var mine = R.team.filter(function (t) { return t.code === f.abbreviation; }).sort(function (a, b) { return (a.owner_franchise_id == null ? 1 : 0) - (b.owner_franchise_id == null ? 1 : 0); })[0];
-    var names = {}; [f.name, f.abbreviation, mine && mine.name_en].forEach(function (n) { if (n) names[n] = 1; });
+    // repêché par l'équipe : v_player_draft_team.drafted_by_team (db/115, seule définition ; aucune comparaison de noms ici). Vue absente
+    // ou sans la colonne (115 non exécutée) : tableau vide.
+    var mine = {}; (R.v_player_draft_team || []).forEach(function (d) { if (+d.drafted_by_team === 1) mine[d.player_id] = 1; });
     var sk = {}, gk = {}, add = function (o, id, vals) { var a = o[id] = o[id] || vals.map(function () { return 0; }); vals.forEach(function (v, i) { a[i] += v || 0; }); };
     R.skater_season_stats.forEach(function (s) { if (s.game_type === 'RS') add(sk, s.player_id, [s.gp, s.g, s.a, s.plus_minus]); });
     R.goalie_season_stats.forEach(function (s) { if (s.game_type === 'RS') add(gk, s.player_id, [s.gp, s.w, s.so, s.saves, s.shots_against, s.minutes]); });
@@ -1004,7 +1011,7 @@
       res: R.v_player_draft_result ? sortBy(R.v_player_draft_result, function (d) { return [d.player_id]; })
         .map(function (d) { var n = function (v) { return v == null ? null : +v; }; return [d.player_id, n(d.final_regular), n(d.final_impact), n(d.final_star), n(d.final_regular_team), n(d.final_impact_team), n(d.final_star_team), n(d.gp_career)]; }) : null,
       honors: draftHonors(R.v_player_awards || []),
-      board: sortBy(R.player.filter(function (p) { return p.draft_team && names[p.draft_team] && p.draft_year != null; }), function (p) { return [p.draft_year, p.draft_round == null ? 99 : p.draft_round, p.draft_pick == null ? 9999 : p.draft_pick, p.id]; })
+      board: sortBy(R.player.filter(function (p) { return mine[p.id] && p.draft_year != null; }), function (p) { return [p.draft_year, p.draft_round == null ? 99 : p.draft_round, p.draft_pick == null ? 9999 : p.draft_pick, p.id]; })
         .map(function (p) { var g = p.position_group === 'G', a = g ? gk[p.id] || [0, 0, 0, 0, 0, 0] : sk[p.id] || [0, 0, 0, 0];
           return [p.id, p.draft_year, p.draft_round, p.draft_pick, p.position_original || p.position_group, p.first_name || '', p.last_name || ''].concat(g ? [a[0], null, null, null, a[1], a[2], a[3], a[4], r2(a[5])] : [a[0], a[1], a[2], a[3], null, null, null, null, null], [p.position_secondary_original || null, hgp[p.id] || 0]); })
     };
