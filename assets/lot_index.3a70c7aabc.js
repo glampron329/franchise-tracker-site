@@ -1276,7 +1276,13 @@
         // 1. cache de la franchise mémorisée : affichage immédiat, vérifié ensuite
         if (!force && cache && cache.enabled && stored != null) {
           var dc = pspan('cache:lecture'); cached = await cache.read(userId(), stored); dc(cached ? 'trouvé' : 'absent');
-          if (cached) { client.setFranchise(stored); RAW = cached.tables; RAW.__franchise_id = stored; VERS = cached.versions; apply(RAW, 'sb.cache_stale', null, 'warn'); app.sync.busy = true; shown = true; report(page + ' (cache)'); }
+          // cache sans toutes les tables de CETTE page (ex. vues des fiches, jamais lues par une autre page) : pas d'affichage d'une page incomplète,
+          // qui conclurait « vues absentes » (Fiches : « Impossible de lire les fiches ») ; écran de chargement, puis refresh lit les tables manquantes
+          if (cached) {
+            var own = FTLIVE.tableDefs().filter(function (x) { return !x.pages || x.pages.indexOf(page) >= 0; }), whole = own.every(function (x) { return x.name in cached.tables; });
+            client.setFranchise(stored); RAW = cached.tables; RAW.__franchise_id = stored; VERS = cached.versions; shown = true;
+            if (whole) { apply(RAW, 'sb.cache_stale', null, 'warn'); app.sync.busy = true; report(page + ' (cache)'); }
+          }
         }
         // 2. franchise active et versions, en parallèle (la franchise mémorisée est presque toujours la bonne)
         var vp = shown ? versions(stored) : null, fid = await resolveFranchise();
