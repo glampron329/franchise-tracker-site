@@ -1549,7 +1549,8 @@
   function foldTitle(L, closed, gn) { return fill(lbl(L, closed ? 'nav.fold_open' : 'nav.fold_close'), [gn]); }
   // texte masqué d'un onglet : « Blessures, onglet de saisie » (ponctuation dans le libellé, revue 4g) ; pastille : « 2 saisies en attente dans cet onglet »
   function tabSr(L, x, full) { return esc(fill(lbl(L, x.kind === 'view' ? 'nav.tab_view' : 'nav.tab_enter'), [full])); }
-  function cntHTML(L, c, k) { return c ? '<span class="ft-cnt" aria-hidden="true">' + c + '</span><span class="vh">' + esc(fill(lbl(L, c === 1 ? k + '_one' : k + '_other'), [c])) + '</span>' : ''; }
+  // nombre de saisies en attente d'un onglet : pastille, et texte lu « {0} en attente » (clé existante nav.pending_tab ; les clés _one/_other n'existent pas)
+  function cntHTML(L, c, k) { return c ? '<span class="ft-cnt" aria-hidden="true">' + c + '</span><span class="vh">' + esc(fill(lbl(L, k), [c])) + '</span>' : ''; }
   // onglet de consultation dans un groupe de saisie (Repêchage › Choix détenus, Ordre, Analyse) : œil « Lecture seule » (revue 4g)
   function isRo(g, x) { return g.sec === 'enter' && x.kind === 'view'; }
   function roMark(L) { return '<span class="ft-ro" title="' + esc(lbl(L, 'nav.ro')) + '">' + icon('eye', 'ro') + '</span>'; }

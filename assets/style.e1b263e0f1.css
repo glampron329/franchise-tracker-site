@@ -52,8 +52,10 @@
    --on-base1    : texte sur --base1 (en-tête, groupe actif, bouton principal) ; --on-c1 : texte sur --c1 (--on-c1-dark posé par le JS en sombre).
    --ink1/--ink2 : couleur de l'équipe employée comme TEXTE ou trait porteur d'information sur le panneau (4,5:1 et plus).
    --tint1       : fond de sélection très léger (le texte posé dessus reste --fg).
-   --focus       : anneau de focus (3:1 et plus contre le panneau, quelle que soit l'équipe) ; --focus-halo le sépare du champ (D1, 2026-11-11). */
-:root{--c1:var(--base1);--c2:var(--base2);--on-base1:#fff;--on-c1:var(--on-base1);
+   --focus       : anneau de focus (3:1 et plus contre le panneau, quelle que soit l'équipe) ; --focus-halo le sépare du champ (D1, 2026-11-11).
+   --focus-ink   : anneau des CASES de grille (maquette 4j, variante a, 2026-12-07) : encre neutre --fg (17,9:1 en clair, 15,6:1 en sombre contre le panneau),
+                   jamais une couleur d'équipe ni de statut, pour rester distinct du cadre d'erreur ou d'avertissement de la case. */
+:root{--focus-ink:var(--fg);--c1:var(--base1);--c2:var(--base2);--on-base1:#fff;--on-c1:var(--on-base1);
   --ink1:color-mix(in srgb,var(--base1) 45%,#000);--ink2:color-mix(in srgb,var(--base2) 45%,#000);
   --focus:color-mix(in srgb,var(--base1) 55%,#000);--focus-halo:var(--panel);--tint1:color-mix(in srgb,var(--c1) 9%,var(--panel))}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
@@ -277,6 +279,7 @@ td.gcol{width:1%}
 .gtag.lead{border-color:var(--ink1);color:var(--ink1)}
 
 /* ===== Moteur de saisie commun (connect/grid_input.js) : barre d'état toujours visible, case refusée et sa bulle — maquette docs/maquettes/saisie_moteur_commun.html (variante A, validée le 2026-11-14) ===== */
+/* --gbar-h : valeurs de repli ; connect/grid_input.js (refreshBar, ResizeObserver) la remplace par la hauteur réelle de la barre (maquette 4j) */
 :root{--gbar-h:46px}
 :root:has(.gbar[data-state="err"]){--gbar-h:84px}
 @media (max-width:640px){:root{--gbar-h:78px}:root:has(.gbar[data-state="err"]){--gbar-h:150px}}
@@ -304,11 +307,9 @@ html:has(.gbar) #scrollmain{max-height:calc(100vh - 210px - var(--gbar-h))}
 .gbar-err .btn{padding:4px 10px;font-size:var(--fs-2);white-space:nowrap}
 @media (max-width:640px){.gbar>p.gbar-err{grid-template-columns:auto minmax(0,1fr)}.gbar-err .btn{grid-column:2;justify-self:start}}
 @media (max-width:640px){.gbar{gap:2px 12px;padding:6px 10px}.gbar-saved,.gbar-key{display:none!important}.gbar-live{flex-basis:100%}}
-/* Ligne de correction .gbar-fix : produite quand la case qui a le focus est refusée. Large écran (variante A) : masquée, la bulle suffit.
-   Écran étroit (< 641 px) : la bulle serait coupée par la colonne des noms collante ; la ligne de la barre la remplace, et l'annonce
-   identique de #gbar-live est seulement masquée à l'écran (toujours lue). */
-@media (min-width:641px){.gbar[data-tip="1"] .gbar-fix{display:none}}
-@media (max-width:640px){td.ci.rej>.gi-tip,.gi-host.rej>.gi-tip,td.ci>.al-tip{display:none!important}.gbar:has(.gbar-fix) .gbar-live.bad{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}}
+/* Refus de la case active (maquette 4j) : sa bulle le montre à toutes les largeurs ; l'annonce identique de #gbar-live est seulement masquée
+   à l'écran (toujours lue par les lecteurs d'écran), et la barre garde sa hauteur. */
+.gbar-live.tipd{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
 /* 2. Case en erreur ou en avertissement (maquette 4i, acceptée le 2026-12-07) et case dont la valeur est refusée.
       La couleur ne suffit pas : un coin marqué dit la gravité par son côté (en haut à droite : erreur, à corriger avant d'envoyer ;
@@ -326,23 +327,36 @@ td.ci.rej input.cell{border-color:var(--st-err);background:color-mix(in srgb,var
   background:var(--panel);color:var(--fg);border:1px solid var(--st-err);border-left-width:4px;border-radius:var(--r-2);box-shadow:var(--sh-2);
   font-size:var(--fs-1);font-weight:var(--w-reg);line-height:1.35;white-space:normal;text-align:left;font-style:normal}
 :is(.gi-tip,.al-tip)::before{content:"";position:absolute;left:50%;top:-6px;width:10px;height:10px;margin-left:-5px;background:var(--panel);border:1px solid var(--st-err);border-width:1px 0 0 1px;transform:rotate(45deg)}
-:is(.gi-tip,.al-tip).up{top:auto;bottom:calc(100% + 6px)}:is(.gi-tip,.al-tip).up::before{top:auto;bottom:-6px;border-width:0 1px 1px 0}
+/* Placement (maquette 4j, acceptée le 2026-12-07) : FTTIP (connect/grid_input.js) pose .fx et la place en position:fixed (--tip-x, --tip-y) :
+   sous la case, ou au-dessus s'il n'y a pas la place avant la barre d'état, toujours dans la fenêtre, au-dessus des en-têtes et colonnes collantes
+   des grilles (2 à 5), sous la barre d'état (50), l'en-tête (60) et les menus (80). data-out : case sortie de son cadre, bulle cachée.
+   Sans .fx (avant le premier placement), la position absolue ci-dessus sert de repli. */
+:is(.gi-tip,.al-tip).fx{position:fixed;left:var(--tip-x,0);top:var(--tip-y,0);bottom:auto;transform:none;z-index:45;max-width:min(250px,calc(100vw - 16px))}
+:is(.gi-tip,.al-tip).fx::before{left:var(--tip-ax,18px);right:auto;top:-6px;bottom:auto;border-width:1px 0 0 1px}
+:is(.gi-tip,.al-tip).fx[data-side="up"]::before{top:auto;bottom:-6px;border-width:0 1px 1px 0}
+:is(.gi-tip,.al-tip).fx[data-out]{visibility:hidden}
 .gi-tip b{display:flex;gap:5px;align-items:center;color:var(--st-err-ink)}.gi-tip b svg{width:13px;height:13px;color:var(--st-err);flex:none}.gi-tip b .tip-ic{margin:0}
 td.ci.rej:focus-within>.gi-tip,td.ci.rej:hover>.gi-tip,.gi-host.rej:focus-within>.gi-tip,.gi-host.rej:hover>.gi-tip{display:block}
 /* bulle du message (erreur : bord et icône ⊗ --st-err ; avertissement .wn : bord et triangle --st-warn) ; une valeur refusée la masque */
 .al-tip .tip-ic{float:left;width:13px;height:13px;margin:1px 6px 0 0;color:var(--st-err)}
 :is(.gi-tip,.al-tip).wn,:is(.gi-tip,.al-tip).wn::before{border-color:var(--st-warn)}.al-tip.wn .tip-ic{color:var(--st-warn)}
 td.ci:is(.err,.warn):is(:focus-within,:hover)>.al-tip{display:block}
-td.ci.rej>.al-tip{display:none!important}
+td.ci.rej>.al-tip,.lcell.rej>.al-tip{display:none!important}
+/* une seule bulle : tant qu'une case a le focus, le survol d'une AUTRE case n'ouvre pas sa bulle (la pastille de fin de ligne garde son title) */
+main:has(.cell:focus) :is(td.ci,.lcell,.gi-host):not(:focus-within):hover>:is(.al-tip,.gi-tip){display:none!important}
+/* mises en page libres (Étoiles, Séries, Coupe : span.lcell dans div.layout, season/grid_engine.js) : même coin, même bulle, même cadre que td.ci (maquette 4j) ;
+   préfixe .layout : passe devant les cadres propres à chaque mise en page (events/style_events.css, .srow .lcell input.cell…) */
+.lcell{position:relative}
+.lcell:is(.err,.rej)::after{content:"";position:absolute;z-index:3;top:2px;right:2px;border-style:solid;border-width:0 8px 8px 0;border-color:transparent var(--st-err) transparent transparent;border-radius:0 var(--r-1) 0 0;pointer-events:none}
+.lcell.warn::after{content:"";position:absolute;z-index:3;top:2px;left:2px;border-style:solid;border-width:8px 8px 0 0;border-color:var(--st-warn-ink) transparent transparent transparent;border-radius:var(--r-1) 0 0 0;pointer-events:none}
+.lcell:is(.err,.warn):is(:focus-within,:hover)>.al-tip,.lcell.rej:is(:focus-within,:hover)>.gi-tip{display:block}
+.layout .lcell.err :is(input.cell,select.cell){border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 14%,var(--panel))}
+.layout .lcell.warn :is(input.cell,select.cell){border-color:var(--st-warn);background:color-mix(in srgb,var(--st-warn) 14%,var(--panel))}
+.layout .lcell.rej :is(input.cell,select.cell){font-style:italic}
 /* champ hors tableau (carte d'échange : équipe, date) : l'étiquette porte la bulle */
 .gi-host{position:relative}.gi-host.rej input.cell{border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 14%,var(--panel));font-style:italic}
-/* 1re colonne : une bulle ne passe pas sous la colonne des noms collante */
-table.grid td.ci.first>.gi-tip{left:0;transform:none}table.grid td.ci.first>.gi-tip::before{left:18px}
-table.grid tr>:is(th.pl,td.rmg)+td.ci>.al-tip{left:0;transform:none}table.grid tr>:is(th.pl,td.rmg)+td.ci>.al-tip::before{left:18px}
-@media (prefers-reduced-motion:no-preference){td.ci.rej:focus-within>.gi-tip,td.ci:focus-within>.al-tip{animation:gi-in .12s ease-out}}
+@media (prefers-reduced-motion:no-preference){:is(td.ci,.lcell).rej:focus-within>.gi-tip,:is(td.ci,.lcell):focus-within>.al-tip{animation:gi-in .12s ease-out}}
 @keyframes gi-in{from{opacity:0}to{opacity:1}}
-/* ligne de correction dans la barre (écran étroit seulement) */
-.gbar-fix{flex:1 1 100%;color:var(--fg)}.gbar-fix b{color:var(--st-err-ink)}.gbar-fix svg{color:var(--st-err)}
 /* ===== Aide en contexte (connect/ft_help.js) =====
    Composant commun aux écrans de saisie (entry, events, preseason, offseason, setup, history_edit).
    Aucune nouvelle couleur : neutres du thème (--fg, --muted, --line, --panel), accent d'équipe lisible = --ink1 (4,5:1 contre le panneau
@@ -479,7 +493,7 @@ td.na{background:repeating-linear-gradient(135deg,transparent 0 5px,var(--hatch)
 /* ===== Case de saisie des grilles : variante A « feuille de match » (revue de design du 2026-12-05, maquette docs/maquettes/revue_design.html, approuvée) =====
    Toutes les grilles de saisie (table.grid : Franchise, Point de départ, Début de saison, Effectif, Statistiques, Résultats, Honneurs, Repêchage).
    - Au repos : pas de cadre, un trait à remplir --field-line au bas de la case (3:1 et plus contre le panneau, WCAG 1.4.11) ; survol : cadre --field-line ;
-     focus : cadre et anneau --focus (règle commune). Erreur, avertissement, case refusée : cadre et teinte de statut, sans trait (le coin et la bulle restent).
+     focus : anneau d'encre neutre --focus-ink (maquette 4j, variante a), cadre d'encre sur une case sans statut. Erreur, avertissement, case refusée : cadre et teinte de statut, sans trait (le coin et la bulle restent).
    - Lignes de --row-h-in (32 px). Chiffres à droite en tabular-nums (th.num et td.num, posés par la page ou par connect/grid_input.js), texte à gauche.
    - Valeur calculée (td.d, cellRO) : bande --panel-2 continue, en-tête en italique.
    - Repère de lecture : filet --ink1 au début de la ligne qui a le focus, filet sous l'en-tête de sa colonne (th.gi-cur, connect/grid_input.js).
@@ -488,9 +502,14 @@ table.grid tbody>tr>:is(th,td){height:var(--row-h-in)}
 table.grid td.ci :is(input.cell:not([type=checkbox]),select.cell){height:calc(var(--row-h-in) - 4px);border:1px solid transparent;border-radius:var(--r-1);
   background:linear-gradient(var(--field-line),var(--field-line)) no-repeat left 6px bottom 3px / calc(100% - 12px) 1px;color:var(--fg);font-variant-numeric:tabular-nums}
 table.grid td.ci :is(input.cell:not([type=checkbox]),select.cell):hover{border-color:var(--field-line);background-color:var(--panel)}
-table.grid td.ci :is(input.cell:not([type=checkbox]),select.cell):focus{border-color:var(--focus);background:var(--panel);position:relative;z-index:2}
 table.grid td.ci.err :is(input.cell:not([type=checkbox]),select.cell){border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 14%,var(--panel))}
 table.grid td.ci.warn :is(input.cell:not([type=checkbox]),select.cell){border-color:var(--st-warn);background:color-mix(in srgb,var(--st-warn) 14%,var(--panel))}
+/* Anneau de la case active (maquette 4j, variante a, 2026-12-07 ; modifie D1 du 2026-11-11 pour les cases) : encre neutre --focus-ink 2 px + halo du panneau,
+   jamais une couleur d'équipe ni de statut. Case sans statut : cadre à l'encre ; case en erreur ou en avertissement : son cadre et sa teinte de statut
+   restent sous l'anneau. L'anneau est placé APRÈS les règles .err/.warn (même spécificité) et le cadre d'encre porte :not(.err,.warn,.rej) :
+   la case en erreur n'écrase plus le focus (avant : td.ci.err, même spécificité et plus loin, remplaçait le cadre et le fond du focus). */
+table.grid td.ci :is(input.cell:not([type=checkbox]),select.cell):focus,.lcell :is(input.cell,select.cell):focus,.gi-host input.cell:focus{outline:2px solid var(--focus-ink);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo);position:relative;z-index:2}
+table.grid td.ci:not(.err,.warn,.rej) :is(input.cell:not([type=checkbox]),select.cell):focus,.lcell:not(.err,.warn,.rej) :is(input.cell,select.cell):focus,.gi-host:not(.rej) input.cell:focus{border-color:var(--focus-ink);background:var(--panel)}
 table.grid td.ci.rej :is(input.cell:not([type=checkbox]),select.cell){font-style:italic}
 table.grid thead th.num,table.grid td.num,table.grid td.d.num{text-align:right}
 table.grid td.ci:has(>input.cell:is(.int,.money,.num,.weight,.dec,.dec1,.dec2,.dec3)){text-align:right}   /* case plus étroite que sa colonne : collée à droite, sous son en-tête */
@@ -930,7 +949,6 @@ table.grid.ev.r0 select.cell[data-c="ev"]{width:222px}table.grid.ev.r0 select.ce
 table.grid.ev.r0 select.cell[data-c="years"]{width:52px}table.grid.ev.r0 select.cell[data-c="fs"]{width:86px}
 table.grid.ev.r0 input.cell[data-c="aav"]{width:104px;text-align:right}table.grid.ev.r0 select.cell[data-c^="cl"]{width:92px;font-size:var(--fs-1)}
 table.grid.ev.r0 td.ci.ed :is(input,select).cell{border-color:var(--st-warn);font-weight:var(--w-bold)}
-table.grid.ev.r0 tr[data-row]>td.ci:is(:nth-child(1),:nth-child(2))>:is(.gi-tip,.al-tip){left:0;transform:none}
 
 /* ---------- 7b. Effectif de départ : copier des joueurs de l'historique (phase 4h ; maquette docs/maquettes/4h_copie_historique.*, approuvée le 2026-12-06) ----------
    Jetons existants seulement : --ink1 (repère d'équipe), --st-warn / --st-err (statuts, toujours avec une icône ou un texte), neutres, --fs-*, --r-*, --sp-*.
@@ -945,8 +963,6 @@ table.grid.ev.r0:has(>thead>tr>th.rmg) thead th:is(:nth-child(1),:nth-child(2),:
 table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead th):nth-child(1){left:0;width:var(--cp-g);min-width:var(--cp-g);max-width:var(--cp-g);padding:0 3px;text-align:right;white-space:nowrap}   /* × et annulation toujours au même endroit, la marque à leur gauche */
 table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead th):nth-child(2){left:var(--cp-g);box-shadow:none}
 table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead th):nth-child(3){left:calc(var(--cp-g) + var(--r0-c1));box-shadow:inset -1px 0 0 var(--line-strong)}
-table.grid.ev.r0:has(>thead>tr>th.rmg) tr[data-row]>td.ci:is(:nth-child(2),:nth-child(3))>:is(.gi-tip,.al-tip){left:0;transform:none}
-table.grid.ev.r0:has(>thead>tr>th.rmg) tr[data-row]>td.ci:is(:nth-child(2),:nth-child(3))>.al-tip::before{left:18px}
 /* la ligne qui a le focus (ou survolée) passe devant les colonnes collantes des lignes suivantes : sa bulle n'est plus recouverte (maquette 4i, B4) */
 table.grid.ev.r0:has(>thead>tr>th.rmg) tbody tr[data-row]:is(:focus-within,:hover)>td:is(:nth-child(1),:nth-child(2),:nth-child(3)){z-index:4}   /* même préfixe :has() que la règle z-index:3 ci-dessus, sinon elle l'emporte */
 td.rmg>.cp-mark{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-right:2px;vertical-align:middle;color:var(--muted)}
@@ -1064,7 +1080,6 @@ table.grid.ev.p0 td.ci.rej select.cell.oth{border-color:var(--st-err);background
 td.ci.wrn .p0-own{box-shadow:inset 0 0 0 2px var(--st-warn)}
 td.ci.wrn:focus-within>.gi-tip,td.ci.wrn:hover>.gi-tip{display:block}
 .gi-tip .tip-ic{width:13px;height:13px;flex:none;vertical-align:-2px;margin-right:5px;color:var(--st-err)}.gi-tip.wn .tip-ic{color:var(--st-warn)}
-table.grid.ev.p0 tr>td:nth-last-child(-n+3)>.gi-tip{left:auto;right:0;transform:none}table.grid.ev.p0 tr>td:nth-last-child(-n+3)>.gi-tip::before{left:auto;right:22px}
 
 /* ---------- 8. Case Expansion (formulaire d'équipe personnalisée) ---------- */
 .chk.sub{margin:2px 0 8px 26px;flex-wrap:wrap;align-items:flex-start}

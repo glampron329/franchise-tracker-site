@@ -688,14 +688,37 @@
     else { if ((s.match(/,/g) || []).length > 1 || (s.indexOf(',') >= 0 && s.indexOf('.') >= 0)) return NaN; s = s.replace(',', '.'); }
     return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(s) ? +s : NaN;
   }
-  // Icônes des bulles de case (erreur ⊗, avertissement triangle) : seule définition, pour season/grid_engine.js (.al-tip),
+  // Icônes des bulles de case (erreur ⊗, avertissement triangle) : seule définition, pour cellTip ci-dessous (.al-tip),
   // connect/grid_input.js (.gi-tip, valeur refusée) et season/draft_views.js (Choix de départ). Maquette 4i, 2026-12-07.
   var TIP_IC = {
     err: '<svg class="tip-ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
     warn: '<svg class="tip-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.9 14.7 13.8H1.3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 6.2v3.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="8" cy="11.8" r="1" fill="currentColor"/></svg>'
   };
 
-  var api = { tipIc: TIP_IC, num: num, isBlock: isBlock, parsePaste: parsePaste, nextRow: nextRow, pasteTargets: pasteTargets, result: result, same: same, makeUndo: makeUndo };
+  // Bulle du message d'une case en erreur ou en avertissement (maquettes 4i et 4j, acceptées le 2026-12-07) : SEULE définition, pour
+  // season/grid_engine.js (grilles et mises en page libres), entry/entry_ui.js (Statistiques, et patch après un recalcul) et events/events_ui.js (Effectif).
+  // m : alertes de la case [{ level: 'err'|'warn', k, p }] ; id : identifiant stable de la bulle (tipId) ; text(a) : message traduit ; esc : échappement HTML.
+  // Rend { attrs, tip } : attrs à poser sur le champ (aria-describedby, aria-invalid si erreur) ; tip : <span class="al-tip" role="tooltip">.
+  // La bulle est ouverte par le CSS (focus, survol) et placée par FTTIP (connect/grid_input.js).
+  function escH(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  function tipId(r, c) { return 'al-' + r + '-' + String(c).replace(/[^\w-]/g, '_'); }   // sélecteur stable #al-<ligne>-<colonne>
+  function cellTip(m, id, text, esc) {
+    if (!m || !m.length) return { attrs: '', tip: '' };
+    esc = esc || escH;
+    var err = m.some(function (a) { return a.level === 'err'; });
+    return { attrs: ' aria-describedby="' + id + '"' + (err ? ' aria-invalid="true"' : ''),
+      tip: '<span class="al-tip' + (err ? '' : ' wn') + '" id="' + id + '" role="tooltip">' + (err ? TIP_IC.err : TIP_IC.warn) + esc(m.map(text).join(' ')) + '</span>' };
+  }
+  // attributs posés sur le premier champ (input ou select) d'un fragment HTML
+  function withAttrs(html, attrs) { return attrs ? String(html).replace(/<(input|select)\b/, '<$1' + attrs) : html; }
+  // case <td class="ci…">champ</td> déjà écrite : ajoute la bulle et les attributs ; l'identifiant vient des data-r et data-c du champ
+  function withTip(html, m, text, esc) {
+    if (!m || !m.length) return html;
+    var r = /data-r="([^"]*)"/.exec(html), c = /data-c="([^"]*)"/.exec(html), tp = cellTip(m, tipId(r ? r[1] : '', c ? c[1] : ''), text, esc);
+    return withAttrs(html, tp.attrs).replace(/<\/td>$/, tp.tip + '</td>');
+  }
+
+  var api = { tipIc: TIP_IC, cellTip: cellTip, tipId: tipId, withAttrs: withAttrs, withTip: withTip, num: num, isBlock: isBlock, parsePaste: parsePaste, nextRow: nextRow, pasteTargets: pasteTargets, result: result, same: same, makeUndo: makeUndo };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTGIC = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -719,7 +742,7 @@
      alerts()              → nombre d'alertes de la vue affichée (barre d'état)
      storageOk()           → false si le navigateur a refusé d'enregistrer les saisies (barre en erreur)
      ctx()                 → clé de la vue affichée (onglet, saison…) : une valeur refusée reste attachée à sa vue
-     rowName(r) / colName(c) → nom de la ligne et abréviation de la colonne (ligne de correction sur téléphone)
+     rowName(r) / colName(c) → plus lus depuis la maquette 4j (la ligne de correction de la barre est retirée : la bulle reste à toutes les largeurs)
    Barre d'état (maquette docs/maquettes/saisie_moteur_commun.html, variante A) : dernier enfant de <main>, toujours visible ;
    case refusée : le texte tapé reste, td.err.rej, bulle .gi-tip qui dit comment corriger.
    Revue de design du 2026-12-05 (maquette docs/maquettes/revue_design.html, approuvée) :
@@ -729,6 +752,10 @@
      button.btn.danger[data-act="reset"].
    - sélecteur segmenté .seg[role=radiogroup] > button[role=radio][aria-checked] : un seul arrêt de Tab, ← → ↑ ↓ Début Fin choisissent ; le focus reste dessus après le redessin.
    - grilles : th.num posé sur l'en-tête des colonnes de chiffres (chiffres à droite) ; repère de lecture th.gi-cur sur l'en-tête de la colonne qui a le focus.
+   Bulles des cases (maquette docs/maquettes/4j_bulles_suite.html, acceptée le 2026-12-07) :
+   - FTTIP (ci-dessous, seule définition) place en position:fixed toute bulle affichée (.al-tip, .gi-tip) de la page ; branché par attach.
+   - barre d'état : plus de ligne de correction ; le message de refus de #gbar-live est masqué à l'écran (toujours lu) quand la bulle de la case
+     active l'affiche (.gbar-live.tipd) ; --gbar-h suit la hauteur réelle de la barre (ResizeObserver).
 */
 (function (root) {
   var C = root.FTGIC || (typeof require !== 'undefined' ? require('./grid_input_core.js') : null);
@@ -772,6 +799,68 @@
   // sélecteur segmenté à un seul arrêt de Tab : attributs d'une option (tabindex roulant)
   function radio(on) { return ' role="radio" aria-checked="' + !!on + '" tabindex="' + (on ? 0 : -1) + '"'; }
 
+  // ---- FTTIP : placement des bulles de case (.al-tip : message de la case ; .gi-tip : valeur refusée), maquette 4j ----
+  // À chaque focus, survol, défilement (fenêtre ET cadres .scroll, en capture) ou redimensionnement, chaque bulle affichée passe en position:fixed (.fx) :
+  // - zone permise : du bas de l'en-tête collant (header.top) au haut de la barre d'état (.gbar), 4 px de marge ;
+  // - SOUS la case si la bulle y tient, sinon AU-DESSUS si elle y tient, sinon du côté le plus grand (data-side="down|up") ;
+  // - à l'horizontale : centrée sur la case et gardée dans la fenêtre (8 px) ; la pointe vise le centre de la case (--tip-ax) ;
+  // - case cachée par son cadre qui défile (en-tête collant et colonnes collantes compris : moins de la moitié visible) : bulle cachée (data-out).
+  // Le CSS décide seul QUAND une bulle est affichée (focus, survol, une seule à la fois) ; FTTIP décide seulement OÙ.
+  var FTTIP = (function () {
+    var win = typeof window !== 'undefined' ? window : null, hosts = [], raf = 0, bound = false, GAP = 8, EDGE = 8;
+    function css(el) { return win.getComputedStyle(el); }
+    function band(doc) {
+      var h = doc.querySelector('header.top'), g = doc.querySelector('.gbar'), top = 0, bot = win.innerHeight;
+      if (h) top = Math.max(0, h.getBoundingClientRect().bottom);
+      if (g) { var r = g.getBoundingClientRect(); if (r.height && r.top < bot && r.bottom > 0) bot = r.top; }
+      return { top: top + 4, bot: bot - 4 };
+    }
+    // partie visible de la case : cadres qui défilent, en-tête collant du tableau, colonnes collantes de la ligne (noms à gauche, pastille à droite)
+    function visible(cell, doc) {
+      var r = cell.getBoundingClientRect(), t = r.top, b = r.bottom, l = r.left, ri = r.right, p = cell.parentElement;
+      for (; p && p !== doc.body; p = p.parentElement) {
+        var s = css(p); if (!/(auto|scroll|hidden|clip)/.test(s.overflowY + s.overflowX)) continue;
+        var q = p.getBoundingClientRect(), th = p.scrollHeight > p.clientHeight && p.querySelector('thead');
+        t = Math.max(t, q.top + (th ? th.getBoundingClientRect().height : 0)); b = Math.min(b, q.bottom); l = Math.max(l, q.left); ri = Math.min(ri, q.right);
+      }
+      if (cell.tagName === 'TD' && cell.parentElement) {
+        var mine = false;
+        [].forEach.call(cell.parentElement.children, function (x) {
+          if (x === cell) { mine = true; return; }
+          if (css(x).position !== 'sticky') return;
+          var xr = x.getBoundingClientRect(); if (!mine) l = Math.max(l, xr.right); else ri = Math.min(ri, xr.left);
+        });
+      }
+      return (b - t) >= r.height / 2 && (ri - l) >= Math.min(r.width / 2, 24);
+    }
+    function place(tip) {
+      var doc = tip.ownerDocument, cell = tip.parentElement; if (!cell) return;
+      tip.classList.add('fx');
+      var r = cell.getBoundingClientRect(), z = band(doc);
+      if (!visible(cell, doc) || r.bottom < z.top || r.top > z.bot) { tip.setAttribute('data-out', ''); return; }
+      tip.removeAttribute('data-out');
+      var w = tip.offsetWidth, h = tip.offsetHeight, vw = doc.documentElement.clientWidth || win.innerWidth;
+      var below = z.bot - r.bottom - GAP, above = r.top - z.top - GAP, down = below >= h || (above < h && below >= above);
+      var y = Math.max(z.top, Math.min(down ? r.bottom + GAP : r.top - GAP - h, z.bot - h));
+      var cx = r.left + r.width / 2, x = Math.max(EDGE, Math.min(cx - w / 2, vw - EDGE - w));
+      tip.style.setProperty('--tip-x', Math.round(x) + 'px'); tip.style.setProperty('--tip-y', Math.round(y) + 'px');
+      tip.style.setProperty('--tip-ax', Math.round(Math.max(14, Math.min(cx - x, w - 14))) + 'px');
+      tip.setAttribute('data-side', down ? 'down' : 'up');
+    }
+    function update() {
+      raf = 0;
+      hosts.forEach(function (h) { [].forEach.call(h.querySelectorAll('.al-tip,.gi-tip'), function (tip) { if (css(tip).display !== 'none') place(tip); }); });
+    }
+    function later() { if (!raf) raf = win.requestAnimationFrame(update); }
+    function attach(el) {
+      if (!win || !win.getComputedStyle || !win.requestAnimationFrame || !el || typeof el.addEventListener !== 'function' || hosts.indexOf(el) >= 0) return;   // DOM simulé des tests : rien
+      hosts.push(el);
+      ['focusin', 'focusout', 'mouseover', 'mouseout'].forEach(function (k) { el.addEventListener(k, update); });   // placée avant d'être peinte : pas de saut
+      if (!bound) { bound = true; win.addEventListener('scroll', later, { capture: true, passive: true }); win.addEventListener('resize', later); }
+    }
+    return { attach: attach, update: function () { if (hosts.length) update(); } };
+  })();
+
   function attach(o) {
     var rootEl = o.rootEl, host = o.host, ad = o.adapter, doc = rootEl.ownerDocument || document, win = doc.defaultView || root;
     var undo = C.makeUndo(50), undoApp = null, leaving = false;
@@ -787,7 +876,7 @@
       info = info || {};
       if (kind === 'paste') live = info.bad ? { text: fmt('entry.pasted_rejected', [info.ok, info.bad]), bad: true, ic: 'warn' } : { text: fmt('entry.pasted', [info.ok]), bad: false, ic: 'ok' };
       else if (kind === 'undo') live = { text: t(info.none ? 'entry.undo_empty' : 'entry.undone'), bad: false, ic: info.none ? '' : 'undo' };
-      else if (kind === 'refused') live = { text: fmt('entry.rejected_title', [info.raw]) + ' ' + fmt(info.k, info.p), bad: true, ic: 'warn' };
+      else if (kind === 'refused') live = { text: fmt('entry.rejected_title', [info.raw]) + ' ' + fmt(info.k, info.p), bad: true, ic: 'warn', key: info.r + '|' + info.c };
       if (ad.announce) ad.announce(kind, info);
       refreshBar();
     }
@@ -923,11 +1012,8 @@
         if (el.tagName !== 'SELECT' && !isChk(el) && el.value === x.raw) el.dataset.giRaw = x.raw;
         el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', id);
         if (!td || td.querySelector('.gi-tip')) return;
-        td.classList.add('err', 'rej'); if (td.tagName !== 'TD') td.classList.add('gi-host');
-        var tr = td.parentNode, cells = tr ? [].filter.call(tr.children, function (z) { return z.classList && z.classList.contains('ci'); }) : [];
-        if (cells[0] === td) td.classList.add('first');
-        var body = tr && tr.parentNode, rowsN = body ? body.children.length : 0, idx = body ? [].indexOf.call(body.children, tr) : 0;
-        var tip = doc.createElement('span'); tip.className = 'gi-tip' + (rowsN > 3 && idx >= rowsN - 2 ? ' up' : ''); tip.id = id; tip.setAttribute('role', 'tooltip');
+        td.classList.add('err', 'rej'); if (td.tagName !== 'TD' && !td.classList.contains('lcell')) td.classList.add('gi-host');
+        var tip = doc.createElement('span'); tip.className = 'gi-tip'; tip.id = id; tip.setAttribute('role', 'tooltip');   // placée par FTTIP
         tip.innerHTML = '<b>' + C.tipIc.err + esc(fmt('entry.rejected_title', [x.raw])) + '</b>' + esc(fmt(x.k, x.p));   // ⊗ : même icône d'erreur que les bulles .al-tip (maquette 4i)
         td.appendChild(tip);
       });
@@ -939,23 +1025,20 @@
       var a = app(), main = rootEl.querySelector('main');
       if (!a || !main || main.hasAttribute('data-nobar')) { if (bar && bar.parentNode) bar.parentNode.removeChild(bar); return; }   // data-nobar : vue de consultation d'un onglet de saisie (Classement › Historique)
       if (!bar) { bar = doc.createElement('div'); bar.className = 'gbar'; bar.id = 'gbar'; bar.setAttribute('role', 'region'); bar.setAttribute('data-tip', '1');
-        liveEl = doc.createElement('span'); liveEl.id = 'gbar-live'; liveEl.setAttribute('role', 'status'); liveEl.setAttribute('aria-live', 'polite'); liveEl.setAttribute('aria-atomic', 'true'); }
+        liveEl = doc.createElement('span'); liveEl.id = 'gbar-live'; liveEl.setAttribute('role', 'status'); liveEl.setAttribute('aria-live', 'polite'); liveEl.setAttribute('aria-atomic', 'true');
+        // --gbar-h suit la hauteur réelle de la barre (retour à la ligne, état d'erreur, petit écran) : scroll-padding-bottom garde la case active au-dessus
+        if (win && typeof win.ResizeObserver === 'function') new win.ResizeObserver(function () { var hh = bar.getBoundingClientRect().height; if (hh > 0) doc.documentElement.style.setProperty('--gbar-h', Math.ceil(hh) + 'px'); }).observe(bar); }
       var n = ad.pending ? ad.pending() : 0, here = refused[ctx()] || {}, nRef = Object.keys(here).length, al = (ad.alerts ? ad.alerts() : 0) + nRef, ok = !ad.storageOk || ad.storageOk() !== false;
       var pend = n ? esc(fmt(n === 1 ? 'entry.pending_one' : 'entry.pending_other', [n])).replace(String(n), '<b>' + n + '</b>') : esc(t('entry.pending_none'));
-      var fix = '', ae = doc.activeElement;
-      if (ae && isCell(ae) && here[ae.dataset.r + '|' + ae.dataset.c]) {
-        var x = here[ae.dataset.r + '|' + ae.dataset.c];
-        var cn = ad.colName ? ad.colName(ae.dataset.c) : ae.dataset.c, rn = ad.rowName ? ad.rowName(+ae.dataset.r) : '';
-        var head = rn ? fmt('entry.rejected_line', [cn, rn, x.raw]) : cn + ' · ' + fmt('entry.rejected_title', [x.raw]);   // ligne sans nom (carte d'échange, onglet Équipe)
-        fix = '<p class="gbar-fix">' + IC.warn + '<span><b>' + esc(head) + '</b> ' + esc(fmt(x.k, x.p)) + '</span></p>';
-      }
+      // la case active est refusée et l'annonce est son refus : sa bulle l'affiche déjà ; l'annonce reste lue (#gbar-live) mais n'est plus montrée dans la barre
+      var ae = doc.activeElement, tipd = !!(live.bad && live.key && ae && isCell(ae) && live.key === ae.dataset.r + '|' + ae.dataset.c && here[live.key]);
       var html = (ok ? '' : '<p class="gbar-err" role="alert">' + IC.disk + '<span><b>' + esc(t('ui.storage_error')) + '</b></span><button type="button" class="btn" data-act="json">' + esc(t('entry.export_json')) + '</button></p>') +
         '<span class="gbar-pend" data-n="' + n + '">' + pend + '</span>' + (n && ok ? '<span class="gbar-saved">' + esc(t('entry.saved')) + '</span>' : '') +
         '<span class="gbar-al' + (al ? ' bad' : '') + '">' + (al ? IC.warn + al + ' ' + esc(t(al === 1 ? 'entry.alerts_one' : 'entry.alerts')) : IC.ok + esc(t('entry.no_alerts'))) + '</span>' +
-        (SHX() && SHX().barExtra ? SHX().barExtra() : '') + '<span id="gbar-live-slot"></span><span class="gbar-key"><kbd>Ctrl</kbd>+<kbd>Z</kbd> ' + esc(t('entry.undo_short')) + '</span>' + fix;
+        (SHX() && SHX().barExtra ? SHX().barExtra() : '') + '<span id="gbar-live-slot"></span><span class="gbar-key"><kbd>Ctrl</kbd>+<kbd>Z</kbd> ' + esc(t('entry.undo_short')) + '</span>';
       bar.setAttribute('data-state', ok ? 'ok' : 'err'); bar.setAttribute('aria-label', t('entry.status_region'));
       if (bar.dataset.html !== html) { bar.innerHTML = html; bar.dataset.html = html; var slot = bar.querySelector('#gbar-live-slot'); slot.parentNode.replaceChild(liveEl, slot); }
-      liveEl.className = 'gbar-live' + (live.bad ? ' bad' : '');
+      liveEl.className = 'gbar-live' + (live.bad ? ' bad' : '') + (tipd ? ' tipd' : '');
       var lh = live.text ? (live.ic ? IC[live.ic] : '') + '<span>' + esc(live.text) + '</span>' : '';
       if (liveEl.dataset.html !== lh) { liveEl.innerHTML = lh; liveEl.dataset.html = lh; }
       if (bar.parentNode !== main || main.lastElementChild !== bar) main.appendChild(bar);
@@ -1024,7 +1107,7 @@
       setTimeout(function () { var x = sel ? rootEl.querySelector(sel) : null; if (x) x.focus(); }, 0);
     }
 
-    function render() { if (!rootEl.querySelector) return; if (app()) applyRefused(); tagNum(); refreshBar(); }   // pas encore de données (page lite avant connexion) : rien à reposer
+    function render() { if (!rootEl.querySelector) return; if (app()) applyRefused(); tagNum(); refreshBar(); FTTIP.update(); }   // pas encore de données (page lite avant connexion) : rien à reposer
     // après chaque dessin de la page (ou recalcul d'une ligne) : on repose les cases refusées et la barre
     var pendingRender = false;
     if (typeof MutationObserver !== 'undefined') new MutationObserver(function (ms) {
@@ -1033,11 +1116,13 @@
     }).observe(rootEl, { childList: true, subtree: true });
     on(rootEl, 'focusin', function () { refreshBar(); });
     on(rootEl, 'focusout', function () { setTimeout(refreshBar, 0); });
+    FTTIP.attach(rootEl);
 
     return { refresh: render, clearUndo: function () { undo.clear(); }, undoSize: function () { return undo.size(); }, commit: commit, edit: edit };
   }
 
-  var api = { attach: attach, cellSel: cellSel, committed: committed, dirty: dirty, esc: esc, actions: actions, radio: radio, IC: IC };
+  if (typeof window !== 'undefined') window.FTTIP = FTTIP;
+  var api = { attach: attach, tip: FTTIP, cellSel: cellSel, committed: committed, dirty: dirty, esc: esc, actions: actions, radio: radio, IC: IC };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTGI = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -1240,11 +1325,12 @@
 
     function alertsText(al) { return al.map(function (a) { return t(E.LBL[a.c] || a.c, true) + ' : ' + fmt(a.k, a.p); }).join('\n'); }
     function cellClass(al, c) { var m = al.filter(function (a) { return a.c === c; }); return m.some(function (a) { return a.level === 'err'; }) ? ' err' : m.length ? ' warn' : ''; }
-    function cellTitle(al, c) { var m = al.filter(function (a) { return a.c === c; }); return m.length ? ' title="' + esc(alertsText(m)) + '"' : ''; }   // même texte qu'après un recalcul (patch)
+    // bulle du message de la case (maquette 4j) : FTGIC.cellTip, seule définition ; même bulle après un recalcul de la ligne (patch)
+    function cellTip(al, c, r) { return GIC.cellTip(al.filter(function (a) { return a.c === c; }), GIC.tipId(r, c), function (a) { return fmt(a.k, a.p); }, esc); }
 
     function inputCell(r, c, val, al) {
-      var shown = val == null ? '' : (E.DECIMAL[c] ? String(val) : String(val));
-      return '<td class="ci' + cellClass(al, c) + '"' + cellTitle(al, c) + '><input class="cell" inputmode="decimal" data-r="' + r + '" data-c="' + c + '" value="' + esc(shown) + '" aria-label="' + esc(t(E.LBL[c] || c)) + '"></td>';
+      var shown = val == null ? '' : String(val), tp = cellTip(al, c, r);
+      return '<td class="ci' + cellClass(al, c) + '"><input class="cell" inputmode="decimal" data-r="' + r + '" data-c="' + c + '" value="' + esc(shown) + '" aria-label="' + esc(t(E.LBL[c] || c)) + '"' + tp.attrs + '>' + tp.tip + '</td>';
     }
     var HOME = ['hw', 'hl', 'ho'];
     function groupRow(lay) {          // onglet Équipe : « DOMICILE » et « ÉTRANGER » au-dessus de leurs trois colonnes
@@ -1451,7 +1537,7 @@
     function jsonExport() { return JSON.stringify({ version: 1, exported_season_filter: null, entries: entries }, null, 1); }
 
     return { season: function () { return state.season; }, setSeason: function (y) { state.season = y; }, doLogin: doLogin, doLogout: doLogout, doPull: doPull, doPush: doPush, sync: sync, pushPayload: pushPayload, selectQuery: selectQuery, applyPulled: applyPulled, setPlayers: setPlayers, state: state, entries: function () { return entries; }, view: view, t: t, setCell: setCell, applyPaste: applyPaste, addPlayer: addPlayer, addable: addable, underContract: underContract, moveRow: moveRow, resetOrder: resetOrder, hasOrder: hasOrder, reset: reset, rowInfo: rowInfo, totalsHTML: totalsHTML,
-             pids: pids, startOa: startOa, alertCount: alertCount, removePlayer: removePlayer, restoreRemoved: restoreRemoved, needsConfirmRemove: needsConfirmRemove, removedCount: removedCount, pidName: pidName, gpCheck: gpCheck, helpHTML: helpHTML, fmt: fmt, csvRows: csvRows, jsonExport: jsonExport, countEntries: countEntries, storageOk: storageOk, refusal: refusal, snapshot: snapshot, restore: restore, value: value, cols: cols, alertsText: alertsText, derivedHeads: derivedHeads, seasonLabel: seasonLabel };
+             pids: pids, startOa: startOa, alertCount: alertCount, removePlayer: removePlayer, restoreRemoved: restoreRemoved, needsConfirmRemove: needsConfirmRemove, removedCount: removedCount, pidName: pidName, gpCheck: gpCheck, helpHTML: helpHTML, fmt: fmt, csvRows: csvRows, jsonExport: jsonExport, countEntries: countEntries, storageOk: storageOk, refusal: refusal, snapshot: snapshot, restore: restore, value: value, cols: cols, alertsText: alertsText, cellTip: cellTip, cellClass: cellClass, derivedHeads: derivedHeads, seasonLabel: seasonLabel };
   }
 
   var api = { makeEntryApp: makeEntryApp, esc: esc };
@@ -1470,9 +1556,13 @@
       var tr = rootEl.querySelector('tr[data-row="' + r + '"]'); if (!tr) return;
       var info = app.rowInfo(r);
       tr.querySelectorAll('td.d').forEach(function (td) { td.textContent = info.derived[+td.dataset.d]; });
+      // bulle recréée (maquette 4j) ; une valeur toujours refusée retrouve sa bulle .gi-tip et sa classe .rej par le moteur commun (applyRefused)
       tr.querySelectorAll('td.ci').forEach(function (td) {
-        var c = td.querySelector('input').dataset.c, m = info.alerts.filter(function (a) { return a.c === c; });
-        td.className = 'ci' + (m.some(function (a) { return a.level === 'err'; }) ? ' err' : m.length ? ' warn' : ''); td.title = m.length ? app.alertsText(m) : '';
+        var inp = td.querySelector('input'), c = inp.dataset.c, tp = app.cellTip(info.alerts, c, r);
+        td.className = 'ci' + app.cellClass(info.alerts, c);
+        [].forEach.call(td.querySelectorAll('.al-tip,.gi-tip'), function (x) { x.remove(); });
+        inp.removeAttribute('aria-describedby'); inp.removeAttribute('aria-invalid');
+        if (tp.tip) { var m = /aria-describedby="([^"]+)"/.exec(tp.attrs); inp.setAttribute('aria-describedby', m[1]); if (/aria-invalid/.test(tp.attrs)) inp.setAttribute('aria-invalid', 'true'); td.insertAdjacentHTML('beforeend', tp.tip); }
       });
       var al = tr.querySelector('td.al'); al.title = app.alertsText(info.alerts); al.innerHTML = info.alerts.length ? '<span class="badge' + (info.alerts.some(function (a) { return a.level === 'err'; }) ? ' bad' : '') + '">' + info.alerts.length + '</span>' : '';
       var tot = rootEl.querySelector('#totals'); if (tot) tot.innerHTML = app.totalsHTML();
