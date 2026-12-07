@@ -1261,6 +1261,28 @@
   // records de saison : une saison d'équipe compte si l'équipe a joué au moins la moitié des matchs de la saison de la ligue (le plus grand MJ de la
   // saison, car le nombre de matchs prévus n'est pas stocké ; seul 2019-20 diffère, sans effet ; décision de Gabriel du 2026-12-03 : MWN 1917-18, forfait après 6 matchs, n'est pas la pire saison de l'histoire)
   function minGp(H, s) { return (H.gpMax[s] || 0) / 2; }
+  // champions réels de la Coupe Stanley par lignée, de 1915-16 à 2025-26 (Hockey-Reference, relu le 2026-12-07 ; saison = année de début ; 1915-16 : Canadiens dans la NHA, comptée par la LNH dans les
+  // 24 coupes de Montréal ; 1918-19 annulée, 2004-05 lock-out, 1916-17 et 1924-25 gagnées hors LNH : absentes). Sert aux saisons que
+  // l'historique chargé (D.lg_hist) n'a pas : avant 1917-18 et à partir de la 1re saison de la franchise (décision de Gabriel, 2026-12-07).
+  var REAL_CUPS = (function (o) { var m = {}; Object.keys(o).forEach(function (l) { o[l].split(' ').forEach(function (y) { m[+y] = l; }); }); return m; })({
+    MTL: '1915 1923 1929 1930 1943 1945 1952 1955 1956 1957 1958 1959 1964 1965 1967 1968 1970 1972 1975 1976 1977 1978 1985 1992',
+    TOR: '1917 1921 1931 1941 1944 1946 1947 1948 1950 1961 1962 1963 1966', DET: '1935 1936 1942 1949 1951 1953 1954 1996 1997 2001 2007',
+    BOS: '1928 1938 1940 1969 1971 2010', CHI: '1933 1937 1960 2009 2012 2014', NYR: '1927 1932 1939 1993', OTS: '1919 1920 1922 1926', MMR: '1925 1934',
+    PHI: '1973 1974', NYI: '1979 1980 1981 1982', EDM: '1983 1984 1986 1987 1989', CGY: '1988', PIT: '1990 1991 2008 2015 2016', NJD: '1994 1999 2002',
+    COL: '1995 2000 2021', DAL: '1998', TBL: '2003 2019 2020', CAR: '2005 2025', ANA: '2006', LAK: '2011 2013', WSH: '2017', STL: '2018', VGK: '2022', FLA: '2023 2024'
+  });
+  // coupes réelles par lignée, toutes saisons : le champion de l'historique chargé quand il l'a, sinon REAL_CUPS (jamais les deux pour une même saison)
+  function realCups(H) {
+    var n = {}, done = {};
+    H.seasons.forEach(function (s) { var c = H.hist[s] && H.po[s] && H.po[s].champ, r = c && H.by[s][c]; if (r) { done[s] = 1; n[r.lin || c] = (n[r.lin || c] || 0) + 1; } });
+    Object.keys(REAL_CUPS).forEach(function (s) { if (!done[s]) n[REAL_CUPS[s]] = (n[REAL_CUPS[s]] || 0) + 1; });
+    return n;
+  }
+  // coupes d'avant la LNH (1915-16) : dans la période quand elle commence à la 1re saison réelle chargée
+  function preNhlCups(H, seasons) {
+    var h0 = Math.min.apply(null, H.seasons.filter(function (s) { return H.hist[s]; }));
+    return seasons.indexOf(h0) < 0 ? [] : Object.keys(REAL_CUPS).filter(function (s) { return +s < h0; }).map(function (s) { return REAL_CUPS[s]; });
+  }
   function teamStats(H, seasons) {
     var TS = [], TT = {}, anyFr = seasons.some(function (s) { return !H.hist[s]; });
     seasons.forEach(function (s) {
@@ -1274,7 +1296,9 @@
         if (P && P.champ === c) { o.cups++; if (r.hist) o.cupsH++; else o.cupsF++; o.fin++; o.last = s; } else if (P && P.fin === c) o.fin++;
       });
     });
-    var TL = Object.keys(TT).map(function (l) { var o = TT[l]; o.mean = o.rk / o.n; o.relv = o.rel / o.n; o.gone = gone(H, l); return o; });
+    preNhlCups(H, seasons).forEach(function (l) { var o = TT[l]; if (o) { o.cups++; o.cupsH++; o.fin++; } });   // dernière coupe : jamais une saison absente du classement
+    var RC = realCups(H);
+    var TL = Object.keys(TT).map(function (l) { var o = TT[l]; o.mean = o.rk / o.n; o.relv = o.rel / o.n; o.gone = gone(H, l); o.real = RC[l] || 0; return o; });
     return { ts: TS, tl: TL, anyHist: seasons.some(function (s) { return H.hist[s]; }), anyFr: anyFr };
   }
   function positionsCache(H, s) { var C = H.pc || (H.pc = {}); return C[s] || (C[s] = positions(H, s, 'league') || {}); }
@@ -1606,22 +1630,23 @@
       h += '<section class="rc-grp" data-grp="team"><h2 class="rc-grp-h">' + esc(t('rec.lt.by_team_g', [rng])) + '</h2><div class="rc-tcards">' + relC +
         tcard('series', 'rec.lt.series_won', T.tl, { f: function (x) { return x.sw; }, fmt: I }, false, hasH ? note(hasF ? t('rec.lt.series_pre', [sl(FIRST)]) : t('rec.lt.series_none', [sl(FIRST)])) : '') +
         tcard('apps', 'rec.lt.apps', T.tl, { f: function (x) { return x.app; }, fmt: I }, false) + '</div></section>';
-      // Coupes et finales par lignée : avant la franchise (LNH, Hockey-Reference) + mode franchise = total
+      // Coupes et finales par lignée : coupes réelles de toute l'histoire (toujours, quelle que soit la 1re saison : décision de Gabriel, 2026-12-07),
+      // mode franchise ; total = coupes réelles d'avant la franchise + mode franchise (sans chevauchement : il n'est pas la somme des deux colonnes)
       var C = LG.cupTable(T.tl), split = hasH && hasF;
       var cols = split ? '<col class="c-t"><col class="c-n"><col class="c-n"><col class="c-n"><col class="c-n"><col class="c-n"><col class="c-y"><col class="c-b">' : '<col class="c-t"><col class="c-n"><col class="c-n"><col class="c-n"><col class="c-y"><col class="c-b">';
-      var thc = split ? '<th scope="col" title="' + esc(t('rec.lt.cups_pre_tip', [sl(FIRST)])) + '">' + esc(t('rec.lt.cups_pre')) + '</th><th scope="col">' + esc(t('rec.lt.cups_fr')) + '</th><th scope="col" class="tot">' + esc(t('rec.lt.cups_tot')) + '</th>' : '<th scope="col">' + esc(t('rec.lt.cups')) + '</th>';
+      var thc = split ? '<th scope="col" title="' + esc(t('rec.lt.cups_real_tip', [sl(FIRST)])) + '">' + esc(t('rec.lt.cups_real')) + '</th><th scope="col">' + esc(t('rec.lt.cups_fr')) + '</th><th scope="col" class="tot">' + esc(t('rec.lt.cups_tot')) + '</th>' : '<th scope="col">' + esc(t('rec.lt.cups')) + '</th>';
       var num = function (v, b) { return v ? (b ? '<b>' + nf(v) + '</b>' : nf(v)) : '<span class="z">0</span>'; };
       var cupT = '<div class="ft-scroll lg-cupwrap"><table class="ft-stats lg-cups' + (split ? ' split' : '') + '"><colgroup>' + cols + '</colgroup><thead>' + (split ? '<tr class="lg-cups-g"><th></th><th scope="colgroup" colspan="3">' + esc(t('rec.lt.cups')) + '</th><th colspan="4"></th></tr>' : '') +
         '<tr><th scope="col">' + esc(t('col.team')) + '</th>' + thc + '<th scope="col" title="' + esc(t('rec.lt.finals_tip')) + '">' + esc(t('rec.lt.finals')) + '</th><th scope="col">' + esc(t('rec.lt.lost')) + '</th><th scope="col">' + esc(t('rec.lt.last_cup')) + '</th><th scope="col" class="tl" aria-hidden="true"></th></tr></thead><tbody>' +
         C.withF.map(function (o) {
           var bar = ''; for (var i = 0; i < o.fin; i++) bar += '<i class="' + (i < (split ? o.cupsH : o.cups) ? 'c' : i < o.cups ? 'c f2' : 'f') + '"></i>';
           return '<tr' + (o.l === MINE_LIN ? ' class="mine"' : '') + ' data-t="' + esc(o.l) + '"><td><span class="lg-tcell">' + chipLin(o.l, true) + '<span class="lg-tnm">' + esc(linName(o.l)) + '</span>' + (o.gone ? '<span class="lg-span">' + esc(linSpan(o.l)) + '</span>' : '') + '</span></td>' +
-            (split ? '<td class="v">' + num(o.cupsH) + '</td><td class="v">' + num(o.cupsF) + '</td><td class="v tot">' + num(o.cups, true) + '</td>' : '<td class="v">' + num(o.cups, true) + '</td>') +
+            (split ? '<td class="v">' + num(o.real) + '</td><td class="v">' + num(o.cupsF) + '</td><td class="v tot">' + num(o.cups, true) + '</td>' : '<td class="v">' + num(o.cups, true) + '</td>') +
             '<td>' + nf(o.fin) + '</td><td>' + nf(o.fin - o.cups) + '</td><td>' + (o.last ? ssLink(o.last, o.l === MINE_LIN ? MINE : null) : '—') + '</td><td class="tl"><span class="lg-cbar' + (C.maxF > 30 ? ' sm' : '') + '" aria-hidden="true">' + bar + '</span></td></tr>';
         }).join('') + '</tbody></table></div>';
       var ckey = '<p class="rc-key lg-ckey"><span><span class="lg-cbar" aria-hidden="true"><i class="c"></i></span>' + esc(split ? t('rec.lt.cups_pre') : t('rec.lt.cups')) + '</span>' + (split ? '<span><span class="lg-cbar" aria-hidden="true"><i class="c f2"></i></span>' + esc(t('rec.lt.cups_fr')) + '</span>' : '') + '<span><span class="lg-cbar" aria-hidden="true"><i class="f"></i></span>' + esc(t('rec.lt.lost')) + '</span></p>';
       var nn = seas.filter(function (s) { return H.po[s] && H.po[s].early && H.po[s].early.champ; }).map(function (s) { return H.po[s].early.champ + ' (' + sl(s) + ')'; });
-      cupT = ckey + cupT + (nn.length ? note(t('rec.lt.non_nhl_cups', [nn.join(', ')])) : '') + (seas.indexOf(1918) >= 0 ? note(t('std.h.cancelled_note')) : '') +
+      cupT = ckey + cupT + (split ? note(t('rec.lt.cups_tot_note', [sl(FIRST)])) : '') + (nn.length ? note(t('rec.lt.non_nhl_cups', [nn.join(', ')])) : '') + (seas.indexOf(1918) >= 0 ? note(t('std.h.cancelled_note')) : '') +
         (C.noF.length ? note(plural('rec.lt.no_final', C.noF.length, [nf(C.noF.length), C.noF.join(', ')])) : '');
       h += '<section class="rc-grp" data-grp="cups"><h2 class="rc-grp-h">' + esc(t('rec.lt.by_team')) + '</h2>' + cupT + '</section>';
       // champions par saison (toute la portée) ; saison réelle : ligne simple (joueurs non suivis, résultat de la finale non importé) ;

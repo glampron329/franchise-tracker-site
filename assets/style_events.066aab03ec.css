@@ -37,6 +37,25 @@ table.roles tr.kfirst>th,table.roles tr.kfirst>td{border-top:4px solid var(--kc)
 table.roles tr:first-child>th,table.roles tr:first-child>td{border-top:0}
 input.cell.player{width:230px}
 .cw{position:relative;display:inline-block}td.ci.auto input.cell{border-style:dashed}td.ci.auto .cw::after{content:'';position:absolute;top:-3px;right:-3px;width:9px;height:9px;border-radius:50%;background:var(--ink1);box-shadow:0 0 0 2px var(--panel)}
+/* Effectif de départ (maquette 4k acceptée le 2026-12-07, variante a) : case à cocher de grille (Non repêché, Contrat LCH) ; origine d'une valeur :
+   point neutre --muted de 6 px (tiré de l'historique, td.ci.auto), anneau --ink1 (changé à la main, td.ci.mine), bulle neutre .al-tip.src,
+   bouton ↺ au survol (Échap au clavier), légende .r0-key. Une forme, pas seulement une couleur ; aucune couleur ni taille nouvelle. */
+table.grid td.ci.chk{text-align:center}table.grid td.ci.chk input[type=checkbox]{width:16px;height:16px;margin:0;vertical-align:middle}table.grid td.ci.chk .cw{padding:3px}
+table.grid td.ci .cw>select.cell{display:block}
+table.grid td.ci.mine .cw::after{content:'';position:absolute;top:-3px;right:-3px;width:9px;height:9px;box-sizing:border-box;border-radius:50%;border:2px solid var(--ink1);background:var(--panel);box-shadow:0 0 0 2px var(--panel);pointer-events:none}
+table.grid td.ci .rv{display:none;position:absolute;z-index:5;top:-6px;right:-5px;width:20px;height:20px;padding:0;align-items:center;justify-content:center;border:1px solid var(--ink1);border-radius:50%;background:var(--panel);color:var(--ink1);cursor:pointer;box-shadow:0 0 0 2px var(--panel)}
+table.grid td.ci .rv svg{width:12px;height:12px}table.grid td.ci.mine:hover>.rv{display:inline-flex}table.grid td.ci .rv:hover{background:var(--panel-2)}table.grid td.ci .rv:focus-visible{outline:2px solid var(--focus-ink);outline-offset:1px}
+table.grid td.ci.err:is(.auto,.mine) .cw::after{right:9px}table.grid td.ci.err.mine>.rv{right:6px}
+.al-tip.src,.al-tip.src::before{border-color:var(--line-strong)}.al-tip.src{border-left-color:var(--muted)}.al-tip.src .tip-ic{color:var(--muted)}
+td.ci.mine:is(:focus-within,:hover)>.al-tip.src{display:block}
+.al-tip.src kbd,.r0-key kbd{font:inherit;font-size:var(--fs-1);padding:0 4px;border:1px solid var(--field-line);border-bottom-width:2px;border-radius:var(--r-1);background:var(--panel-2);color:var(--fg)}
+.r0-key{display:flex;flex-wrap:wrap;gap:4px 18px;margin:6px 0 10px;font-size:var(--fs-2);color:var(--fg)}.r0-key>span{display:inline-flex;align-items:center;gap:6px}
+.r0-key .mk{display:inline-block;width:9px;height:9px;border-radius:50%;box-sizing:border-box}.r0-key .mk.auto{width:6px;height:6px;background:var(--muted)}.r0-key .mk.mine{border:2px solid var(--ink1);background:var(--panel)}
+table.grid.r0 td.ci.auto input.cell{border-style:solid}
+table.grid.r0 td.ci.auto .cw::after{width:6px;height:6px;top:2px;right:2px;background:var(--muted);box-shadow:none}
+table.grid.r0 td.ci.mine .cw::after{top:1px;right:1px;box-shadow:none}table.grid.r0 td.ci.chk .cw::after{top:-1px;right:-3px}
+table.grid.r0 td.ci.err:is(.auto,.mine) .cw::after{right:12px}   /* marque à gauche du coin d'erreur (8 px), après les règles de l'onglet */
+table.grid.ev.r0 th.chk{text-align:center}
 .autodot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ink1);margin-right:8px}.auto-note{color:var(--fg)}
 /* cotes */
 table.grid.ev.ratings th.pl{min-width:200px}.nm{font-weight:600}.poschip{margin-left:8px;font-size:var(--fs-1);padding:0 7px;border-radius:var(--r-1);border:1px solid var(--field-line);background:var(--panel);color:var(--fg);font-weight:700}

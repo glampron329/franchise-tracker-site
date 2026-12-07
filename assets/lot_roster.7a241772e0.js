@@ -777,7 +777,20 @@
   }
   function labelOf(teams, code, label) { var tm = teams.filter(function (x) { return x.code === code; })[0]; return tm ? label(tm) : code || ''; }
   function datalist(id, teams, label, esc) { return '<datalist id="' + id + '">' + teams.map(function (x) { return '<option value="' + esc(label(x)) + '"></option>'; }).join('') + '</datalist>'; }
-  var api = { norm: norm, resolve: resolve, labelOf: labelOf, datalist: datalist };
+  // équipes de la ligue de la franchise pendant la saison y : league = [code, association, division, première saison, dernière saison]
+  // (connect/live_data.js:leagueTeams) ; sans cette liste, les équipes actives (x.active !== 0). Sans l'équipe `own` (adversaire) ;
+  // un nom porté par deux codes (ANA et MDA « Anaheim Ducks ») n'apparaît qu'une fois (Gabriel, 2026-12-07)
+  // équipe absente de la liste de la ligue : son indicateur actif ; membre sans dernière saison : seulement si elle est encore active
+  function inLeague(league, teams, code, y) {
+    var tm = teams.filter(function (x) { return x.code === code; })[0], rows = (league || []).filter(function (t) { return t[0] === code; });
+    if (!rows.length) return !!tm && tm.active !== 0;
+    return rows.some(function (t) { return (t[4] != null || !tm || tm.active !== 0) && (y == null || ((t[3] == null || t[3] <= y) && (t[4] == null || t[4] >= y))); });
+  }
+  function leagueList(league, teams, y, own) {
+    var seen = {};
+    return teams.filter(function (x) { if (x.code === own || !inLeague(league, teams, x.code, y) || seen[x.en]) return false; seen[x.en] = 1; return true; });
+  }
+  var api = { norm: norm, resolve: resolve, labelOf: labelOf, datalist: datalist, inLeague: inLeague, leagueList: leagueList };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTTC = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -930,6 +943,7 @@
      redrawEach            → facultatif : redessiner après chaque case collée (cases qui dépendent d'autres cases de la ligne)
      targets(el, matrix)   → facultatif : cases visées par un collage [{ r, c, v }] quand la grille n'est pas un simple tableau (null : calcul habituel)
      onKey(e, el)          → facultatif : raccourcis propres à la page ; rend true s'il a traité la touche
+     barKeys()             → facultatif : raccourcis propres à la page, HTML ajouté avant Ctrl+Z dans la barre d'état (<span class="gbar-key">…)
      isCell(el)            → facultatif : élément de la grille géré par le moteur (par défaut : .cell avec data-r et data-c)
      t(k, short)           → libellé (barre d'état et bulles)
      alerts()              → nombre d'alertes de la vue affichée (barre d'état)
@@ -1255,7 +1269,7 @@
       var html = (ok ? '' : '<p class="gbar-err" role="alert">' + IC.disk + '<span><b>' + esc(t('ui.storage_error')) + '</b></span><button type="button" class="btn" data-act="json">' + esc(t('entry.export_json')) + '</button></p>') +
         '<span class="gbar-pend" data-n="' + n + '">' + pend + '</span>' + (n && ok ? '<span class="gbar-saved">' + esc(t('entry.saved')) + '</span>' : '') +
         '<span class="gbar-al' + (al ? ' bad' : '') + '">' + (al ? IC.warn + al + ' ' + esc(t(al === 1 ? 'entry.alerts_one' : 'entry.alerts')) : IC.ok + esc(t('entry.no_alerts'))) + '</span>' +
-        (SHX() && SHX().barExtra ? SHX().barExtra() : '') + '<span id="gbar-live-slot"></span><span class="gbar-key"><kbd>Ctrl</kbd>+<kbd>Z</kbd> ' + esc(t('entry.undo_short')) + '</span>';
+        (SHX() && SHX().barExtra ? SHX().barExtra() : '') + '<span id="gbar-live-slot"></span>' + (ad.barKeys ? ad.barKeys() : '') + '<span class="gbar-key"><kbd>Ctrl</kbd>+<kbd>Z</kbd> ' + esc(t('entry.undo_short')) + '</span>';
       bar.setAttribute('data-state', ok ? 'ok' : 'err'); bar.setAttribute('aria-label', t('entry.status_region'));
       if (bar.dataset.html !== html) { bar.innerHTML = html; bar.dataset.html = html; var slot = bar.querySelector('#gbar-live-slot'); slot.parentNode.replaceChild(liveEl, slot); }
       liveEl.className = 'gbar-live' + (live.bad ? ' bad' : '') + (tipd ? ' tipd' : '');
@@ -1924,7 +1938,7 @@
           var pl = side === 'out' ? mvPlayers(tr.date, sl.pid) : allPlayers().filter(function (p) { return p.id === sl.pid || !V.isDate(tr.date) || !DATA.stints || !V.activeAt(DATA.stints, p.id, tr.date); }).sort(function (x, y) { return x.name.localeCompare(y.name, state.lang); });
           body += sel(side, s, 'type', a, [['player', t('tr.type_player')], ['pick', t('tr.type_pick')]], sl.type) + (isP ? (side === 'in' ? pcbCell(ti, s, sl, a, tr) : sel(side, s, 'pid', a, pl.map(function (p) { return [p.id, p.name]; }), sl.pid)) : na) +
             (isP ? inp(side, s, 'ryears', a, sl.ryears, 'int') + inp(side, s, 'ret', a, sl.ret, 'money') : na + na) +
-            (isK ? tipTD('<td class="ci' + cellClass(ae(a, 'orig'), 'orig') + '"><input class="cell tcombo" list="dl-teams" data-r="' + ti + '" data-c="' + side + ':' + s + ':orig" value="' + esc(sl.orig ? teamNm(sl.orig) : '') + '" autocomplete="off"></td>', a, 'orig') + inp(side, s, 'year', a, sl.year, 'int') + sel(side, s, 'round', a, rOpts.map(function (x) { return [x, x]; }), sl.round) : na + na + na) + (si === 0 ? '<td class="gap"></td>' : '');
+            (isK ? tipTD('<td class="ci' + cellClass(ae(a, 'orig'), 'orig') + '"><input class="cell tcombo" list="dl-lg" data-r="' + ti + '" data-c="' + side + ':' + s + ':orig" value="' + esc(sl.orig ? teamNm(sl.orig) : '') + '" autocomplete="off"></td>', a, 'orig') + inp(side, s, 'year', a, sl.year, 'int') + sel(side, s, 'round', a, rOpts.map(function (x) { return [x, x]; }), sl.round) : na + na + na) + (si === 0 ? '<td class="gap"></td>' : '');
         });
         body += '</tr>';
         var sl_ = tr.in[s], hc_ = sl_.hc && sl_.hc.length ? trCands(sl_) : [];
@@ -1935,7 +1949,7 @@
       var sub = '<th rowspan="2">' + esc(t('tr.type')) + '</th><th rowspan="2">' + esc(t('tr.player')) + '</th><th colspan="2" class="grp">' + esc(t('tr.ret_group')) + '</th><th colspan="3" class="grp">' + esc(t('tr.pick_group')) + '</th>', sub2 = '<th>' + esc(t('tr.ret_years')) + '</th><th>' + esc(t('tr.ret_amount')) + '</th><th>' + esc(t('tr.pick_team')) + '</th><th>' + esc(t('tr.pick_year')) + '</th><th>' + esc(t('tr.pick_round')) + '</th>';
       var hdA = ae(ha, 'date'), hpA = ae(ha, 'partner');
       var html = '<section class="tcard' + (tr.editId ? ' editing' : '') + '" data-ti="' + ti + '"><header class="tch"><label>' + esc(t('col.date')) + '<input class="cell date' + cellClass(hdA, 'date') + '" data-r="' + ti + '" data-c="date" value="' + esc(tr.date) + '"></label>' +
-        '<label>' + esc(t('col.partner')) + '<input class="cell tcombo' + cellClass(hpA, 'partner') + '" list="dl-teams" data-r="' + ti + '" data-c="partner" value="' + esc(tr.partner ? teamNm(tr.partner) : '') + '" autocomplete="off"></label>' + teamLogo(tr.partner) +
+        '<label>' + esc(t('col.partner')) + '<input class="cell tcombo' + cellClass(hpA, 'partner') + '" list="dl-opp" data-r="' + ti + '" data-c="partner" value="' + esc(tr.partner ? teamNm(tr.partner) : '') + '" autocomplete="off"></label>' + teamLogo(tr.partner) +
         (tr.editId ? '<span class="tedit">' + esc(fmt('tr.editing', [tr.date])) + '</span>' : '') + (ha.length ? '<span class="badge' + (ha.some(function (x) { return x.level === 'err'; }) ? ' bad' : '') + '" title="' + esc(alertsText(ha)) + '">' + ha.length + '</span>' : '') +
         (entries.trf[ti] ? saveBtnHTML(tr, ti, trCardErrors(m, ti)) + '<button class="x" data-rm="' + ti + '" title="' + esc(t(tr.editId ? 'tr.undo' : 'ev.remove')) + '">×</button>' : '') + '</header>' +
         (entries.trf[ti] ? saveMsgHTML(tr, ti, trCardErrors(m, ti)) : '') +
@@ -2253,7 +2267,7 @@
       var cls = 'ci' + cellClass(al, c), lbl = ' aria-label="' + esc(t(def[1])) + '"';
       if (state.tab === 'pc' && (c === 'fp' || c === 'fs')) { var fo = r.pid ? fromOf(r.pid, r.date, ri) : ['', '']; return '<td class="d ro pos0' + cellClass(al, c) + '"' + cellTitle(al, c) + '>' + esc(fo[c === 'fp' ? 0 : 1] ? posLabel(fo[c === 'fp' ? 0 : 1]) : '—') + '</td>'; }
       if (type === 'sel') return tipTD('<td class="' + cls + '"><select class="cell" data-r="' + ri + '" data-c="' + c + '"' + lbl + '><option value=""></option>' + def[3].map(function (o) { return '<option value="' + esc(o[0]) + '"' + (val === o[0] ? ' selected' : '') + '>' + esc(t(o[1])) + '</option>'; }).join('') + '</select></td>', al, c);
-      if (type === 'team') return tipTD('<td class="' + cls + '"><input class="cell tcombo" list="dl-teams" data-r="' + ri + '" data-c="' + c + '" value="' + esc(val ? ((DATA.teams.filter(function (x) { return x.code === val; })[0] || {}).en ? tn(DATA.teams.filter(function (x) { return x.code === val; })[0].en) : val) : '') + '" autocomplete="off"' + lbl + '></td>', al, c);
+      if (type === 'team') return tipTD('<td class="' + cls + '"><input class="cell tcombo" list="' + (c === 'partner' ? 'dl-opp' : 'dl-lg') + '" data-r="' + ri + '" data-c="' + c + '" value="' + esc(val ? ((DATA.teams.filter(function (x) { return x.code === val; })[0] || {}).en ? tn(DATA.teams.filter(function (x) { return x.code === val; })[0].en) : val) : '') + '" autocomplete="off"' + lbl + '></td>', al, c);
       if (type === 'money') return tipTD('<td class="' + cls + '"><input class="cell int money" data-r="' + ri + '" data-c="' + c + '" value="' + esc(money(val)) + '" inputmode="numeric" autocomplete="off"' + lbl + '></td>', al, c);   // 8 500 000 $ / $8,500,000 ; largeur des cases int
       return tipTD('<td class="' + cls + '"><input class="cell ' + type + '" data-r="' + ri + '" data-c="' + c + '" value="' + esc(val == null ? '' : val) + '"' + (type === 'player' ? ' list="' + (state.tab === 'pc' ? 'pl-pc-' + ri : 'plist') + '"' : '') + (type === 'date' ? ' placeholder="' + esc(t('ui.date_ph')) + '"' : '') + ' autocomplete="off"' + lbl + '></td>', al, c);
     }
@@ -2296,7 +2310,9 @@
       return '<header class="top"><div class="brand"><span class="crest"></span><div><div class="fr">' + esc(tn(DATA.franchise.name)) + '</div><div class="sub">' + esc(t('ev.title')) + '</div></div></div>' +
         '<div class="ctl"><div class="seg" role="group"><button data-lang="fr" aria-pressed="' + (state.lang === 'fr') + '">FR</button><button data-lang="en" aria-pressed="' + (state.lang === 'en') + '">EN</button></div></div></header>' +
         '<main class="entry">' + FTP.panel(t, esc, sync) + '<section class="pick">' + (SHELL() ? '' : '<div class="seg tabs" role="group">' + tabs + '</div>') + '<label>' + esc(t('ui.season')) + '<select id="sn">' + opts + '</select></label>' +
-        (root.FTGI || require('../connect/grid_input.js')).actions(t, esc, { csvSub: 'entry.export_csv_sub_events' }) + '<datalist id="plist">' + plist + '</datalist>' + TC.datalist('dl-teams', DATA.teams, function (x) { return tn(x.en); }, esc) + '</section>' +
+        (root.FTGI || require('../connect/grid_input.js')).actions(t, esc, { csvSub: 'entry.export_csv_sub_events' }) + '<datalist id="plist">' + plist + '</datalist>' + TC.datalist('dl-teams', DATA.teams, function (x) { return tn(x.en); }, esc) +
+        // partenaire : équipes de la ligue pendant la saison choisie, sans la nôtre ; choix (équipe d'origine) : la nôtre comprise (Gabriel, 2026-12-07)
+        TC.datalist('dl-opp', TC.leagueList((DATA.league || {}).teams, DATA.teams, state.season, DATA.franchise.code), function (x) { return tn(x.en); }, esc) + TC.datalist('dl-lg', TC.leagueList((DATA.league || {}).teams, DATA.teams, state.season), function (x) { return tn(x.en); }, esc) + '</section>' +
         (npConv ? '<p class="note warn ev-npconv" role="status">' + esc(fmt('ev.np_converted', [npConv])) + '</p>' : '') +
         '<section class="card wide">' + (state.tab === 'tr' ? helpHTML() : '') + baseHTML() + '<h3>' + esc(t(titled ? 'ev.' + state.tab + '_title' : 'ev.new_rows')) + '</h3>' + (state.tab === 'tr' ? '' : helpHTML()) + g.html + (state.tab === 'pc' ? pcLists() : '') +   // Transactions : aide en tête de la carte, au-dessus de « Déjà saisi » (choix de Gabriel)
         '<p class="note muted">' + esc(t('entry.local_note')) + '</p></section></main>';

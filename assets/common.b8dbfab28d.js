@@ -549,7 +549,7 @@
   OPTIONAL.push(['cup_final_hist', 'select=season,nhl_champion,nhl_finalist,champion_name,finalist_name,cancelled&order=season', 0, ['results', 'league_records']]);
   // 114 : copie depuis l'historique (Point de départ › Effectif de départ) : candidats et copies annulables, lus par la page start seulement
   OPTIONAL.push(['v_start_roster_candidate', 'select=player_id,first_name,last_name,full_name,first_name_fill,last_name_fill,position_group,position_original,position_secondary_original,position_fill,hr_pos,'
-    + 'birth_date,height_in,weight_lb,handedness,country,player_type,draft_year,draft_round,draft_pick,draft_team,draft_team_code,hr_id,season,age,gp_rs,gp_po,twin_player_id,franchise_seasons_played&order=player_id', 0, ['start']]);
+    + 'birth_date,height_in,weight_lb,handedness,country,player_type,draft_year,draft_round,draft_pick,draft_team,draft_team_code,hr_id,season,age,gp_rs,gp_po,twin_player_id,franchise_seasons_played,gp_prior_1,gp_prior_2,age_sep15,status_fill&order=player_id', 0, ['start']]);   // 118 : matchs des deux saisons d'avant, âge au 15 septembre, statut prérempli
   OPTIONAL.push(['v_start_roster_copied', 'select=player_id,full_name,position_group,position_original,acquired_via,acquired_on,contract_id,trace_id,undo_blockers&order=player_id', 0, ['start']]);
   var FTSBX = (function () { var S = typeof FTSB !== 'undefined' ? FTSB : (typeof require === 'function' ? require('./sb.js') : null); if (!S) return null; var set = {}; S.SCOPED.concat(Object.keys(S.CHILD), ['team']).forEach(function (t) { set[t] = 1; }); set.team = 0; return { isScoped: function (t) { return !!set[t]; } }; })();
   function pspan(n) { var P = typeof FTPERF !== 'undefined' ? FTPERF : root.FTPERF; return P ? P.span(n) : function () {}; }
@@ -917,6 +917,7 @@
     var assetsBy = {}; R.trade_asset.forEach(function (a) { (assetsBy[a.trade_id] = assetsBy[a.trade_id] || []).push(a); });
     return { homo: homoPlayers(R),
       franchise: { name: f.name, code: f.abbreviation, colors: [f.color_primary, f.color_secondary, f.color_tertiary], first: f.first_season_start_year, current: f.current_season_start_year, date: f.current_game_date, games: f.games_per_season || 82 }, players: players,
+      league: { teams: leagueTeams(R) },   // listes d'équipes par saison (team_combo.js:leagueList)
       cap: R.salary_cap_season.map(function (c) { return [c.season, c.cap, c.floor, c.player_min, c.player_max_one_way]; }), teams: teams(R, true, true).map(function (x) { var t = R.team.filter(function (r) { return r.code === x.code; })[0] || {}; x.c1 = t.color_1 || null; x.c2 = t.color_2 || null; return x; }),   // c1, c2 : disque de repli du logo (FTLOGO), comme events/build_events_data.py
       roster: (function () {
         var sb = {}, pb = {}; R.player_stint.slice().sort(function (a, b) { return String(a.acquired_on).localeCompare(String(b.acquired_on)); }).forEach(function (s) { (sb[s.player_id] = sb[s.player_id] || []).push(s); });
@@ -957,13 +958,13 @@
     return sortBy(st, function (s) { return [P[s.player_id].full_name, s.player_id]; }).map(function (s) { var p = P[s.player_id], c = ct[p.id], nv = function (v) { return v == null ? null : v; };
       return [p.id, nv(p.first_name), nv(p.last_name), nv(p.position_original), nv(p.position_secondary_original), nv(s.jersey_number), nv(p.height_in), nv(p.weight_lb), nv(p.birth_date), nv(p.handedness),
         nv(p.player_type), nv(p.draft_year), nv(p.draft_round), nv(p.draft_pick), nv(p.draft_team), nv(p.country), nv(s.status_at_acquisition), nv(s.rookie_gp_current), nv(s.rookie_gp_previous), s.acquired_via, s.acquired_on,
-        c ? [c.id, c.signed_on, c.event_type, nv(c.contract_type), nv(c.first_season), nv(c.years), c.aav == null ? null : +c.aav, cl[c.id] || [], nv(c.planned_end_on)] : null]; });   // [8] fin prévue, glissement compris (2026-12-02)
+        c ? [c.id, c.signed_on, c.event_type, nv(c.contract_type), nv(c.first_season), nv(c.years), c.aav == null ? null : +c.aav, cl[c.id] || [], nv(c.planned_end_on), c.chl_contract ? 1 : 0] : null]; });   // [8] fin prévue, glissement compris (2026-12-02) ; [9] case « Contrat LCH » (103)
   }
   // 114 : copie depuis l'historique. Clés ajoutées à draft seulement si les vues ont été lues (page start) ; null = lecture en échec
   // (vue absente avant la migration 114, droit manquant) : la page affiche alors l'option désactivée.
   //   copyHistory    : 1 si la franchise a des statistiques de joueurs d'avant la franchise (origin = 'historical'), sinon 0 (option masquée)
   //   copyCandidates : [{ id, first, last, full, grp, pos, pos0, pos2, hr_pos, birth, height, weight, hand, country, ptype, dyear, dround, dpick,
-  //                      dteam, dteam_code, hr_id, season, age, gp_rs, gp_po, twin, played }] (v_start_roster_candidate ; first / last = noms
+  //                      dteam, dteam_code, hr_id, season, age, gp_rs, gp_po, twin, played, gp1, gp2, age15, status_fill }] (v_start_roster_candidate ; first / last = noms
   //                      préremplis, pos = poste prérempli, pos0 = poste de la fiche, twin = id du joueur du mode franchise qui est déjà ce
   //                      joueur ou null, played = saisons de la franchise déjà jouées)
   //   copied         : [{ id, full, grp, pos, via, on, contract_id, trace_id, blockers: [codes], undo: 1 | 0 }] (v_start_roster_copied)
@@ -978,7 +979,8 @@
         return { id: c.player_id, first: nv(c.first_name_fill), last: nv(c.last_name_fill), full: c.full_name, grp: c.position_group, pos: nv(c.position_fill), pos0: nv(c.position_original),
           pos2: nv(c.position_secondary_original), hr_pos: nv(c.hr_pos), birth: c.birth_date == null ? null : String(c.birth_date).slice(0, 10), height: nn(c.height_in), weight: nn(c.weight_lb),
           hand: nv(c.handedness), country: nv(c.country), ptype: nv(c.player_type), dyear: nn(c.draft_year), dround: nn(c.draft_round), dpick: nn(c.draft_pick), dteam: nv(c.draft_team),
-          dteam_code: nv(c.draft_team_code), hr_id: nv(c.hr_id), season: nn(c.season), age: nn(c.age), gp_rs: nn(c.gp_rs), gp_po: nn(c.gp_po), twin: nn(c.twin_player_id), played: +c.franchise_seasons_played || 0 }; }),
+          dteam_code: nv(c.draft_team_code), hr_id: nv(c.hr_id), season: nn(c.season), age: nn(c.age), gp_rs: nn(c.gp_rs), gp_po: nn(c.gp_po), twin: nn(c.twin_player_id), played: +c.franchise_seasons_played || 0,
+          gp1: nn(c.gp_prior_1), gp2: nn(c.gp_prior_2), age15: nn(c.age_sep15), status_fill: nv(c.status_fill) }; }),   // 118 (absentes avant la migration : null)
       copied: copyFailed(R, 'v_start_roster_copied') ? null : sortBy(R.v_start_roster_copied, function (c) { return [c.player_id]; }).map(function (c) {
         var bl = c.undo_blockers ? String(c.undo_blockers).split(',') : [];
         return { id: c.player_id, full: c.full_name, grp: c.position_group, pos: nv(c.position_original), via: nv(c.acquired_via), on: c.acquired_on == null ? null : String(c.acquired_on).slice(0, 10),

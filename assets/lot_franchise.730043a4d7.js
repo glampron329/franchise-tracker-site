@@ -13,7 +13,20 @@
   }
   function labelOf(teams, code, label) { var tm = teams.filter(function (x) { return x.code === code; })[0]; return tm ? label(tm) : code || ''; }
   function datalist(id, teams, label, esc) { return '<datalist id="' + id + '">' + teams.map(function (x) { return '<option value="' + esc(label(x)) + '"></option>'; }).join('') + '</datalist>'; }
-  var api = { norm: norm, resolve: resolve, labelOf: labelOf, datalist: datalist };
+  // équipes de la ligue de la franchise pendant la saison y : league = [code, association, division, première saison, dernière saison]
+  // (connect/live_data.js:leagueTeams) ; sans cette liste, les équipes actives (x.active !== 0). Sans l'équipe `own` (adversaire) ;
+  // un nom porté par deux codes (ANA et MDA « Anaheim Ducks ») n'apparaît qu'une fois (Gabriel, 2026-12-07)
+  // équipe absente de la liste de la ligue : son indicateur actif ; membre sans dernière saison : seulement si elle est encore active
+  function inLeague(league, teams, code, y) {
+    var tm = teams.filter(function (x) { return x.code === code; })[0], rows = (league || []).filter(function (t) { return t[0] === code; });
+    if (!rows.length) return !!tm && tm.active !== 0;
+    return rows.some(function (t) { return (t[4] != null || !tm || tm.active !== 0) && (y == null || ((t[3] == null || t[3] <= y) && (t[4] == null || t[4] >= y))); });
+  }
+  function leagueList(league, teams, y, own) {
+    var seen = {};
+    return teams.filter(function (x) { if (x.code === own || !inLeague(league, teams, x.code, y) || seen[x.en]) return false; seen[x.en] = 1; return true; });
+  }
+  var api = { norm: norm, resolve: resolve, labelOf: labelOf, datalist: datalist, inLeague: inLeague, leagueList: leagueList };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTTC = api;
 })(typeof window !== 'undefined' ? window : this);
 
