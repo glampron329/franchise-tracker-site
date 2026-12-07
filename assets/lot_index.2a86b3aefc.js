@@ -513,7 +513,8 @@
     go: '<path d="m6 3.5 4.5 4.5L6 12.5"/>',
     play: '<path d="M5 3.2v9.6L12.6 8z"/>',
     card: '<rect x="1.8" y="3" width="12.4" height="10" rx="1.4"/><circle cx="5.6" cy="7.2" r="1.5"/><path d="M3.4 11c.3-1.1 1.1-1.7 2.2-1.7s1.9.6 2.2 1.7M9.4 6.4h3M9.4 8.6h3"/>',
-    menu: '<path d="M2.5 4h11M2.5 8h11M2.5 12h11"/>', close: '<path d="m3.5 3.5 9 9M12.5 3.5l-9 9"/>',
+    undo: '<path d="M5.2 3.6 2.6 6.2l2.6 2.6"/><path d="M2.9 6.2h6.6a3.6 3.6 0 0 1 0 7.2H7"/>',   // annuler la copie d'un joueur de l'historique (maquette 4h_copie_historique, 2026-12-06)
+    menu: '<path d="M2.5 4h11M2.5 8h11M2.5 12h11"/>', close:'<path d="m3.5 3.5 9 9M12.5 3.5l-9 9"/>',
     pen: '<path d="M10.6 2.4l3 3L5.4 13.6 2 14l.4-3.4z"/>', view: '<path d="M2 13.5h12M3.5 11V7.5M7 11V3.5M10.5 11V6M14 11V8.5"/>'
   };
   var TAB_IC = {

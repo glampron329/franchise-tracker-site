@@ -919,6 +919,107 @@ table.grid.ev.r0 input.cell[data-c="aav"]{width:104px;text-align:right}table.gri
 table.grid.ev.r0 td.ci.ed :is(input,select).cell{border-color:var(--st-warn);font-weight:var(--w-bold)}
 table.grid.ev.r0 tr[data-row]>td.ci:is(:nth-child(1),:nth-child(2))>.gi-tip{left:0;transform:none}
 
+/* ---------- 7b. Effectif de départ : copier des joueurs de l'historique (phase 4h ; maquette docs/maquettes/4h_copie_historique.*, approuvée le 2026-12-06) ----------
+   Jetons existants seulement : --ink1 (repère d'équipe), --st-warn / --st-err (statuts, toujours avec une icône ou un texte), neutres, --fs-*, --r-*, --sp-*.
+   Seule variable nouvelle : --cp-g, largeur de la gouttière de ligne (36 px : ×, 60 px dès qu'une ligne copiée existe : marque + × ou annulation). */
+
+/* Gouttière de ligne (moteur : tb.rmFirst) : th.rmg / td.rmg en 1re colonne, collée à gauche avec Prénom et Nom (2e et 3e colonnes).
+   td.rmg > span.cp-mark (icône + .vh) puis button.x[data-rm] (ligne en attente) ou button.cp-undo[data-vact=copy-undo-ask] (ligne copiée envoyée). */
+table.grid.ev.r0:has(>thead>tr>th.rmg){--cp-g:36px}
+table.grid.ev.r0:has(>thead>tr>th.rmg):has(>tbody>tr[data-copy]){--cp-g:60px}
+table.grid.ev.r0:has(>thead>tr>th.rmg) tbody tr[data-row]>td:is(:nth-child(1),:nth-child(2),:nth-child(3)){position:sticky;z-index:3;background:var(--panel)}
+table.grid.ev.r0:has(>thead>tr>th.rmg) thead th:is(:nth-child(1),:nth-child(2),:nth-child(3)){position:sticky;top:0;z-index:5;background:var(--panel)}
+table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead th):nth-child(1){left:0;width:var(--cp-g);min-width:var(--cp-g);max-width:var(--cp-g);padding:0 3px;text-align:right;white-space:nowrap}   /* × et annulation toujours au même endroit, la marque à leur gauche */
+table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead th):nth-child(2){left:var(--cp-g);box-shadow:none}
+table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead th):nth-child(3){left:calc(var(--cp-g) + var(--r0-c1));box-shadow:inset -1px 0 0 var(--line-strong)}
+table.grid.ev.r0:has(>thead>tr>th.rmg) tr[data-row]>td.ci:is(:nth-child(2),:nth-child(3))>.gi-tip{left:0;transform:none}
+td.rmg>.cp-mark{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-right:2px;vertical-align:middle;color:var(--muted)}
+td.rmg>.cp-mark .ic{width:15px;height:15px}
+tr[data-copy="sent"]>td.rmg>.cp-mark{color:var(--ink1)}   /* envoyée : repère d'équipe ; en attente : neutre (la ligne garde son ×) */
+td.rmg>:is(button.x,button.cp-undo){display:inline-flex;align-items:center;justify-content:center;width:28px;height:26px;padding:0;vertical-align:middle;
+  border:1px solid transparent;border-radius:var(--r-1);background:transparent;color:var(--muted);font:inherit;font-size:var(--fs-4);line-height:1;cursor:pointer}
+td.rmg>button.cp-undo .ic{width:14px;height:14px}
+td.rmg>button.x:hover{color:var(--st-err-ink);border-color:var(--field-line);background:var(--panel)}
+td.rmg>button.cp-undo:hover{color:var(--fg);border-color:var(--field-line);background:var(--panel)}
+td.rmg>:is(button.x,button.cp-undo):focus-visible{outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo);color:var(--fg)}
+td.rmg>button.cp-undo[aria-expanded="true"]{color:var(--fg);border-color:var(--st-warn);background:color-mix(in srgb,var(--st-warn) 12%,var(--panel))}
+
+/* Confirmation sous la ligne : composant .homo (avertissement, collé à gauche, non modal) ; refus : .homo.bad + p[role=alert] */
+tr.cp-confirm .homo{max-width:min(640px,calc(100vw - 80px))}
+tr.cp-confirm .homo-q>svg{color:var(--st-warn)}
+tr.cp-confirm .homo-btn[data-vrpc]{color:var(--st-err-ink);border-color:var(--st-err)}
+tr.cp-confirm .homo-btn[data-vrpc]:hover{background:color-mix(in srgb,var(--st-err) 10%,var(--panel))}
+tr.cp-confirm .homo-btn.ghost{font-weight:var(--w-reg)}
+.homo.bad{border-color:color-mix(in srgb,var(--st-err) 50%,var(--line));border-left-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 7%,var(--panel))}
+.homo.bad p[role=alert]{display:flex;gap:6px;align-items:flex-start;margin:0;color:var(--fg)}
+.homo.bad p[role=alert]>svg{margin-top:1px;color:var(--st-err)}
+.homo.bad p[role=alert] b{color:var(--st-err-ink)}
+
+/* Bouton d'ouverture (barre d'actions, avant Exporter) : button.btn.cp-open[aria-expanded][aria-controls=ft-copy] */
+.cp-open .ic{width:15px;height:15px;color:var(--ink1)}
+.cp-open[aria-expanded="true"]{background:var(--panel-2);box-shadow:inset 0 -3px 0 var(--ink1)}
+.cp-open[aria-disabled="true"]{color:var(--muted);cursor:not-allowed}.cp-open[aria-disabled="true"] .ic{color:var(--muted)}
+
+/* Panneau non modal : section.card.wide.ft-copy#ft-copy ; h3#ft-copy-h[tabindex=-1] reçoit le focus à l'ouverture */
+.ft-copy{display:grid;gap:var(--sp-3);align-content:start}
+.ft-copy>h3{margin:0}
+.ft-copy>h3 .ic{color:var(--ink1)}
+:is(.ft-copy,.ft-copy-sum)>h3[tabindex]:focus{outline:none}
+:is(.ft-copy,.ft-copy-sum)>h3[tabindex]:focus-visible{outline:2px solid var(--focus);outline-offset:3px;border-radius:var(--r-1)}
+.ft-copy>p{margin:0;max-width:78ch;font-size:var(--fs-2);line-height:1.45}
+.ft-copy>h3+p.muted{margin-top:calc(var(--sp-2) - var(--sp-3))}   /* sous-titre collé au titre */
+/* franchise commencée : avertissement non bloquant, même vocabulaire que .homo (cadre, teinte, icône) */
+.ft-copy>p.warn{display:flex;gap:8px;align-items:flex-start;padding:8px 12px;line-height:1.4;
+  border:1px solid color-mix(in srgb,var(--st-warn) 50%,var(--line));border-left:4px solid var(--st-warn);border-radius:var(--r-2);background:color-mix(in srgb,var(--st-warn) 7%,var(--panel))}
+.ft-copy>p.warn>svg{width:15px;height:15px;flex:none;margin-top:1px;color:var(--st-warn)}
+/* « Tout cocher » (case à trois états) */
+.cp-all{display:inline-flex;gap:8px;align-items:center;justify-self:start;min-height:28px;padding:0 10px 0 8px;border-radius:var(--r-1);font-size:var(--fs-2);font-weight:var(--w-semi);color:var(--fg);cursor:pointer}
+.cp-all:hover{background:var(--panel-2)}
+.ft-copy input[type=checkbox]{width:16px;height:16px;margin:0;vertical-align:middle;accent-color:var(--ink1);cursor:pointer}
+.ft-copy input[type=checkbox]:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 5px var(--focus-halo)}
+.ft-copy input[type=checkbox]:disabled{cursor:not-allowed}
+/* Liste à cocher : le tableau est son propre cadre de défilement (en-tête collant, jamais de défilement horizontal de la page) */
+table.cp-list{display:block;overflow:auto;width:max-content;max-width:100%;max-height:min(34rem,56vh);justify-self:start;box-sizing:border-box;
+  border:1px solid var(--line);border-radius:var(--r-2);border-collapse:separate;border-spacing:0;font-size:var(--fs-2);font-variant-numeric:tabular-nums}
+table.cp-list thead th{position:sticky;top:0;z-index:2;height:30px;padding:0 10px;background:var(--panel-2);border-bottom:1px solid var(--line-strong);
+  font-size:var(--fs-1);font-weight:var(--w-semi);color:var(--muted);text-align:left;white-space:nowrap}
+table.cp-list td{height:30px;padding:0 10px;border-bottom:1px solid var(--line);white-space:nowrap;color:var(--fg)}
+table.cp-list :is(th,td):is(.num,.cp-po){text-align:right}
+table.cp-list :is(th,td).cp-c{width:36px;padding:0 4px 0 12px}
+table.cp-list td label{cursor:pointer}
+table.cp-list tr.grphead th{height:26px;padding:6px 12px 0;background:var(--panel);border-bottom:1px solid var(--line);font-size:var(--fs-1);font-weight:var(--w-bold);color:var(--fg)}
+/* ligne cochée : teinte neutre de l'encre d'équipe + filet au début (même repère que la ligne active de la grille) */
+table.cp-list tbody tr:has(>td.cp-c input:checked)>td{background:color-mix(in srgb,var(--ink1) 8%,var(--panel))}
+table.cp-list tbody tr:has(>td.cp-c input:checked)>td.cp-c{box-shadow:inset 3px 0 0 var(--ink1)}
+table.cp-list tbody tr[data-pid]:not(.cp-dis):hover>td{background:color-mix(in srgb,var(--ink1) 5%,var(--panel))}
+table.cp-list tbody tr[data-pid]:has(>td.cp-c input:checked):hover>td{background:color-mix(in srgb,var(--ink1) 11%,var(--panel))}
+/* homonyme : case désactivée sur hachures, texte secondaire, raison en mots + icône ; explication sur la sous-ligne */
+table.cp-list tr.cp-dis>td{color:var(--muted);border-bottom:0}
+table.cp-list tr.cp-dis>td.cp-c{background:repeating-linear-gradient(135deg,transparent 0 5px,var(--hatch) 5px 6px)}
+table.cp-list .cp-why{display:inline-flex;gap:5px;align-items:center;margin-left:10px;font-size:var(--fs-1);font-weight:var(--w-semi);color:var(--st-warn-ink)}
+table.cp-list .cp-why>svg{width:13px;height:13px;flex:none;color:var(--st-warn)}
+table.cp-list tr.cp-whyrow>td{height:auto;padding:0 10px 8px 48px;white-space:normal;font-size:var(--fs-1);line-height:1.4;color:var(--fg)}
+table.cp-list tr.cp-whyrow>td>*{display:block;max-width:64ch}
+/* pied : Ajouter, Annuler ; message « rien de coché » */
+.ft-copy>.acts{margin:0;gap:var(--sp-2) var(--sp-3);align-items:center}
+.ft-copy>p.cp-none{display:flex;gap:6px;align-items:center}
+.ft-copy>p.cp-none>svg{width:14px;height:14px;flex:none;color:var(--st-err)}
+
+/* Résumé après la copie (même place que le panneau) : section.ft-copy-sum[role=status] ; h3#ft-copy-sum-h[tabindex=-1] ;
+   champs à compléter : button.cp-go[data-r][data-c] en --fg souligné --ink1 (pas en --ink1 plein : une équipe jaune se confondrait avec l'avertissement) */
+.ft-copy-sum{grid-column:1/-1;display:grid;gap:var(--sp-2);box-sizing:border-box;width:100%;padding:12px 16px 14px;color:var(--fg);
+  border:1px solid color-mix(in srgb,var(--st-warn) 50%,var(--line));border-left:4px solid var(--st-warn);border-radius:var(--r-3);background:color-mix(in srgb,var(--st-warn) 7%,var(--panel))}
+.ft-copy-sum.ok{border-color:color-mix(in srgb,var(--st-ok) 50%,var(--line));border-left-color:var(--st-ok);background:color-mix(in srgb,var(--st-ok) 7%,var(--panel))}
+.ft-copy-sum>h3{margin:0;gap:8px}
+.ft-copy-sum>h3>svg{width:16px;height:16px;flex:none;color:var(--st-warn)}.ft-copy-sum.ok>h3>svg{color:var(--st-ok)}
+.ft-copy-sum ul{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:var(--fs-2);line-height:1.5}
+.ft-copy-sum li{max-width:90ch}
+.ft-copy-sum li b{font-weight:var(--w-semi)}
+button.cp-go{font:inherit;font-weight:var(--w-semi);padding:0 2px;margin:0 -2px;border:0;border-radius:var(--r-1);background:transparent;color:var(--fg);
+  text-decoration:underline;text-decoration-color:var(--ink1);text-decoration-thickness:2px;text-underline-offset:3px;cursor:pointer}
+button.cp-go:hover{color:var(--ink1)}
+button.cp-go:focus-visible{outline:2px solid var(--focus);outline-offset:1px;box-shadow:none}   /* lien dans une phrase : pas de halo, il masquerait la ponctuation voisine */
+
 /* Choix de départ : années × rondes ; case « ton choix » cochée par défaut ; choix d'autres équipes : une liste d'abréviations par choix,
    « + équipe » ajoute une ligne sous l'année pour un 2e choix dans la même ronde */
 table.grid.ev.p0{table-layout:fixed;width:100%;min-width:780px;border-collapse:separate;border-spacing:0}

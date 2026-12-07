@@ -170,7 +170,7 @@
       if (!has) continue; any = true;
       if (r.comp !== 'yes') { out.push(A('p' + k + 't', 'err', 'val.picks_need_comp')); continue; }
       if (!t) out.push(A('p' + k + 't', 'err', 'val.required')); if (num(y) === null) out.push(A('p' + k + 'y', 'err', 'val.required')); else if (isDate(r.date) && num(y) < seasonOf(r.date)) out.push(A('p' + k + 'y', 'warn', 'val.pick_year_past'));
-      if (num(rd) === null || num(rd) < 1 || num(rd) > 7) out.push(A('p' + k + 'r', 'err', 'val.round_range'));
+      if (num(rd) === null || num(rd) < 1 || num(rd) > 7) out.push(A('p' + k + 'r', 'err', 'val.round_range', [7]));
       var key = t + '|' + y + '|' + rd; if (t && seen[key]) out.push(A('p' + k + 't', 'warn', 'val.comp_pick_dup')); seen[key] = 1;
     }
     if (r.comp === 'yes' && !any) out.push(A('p1t', 'warn', 'val.comp_no_pick'));
@@ -191,7 +191,7 @@
     if (r.type === 'player' && !r.pid) out.push(A('pid', 'err', 'val.player_missing'));
     if (r.type === 'pick') {
       var y = num(r.year), rd = num(r.round);
-      if (y === null) out.push(A('year', 'err', 'val.required')); if (rd === null || rd < 1 || rd > 7) out.push(A('round', 'err', 'val.round_range'));
+      if (y === null) out.push(A('year', 'err', 'val.required')); if (rd === null || rd < 1 || rd > 7) out.push(A('round', 'err', 'val.round_range', [7]));
       if (!r.orig) out.push(A('orig', 'err', 'val.required'));
     }
     if (!r.type) out.push(A('type', 'err', 'val.required'));
@@ -222,6 +222,10 @@
   }
 
   // ---- nouveau joueur ----
+  // Ronde de repêchage maximale d'une FICHE de joueur : 7 à partir de 2005, 25 avant (repêchages à 8 rondes ou plus jusqu'en 2004).
+  // Miroir de ft_private.draft_round_max (db/114, seule règle) ; les choix de la franchise restent de 1 à 7.
+  function roundMax(year) { return year !== null && year !== undefined && year !== '' && Number(year) < 2005 ? 25 : 7; }
+
   function validateNewPlayer(r, ctx) {
     var out = [];
     ['first', 'last', 'pos', 'birth', 'date'].forEach(function (c) { if (!r[c]) out.push(A(c, 'err', 'val.required')); });
@@ -233,7 +237,7 @@
     if (r.birth && r.date && isDate(r.birth) && isDate(r.date)) { var age = (Date.parse(r.date) - Date.parse(r.birth)) / 31557600000; if (age < 16 || age > 45) out.push(A('birth', 'warn', 'val.age_range', [Math.round(age)])); }
     var hh = num(r.height); if (r.height !== '' && r.height != null && (hh === null || hh < 60 || hh > 84)) out.push(A('height', 'warn', 'val.height_range'));
     var w = num(r.weight); if (w !== null && (w < 120 || w > 300)) out.push(A('weight', 'warn', 'val.weight_range'));
-    var dr = num(r.dround), dp = num(r.dpick); if (dr !== null && (dr < 1 || dr > 7)) out.push(A('dround', 'err', 'val.round_range')); if (dp !== null && (dp < 1 || dp > 300)) out.push(A('dpick', 'warn', 'val.pick_range'));
+    var dr = num(r.dround), dp = num(r.dpick); if (dr !== null && (dr < 1 || dr > roundMax(num(r.dyear)))) out.push(A('dround', 'err', 'val.round_range', [roundMax(num(r.dyear))])); if (dp !== null && (dp < 1 || dp > 300)) out.push(A('dpick', 'warn', 'val.pick_range'));
     // homonyme (même groupe, même nom simplifié, joueurs historiques compris) : réponse obligatoire à « Même joueur ? » (migration 71)
     if (r.first && r.last && ctx.homoCands && HO) {
       var hc = ctx.homoCands(r), nm = (r.first + ' ' + r.last).trim(), hs = HO.status(hc, r.homo);
@@ -243,7 +247,7 @@
     return out;
   }
 
-  var api = { CHL_TYPES: CHL_TYPES, MAX_CONTRACTS: MAX_CONTRACTS, chlEligible: chlEligible, contractsIn: contractsIn, PTYPES: PTYPES, PTSLUG: PTSLUG, GROUP_OF: GROUP_OF, secondaryOptions: secondaryOptions, viaFrom: viaFrom, validateOffer: validateOffer, CLAUSES: CLAUSES, NO_TERMS: NO_TERMS, ACTIVE_ONLY: ACTIVE_ONLY, activeAt: activeAt, missedGames: missedGames, POS: POS, MOVES: MOVES, EVENTS: EVENTS, isDate: isDate, seasonOf: seasonOf, num: num, addDays: addDays, contractDerived: contractDerived,
+  var api = { roundMax: roundMax, CHL_TYPES: CHL_TYPES, MAX_CONTRACTS: MAX_CONTRACTS, chlEligible: chlEligible, contractsIn: contractsIn, PTYPES: PTYPES, PTSLUG: PTSLUG, GROUP_OF: GROUP_OF, secondaryOptions: secondaryOptions, viaFrom: viaFrom, validateOffer: validateOffer, CLAUSES: CLAUSES, NO_TERMS: NO_TERMS, ACTIVE_ONLY: ACTIVE_ONLY, activeAt: activeAt, missedGames: missedGames, POS: POS, MOVES: MOVES, EVENTS: EVENTS, isDate: isDate, seasonOf: seasonOf, num: num, addDays: addDays, contractDerived: contractDerived,
               validateMove: validateMove, validateContract: validateContract, tradeGroups: tradeGroups, validateTradeRow: validateTradeRow, validateTradeGroup: validateTradeGroup,
               validatePosChange: validatePosChange, validateNewPlayer: validateNewPlayer };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTV = api;
@@ -1950,7 +1954,8 @@
       if (!d.undrafted) {
         var y = d.dy.trim(), rd = num(d.dr), pk = num(d.dp);
         if (y && !/^\d{4}$/.test(y)) A('dy', 'err', 'val.year_format');
-        if (d.dr !== '' && (rd === null || rd < 1 || rd > 7 || rd !== Math.round(rd))) A('dr', 'err', 'val.round_range');
+        var rmax = V.roundMax(y && /^\d{4}$/.test(y) ? +y : null);   // 7 à partir de 2005, 25 avant (fiche de joueur, migration 114)
+        if (d.dr !== '' && (rd === null || rd < 1 || rd > rmax || rd !== Math.round(rd))) A('dr', 'err', 'val.round_range', [rmax]);
         if (d.dp !== '' && (pk === null || pk < 1 || pk > 300)) A('dp', 'wn', 'val.pick_range');
         else if (rd && pk && (pk < (rd - 1) * nteams + 1 || pk > rd * nteams)) A('dp', 'wn', 'val.pick_round', [rd, (rd - 1) * nteams + 1, rd * nteams, nteams]);
         if (d.dteam && TC.resolve(d.dteam, DATA.teams) === null) A('dteam', 'err', 'val.team_unknown');
