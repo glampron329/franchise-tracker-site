@@ -4560,7 +4560,8 @@
       return out;
     },
     exportAll: true,
-    csv: function (rows) { var l = [[1, rows[0].season, rows[0].champion, '', '']]; rows.forEach(function (r) { if (r.grp && r.name) l.push([1, r.season, '', r.grp, r.name]); }); return csv('franchise_id,season,champion_team_code,group,player', l.filter(function (x) { return x[2] || x[4]; })); }
+    csv: function (rows) { var l = rows.length ? [[1, rows[0].season, rows[0].champion, '', '']] : [];   // aucune ligne modifiée : en-tête seul
+      rows.forEach(function (r) { if (r.grp && r.name) l.push([1, r.season, '', r.grp, r.name]); }); return csv('franchise_id,season,champion_team_code,group,player', l.filter(function (x) { return x[2] || x[4]; })); }
   };
 
   // ---- Classement de la ligue (saisie : équipe à chaque rang, V et D ; le reste est calculé par S.standCalc) ----
@@ -4606,7 +4607,14 @@
     },
     // légende des pastilles de Résultat, sous la grille (texte de Gabriel)
     footer: function (rows, H, t) { return '<p class="std-legend"><span>' + esc(t('std.col_clinch')) + ' :</span>' + ['Z', 'Y', 'X', 'W'].map(function (q) { return '<span class="std-leg"><span class="std-q" data-q="' + q + '" aria-hidden="true">' + esc(stdLetter(t, q)) + '</span>' + esc(t('std.clinch_' + q)) + '</span>'; }).join('') + '</p>'; },
-    validate: function (rows, H) { STD_CALC.rows = null; return S.validateStandings(rows, stdCtx(H)); }
+    validate: function (rows, H) { STD_CALC.rows = null; return S.validateStandings(rows, stdCtx(H)); },
+    // export : colonnes de la table standing, comme l'envoi (PLANS.standings) ; équipes complètes et valides seulement, dans l'ordre du classement
+    csv: function (rows, season, H) {
+      return csv('franchise_id,season,team_code,overall_rank,w,l,otl,points,clinch,conference,division,division_rank,draft_rank',
+        S.standCalc(rows, stdCtx(H)).filter(function (x) { return x.code && x.ok; }).map(function (x) {
+          return [1, season, x.code, x.i + 1, x.w, x.l, x.otl, x.pts, x.q || '', x.conf || '', x.div || '', x.dr || '', x.draft == null ? '' : x.draft];
+        }));
+    }
   };
   var series = {
     k: 'series', lbl: 'off.tab_series', help: { where: ['off.help_series_where_1', 'off.help_series_where_2'], order: ['off.help_series_order_1', 'off.help_series_order_2', 'off.help_series_order_3', 'off.help_series_order_4'], errors: ['off.help_series_err_1', 'off.help_series_err_2', 'off.help_series_err_3'], alerts: ['off.help_series_al_pair', 'off.help_series_al_winner', 'off.help_series_al_teams', 'off.help_series_al_standings', 'off.help_series_al_champion', 'off.help_series_al_stats'] }, mode: 'fixed', seasons: seasonRange, defaultSeason: lastSeason,
