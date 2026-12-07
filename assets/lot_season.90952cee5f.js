@@ -2717,7 +2717,22 @@
       }
       // en-tête abrégé (tb.shortHeads) : l'abréviation est affichée, le texte complet est lu par les lecteurs d'écran (et reste en infobulle)
       function shortHead(k) { var a = t(k, sh), full = t(k); return a === full ? esc(a) : '<span aria-hidden="true">' + esc(a) + '</span><span class="vh">' + esc(full) + '</span>'; }
-      var headHTML = '<tr>' + (tb.rmFirst ? '<th class="rmg"><span class="vh">' + esc(t('ev.remove')) + '</span></th>' : '') + tb.schema.map(function (d) { return '<th' + (d[2] === 'ro' ? ' class="pl"' : d[2] === 'chk' ? ' class="chk"' : '') + (tb.headTip && tb.headTip(d, t) ? ' data-tip="' + esc(tb.headTip(d, t)) + '"' : ' title="' + esc(t(d[1])) + '"') + '>' + (tb.headHTML && tb.headHTML(d, t) != null ? tb.headHTML(d, t) : shortHead(d[1])) + '</th>'; }).join('') + heads.map(function (h, k) { return '<th class="d ' + ((tb.derivedClass && tb.derivedClass[k]) || '') + '"' + (h ? ' title="' + esc(t(h)) + '"' : '') + '>' + (h ? esc(t(h, sh)) : '') + '</th>'; }).join('') + '<th></th>' + (tb.rmFirst ? '' : '<th></th>') + '</tr>';
+      // rangée des groupes de colonnes (tb.headGroups, Effectif de départ, maquette effectif_groupes approuvée le 2026-12-07) : au-dessus de la rangée des colonnes,
+      // qui reste la DERNIÈRE rangée du thead et complète (grid_input.js la lit) ; filet .gs au début de chaque groupe après le coin figé
+      var HG = tb.headGroups, GS = {}, hgRow = '', colg = '';
+      if (HG) {
+        var ix = function (k) { for (var q = 0; q < tb.schema.length; q++) if (tb.schema[q][0] === k) return q; return -1; }, off = tb.rmFirst ? 1 : 0, rest = heads.length + 1 + (tb.rmFirst ? 0 : 1);
+        HG.list.forEach(function (g, k) {
+          var a = k ? ix(g[1]) + off : 0, b = k + 1 < HG.list.length ? ix(HG.list[k + 1][1]) + off : tb.schema.length + off, span = b - a, fz = k < HG.frozen;
+          if (k > HG.frozen) GS[g[1]] = 1;
+          colg += '<colgroup span="' + span + '"></colgroup>';
+          hgRow += '<th class="hg' + (fz ? ' fz' : '') + (GS[g[1]] ? ' gs' : '') + '" scope="colgroup" colspan="' + span + '" data-g="' + esc(g[1]) + '"><span class="hgl">' + esc(t(g[0])) + '</span></th>';
+        });
+        colg += '<colgroup span="' + rest + '"></colgroup>';
+        hgRow = '<tr class="hg">' + hgRow + '<td class="hg-end" colspan="' + rest + '"></td></tr>';
+      }
+      var gsCell = function (d, x) { return GS[d[0]] ? x.replace(/^<(td|th) class="/, '<$1 class="gs ').replace(/^<(td|th)(?=[ >])(?! class=)/, '<$1 class="gs"') : x; };
+      var headHTML = hgRow + '<tr' + (HG ? ' class="hc"' : '') + '>' + (tb.rmFirst ? '<th class="rmg"><span class="vh">' + esc(t('ev.remove')) + '</span></th>' : '') + tb.schema.map(function (d) { return gsCell(d, '<th' + (d[2] === 'ro' ? ' class="pl"' : d[2] === 'chk' ? ' class="chk"' : '') + (HG ? ' scope="col"' : '') + (tb.headTip && tb.headTip(d, t) ? ' data-tip="' + esc(tb.headTip(d, t)) + '"' : ' title="' + esc(t(d[1])) + '"') + '>' + (tb.headHTML && tb.headHTML(d, t) != null ? tb.headHTML(d, t) : shortHead(d[1])) + '</th>'); }).join('') + heads.map(function (h, k) { return '<th class="d ' + ((tb.derivedClass && tb.derivedClass[k]) || '') + '"' + (h ? ' title="' + esc(t(h)) + '"' : '') + '>' + (h ? esc(t(h, sh)) : '') + '</th>'; }).join('') + '<th></th>' + (tb.rmFirst ? '' : '<th></th>') + '</tr>';
       function tableOf(idxs, id) {
         var body = '', lastG = null, kcount = {}, lastHead = null;
         idxs.forEach(function (i) {
@@ -2732,11 +2747,11 @@
           if (after) trc = trc ? trc.replace('class="', 'class="has-homo ') : ' class="has-homo"';
           // bouton × : en fin de ligne, ou en tête de ligne (tb.rmFirst, Effectif de départ, maquette 4h) avec la gouttière de l'onglet (tb.gutter : marque, annulation)
           var rmB = (tb.mode === 'log' && rs[i]) || (tb.mode === 'fixed' && r._edited && !tb.noReset) ? '<button class="x" data-rm="' + i + '" title="' + esc(tb.rmLabel ? tb.rmLabel(r, t) : t('ev.remove')) + '" aria-label="' + esc(tb.rmLabel ? tb.rmLabel(r, t) : t('ev.remove')) + '">×</button>' : '';
-          body += '<tr data-row="' + i + '"' + trc + (tb.rowAttrs && rs[i] ? tb.rowAttrs(r, i) : '') + '>' + (tb.rmFirst ? '<td class="rmg">' + (tb.gutter && rs[i] ? tb.gutter(r, i, t, esc) : '') + rmB + '</td>' : '') + tb.schema.map(function (def) { return cellHTML(tb, def, r, i, a); }).join('') + d.map(function (x, k) { return dcell(x, k, tb); }).join('') +
+          body += '<tr data-row="' + i + '"' + trc + (tb.rowAttrs && rs[i] ? tb.rowAttrs(r, i) : '') + '>' + (tb.rmFirst ? '<td class="rmg">' + (tb.gutter && rs[i] ? tb.gutter(r, i, t, esc) : '') + rmB + '</td>' : '') + tb.schema.map(function (def) { return gsCell(def, cellHTML(tb, def, r, i, a)); }).join('') + d.map(function (x, k) { return dcell(x, k, tb); }).join('') +
             '<td class="al" title="' + esc(alertsText(a)) + '">' + (a.length ? '<span class="badge' + (a.some(function (x) { return x.level === 'err'; }) ? ' bad' : '') + '">' + a.length + '</span>' : '') + '</td>' + (tb.rmFirst ? '' : '<td>' + rmB + '</td>') + '</tr>';
           if (after) body += after;
         });
-        return '<div class="scroll' + (idxs.length > 16 ? ' vs' : '') + '"><table class="grid ev ' + (tb.tableClass || '') + '" id="' + id + '"><thead>' + headHTML + '</thead><tbody>' + body + '</tbody></table></div>';
+        return '<div class="scroll' + (idxs.length > 16 ? ' vs' : '') + '"><table class="grid ev ' + (tb.tableClass || '') + '" id="' + id + '">' + colg + '<thead>' + headHTML + '</thead><tbody>' + body + '</tbody></table></div>';
       }
       var all = []; for (var i = 0; i < n; i++) { total += (al[i] || []).length; if (!vis || vis.indexOf(i) >= 0) all.push(i); }
       if (!tb.panels || tb.mode === 'log') return { html: tableOf(all, 'grid'), alerts: total };
@@ -4856,6 +4871,8 @@
       ['cl1', 'ct.col_clause1', 'sel', []], ['cl2', 'ct.col_clause2', 'sel', []], ['cl3', 'ct.col_clause3', 'sel', []], ['cl4', 'ct.col_clause4', 'sel', []], ['cl5', 'ct.col_clause5', 'sel', []], ['cl6', 'ct.col_clause6', 'sel', []], ['cl7', 'ct.col_clause7', 'sel', []], ['cl8', 'ct.col_clause8', 'sel', []],
       ['clast', 'col.last_season', 'text']],
     shortHeads: true,
+    // groupes de colonnes (variante a, Gabriel 2026-12-07) : [libellé, 1re colonne] ; le 1er groupe couvre aussi la colonne × et forme le coin figé
+    headGroups: { frozen: 1, list: [['pl.grp_identity', 'first'], ['start.grp_profile', 'pos'], ['pl.grp_draft', 'undr'], ['start.grp_arrival', 'country'], ['start.col_contract', 'ev']] },
     // × en tête de toutes les lignes, gouttière (marque « copié », annulation), panneau de copie depuis l'historique (maquette 4h acceptée, 2026-12-06)
     rmFirst: true,
     rmLabel: function (r, t) { var n = ((r.first || '') + ' ' + (r.last || '')).trim(); return n ? t('start.copy_remove').split('{0}').join(n) + (r.copy ? ' · ' + t('start.copy_remove_hint') : '') : t('ev.remove'); },

@@ -935,9 +935,9 @@ table.grid.ev.r0 tr.npx-row>td{height:auto;padding:4px 3px 10px 8px}
 @property --r0-c1{syntax:'<length>';inherits:true;initial-value:144px}
 table.grid.ev.r0{border-collapse:separate;border-spacing:0;--r0-c1:calc(14ch + 14px + 8px)}
 table.grid.ev.r0 tbody tr[data-row]>td:is(:nth-child(1),:nth-child(2)){position:sticky;z-index:3;background:var(--panel)}
-table.grid.ev.r0 thead th:is(:nth-child(1),:nth-child(2)){position:sticky;top:0;z-index:5;background:var(--panel)}
-table.grid.ev.r0 :is(tbody tr[data-row]>td,thead th):nth-child(1){left:0}
-table.grid.ev.r0 :is(tbody tr[data-row]>td,thead th):nth-child(2){left:var(--r0-c1);box-shadow:inset -1px 0 0 var(--line-strong)}
+table.grid.ev.r0 thead tr:last-child>th:is(:nth-child(1),:nth-child(2)){position:sticky;top:var(--r0-gh,0px);z-index:5;background:var(--panel)}
+table.grid.ev.r0 :is(tbody tr[data-row]>td,thead tr:last-child>th):nth-child(1){left:0}
+table.grid.ev.r0 :is(tbody tr[data-row]>td,thead tr:last-child>th):nth-child(2){left:var(--r0-c1);box-shadow:inset -1px 0 0 var(--line-strong)}
 table.grid.ev.r0 select.cell{min-width:0}
 table.grid.ev.r0 select.cell:is([data-c="pos"],[data-c="pos2"]){width:62px}table.grid.ev.r0 input.cell[data-c="no"]{width:44px;text-align:center}
 table.grid.ev.r0 input.cell:is([data-c="height"],[data-c="weight"]){width:56px;text-align:right}table.grid.ev.r0 input.cell[data-c="birth"]{width:104px}
@@ -949,6 +949,17 @@ table.grid.ev.r0 select.cell[data-c="ev"]{width:222px}table.grid.ev.r0 select.ce
 table.grid.ev.r0 select.cell[data-c="years"]{width:52px}table.grid.ev.r0 select.cell[data-c="cfirst"]{width:86px}
 table.grid.ev.r0 input.cell[data-c="aav"]{width:104px;text-align:right}table.grid.ev.r0 select.cell[data-c^="cl"]{width:92px;font-size:var(--fs-1)}
 table.grid.ev.r0 td.ci.ed :is(input,select).cell{border-color:var(--st-warn);font-weight:var(--w-bold)}
+/* Effectif de départ : rangée des groupes de colonnes (moteur : tb.headGroups ; maquette docs/maquettes/effectif_groupes.*, variante a approuvée le 2026-12-07).
+   tr.hg (groupes, hauteur fixe --r0-gh) puis tr.hc (colonnes, collée sous la 1re) ; coin figé th.hg.fz (Identité) ; nom du groupe .hgl collant à droite du coin figé ;
+   filet .gs au début de chaque groupe. Neutre : --panel-2, --fg, --line-strong ; aucune couleur d'équipe. */
+@property --r0-c2{syntax:'<length>';inherits:true;initial-value:166px}
+table.grid.ev.r0:has(>thead>tr.hg){--r0-gh:24px;--r0-c2:calc(18ch + 14px + 8px)}
+table.grid.ev.r0 thead tr.hg>:is(th,td){position:sticky;top:0;z-index:2;box-sizing:border-box;height:var(--r0-gh);padding:0 8px;background:var(--panel-2);border-bottom:1px solid var(--line-strong);
+  font-size:var(--fs-1);font-weight:var(--w-bold);line-height:1;color:var(--fg);text-align:left;vertical-align:middle;white-space:nowrap}
+table.grid.ev.r0 thead tr.hc>th{top:var(--r0-gh)}
+table.grid.ev.r0 thead tr.hg>th.fz{left:0;z-index:6;box-shadow:inset -1px 0 0 var(--line-strong)}
+table.grid.ev.r0 thead tr.hg>th:not(.fz)>.hgl{display:inline-block;position:sticky;left:calc(var(--cp-g,0px) + var(--r0-c1) + var(--r0-c2) + 8px)}
+table.grid.ev.r0 :is(th,td).gs{border-left:1px solid var(--line-strong)}
 
 /* ---------- 7b. Effectif de départ : copier des joueurs de l'historique (phase 4h ; maquette docs/maquettes/4h_copie_historique.*, approuvée le 2026-12-06) ----------
    Jetons existants seulement : --ink1 (repère d'équipe), --st-warn / --st-err (statuts, toujours avec une icône ou un texte), neutres, --fs-*, --r-*, --sp-*.
@@ -959,10 +970,10 @@ table.grid.ev.r0 td.ci.ed :is(input,select).cell{border-color:var(--st-warn);fon
 table.grid.ev.r0:has(>thead>tr>th.rmg){--cp-g:36px}
 table.grid.ev.r0:has(>thead>tr>th.rmg):has(>tbody>tr[data-copy]){--cp-g:60px}
 table.grid.ev.r0:has(>thead>tr>th.rmg) tbody tr[data-row]>td:is(:nth-child(1),:nth-child(2),:nth-child(3)){position:sticky;z-index:3;background:var(--panel)}
-table.grid.ev.r0:has(>thead>tr>th.rmg) thead th:is(:nth-child(1),:nth-child(2),:nth-child(3)){position:sticky;top:0;z-index:5;background:var(--panel)}
-table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead th):nth-child(1){left:0;width:var(--cp-g);min-width:var(--cp-g);max-width:var(--cp-g);padding:0 3px;text-align:right;white-space:nowrap}   /* × et annulation toujours au même endroit, la marque à leur gauche */
-table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead th):nth-child(2){left:var(--cp-g);box-shadow:none}
-table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead th):nth-child(3){left:calc(var(--cp-g) + var(--r0-c1));box-shadow:inset -1px 0 0 var(--line-strong)}
+table.grid.ev.r0:has(>thead>tr>th.rmg) thead tr:last-child>th:is(:nth-child(1),:nth-child(2),:nth-child(3)){position:sticky;top:var(--r0-gh,0px);z-index:5;background:var(--panel)}
+table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead tr:last-child>th):nth-child(1){left:0;width:var(--cp-g);min-width:var(--cp-g);max-width:var(--cp-g);padding:0 3px;text-align:right;white-space:nowrap}   /* × et annulation toujours au même endroit, la marque à leur gauche */
+table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead tr:last-child>th):nth-child(2){left:var(--cp-g);box-shadow:none}
+table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead tr:last-child>th):nth-child(3){left:calc(var(--cp-g) + var(--r0-c1));box-shadow:inset -1px 0 0 var(--line-strong)}
 /* la ligne qui a le focus (ou survolée) passe devant les colonnes collantes des lignes suivantes : sa bulle n'est plus recouverte (maquette 4i, B4) */
 table.grid.ev.r0:has(>thead>tr>th.rmg) tbody tr[data-row]:is(:focus-within,:hover)>td:is(:nth-child(1),:nth-child(2),:nth-child(3)){z-index:4}   /* même préfixe :has() que la règle z-index:3 ci-dessus, sinon elle l'emporte */
 td.rmg>.cp-mark{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-right:2px;vertical-align:middle;color:var(--muted)}
