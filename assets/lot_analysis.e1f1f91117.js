@@ -43,7 +43,7 @@
   function thresholds(players, rowsByPlayer) {
     var vals = { F: {}, D: {} }, toiMax = { F: 0, D: 0 };
     KEYS.forEach(function (k) { vals.F[k] = []; vals.D[k] = []; });
-    // population : par joueur ET groupe de poste de la ligne (migration 66 : un joueur fusionné F/D compte dans chaque groupe pour ses saisons de ce groupe), comme v_radar_thresholds_ppg
+    // population : par joueur ET groupe de poste de la ligne (migration 66 : un joueur fusionné F/D compte dans chaque groupe pour ses saisons de ce groupe), comme v_radar_thresholds_skater (v_radar_thresholds_ppg retirée par la migration 119)
     var units = []; players.forEach(function (p) { var by = {}; (rowsByPlayer[p.id] || []).forEach(function (r) { if (r[C.type] !== 0) return; var g0 = grpOf(r, p.pos); (by[g0] = by[g0] || []).push(r); }); Object.keys(by).forEach(function (g0) { units.push([g0, by[g0]]); }); });
     units.forEach(function (u) {
       var rs = u[1];
@@ -164,7 +164,7 @@
    Niveaux : NHL, AHL, CHL (junior sous contrat, dans son équipe junior), RIGHTS (non signé, droits de repêchage).
    var + IIFE, globale FTROSTER + module.exports. */
 (function (root) {
-  var CORE = root.FT || (typeof require !== 'undefined' ? require('../prototype/core.js') : null);
+  var CORE = root.FT || (typeof require !== 'undefined' ? require('../common/core.js') : null);
   // âge en années révolues (connect/ft_stats.js:ageOn) : lu à l'appel (ordre de chargement des scripts de la page indifférent)
   function stats() { return root.FTSTATS || (typeof require !== 'undefined' ? require('../connect/ft_stats.js') : null); }
 
@@ -963,7 +963,7 @@
     });
   }
 
-  // ---- Analyse : valeur réalisée et indicateurs de succès (phase 4h, Gabriel, 2026-12-06 ; gabarit docs/maquettes/4h_repechage_valeur_gabarit.md) ----
+  // ---- Analyse : valeur réalisée et indicateurs de succès (phase 4h, Gabriel, 2026-12-06 ; gabarit docs/maquettes/archives/4h_repechage_valeur_gabarit.md) ----
   // Niveaux : SEULE définition = v_player_draft_result (résultat retenu de la fiche, 0 / 0,5 / 1 ; db/113), jamais recalculés ici.
   // D.draft.res = [[id, rég., impact, vedette, rég. avec l'équipe, impact avec l'équipe, vedette avec l'équipe, PJ de carrière]] ;
   // D.draft.honors = [[id, coupes, trophées, étoiles, Temple]] (v_player_awards, portée « all ») ; D.draft.rates = [[rang de, rang à | null,
@@ -1998,7 +1998,7 @@
    Maquette approuvée par Gabriel le 2026-11-30 (docs/maquettes/analyse_effectif.*) ; contrat : docs/maquettes/analyse_effectif_gabarit.md.
    makeApp(DATA, store) → { state, view(), act(), choose(), setDate(), t, sync, chart() } : le rendu retourne du HTML (testable sans navigateur,
    analysis/test_analysis_ui.js). Calculs : analysis/roster_core.js (FTROSTER) en direct, à partir des tables brutes de DATA.t
-   (analysis/build_analysis_data.py ou FTLIVE.assembleAnalysis) ; note d'équipe : prototype/core.js:teamRating.
+   (analysis/build_analysis_data.py ou FTLIVE.assembleAnalysis) ; note d'équipe : common/core.js:teamRating.
    Onglets = state.tab, synchronisé avec la coquille (connect/ft_shell.js, attribut « tab »).
    Sélecteurs stables (le rendu remplace innerHTML ; le focus revient par sélecteur) :
      [data-ctl][data-v] (boutons), select[data-ctl], input[data-ctl=date], button[data-sec-pid], div.ae-slot[data-slot], li.ae-dp[data-pid], tr[data-pid], svg[data-chart]

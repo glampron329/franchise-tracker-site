@@ -1,6 +1,6 @@
-main.entry .pick{margin-bottom:var(--sp-3)}   /* largeur : conteneur commun (--wrap, prototype/style.css) */
+main.entry .pick{margin-bottom:var(--sp-3)}   /* largeur : conteneur commun (--wrap, common/style.css) */
 .acts{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}
-/* (boutons : composant commun .btn de prototype/style.css) */
+/* (boutons : composant commun .btn de common/style.css) */
 /* Grille de saisie : bordures sur les cellules (pas de border-collapse avec des cellules « sticky ») et hauteur identique pour toutes les cellules d'une ligne.
    La colonne des noms s'appelle « pl » : le nom « who » est déjà pris par la fiche joueur (affichage flex avec marge) et décalait les lignes. */
 table.grid{font-size:var(--fs-2);border-collapse:separate;border-spacing:0;width:auto;min-width:100%}
@@ -17,7 +17,7 @@ table.grid thead tr.cols.has-grp th{top:var(--row-h-in)}
 table.grid th.grp{text-align:center;color:var(--fg);font-weight:700;border-left:1px solid var(--line);border-right:1px solid var(--line)}
 .scroll-top{overflow-x:auto;overflow-y:hidden;height:14px;margin:0 0 2px}.scroll-top>div{height:1px}
 .linkbtn{background:none;border:none;color:var(--ink1);text-decoration:underline;cursor:pointer;font:inherit;padding:0}
-/* Case saisissable : variante A commune (prototype/style.css, « Case de saisie des grilles ») ; ici, la case occupe toute sa colonne */
+/* Case saisissable : variante A commune (common/style.css, « Case de saisie des grilles ») ; ici, la case occupe toute sa colonne */
 td.ci{padding:0}input.cell{display:block;width:100%;min-width:58px;box-sizing:border-box;margin:0;font:inherit;font-size:var(--fs-2);text-align:right;padding:0 10px;color:var(--fg);font-variant-numeric:tabular-nums}
 /* Case calculée en lecture seule (cellRO) : bande --panel-2 et en-tête en italique (règle commune) */
 td.d{padding:0 10px}th.d{color:var(--muted)}

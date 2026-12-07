@@ -86,7 +86,7 @@
   function rows(M, view, pid) { return (M.P[view] && M.P[view][pid]) || []; }
   function one(M, view, pid, f) { var r = rows(M, view, pid); for (var i = 0; i < r.length; i++) if (!f || f(r[i])) return r[i]; return null; }
   function inScope(scope) { return function (r) { return scope !== 'franchise' || r.origin === 'franchise'; }; }
-  // joueur affiché au départ : le plus de matchs de saison régulière (même règle que l'ancienne fiche, prototype/ui.js)
+  // joueur affiché au départ : le plus de matchs de saison régulière (même règle que l'ancienne fiche, prototype/ui.js, retirée le 2026-11-30)
   function defaultPlayer(M, kind) {
     var view = kind === 'G' ? 'v_goalie_career' : 'v_skater_career', list = kind === 'G' ? M.goalies : M.skaters, best = null, bgp = -1;
     list.forEach(function (p) { var c = one(M, view, p.id, function (r) { return r.game_type === 'RS' && r.scope === 'all' && (kind === 'G' || r.position_group === 'all'); }); var gp = c ? c.gp : 0; if (gp > bgp) { bgp = gp; best = p; } });
@@ -201,7 +201,7 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTALLSTAR = api;
 })(typeof window !== 'undefined' ? window : this);
 
-;/* Fiches (cards.html, phase 4e ; maquette docs/maquettes/4e_fiches.*, approuvée les 2026-11-24 et 2026-11-26).
+;/* Fiches (cards.html, phase 4e ; maquette docs/maquettes/archives/4e_fiches.*, approuvée les 2026-11-24 et 2026-11-26).
    makeApp(DATA) → { state, view(), act(), after(), t, sync } : les fonctions de rendu retournent du HTML (testables sans navigateur, cards/test_cards_ui.js).
    Données : cards/cards_core.js (vues SQL des migrations 85 et 86, aucune formule de statistique ici ; le JS met en forme, trie et choisit).
    Onglets player / goalie / team = state.view, synchronisé avec la coquille (connect/ft_shell.js, attribut « view »).
@@ -399,7 +399,7 @@
         '<section class="help-body" id="help-card_draft" aria-label="' + esc(t('card.dr_how')) + '"' + (open ? '' : ' hidden') + '><ul>' + keys.map(function (k) { return '<li>' + txt(k) + '</li>'; }).join('') + '</ul></section></div>';
     }
     // repêchage inconnu : pas de section ; équipe connue sans année ni rang (joueur d'avant la franchise, migration 93) : section
-    // réduite au titre « Repêché par : {équipe} » (variante A de docs/maquettes/4f_fiche_repeche_par.html, Gabriel 2026-11-29)
+    // réduite au titre « Repêché par : {équipe} » (variante A de docs/maquettes/archives/4f_fiche_repeche_par.html, Gabriel 2026-11-29)
     function hasDraft(pid) { var dr = CC.one(M, 'v_player_draft_result', pid); return !!(dr && (dr.draft_status !== 'unknown' || dr.draft_team)); }
     function draftBlock(pid) {
       var dr = CC.one(M, 'v_player_draft_result', pid), cls = 's12 fc-draft';

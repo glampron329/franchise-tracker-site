@@ -634,7 +634,7 @@
     });
   }
 
-  // ---- Analyse : valeur réalisée et indicateurs de succès (phase 4h, Gabriel, 2026-12-06 ; gabarit docs/maquettes/4h_repechage_valeur_gabarit.md) ----
+  // ---- Analyse : valeur réalisée et indicateurs de succès (phase 4h, Gabriel, 2026-12-06 ; gabarit docs/maquettes/archives/4h_repechage_valeur_gabarit.md) ----
   // Niveaux : SEULE définition = v_player_draft_result (résultat retenu de la fiche, 0 / 0,5 / 1 ; db/113), jamais recalculés ici.
   // D.draft.res = [[id, rég., impact, vedette, rég. avec l'équipe, impact avec l'équipe, vedette avec l'équipe, PJ de carrière]] ;
   // D.draft.honors = [[id, coupes, trophées, étoiles, Temple]] (v_player_awards, portée « all ») ; D.draft.rates = [[rang de, rang à | null,
@@ -790,7 +790,7 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTDRAFT = api;
 })(typeof window !== 'undefined' ? window : this);
 
-;/* Records de l'équipe (team_records.html, phase 4f ; maquette docs/maquettes/4f_records.*, approuvée le 2026-11-28) : calculs sans DOM.
+;/* Records de l'équipe (team_records.html, phase 4f ; maquette docs/maquettes/archives/4f_records.*, approuvée le 2026-11-28) : calculs sans DOM.
    Données : lignes de saison des vues SQL (migration 91 : v_skater_season, v_skater_season_rates, v_goalie_season, v_team_season,
    v_player_status, v_season_scope, record_threshold), au format compact de connect/live_data.js:assembleRecords (= records/build_records_data.py).
    Règle (DECISIONS.md, 2026-11-28) : les vues donnent les valeurs de saison et les numérateurs / dénominateurs ; ce module FILTRE, SOMME
@@ -1046,7 +1046,7 @@
   }
 
   // Cellule de statut des classements (team_records, league_records) : forme longue .l + forme courte .s (t(key, true), « Ret. ») avec la forme longue en
-  // infobulle ; le CSS (prototype/style.css, Records 1.5) n'affiche la courte que si deux classements sont côte à côte (décision de Gabriel, 2026-12-05).
+  // infobulle ; le CSS (common/style.css, Records 1.5) n'affiche la courte que si deux classements sont côte à côte (décision de Gabriel, 2026-12-05).
   // Sans forme courte distincte : la forme longue seule. Seul ajout de mise en forme de ce module : les deux pages le chargent déjà.
   function statusHTML(t, esc, key) {
     var l = t(key), s = t(key, true);
@@ -1060,7 +1060,7 @@
 })(typeof window !== 'undefined' ? window : this);
 
 ;/* Historique du classement (Résultats › Classement, Historique) et Records de la ligue (league_records.html), phase 4e.4 : calculs sans DOM.
-   Maquette approuvée le 2026-12-03 : docs/maquettes/4e4_ligue.* ; contrat : docs/maquettes/4e4_ligue_gabarit.md (A, C, C bis).
+   Maquette approuvée le 2026-12-03 : docs/maquettes/archives/4e4_ligue.* ; contrat : docs/maquettes/archives/4e4_ligue_gabarit.md (A, C, C bis).
    Entrée « classement » : la structure de la page Résultats (connect/live_data.js:assembleSeason = season/build_season_data.py) :
      league { size, teams }, teams [{ code, fr, en, c1, c2, logo }], standings { saison : [[équipe, rang, PTS, association, division, rang div.]] },
      base.standing { saison : [[équipe, V, D, DP]] }, ranks { saison : { équipe : rang de repêchage } }, base.lottery, draft.po
@@ -1447,7 +1447,7 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = IMG; else root.FT_TROPHY_IMG = IMG;
 })(typeof window !== 'undefined' ? window : this);
 
-;/* Records de la ligue (league_records.html, phase 4e.4 ; maquette docs/maquettes/4e4_ligue.*, approuvée le 2026-12-03 ; gabarit 4e4_ligue_gabarit.md).
+;/* Records de la ligue (league_records.html, phase 4e.4 ; maquette docs/maquettes/archives/4e4_ligue.*, approuvée le 2026-12-03 ; gabarit 4e4_ligue_gabarit.md).
    makeApp(DATA, store) → { state, view(), act(), choose(), t } : les fonctions de rendu retournent du HTML (testables sans navigateur, records/test_league_ui.js).
    Calculs : records/league_core.js (fusion des trois sources, rangs, projection, saisons d'équipe, Coupes, intronisés) ; ici, mise en forme seulement.
    Onglets players / teams / hof = state.tab, synchronisé avec la coquille (connect/ft_shell.js, attribut « tab »).

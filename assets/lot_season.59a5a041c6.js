@@ -889,7 +889,7 @@
     });
   }
 
-  // ---- Analyse : valeur réalisée et indicateurs de succès (phase 4h, Gabriel, 2026-12-06 ; gabarit docs/maquettes/4h_repechage_valeur_gabarit.md) ----
+  // ---- Analyse : valeur réalisée et indicateurs de succès (phase 4h, Gabriel, 2026-12-06 ; gabarit docs/maquettes/archives/4h_repechage_valeur_gabarit.md) ----
   // Niveaux : SEULE définition = v_player_draft_result (résultat retenu de la fiche, 0 / 0,5 / 1 ; db/113), jamais recalculés ici.
   // D.draft.res = [[id, rég., impact, vedette, rég. avec l'équipe, impact avec l'équipe, vedette avec l'équipe, PJ de carrière]] ;
   // D.draft.honors = [[id, coupes, trophées, étoiles, Temple]] (v_player_awards, portée « all ») ; D.draft.rates = [[rang de, rang à | null,
@@ -1045,7 +1045,7 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTDRAFT = api;
 })(typeof window !== 'undefined' ? window : this);
 
-;/* Repêchage : onglets de consultation (phase 4d, maquettes approuvées le 2026-11-23 : docs/maquettes/4d_*.html).
+;/* Repêchage : onglets de consultation (phase 4d, maquettes approuvées le 2026-11-23 : docs/maquettes/archives/4d_*.html).
    Choix détenus (owned), Ordre (ranks), Analyse (board). Calculs : season/draft_core.js (FTDRAFT) ; rien n'est recalculé ici.
    Chaque onglet suit le contrat des onglets « view » de season/grid_engine.js : render(ctx), act(vs, dataset, ctx), set(vs, nom, valeur, ctx). */
 (function (root) {
@@ -1347,7 +1347,7 @@
   if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('resize', function () { fitLater(120); });
   function sucFilter(vs, D) { return { pos: vs.pos || '', year: vs.syear || '', round: vs.round || '', recent: vs.recent ? false : undefined, since: vs.hist && D ? D.franchise.first + 1 : undefined }; }   // since : repêchés en mode franchise
   // =====================================================================================
-  // Analyse › Tes joueurs repêchés (phase 4h, maquette docs/maquettes/4h_valeur.*, approuvée le 2026-12-06) : un seul jeu de filtres pour la
+  // Analyse › Tes joueurs repêchés (phase 4h, maquette docs/maquettes/archives/4h_valeur.*, approuvée le 2026-12-06) : un seul jeu de filtres pour la
   // valeur attendue et réalisée, les tableaux Carrière et Honneurs et le tableau des choix. Calculs : DR.successPicks, valueSeries,
   // careerSummary, honorsSummary (niveaux de v_player_draft_result, seule définition ; rien n'est recalculé ici).
   // =====================================================================================
@@ -3032,7 +3032,6 @@
     }
     if (typeof MutationObserver !== 'undefined') new MutationObserver(function () { clearTimeout(fitT); fitT = setTimeout(function () { fitAll(); topScrollAll(); }, 0); }).observe(rootEl, { childList: true, subtree: true });
     rootEl.addEventListener('input', function (e) { if (e.target.matches && e.target.matches(FITSEL)) fitOne(e.target); });
-    function download(name, text, type) { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
     async function readImport(file) {
       var name = file.name || '';
       try {
@@ -3088,8 +3087,8 @@
         var fc = rootEl.querySelector('.cell[data-r="' + rr + '"]') || rootEl.querySelector('.cell[data-r="' + (rr - 1) + '"]') || rootEl.querySelector('.cell');
         if (fc) fc.focus(); return;
       }
-      else if (b.dataset.act === 'csv') { download(CFG.storeKey + '_' + app.state.tab + '.csv', app.csvRows(), 'text/csv'); return; }
-      else if (b.dataset.act === 'json') { download(CFG.storeKey + '.json', app.jsonExport(), 'application/json'); return; }
+      else if (b.dataset.act === 'csv') { FTP.download(CFG.storeKey + '_' + app.state.tab + '.csv', app.csvRows(), 'text/csv'); return; }
+      else if (b.dataset.act === 'json') { FTP.download(CFG.storeKey + '.json', app.jsonExport(), 'application/json'); return; }
       else if (b.dataset.act === 'import') { var fi = rootEl.querySelector('#impfile'); if (fi) fi.click(); return; }
       else if (b.dataset.act === 'imp-apply') { app.applyImport(); }
       else if (b.dataset.act === 'imp-cancel') { app.cancelImport(); }
@@ -3125,7 +3124,7 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTALLSTAR = api;
 })(typeof window !== 'undefined' ? window : this);
 
-;/* Records de l'équipe (team_records.html, phase 4f ; maquette docs/maquettes/4f_records.*, approuvée le 2026-11-28) : calculs sans DOM.
+;/* Records de l'équipe (team_records.html, phase 4f ; maquette docs/maquettes/archives/4f_records.*, approuvée le 2026-11-28) : calculs sans DOM.
    Données : lignes de saison des vues SQL (migration 91 : v_skater_season, v_skater_season_rates, v_goalie_season, v_team_season,
    v_player_status, v_season_scope, record_threshold), au format compact de connect/live_data.js:assembleRecords (= records/build_records_data.py).
    Règle (DECISIONS.md, 2026-11-28) : les vues donnent les valeurs de saison et les numérateurs / dénominateurs ; ce module FILTRE, SOMME
@@ -3381,7 +3380,7 @@
   }
 
   // Cellule de statut des classements (team_records, league_records) : forme longue .l + forme courte .s (t(key, true), « Ret. ») avec la forme longue en
-  // infobulle ; le CSS (prototype/style.css, Records 1.5) n'affiche la courte que si deux classements sont côte à côte (décision de Gabriel, 2026-12-05).
+  // infobulle ; le CSS (common/style.css, Records 1.5) n'affiche la courte que si deux classements sont côte à côte (décision de Gabriel, 2026-12-05).
   // Sans forme courte distincte : la forme longue seule. Seul ajout de mise en forme de ce module : les deux pages le chargent déjà.
   function statusHTML(t, esc, key) {
     var l = t(key), s = t(key, true);
@@ -3395,7 +3394,7 @@
 })(typeof window !== 'undefined' ? window : this);
 
 ;/* Historique du classement (Résultats › Classement, Historique) et Records de la ligue (league_records.html), phase 4e.4 : calculs sans DOM.
-   Maquette approuvée le 2026-12-03 : docs/maquettes/4e4_ligue.* ; contrat : docs/maquettes/4e4_ligue_gabarit.md (A, C, C bis).
+   Maquette approuvée le 2026-12-03 : docs/maquettes/archives/4e4_ligue.* ; contrat : docs/maquettes/archives/4e4_ligue_gabarit.md (A, C, C bis).
    Entrée « classement » : la structure de la page Résultats (connect/live_data.js:assembleSeason = season/build_season_data.py) :
      league { size, teams }, teams [{ code, fr, en, c1, c2, logo }], standings { saison : [[équipe, rang, PTS, association, division, rang div.]] },
      base.standing { saison : [[équipe, V, D, DP]] }, ranks { saison : { équipe : rang de repêchage } }, base.lottery, draft.po
@@ -3761,7 +3760,7 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTLG = api;
 })(typeof window !== 'undefined' ? window : this);
 
-;/* Résultats › Classement › Historique (results.html#standings/history), phase 4e.4 ; maquette approuvée le 2026-12-03 (docs/maquettes/4e4_ligue.*).
+;/* Résultats › Classement › Historique (results.html#standings/history), phase 4e.4 ; maquette approuvée le 2026-12-03 (docs/maquettes/archives/4e4_ligue.*).
    Vue de consultation de l'onglet de saisie « Classement » (season/screens_cfg.js) : attach(tab) lui ajoute
      viewIf(vs) (mode Historique ?), top(ctx) (bascule Saisie / Historique au-dessus de la grille de saisie), render(ctx), act(vs, ds, ctx) (boutons data-vact)
      et set(vs, nom, valeur, ctx) (listes data-vf) ; season/grid_engine.js dessine la vue en lecture seule (sans « Envoyer », sans barre d'état).
@@ -3771,7 +3770,7 @@
    Logos partout (décision de Gabriel du 2026-12-03) : connect/ft_logo.js:chip, logo personnalisé de l'équipe (teams[].logo) s'il existe.
    Clavier : une seule case de la grille dans l'ordre de tabulation (tabindex roulant) ; flèches, Début, Fin ; Entrée ouvre la fiche Équipe d'une case de
    ton équipe ; le lecteur #lg-read décrit la case survolée ou active ; la case active garde le focus après un nouveau dessin.
-   Phase 4e.5 (maquette docs/maquettes/4e5_classement_reel.*, approuvée le 2026-12-03) : saisons réelles d'avant la franchise (D.lg_hist, D.cup_hist) ;
+   Phase 4e.5 (maquette docs/maquettes/archives/4e5_classement_reel.*, approuvée le 2026-12-03) : saisons réelles d'avant la franchise (D.lg_hist, D.cup_hist) ;
    choix « Saisons » (vs.sc : franchise par défaut, all), bandeau des ères (D.scopes = v_season_scope), lock-out 2004-05, accolade d'égalité au % PTS,
    tableau « Classement {saison} » (#lg-season) qui suit la case active (remplacé en place au focus), équipe × saison par lignée.
    Sélecteurs stables : [data-vact][data-v], select[data-vf], table.lg-grid td[data-s][data-r], th.lg-sh[data-s] > button, #lg-read, #lg-wrap, #lg-season. */
@@ -4844,7 +4843,7 @@
   function part(key, titleKey, screen, prefix, tabs) { var o = Object.assign({}, CFGS.off, { storeKey: key, titleKey: titleKey, tabs: tabs }); o.help = Object.assign({}, CFGS.off.help, { screen: screen, prefix: prefix }); return o; }
   CFGS.results = part('ft_results_v1', 'nav.g.results', 'results', 'res.', [standings, series, cup]);
   CFGS.honors = part('ft_honors_v1', 'nav.g.honors', 'honors', 'hon.', [awards, allstar, retire]);
-  // ---- Point de départ › Effectif de départ (phase 4d, maquette docs/maquettes/4d_effectif_depart.html ; RPC ft_save_start_roster, 78-79) ----
+  // ---- Point de départ › Effectif de départ (phase 4d, maquette docs/maquettes/archives/4d_effectif_depart.html ; RPC ft_save_start_roster, 78-79) ----
   // Une ligne par joueur de départ (draft.start) + 12 lignes vides. Profil d'un joueur existant : ft_update_player ; statut, matchs de
   // recrue et contrat de départ : ft_save_start_roster (nouveau joueur : new_player, arrivée « Start »). Seule une recrue peut être sans contrat.
   var EV = root.FTV || (typeof require !== 'undefined' ? require('../events/events_core.js') : null);

@@ -1,6 +1,6 @@
 /* =====================================================================================================
-   Fiches (cards.html, phase 4e) : maquette docs/maquettes/4e_fiches.css, approuvée les 2026-11-24 et 2026-11-26.
-   Jetons existants seulement (prototype/style.css) : aucune couleur d'équipe en dur (--base1/--base2 et dérivées), aucune police
+   Fiches (cards.html, phase 4e) : maquette docs/maquettes/archives/4e_fiches.css, approuvée les 2026-11-24 et 2026-11-26.
+   Jetons existants seulement (common/style.css) : aucune couleur d'équipe en dur (--base1/--base2 et dérivées), aucune police
    ni taille nouvelle. Exceptions voulues : l'image des équipes d'étoiles (noir et or pour toutes les équipes, décision du 2026-11-26)
    est dessinée en SVG par cards/cards_ui.js, et les bandes de la fiche Équipe lisent --k1/--k2 (règle de contraste, posées par le JS).
    Sélecteurs stables : voir l'en-tête de cards/cards_ui.js.
@@ -18,7 +18,7 @@ main.fc{display:block;max-width:var(--wrap);margin:0;padding:var(--sp-4) var(--p
 .fc .ft-cardhead h3{font-size:var(--fs-3)}
 
 /* ---------- 2. Barre de fiche collante : choix du joueur, comparaison, Saison/Séries, portée ; index des sections ---------- */
-/* .fc-tools, .fc-row, .fc-fld, .fc-sel, .seg.page dans la barre : montés dans prototype/style.css (2026-11-28, partagés avec Records de l'équipe) */
+/* .fc-tools, .fc-row, .fc-fld, .fc-sel, .seg.page dans la barre : montés dans common/style.css (2026-11-28, partagés avec Records de l'équipe) */
 .seg.page button:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 5px var(--focus-halo)}
 /* index des sections : liens internes (boutons) ; la section visible est soulignée (aria-current), comme les onglets de consultation.
    Revue de design du 2026-12-05 : sur la rangée des choix, poussé à droite (une seule rangée à 1440 px) ; plus de légende isolée (.fc-who retirée). */
@@ -77,7 +77,7 @@ main.fc{display:block;max-width:var(--wrap);margin:0;padding:var(--sp-4) var(--p
 .fc-ch>.fc-legend{margin:0;gap:2px var(--sp-3)}
 .fc-ch>.fc-legend li{white-space:nowrap}
 .fc-ch>.sub{flex-basis:100%;margin:0}
-/* barres de la fiche Patineur : base en teinte contourée, valeur mise en évidence en plein --c1-hl (jetons de prototype/style.css) */
+/* barres de la fiche Patineur : base en teinte contourée, valeur mise en évidence en plein --c1-hl (jetons de common/style.css) */
 .fc-legend i.k-soft{background:var(--c1-soft);box-shadow:inset 0 0 0 1px var(--ink1)}
 .fc-legend i.k-soft2{background:var(--c1-soft-2);box-shadow:inset 0 0 0 1px var(--ink1)}
 .fc-legend i.k-hl{background:var(--c1-hl);box-shadow:inset 0 0 0 1.5px var(--ink1)}
@@ -175,7 +175,7 @@ table.ft-stats tr.sel .fc-rowbtn{color:var(--fg);text-decoration:none}
 table.ft-stats tr.sel>td:first-child{box-shadow:inset 3px 0 0 var(--ink1),inset -1px 0 0 var(--line-strong)}
 .fc-tblbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--sp-2) var(--sp-4);margin:0 0 var(--sp-2)}
 .fc-key{display:flex;flex-wrap:wrap;gap:4px var(--sp-4);font-size:var(--fs-1);color:var(--muted)}
-/* légende du sommet ou du record : même style que la cellule (table.ft-stats .best, prototype/style.css ; jeton --best-bg) */
+/* légende du sommet ou du record : même style que la cellule (table.ft-stats .best, common/style.css ; jeton --best-bg) */
 .fc-key .best{display:inline-block;min-width:2ch;margin-right:2px;padding:0 6px;border-radius:var(--r-1);background:var(--best-bg);box-shadow:inset 0 -2px 0 var(--ink1);color:var(--fg);font-weight:var(--w-bold);line-height:22px;text-decoration:none}
 .fc-key .ro{font-style:italic;padding:0 4px;background:var(--panel-2);border-radius:var(--r-1);color:var(--fg)}
 

@@ -259,7 +259,7 @@
    Niveaux : NHL, AHL, CHL (junior sous contrat, dans son équipe junior), RIGHTS (non signé, droits de repêchage).
    var + IIFE, globale FTROSTER + module.exports. */
 (function (root) {
-  var CORE = root.FT || (typeof require !== 'undefined' ? require('../prototype/core.js') : null);
+  var CORE = root.FT || (typeof require !== 'undefined' ? require('../common/core.js') : null);
   // âge en années révolues (connect/ft_stats.js:ageOn) : lu à l'appel (ordre de chargement des scripts de la page indifférent)
   function stats() { return root.FTSTATS || (typeof require !== 'undefined' ? require('../connect/ft_stats.js') : null); }
 
@@ -2486,7 +2486,6 @@
     if (window.FTHELP) FTHELP.bind(rootEl);   // aide en contexte : ouvrir/fermer sans redessiner la page
     (function scrollToLinked(n) { var a = host.app(), el = a && a.state.focus_tr ? document.getElementById('tr-' + a.state.focus_tr) : null; if (el) { el.scrollIntoView({ block: 'center' }); return; } if (n < 40 && /[?&]tr=\d/.test(location.search)) setTimeout(function () { scrollToLinked(n + 1); }, 250); })(0);   // lien ?tr= (les données peuvent arriver après la connexion)
     function draw(focus) { host.draw(focus ? '.cell[data-r="' + focus[0] + '"][data-c="' + focus[1] + '"]' : null); }
-    function download(name, text, type) { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
     rootEl.addEventListener('input', function (e) {
       var el = e.target; if (el.dataset && el.dataset.pl) { app.state['pl' + el.dataset.pl] = el.value; var bd = document.getElementById('pl-body'), ct = document.getElementById('pl-count'); if (bd) bd.innerHTML = app.plBodyHTML(); if (ct) ct.textContent = app.plRows().length + ' / ' + app.plTotal(); }
     });
@@ -2566,8 +2565,8 @@
       }
       else if (b.dataset.act === 'pcb-accept') { gi.edit(function () { app.setCell(+b.dataset.r, b.dataset.c, b.dataset.name); }); draw([+b.dataset.r, b.dataset.c]); return; }
       else if (b.dataset.act === 'save-trade') { if (b.getAttribute('aria-disabled') === 'true') return; saveCard(+b.dataset.ti); return; }
-      else if (b.dataset.act === 'csv') { download('evenements_' + app.state.tab + '.csv', app.csvRows(), 'text/csv'); return; }
-      else if (b.dataset.act === 'json') { download('evenements.json', app.jsonExport(), 'application/json'); return; }
+      else if (b.dataset.act === 'csv') { FTP.download('evenements_' + app.state.tab + '.csv', app.csvRows(), 'text/csv'); return; }
+      else if (b.dataset.act === 'json') { FTP.download('evenements.json', app.jsonExport(), 'application/json'); return; }
       else if (b.dataset.act === 'reset') { if (window.confirm(app.t('entry.confirm_reset'))) app.reset(); else return; }
       else return;
       draw();

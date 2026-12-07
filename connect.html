@@ -70,7 +70,7 @@
   --ink1:color-mix(in srgb,var(--base1) 45%,#fff);--ink2:color-mix(in srgb,var(--base2) 45%,#fff);--focus:color-mix(in srgb,var(--base1) 45%,#fff);
   --tint1:color-mix(in srgb,var(--c1) 14%,var(--panel))}
 /* --best-bg : fond des sommets personnels et records d'équipe (révision 4e, approuvée le 2026-11-27) : --ink1 à 18 % sur le panneau en clair, 28 % en sombre ;
-   texte --fg 6,8:1 et plus pour les 32 équipes, filet --ink1 3,3:1 et plus contre ce fond (calcul de la maquette docs/maquettes/4e_revision.css, section 5). */
+   texte --fg 6,8:1 et plus pour les 32 équipes, filet --ink1 3,3:1 et plus contre ce fond (calcul de la maquette docs/maquettes/archives/4e_revision.css, section 5). */
 :root{--best-bg:color-mix(in srgb,var(--ink1) 18%,var(--panel))}
 :root[data-theme="dark"]{--best-bg:color-mix(in srgb,var(--ink1) 28%,var(--panel))}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--best-bg:color-mix(in srgb,var(--ink1) 28%,var(--panel))}}
@@ -570,7 +570,7 @@ main.entry>.pick .seg.page{height:34px;align-items:center}main.entry>.pick .seg.
 .ft-soon{font-size:var(--fs-1);font-weight:var(--w-semi);line-height:16px;padding:0 6px;border-radius:var(--r-1);border:1px dashed var(--field-line);color:var(--muted)}
 .ft-sheet{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-3);padding:var(--sp-3) var(--sp-4) var(--sp-4);min-width:0}
 
-/* Barre verticale (décision du 2026-11-26, maquette docs/maquettes/4e_nav.css) : remplace la barre de groupes et la rangée d'onglets.
+/* Barre verticale (décision du 2026-11-26, maquette docs/maquettes/archives/4e_nav.css) : remplace la barre de groupes et la rangée d'onglets.
    Structure : header.top (bouton .ft-menu visible à 900 px et moins) > div.ft-layout > nav#ft-side.ft-side + div.ft-content
    ===================================================================================================== */
 .ft-layout{display:grid;grid-template-columns:236px minmax(0,1fr);align-items:start;min-height:calc(100vh - var(--ft-top-h,64px))}
@@ -656,7 +656,7 @@ main:focus{outline:none}
 .ft-foot>span{display:inline-flex;align-items:center;gap:6px}
 .ft-foot a{font-weight:var(--w-semi)}
 
-/* ---------- Accueil en bento (décision du 2026-11-27, maquette docs/maquettes/4e_revision.css, section 1) : une grande boîte « Saisir », une grande boîte « Consulter » ; une sous-boîte par groupe ----------
+/* ---------- Accueil en bento (décision du 2026-11-27, maquette docs/maquettes/archives/4e_revision.css, section 1) : une grande boîte « Saisir », une grande boîte « Consulter » ; une sous-boîte par groupe ----------
    Structure : main.ft-home > section.ft-box[data-sec=enter|view] > h2 + div.ft-cells > section.ft-cell[data-g] > h3 + ul > li > a.ft-hl[data-g][data-t]
    Hiérarchie des rayons : boîte --r-3, sous-boîte --r-2, lien --r-1. Les sous-boîtes coulent en colonnes (ordre du DOM = ordre de lecture, de haut en bas). */
 .ft-homewrap{container-type:inline-size}
@@ -733,7 +733,7 @@ a.ft-hl:hover .nm{text-decoration:underline;text-underline-offset:3px}
 @container (max-width:1060px){.ft-plan,.ft-cols{grid-template-columns:minmax(0,1fr)}.ft-box[data-sec=view] .ft-cells{columns:3 200px}}
 @container (max-width:560px){main.ft-home{padding:var(--sp-3)}.ft-cells,.ft-box[data-sec=view] .ft-cells{columns:1}}
 
-/* ---------- Barre de navigation : groupes repliables (décision du 2026-11-27, maquette docs/maquettes/4e_revision.css, section 2) ----------
+/* ---------- Barre de navigation : groupes repliables (décision du 2026-11-27, maquette docs/maquettes/archives/4e_revision.css, section 2) ----------
    button.ft-side-gb[data-g][aria-expanded][aria-controls=ft-side-ul-<g>] ; le groupe de la page ouverte garde son titre simple (p.ft-side-gn), toujours déplié.
    État mémorisé : localStorage ft_nav_fold_v1 = {"<groupe>": true (replié)}. */
 .ft-side-gb{display:flex;align-items:center;gap:6px;width:100%;min-height:28px;margin:0;padding:2px 6px 2px var(--sp-2);border:0;border-radius:var(--r-2);background:transparent;color:var(--fg);
@@ -794,7 +794,7 @@ table.ft-stats td.best{font-weight:var(--w-bold);text-decoration:underline 2px v
 table.ft-stats td.nil{color:var(--muted)}
 table.ft-stats tfoot td{font-weight:var(--w-bold);border-top:2px solid var(--line-strong);border-bottom:0;background:var(--panel)}
 
-/* ===== Phase 4d : Repêchage (Choix détenus, Ordre, Analyse), Point de départ, nouveau joueur (maquettes docs/maquettes/4d_*, approuvées le 2026-11-23) ===== */
+/* ===== Phase 4d : Repêchage (Choix détenus, Ordre, Analyse), Point de départ, nouveau joueur (maquettes docs/maquettes/archives/4d_*, approuvées le 2026-11-23) ===== */
 /* ---------- 1. En-tête de carte avec titre-conclusion et sous-titre ---------- */
 .ft-cardhead{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);align-items:flex-start;justify-content:space-between;margin:0 0 var(--sp-3)}
 .ft-cardhead h3{margin:0}.ft-cardhead .sub{margin:2px 0 0;font-size:var(--fs-2);color:var(--muted);max-width:78ch}
@@ -925,7 +925,7 @@ table.grid.ev.scale td.ci .rk{display:none}
 .ft-factline .ro{display:inline-flex;gap:6px;align-items:center;padding:3px 10px;border-radius:var(--r-1);background:var(--panel-2);font-style:italic}
 table.grid.ev.r0 td.ro.calc{font-style:italic;color:var(--fg);background:var(--panel-2)!important;min-width:84px}
 table.grid.ev.r0 th.ro{font-style:italic}
-/* Effectif de départ : prénom et nom entiers, sans coupure (décision du 2026-11-27, maquette docs/maquettes/4e_revision.css, section 7) :
+/* Effectif de départ : prénom et nom entiers, sans coupure (décision du 2026-11-27, maquette docs/maquettes/archives/4e_revision.css, section 7) :
    largeur du TEXTE en ch (Prénom ~14 caractères, Nom ~18), plus le rembourrage et le contour de input.cell (6 + 6 + 2 × 1 px, input en border-box) */
 table.grid.ev.r0 input.cell[data-c="first"]{width:calc(14ch + 14px);min-width:calc(14ch + 14px)}
 table.grid.ev.r0 input.cell[data-c="last"]{width:calc(18ch + 14px);min-width:calc(18ch + 14px)}
@@ -938,9 +938,9 @@ table.grid.ev.r0 tr.npx-row>td{height:auto;padding:4px 3px 10px 8px}
 @property --r0-c1{syntax:'<length>';inherits:true;initial-value:144px}
 table.grid.ev.r0{border-collapse:separate;border-spacing:0;--r0-c1:calc(14ch + 14px + 8px)}
 table.grid.ev.r0 tbody tr[data-row]>td:is(:nth-child(1),:nth-child(2)){position:sticky;z-index:3;background:var(--panel)}
-table.grid.ev.r0 thead th:is(:nth-child(1),:nth-child(2)){position:sticky;top:0;z-index:5;background:var(--panel)}
-table.grid.ev.r0 :is(tbody tr[data-row]>td,thead th):nth-child(1){left:0}
-table.grid.ev.r0 :is(tbody tr[data-row]>td,thead th):nth-child(2){left:var(--r0-c1);box-shadow:inset -1px 0 0 var(--line-strong)}
+table.grid.ev.r0 thead tr:last-child>th:is(:nth-child(1),:nth-child(2)){position:sticky;top:var(--r0-gh,0px);z-index:5;background:var(--panel)}
+table.grid.ev.r0 :is(tbody tr[data-row]>td,thead tr:last-child>th):nth-child(1){left:0}
+table.grid.ev.r0 :is(tbody tr[data-row]>td,thead tr:last-child>th):nth-child(2){left:var(--r0-c1);box-shadow:inset -1px 0 0 var(--line-strong)}
 table.grid.ev.r0 select.cell{min-width:0}
 table.grid.ev.r0 select.cell:is([data-c="pos"],[data-c="pos2"]){width:62px}table.grid.ev.r0 input.cell[data-c="no"]{width:44px;text-align:center}
 table.grid.ev.r0 input.cell:is([data-c="height"],[data-c="weight"]){width:56px;text-align:right}table.grid.ev.r0 input.cell[data-c="birth"]{width:104px}
@@ -952,8 +952,19 @@ table.grid.ev.r0 select.cell[data-c="ev"]{width:222px}table.grid.ev.r0 select.ce
 table.grid.ev.r0 select.cell[data-c="years"]{width:52px}table.grid.ev.r0 select.cell[data-c="cfirst"]{width:86px}
 table.grid.ev.r0 input.cell[data-c="aav"]{width:104px;text-align:right}table.grid.ev.r0 select.cell[data-c^="cl"]{width:92px;font-size:var(--fs-1)}
 table.grid.ev.r0 td.ci.ed :is(input,select).cell{border-color:var(--st-warn);font-weight:var(--w-bold)}
+/* Effectif de départ : rangée des groupes de colonnes (moteur : tb.headGroups ; maquette docs/maquettes/effectif_groupes.*, variante a approuvée le 2026-12-07).
+   tr.hg (groupes, hauteur fixe --r0-gh) puis tr.hc (colonnes, collée sous la 1re) ; coin figé th.hg.fz (Identité) ; nom du groupe .hgl collant à droite du coin figé ;
+   filet .gs au début de chaque groupe. Neutre : --panel-2, --fg, --line-strong ; aucune couleur d'équipe. */
+@property --r0-c2{syntax:'<length>';inherits:true;initial-value:166px}
+table.grid.ev.r0:has(>thead>tr.hg){--r0-gh:24px;--r0-c2:calc(18ch + 14px + 8px)}
+table.grid.ev.r0 thead tr.hg>:is(th,td){position:sticky;top:0;z-index:2;box-sizing:border-box;height:var(--r0-gh);padding:0 8px;background:var(--panel-2);border-bottom:1px solid var(--line-strong);
+  font-size:var(--fs-1);font-weight:var(--w-bold);line-height:1;color:var(--fg);text-align:left;vertical-align:middle;white-space:nowrap}
+table.grid.ev.r0 thead tr.hc>th{top:var(--r0-gh)}
+table.grid.ev.r0 thead tr.hg>th.fz{left:0;z-index:6;box-shadow:inset -1px 0 0 var(--line-strong)}
+table.grid.ev.r0 thead tr.hg>th:not(.fz)>.hgl{display:inline-block;position:sticky;left:calc(var(--cp-g,0px) + var(--r0-c1) + var(--r0-c2) + 8px)}
+table.grid.ev.r0 :is(th,td).gs{border-left:1px solid var(--line-strong)}
 
-/* ---------- 7b. Effectif de départ : copier des joueurs de l'historique (phase 4h ; maquette docs/maquettes/4h_copie_historique.*, approuvée le 2026-12-06) ----------
+/* ---------- 7b. Effectif de départ : copier des joueurs de l'historique (phase 4h ; maquette docs/maquettes/archives/4h_copie_historique.*, approuvée le 2026-12-06) ----------
    Jetons existants seulement : --ink1 (repère d'équipe), --st-warn / --st-err (statuts, toujours avec une icône ou un texte), neutres, --fs-*, --r-*, --sp-*.
    Seule variable nouvelle : --cp-g, largeur de la gouttière de ligne (36 px : ×, 60 px dès qu'une ligne copiée existe : marque + × ou annulation). */
 
@@ -962,10 +973,10 @@ table.grid.ev.r0 td.ci.ed :is(input,select).cell{border-color:var(--st-warn);fon
 table.grid.ev.r0:has(>thead>tr>th.rmg){--cp-g:36px}
 table.grid.ev.r0:has(>thead>tr>th.rmg):has(>tbody>tr[data-copy]){--cp-g:60px}
 table.grid.ev.r0:has(>thead>tr>th.rmg) tbody tr[data-row]>td:is(:nth-child(1),:nth-child(2),:nth-child(3)){position:sticky;z-index:3;background:var(--panel)}
-table.grid.ev.r0:has(>thead>tr>th.rmg) thead th:is(:nth-child(1),:nth-child(2),:nth-child(3)){position:sticky;top:0;z-index:5;background:var(--panel)}
-table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead th):nth-child(1){left:0;width:var(--cp-g);min-width:var(--cp-g);max-width:var(--cp-g);padding:0 3px;text-align:right;white-space:nowrap}   /* × et annulation toujours au même endroit, la marque à leur gauche */
-table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead th):nth-child(2){left:var(--cp-g);box-shadow:none}
-table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead th):nth-child(3){left:calc(var(--cp-g) + var(--r0-c1));box-shadow:inset -1px 0 0 var(--line-strong)}
+table.grid.ev.r0:has(>thead>tr>th.rmg) thead tr:last-child>th:is(:nth-child(1),:nth-child(2),:nth-child(3)){position:sticky;top:var(--r0-gh,0px);z-index:5;background:var(--panel)}
+table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead tr:last-child>th):nth-child(1){left:0;width:var(--cp-g);min-width:var(--cp-g);max-width:var(--cp-g);padding:0 3px;text-align:right;white-space:nowrap}   /* × et annulation toujours au même endroit, la marque à leur gauche */
+table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead tr:last-child>th):nth-child(2){left:var(--cp-g);box-shadow:none}
+table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead tr:last-child>th):nth-child(3){left:calc(var(--cp-g) + var(--r0-c1));box-shadow:inset -1px 0 0 var(--line-strong)}
 /* la ligne qui a le focus (ou survolée) passe devant les colonnes collantes des lignes suivantes : sa bulle n'est plus recouverte (maquette 4i, B4) */
 table.grid.ev.r0:has(>thead>tr>th.rmg) tbody tr[data-row]:is(:focus-within,:hover)>td:is(:nth-child(1),:nth-child(2),:nth-child(3)){z-index:4}   /* même préfixe :has() que la règle z-index:3 ci-dessus, sinon elle l'emporte */
 td.rmg>.cp-mark{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-right:2px;vertical-align:middle;color:var(--muted)}
@@ -1150,7 +1161,7 @@ table.grid.ev.np-dft td.ro.calc{font-style:italic;background:var(--panel-2)!impo
 .ft-order td svg,.ft-stats .mk-mine svg,.ft-stats .ft-hold svg,.ft-legend .mk-mine svg,.ft-legend .ft-hold svg{width:10px;height:10px;display:inline-block;vertical-align:-1px;flex:none}
 .ft-stats .mv svg{width:9px;height:9px;display:inline-block;vertical-align:0}
 
-/* ===== Ajustements 4d après mise en ligne (maquette docs/maquettes/4d_ajustements.html, approuvée le 2026-11-23) ===== */
+/* ===== Ajustements 4d après mise en ligne (maquette docs/maquettes/archives/4d_ajustements.html, approuvée le 2026-11-23) ===== */
 
 /* ---------- A. Choix de départ : case à cocher à la taille du texte, bouton « Retirer » (×) ----------
    Défaut corrigé : la règle des grilles « table.grid.ev td.ci input.cell » (events/style_events.css : 56 × 30 px, bordure) s'appliquait
@@ -1240,7 +1251,7 @@ table.ft-stats:is(.suc2,.pk2) tfoot td{background:var(--panel-2);height:32px}
 table.ft-stats:is(.suc2,.pk2) tfoot td:first-child{background:var(--panel-2)}
 table.ft-stats.suc2 tfoot .ft-pbar>span{background:var(--ink1)}
 
-/* ---------- E2. Analyse (phase 4h, maquette docs/maquettes/4h_valeur.*, approuvée le 2026-12-06) ---------- */
+/* ---------- E2. Analyse (phase 4h, maquette docs/maquettes/archives/4h_valeur.*, approuvée le 2026-12-06) ---------- */
 /* En-tête « Tes joueurs repêchés » : un seul jeu de filtres pour les cartes qui le suivent (valeur, Carrière, Honneurs, tableau des choix) */
 .dft-drafted{display:grid;gap:var(--sp-4);grid-column:1/-1;min-width:0}
 .dft-drafted>header{display:grid;gap:var(--sp-2);padding:0 2px}
@@ -1329,7 +1340,7 @@ main>.ft-redirect{margin:0;max-width:78ch}
 @media (max-width:900px){.fc-tools{margin:0 calc(-1 * var(--sp-3)) var(--sp-3);padding:var(--sp-2) var(--sp-3)}.fc-sel{min-width:170px}}
 @media print{.fc-tools{position:static}}
 
-/* ===== Records de l'équipe (team_records.html, phase 4f ; maquette docs/maquettes/4f_records.*, approuvée le 2026-11-28) =====
+/* ===== Records de l'équipe (team_records.html, phase 4f ; maquette docs/maquettes/archives/4f_records.*, approuvée le 2026-11-28) =====
    Jetons existants seulement. Sélecteurs stables : [data-ctl][data-v], select[data-ctl], section.rc-board[data-stat], button.rc-chip[data-f], #rc-fpanel,
    a.rc-pl[data-pid], a.rc-ss[data-season], th[data-sort] > button. */
 /* ---------- 1.1 Page : conteneur (les colonnes suivent la largeur du CONTENU, barre verticale ouverte ou non) ---------- */
@@ -2024,7 +2035,7 @@ b.gt-nm{cursor:default;text-decoration:none;font-weight:var(--w-bold)}
 /* ===== fin de Évolution, Composition, Transactions ===== */
 
 /* ===== Classement historique (results.html#standings/history, records/standings_hist.js) et Records de la ligue (league_records.html, records/league_ui.js) —
-   maquette docs/maquettes/4e4_ligue.*, approuvée le 2026-12-03 ; préfixe lg-. Prolonge les Records de l'équipe (.rc-*, .fc-tools) sans les redéfinir.
+   maquette docs/maquettes/archives/4e4_ligue.*, approuvée le 2026-12-03 ; préfixe lg-. Prolonge les Records de l'équipe (.rc-*, .fc-tools) sans les redéfinir.
    Jetons existants seulement (aucune couleur d'équipe en dur) : --ink1 / --best-bg / --tint1 (équipe), --fg / --muted / --line / --line-strong / --panel-2 /
    --hatch (neutres), --focus / --focus-halo ; clair et sombre par les jetons. Conteneur : .lg-page (main.rc de la page Records de la ligue, ou le bloc
    de l'Historique dans main.entry.view). Sélecteurs stables : [data-ctl][data-v], select[data-ctl], table.lg-grid td[data-s][data-r], #lg-read,
@@ -2226,7 +2237,7 @@ td.lg-trc{min-width:300px;white-space:normal}
 @container (max-width:860px){.lg-page .fc-sel.era{min-width:0;width:100%}.lg-page .fc-row>label:has(.era){flex:1 1 240px}}
 @container (max-width:760px){.lg-champs-h{display:none}.lg-champs summary{grid-template-columns:62px minmax(0,1fr) minmax(0,1fr);padding:6px 10px;row-gap:2px}.lg-champs .sc{justify-content:flex-start}.lg-champs .mb{grid-column:2/-1;justify-content:flex-start}
   .lg-members{grid-template-columns:minmax(0,1fr);padding-left:10px}}
-/* ---------- Phase 4e.5 : classement réel d'avant la franchise (maquette docs/maquettes/4e5_classement_reel.*, approuvée le 2026-12-03) ----------
+/* ---------- Phase 4e.5 : classement réel d'avant la franchise (maquette docs/maquettes/archives/4e5_classement_reel.*, approuvée le 2026-12-03) ----------
    Jetons existants seulement (--ink1 : filet « début de ta franchise » ; neutres ; couleurs de lignée --o1 / --o2 de connect/ft_logo.js). */
 /* ---------- 1.1 Barre d'outils sur deux rangées (portée, disposition, type ; période et filtres) ---------- */
 .lg-tools2 .fc-row+.fc-row{margin-top:var(--sp-2)}
@@ -2340,7 +2351,7 @@ table.lg-cups.split col.c-b{width:260px}
 /* ===== fin du Classement historique et des Records de la ligue ===== */
 
 /* ===================================================================================================
-   Revue 4g de la coquille (approuvée par Gabriel le 2026-12-05 ; maquette docs/maquettes/4g_nav_revue.*, gabarit 4g_nav_revue_gabarit.md).
+   Revue 4g de la coquille (approuvée par Gabriel le 2026-12-05 ; maquette docs/maquettes/archives/4g_nav_revue.*, gabarit 4g_nav_revue_gabarit.md).
    Sélecteurs : a.ft-skip, main#ft-main, header.top .ft-hb (commandes d'en-tête), .ft-pop > button[data-pop] + .ft-panel#ft-pop-<id>, .ft-plist,
    nav.ft-tabs a.ft-tab, .ft-find (Trouver un joueur), p.ft-warn (autre saison), .ft-xlink (lien entre vues), a.ft-card (icône Fiche), accueil .ft-now.
    Aucune couleur d'équipe en dur : --ink1, --on-base1, --base1 ; focus commun.
@@ -2488,9 +2499,9 @@ header.top :is(.ft-panel,.ft-sugg) :is(a,button,input,[role=option]):focus-visib
 .ft-stats tr.is-me>td{background:var(--nav-on-bg);font-weight:var(--w-bold)}
 .ft-stats tr.is-me>td:first-child{box-shadow:inset 3px 0 0 var(--nav-on-ink)}
 .ft-stats tr.is-me.lg-out>td{border-top:2px dashed var(--line-strong)}
-main.entry .pick{margin-bottom:var(--sp-3)}   /* largeur : conteneur commun (--wrap, prototype/style.css) */
+main.entry .pick{margin-bottom:var(--sp-3)}   /* largeur : conteneur commun (--wrap, common/style.css) */
 .acts{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}
-/* (boutons : composant commun .btn de prototype/style.css) */
+/* (boutons : composant commun .btn de common/style.css) */
 table.grid{font-size:var(--fs-2)}table.grid th,table.grid td{padding:2px 4px}table.grid th.who{position:sticky;left:0;background:var(--panel);z-index:1;min-width:150px;font-size:var(--fs-2);color:var(--fg)}
 table.grid thead th{position:sticky;top:0;background:var(--panel);z-index:2}
 td.ci{padding:0}input.cell{width:56px;font:inherit;font-size:var(--fs-2);text-align:right;padding:5px 6px;border:1px solid var(--field-line);border-radius:var(--r-1);background:var(--panel);color:var(--fg);font-variant-numeric:tabular-nums}
@@ -2514,7 +2525,7 @@ table.grid.ev{border-collapse:separate;border-spacing:0;width:auto;min-width:0}
 table.grid.ev th,table.grid.ev td{box-sizing:border-box;height:var(--row-h-in);padding:0 4px;border-bottom:1px solid var(--line);vertical-align:middle;line-height:1.2;white-space:nowrap}
 table.grid.ev th.pl{position:sticky;left:0;background:var(--panel);z-index:1;text-align:left;min-width:170px;color:var(--fg);font-size:var(--fs-2);border-right:1px solid var(--line-strong)}
 table.grid.ev thead th{position:sticky;top:0;background:var(--panel);z-index:2;font-size:var(--fs-1);border-bottom-color:var(--line-strong)}table.grid.ev thead th.pl{z-index:3}
-/* cases à saisir : variante A commune (prototype/style.css, « Case de saisie des grilles ») ; valeurs calculées à droite (chiffres) */
+/* cases à saisir : variante A commune (common/style.css, « Case de saisie des grilles ») ; valeurs calculées à droite (chiffres) */
 table.grid.ev td.ci :is(input.cell,select.cell){box-sizing:border-box}
 table.grid.ev td.d{text-align:right;padding:0 8px}table.grid.ev thead th.d{background:var(--panel-2)}table.grid.ev thead th.d,table.grid.ev thead th.num{text-align:right;padding:0 8px}
 /* alignement : groupes (capitaine et assistants, trios, paires, gardiens, réservistes) */
@@ -2527,6 +2538,28 @@ table.roles tr.kfirst>th,table.roles tr.kfirst>td{border-top:4px solid var(--kc)
 table.roles tr:first-child>th,table.roles tr:first-child>td{border-top:0}
 input.cell.player{width:230px}
 .cw{position:relative;display:inline-block}td.ci.auto input.cell{border-style:dashed}td.ci.auto .cw::after{content:'';position:absolute;top:-3px;right:-3px;width:9px;height:9px;border-radius:50%;background:var(--ink1);box-shadow:0 0 0 2px var(--panel)}
+/* Effectif de départ (maquette 4k acceptée le 2026-12-07, variante a) : case à cocher de grille (Non repêché, Contrat LCH) ; origine d'une valeur :
+   point neutre --muted de 6 px (tiré de l'historique, td.ci.auto), anneau --ink1 (changé à la main, td.ci.mine), bulle neutre .al-tip.src,
+   bouton ↺ au survol (Échap au clavier), légende .r0-key. Une forme, pas seulement une couleur ; aucune couleur ni taille nouvelle. */
+table.grid td.ci.chk{text-align:center}table.grid td.ci.chk input[type=checkbox]{width:16px;height:16px;margin:0;vertical-align:middle}table.grid td.ci.chk .cw{padding:3px}
+table.grid td.ci .cw>select.cell{display:block}
+table.grid td.ci.mine .cw::after{content:'';position:absolute;top:-3px;right:-3px;width:9px;height:9px;box-sizing:border-box;border-radius:50%;border:2px solid var(--ink1);background:var(--panel);box-shadow:0 0 0 2px var(--panel);pointer-events:none}
+table.grid td.ci .rv{display:none;position:absolute;z-index:5;top:-6px;right:-5px;width:20px;height:20px;padding:0;align-items:center;justify-content:center;border:1px solid var(--ink1);border-radius:50%;background:var(--panel);color:var(--ink1);cursor:pointer;box-shadow:0 0 0 2px var(--panel)}
+table.grid td.ci .rv svg{width:12px;height:12px}table.grid td.ci.mine:hover>.rv{display:inline-flex}table.grid td.ci .rv:hover{background:var(--panel-2)}table.grid td.ci .rv:focus-visible{outline:2px solid var(--focus-ink);outline-offset:1px}
+table.grid td.ci.err:is(.auto,.mine) .cw::after{right:9px}table.grid td.ci.err.mine>.rv{right:6px}
+.al-tip.src,.al-tip.src::before{border-color:var(--line-strong)}.al-tip.src{border-left-color:var(--muted)}.al-tip.src .tip-ic{color:var(--muted)}
+td.ci.mine:is(:focus-within,:hover)>.al-tip.src{display:block}
+.al-tip.src kbd,.r0-key kbd{font:inherit;font-size:var(--fs-1);padding:0 4px;border:1px solid var(--field-line);border-bottom-width:2px;border-radius:var(--r-1);background:var(--panel-2);color:var(--fg)}
+.r0-key{display:flex;flex-wrap:wrap;gap:4px 18px;margin:6px 0 10px;font-size:var(--fs-2);color:var(--fg)}.r0-key>span{display:inline-flex;align-items:center;gap:6px}
+.r0-key .mk{display:inline-block;width:9px;height:9px;border-radius:50%;box-sizing:border-box}.r0-key .mk.auto{width:6px;height:6px;background:var(--muted)}.r0-key .mk.mine{border:2px solid var(--ink1);background:var(--panel)}
+table.grid.r0 td.ci.auto input.cell{border-style:solid}
+table.grid.r0 td.ci.auto .cw::after{width:6px;height:6px;top:2px;right:2px;background:var(--muted);box-shadow:none}
+table.grid.r0 td.ci.mine .cw::after{top:1px;right:1px;box-shadow:none}table.grid.r0 td.ci.chk .cw::after{top:-1px;right:-3px}
+table.grid.r0 td.ci.err:is(.auto,.mine) .cw::after{right:12px}   /* marque à gauche du coin d'erreur (8 px), après les règles de l'onglet */
+table.grid.ev.r0 th.chk{text-align:center}
+table.grid th.chk{display:table-cell;margin:0}   /* en-tête de case : cellule collante comme les autres (pas le flex des cases hors grille) */
+table.grid.ev.r0 :is(th,td).chk{min-width:56px;width:56px}   /* « Non rep. » et « LCH » : même largeur, « LCH » ne colle plus à « Ans » */
+table.grid td.ci.chk input.cell:focus-visible{outline:2px solid var(--focus-ink);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo)}   /* anneau commun des cases, pas la couleur d'équipe */
 .autodot{display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--ink1);margin-right:8px}.auto-note{color:var(--fg)}
 /* cotes */
 table.grid.ev.ratings th.pl{min-width:200px}.nm{font-weight:600}.poschip{margin-left:8px;font-size:var(--fs-1);padding:0 7px;border-radius:var(--r-1);border:1px solid var(--field-line);background:var(--panel);color:var(--fg);font-weight:700}
@@ -2571,7 +2604,7 @@ table.grid.ev.ratings th.pl{min-width:200px}
 .colrow.unset{position:relative}.colrow.unset input[type=color]{opacity:0}.colrow.unset::before{content:"";position:absolute;left:0;top:0;width:38px;height:100%;border:1px dashed var(--field-line);border-radius:var(--r-2);background:repeating-linear-gradient(135deg,transparent 0 4px,var(--hatch) 4px 5px);pointer-events:none}
 .cu-c3hint{margin:2px 0 8px;max-width:72ch}
 .cu-prev{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin:0 0 10px;font-size:var(--fs-1);color:var(--muted)}.cu-prev .cu-bar{display:inline-flex;gap:10px;align-items:center;min-width:240px;padding:8px 14px 10px;border-radius:var(--r-2);font-size:var(--fs-2)}
-.logo-prev img{width:64px;height:64px;object-fit:contain;background:var(--logo-bg);border-radius:50%;padding:4px;border:1px solid var(--line)}/* :not(td) : td.chk est aussi une case à cocher des grilles (Contrats), qui doit rester une cellule de tableau */ :not(td).chk{display:flex;gap:8px;align-items:center;margin:8px 0}
+.logo-prev img{width:64px;height:64px;object-fit:contain;background:var(--logo-bg);border-radius:50%;padding:4px;border:1px solid var(--line)}/* :not(td) : td.chk est aussi une case à cocher des grilles (Contrats), qui doit rester une cellule de tableau */ :not(td,th).chk{display:flex;gap:8px;align-items:center;margin:8px 0}
 .divs{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:8px 0}.div{border:1px solid var(--line);border-radius:var(--r-2);padding:8px 10px}.div h5{margin:0 0 6px;font-size:var(--fs-2);font-weight:700;color:var(--fg)}.div .cnt{background:var(--panel-2);font-weight:600;border-radius:var(--r-pill);padding:0 8px;margin-left:4px}
 .dv{display:flex;justify-content:space-between;align-items:center;gap:6px;padding:2px 0;font-size:var(--fs-2)}.dv.cust span{font-weight:700;color:var(--ink1)}.dv.moved span{text-decoration:underline dotted}.dv select{font:inherit;font-size:var(--fs-1);padding:1px 4px;border:1px solid var(--field-line);border-radius:var(--r-1);background:var(--panel);color:var(--fg)}
 
@@ -2597,7 +2630,8 @@ table.grid.ev.picks input.cell{width:100%;min-width:56px}table.grid.ev.picks inp
 /* définitions sous le tableau */
 
 /* cellules calculées sans teinte (seules les colonnes de montants calculés sont grisées) ; tableau des choix resserré */
-table.grid.ev td.ro:not(.calc){background:transparent!important;background-image:none}
+table.grid.ev td.ro:not(.calc,.na){background:transparent!important;background-image:none}   /* .na garde ses hachures (case sans objet, DESIGN.md) */
+table.grid td.ro.na:has(>.vh){position:relative}   /* le texte caché .vh reste dans la case, donc rogné par le cadre .scroll : sinon la page défile de côté */
 table.grid.ev.picks th,table.grid.ev.picks td{padding:0 3px}table.grid.ev.picks input.cell.text{min-width:96px}table.grid.ev.picks select.cell{min-width:68px;padding:0 2px}table.grid.ev.picks input.cell.int{width:56px}table.grid.ev.picks input.cell.date{width:112px}table.grid.ev.picks th{font-size:var(--fs-1);line-height:1.2;white-space:normal;vertical-align:bottom}
 table.grid.ev.picks input.cell[data-c="ptype"]{min-width:150px}table.grid.ev.picks input.cell[data-c="first"],table.grid.ev.picks input.cell[data-c="last"]{min-width:86px}table.grid.ev.picks input.cell[data-c="country"]{min-width:90px}
 
@@ -2948,7 +2982,7 @@ table.grid.ev.standings td.ro.own svg{width:11px;height:11px;flex:none;color:var
 table.grid.ev.picks select.cell[data-c="pos"],table.grid.ev.picks select.cell[data-c="pos2"]{min-width:52px;max-width:60px}table.grid.ev.picks select.cell[data-c="ptype"],table.grid.ev.picks input.cell[data-c="ptype"]{min-width:140px;max-width:150px}table.grid.ev.picks th{white-space:normal;hyphens:auto}
 .trlist .trc.focus{outline:2px solid var(--ink1);outline-offset:2px}
 /* Onglet Étoiles : le logo noir et or des fiches (connect/ft_allstar.js) remplace le titre texte de chaque équipe ; texte alternatif sur le SVG (role=img).
-   72 px de large (décision de Gabriel, révision 4e approuvée le 2026-11-27 ; maquette docs/maquettes/4e_revision.css, section 6, à 60 px) */
+   72 px de large (décision de Gabriel, révision 4e approuvée le 2026-11-27 ; maquette docs/maquettes/archives/4e_revision.css, section 6, à 60 px) */
 .lineup h4.as-logo{display:flex;justify-content:center;margin:0 0 10px;line-height:0}
 .lineup h4.as-logo .fc-as{width:72px;height:auto;filter:drop-shadow(0 2px 3px rgba(0,0,0,.3))}
 /* Ligne de rachat (Effectif › Contrats) : cap mort par saison, calculé, en lecture seule (décision de Gabriel du 2026-12-01) */
@@ -2961,7 +2995,7 @@ table.grid.ev td.lg.d,table.grid.ev td.lg.ro{text-align:center}
 table.grid.ev.ct input.cell.money{width:100px}table.trg input.cell.money{width:80px}
 .fld{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);margin:10px 0;max-width:520px}.fld input{font:inherit;font-size:15px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg)}.ok{color:#1e8449;font-weight:600}.bad{color:#c0392b;font-weight:600}tr.badrow td{background:color-mix(in srgb,#c0392b 12%,transparent)}main.entry{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}</style></head>
 <body><div id="app"></div>
-<script id="cfg" type="application/json">{"home": "index.html", "url": "https://zbvpzklmbvvodnrlhumi.supabase.co", "key": "sb_publishable_7fo7NGJa5V5Tq9jc5ABsPQ_RNzdhCt5", "expected": {"award": 13, "franchise": 1, "historical_award_counts": 14, "label": 5922, "league_season_hist": 0, "nhl_career_record_ref": 0, "player": 1257, "player_rating": 1554, "player_stint": 348, "position_change": 10, "record_threshold": 7, "retirement": 384, "role_assignment": 648, "roster_move": 672, "salary_cap_season": 25, "schedule_game": 2050, "skater_season_stats": 5459, "stanley_cup_member": 575, "team": 39, "team_rating_param": 3, "team_rating_weight": 9, "team_season_stats": 50, "trade": 174, "trade_asset": 782, "all_star_selection": 300, "award_win": 334, "contract": 713, "contract_year": 1444, "cup_final_hist": 0, "data_issue": 604, "data_version": 0, "draft_lottery": 384, "draft_pick": 181, "draft_pick_initial": 182, "draft_pick_value": 224, "draft_success_rate": 11, "draft_top3": 72, "goalie_season_stats": 494, "hall_of_fame": 0, "historical_award_player": 471, "nhl_career_record": 357, "offer_sheet": 0, "offer_sheet_pick": 0, "playoff_series": 375, "standing": 800, "stanley_cup_result": 25}, "views": ["v_contract_year_level", "v_radar_thresholds_ppg", "v_skater_season", "v_goalie_season", "v_team_season", "v_skater_career", "v_goalie_career", "v_team_career", "v_radar_goalie", "v_radar_thresholds_goalie"]}</script>
+<script id="cfg" type="application/json">{"home": "index.html", "url": "https://zbvpzklmbvvodnrlhumi.supabase.co", "key": "sb_publishable_7fo7NGJa5V5Tq9jc5ABsPQ_RNzdhCt5", "expected": {"award": 13, "franchise": 1, "historical_award_counts": 14, "label": 5702, "league_season_hist": 0, "nhl_career_record_ref": 0, "player": 1257, "player_rating": 1554, "player_stint": 348, "position_change": 10, "record_threshold": 7, "retirement": 384, "role_assignment": 648, "roster_move": 672, "salary_cap_season": 25, "schedule_game": 2050, "skater_season_stats": 5459, "stanley_cup_member": 575, "team": 39, "team_rating_param": 3, "team_rating_weight": 9, "team_season_stats": 50, "trade": 174, "trade_asset": 782, "all_star_selection": 300, "award_win": 334, "contract": 713, "contract_year": 1444, "cup_final_hist": 0, "data_issue": 604, "data_version": 0, "draft_lottery": 384, "draft_pick": 181, "draft_pick_initial": 182, "draft_pick_value": 224, "draft_success_rate": 11, "draft_top3": 72, "goalie_season_stats": 494, "hall_of_fame": 0, "historical_award_player": 471, "nhl_career_record": 357, "offer_sheet": 0, "offer_sheet_pick": 0, "playoff_series": 375, "standing": 800, "stanley_cup_result": 25}, "views": ["v_contract_year_level", "v_radar_thresholds_skater", "v_skater_season", "v_goalie_season", "v_team_season", "v_skater_career", "v_goalie_career", "v_team_career", "v_radar_goalie", "v_radar_thresholds_goalie"]}</script>
 <script>/* Petit client Supabase sans dépendance : connexion par courriel, lecture, écriture, comptage. Utilise seulement fetch. */
 (function (root) {
   // Tables propres à une franchise : chaque lecture et chaque modification est filtrée sur la franchise active (franchise_id).
@@ -3019,9 +3053,15 @@ table.grid.ev.ct input.cell.money{width:100px}table.trg input.cell.money{width:8
       return j;
     }
     function setSession(j) { session = { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: now() + (j.expires_in || 3600), user: j.user }; save(); return session; }
-    async function signIn(email, password) { return setSession(await auth('token?grant_type=password', { email: email, password: password })); }
+    async function signIn(email, password) { expired = false; return setSession(await auth('token?grant_type=password', { email: email, password: password })); }
     async function refresh() { return setSession(await auth('token?grant_type=refresh_token', { refresh_token: session.refresh_token })); }
-    async function ensure() { if (session && session.expires_at - 60 < now()) { try { await refresh(); } catch (e) { session = null; save(); } } }
+    // jeton expiré et rafraîchissement refusé : session vidée, la requête échoue avec FT_SESSION_EXPIRED au lieu de partir sans jeton (dette n° 16)
+    var expired = false;
+    async function ensure() {
+      if (session && session.expires_at - 60 < now()) {
+        try { await refresh(); } catch (e) { session = null; save(); expired = true; var x = new Error('session expired'); x.code = 'FT_SESSION_EXPIRED'; throw x; }
+      }
+    }
     function signOut() { session = null; save(); }
     // Requêtes simultanées limitées (cfg.concurrency, 6 par défaut) : les suivantes attendent dans une file, dans l'ordre d'arrivée
     var LIMIT = cfg.concurrency || 6, active = 0, queue = [];
@@ -3131,7 +3171,7 @@ table.grid.ev.ct input.cell.money{width:100px}table.trg input.cell.money{width:8
     }
     async function ensureFranchise() { if (fid == null) await resolveFranchise(); return fid; }
     function chooseFranchise(id) { fid = +id; remember(fid); }
-    return { signIn: signIn, signOut: signOut, user: function () { return session && session.user; }, signedIn: function () { return !!(session && session.access_token); },
+    return { signIn: signIn, signOut: signOut, user: function () { return session && session.user; }, signedIn: function () { return !!(session && session.access_token); }, expired: function () { return expired; },
              count: count, select: select, selectAll: selectAll, readerFor: readerFor, upsert: upsert, insert: insert, remove: remove, patch: patch, rest: rest, rpc: rpc,
              setFranchise: setFranchise, chooseFranchise: chooseFranchise, resolveFranchise: resolveFranchise, ensureFranchise: ensureFranchise, storedFranchise: stored, franchiseId: function () { return fid; }, scope: function (table, query) { return scopeQuery(table, query, fid, true); } };
   }

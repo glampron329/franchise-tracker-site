@@ -67,7 +67,7 @@
   --ink1:color-mix(in srgb,var(--base1) 45%,#fff);--ink2:color-mix(in srgb,var(--base2) 45%,#fff);--focus:color-mix(in srgb,var(--base1) 45%,#fff);
   --tint1:color-mix(in srgb,var(--c1) 14%,var(--panel))}
 /* --best-bg : fond des sommets personnels et records d'équipe (révision 4e, approuvée le 2026-11-27) : --ink1 à 18 % sur le panneau en clair, 28 % en sombre ;
-   texte --fg 6,8:1 et plus pour les 32 équipes, filet --ink1 3,3:1 et plus contre ce fond (calcul de la maquette docs/maquettes/4e_revision.css, section 5). */
+   texte --fg 6,8:1 et plus pour les 32 équipes, filet --ink1 3,3:1 et plus contre ce fond (calcul de la maquette docs/maquettes/archives/4e_revision.css, section 5). */
 :root{--best-bg:color-mix(in srgb,var(--ink1) 18%,var(--panel))}
 :root[data-theme="dark"]{--best-bg:color-mix(in srgb,var(--ink1) 28%,var(--panel))}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--best-bg:color-mix(in srgb,var(--ink1) 28%,var(--panel))}}
@@ -567,7 +567,7 @@ main.entry>.pick .seg.page{height:34px;align-items:center}main.entry>.pick .seg.
 .ft-soon{font-size:var(--fs-1);font-weight:var(--w-semi);line-height:16px;padding:0 6px;border-radius:var(--r-1);border:1px dashed var(--field-line);color:var(--muted)}
 .ft-sheet{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-3);padding:var(--sp-3) var(--sp-4) var(--sp-4);min-width:0}
 
-/* Barre verticale (décision du 2026-11-26, maquette docs/maquettes/4e_nav.css) : remplace la barre de groupes et la rangée d'onglets.
+/* Barre verticale (décision du 2026-11-26, maquette docs/maquettes/archives/4e_nav.css) : remplace la barre de groupes et la rangée d'onglets.
    Structure : header.top (bouton .ft-menu visible à 900 px et moins) > div.ft-layout > nav#ft-side.ft-side + div.ft-content
    ===================================================================================================== */
 .ft-layout{display:grid;grid-template-columns:236px minmax(0,1fr);align-items:start;min-height:calc(100vh - var(--ft-top-h,64px))}
@@ -653,7 +653,7 @@ main:focus{outline:none}
 .ft-foot>span{display:inline-flex;align-items:center;gap:6px}
 .ft-foot a{font-weight:var(--w-semi)}
 
-/* ---------- Accueil en bento (décision du 2026-11-27, maquette docs/maquettes/4e_revision.css, section 1) : une grande boîte « Saisir », une grande boîte « Consulter » ; une sous-boîte par groupe ----------
+/* ---------- Accueil en bento (décision du 2026-11-27, maquette docs/maquettes/archives/4e_revision.css, section 1) : une grande boîte « Saisir », une grande boîte « Consulter » ; une sous-boîte par groupe ----------
    Structure : main.ft-home > section.ft-box[data-sec=enter|view] > h2 + div.ft-cells > section.ft-cell[data-g] > h3 + ul > li > a.ft-hl[data-g][data-t]
    Hiérarchie des rayons : boîte --r-3, sous-boîte --r-2, lien --r-1. Les sous-boîtes coulent en colonnes (ordre du DOM = ordre de lecture, de haut en bas). */
 .ft-homewrap{container-type:inline-size}
@@ -730,7 +730,7 @@ a.ft-hl:hover .nm{text-decoration:underline;text-underline-offset:3px}
 @container (max-width:1060px){.ft-plan,.ft-cols{grid-template-columns:minmax(0,1fr)}.ft-box[data-sec=view] .ft-cells{columns:3 200px}}
 @container (max-width:560px){main.ft-home{padding:var(--sp-3)}.ft-cells,.ft-box[data-sec=view] .ft-cells{columns:1}}
 
-/* ---------- Barre de navigation : groupes repliables (décision du 2026-11-27, maquette docs/maquettes/4e_revision.css, section 2) ----------
+/* ---------- Barre de navigation : groupes repliables (décision du 2026-11-27, maquette docs/maquettes/archives/4e_revision.css, section 2) ----------
    button.ft-side-gb[data-g][aria-expanded][aria-controls=ft-side-ul-<g>] ; le groupe de la page ouverte garde son titre simple (p.ft-side-gn), toujours déplié.
    État mémorisé : localStorage ft_nav_fold_v1 = {"<groupe>": true (replié)}. */
 .ft-side-gb{display:flex;align-items:center;gap:6px;width:100%;min-height:28px;margin:0;padding:2px 6px 2px var(--sp-2);border:0;border-radius:var(--r-2);background:transparent;color:var(--fg);
@@ -791,7 +791,7 @@ table.ft-stats td.best{font-weight:var(--w-bold);text-decoration:underline 2px v
 table.ft-stats td.nil{color:var(--muted)}
 table.ft-stats tfoot td{font-weight:var(--w-bold);border-top:2px solid var(--line-strong);border-bottom:0;background:var(--panel)}
 
-/* ===== Phase 4d : Repêchage (Choix détenus, Ordre, Analyse), Point de départ, nouveau joueur (maquettes docs/maquettes/4d_*, approuvées le 2026-11-23) ===== */
+/* ===== Phase 4d : Repêchage (Choix détenus, Ordre, Analyse), Point de départ, nouveau joueur (maquettes docs/maquettes/archives/4d_*, approuvées le 2026-11-23) ===== */
 /* ---------- 1. En-tête de carte avec titre-conclusion et sous-titre ---------- */
 .ft-cardhead{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-4);align-items:flex-start;justify-content:space-between;margin:0 0 var(--sp-3)}
 .ft-cardhead h3{margin:0}.ft-cardhead .sub{margin:2px 0 0;font-size:var(--fs-2);color:var(--muted);max-width:78ch}
@@ -922,7 +922,7 @@ table.grid.ev.scale td.ci .rk{display:none}
 .ft-factline .ro{display:inline-flex;gap:6px;align-items:center;padding:3px 10px;border-radius:var(--r-1);background:var(--panel-2);font-style:italic}
 table.grid.ev.r0 td.ro.calc{font-style:italic;color:var(--fg);background:var(--panel-2)!important;min-width:84px}
 table.grid.ev.r0 th.ro{font-style:italic}
-/* Effectif de départ : prénom et nom entiers, sans coupure (décision du 2026-11-27, maquette docs/maquettes/4e_revision.css, section 7) :
+/* Effectif de départ : prénom et nom entiers, sans coupure (décision du 2026-11-27, maquette docs/maquettes/archives/4e_revision.css, section 7) :
    largeur du TEXTE en ch (Prénom ~14 caractères, Nom ~18), plus le rembourrage et le contour de input.cell (6 + 6 + 2 × 1 px, input en border-box) */
 table.grid.ev.r0 input.cell[data-c="first"]{width:calc(14ch + 14px);min-width:calc(14ch + 14px)}
 table.grid.ev.r0 input.cell[data-c="last"]{width:calc(18ch + 14px);min-width:calc(18ch + 14px)}
@@ -961,7 +961,7 @@ table.grid.ev.r0 thead tr.hg>th.fz{left:0;z-index:6;box-shadow:inset -1px 0 0 va
 table.grid.ev.r0 thead tr.hg>th:not(.fz)>.hgl{display:inline-block;position:sticky;left:calc(var(--cp-g,0px) + var(--r0-c1) + var(--r0-c2) + 8px)}
 table.grid.ev.r0 :is(th,td).gs{border-left:1px solid var(--line-strong)}
 
-/* ---------- 7b. Effectif de départ : copier des joueurs de l'historique (phase 4h ; maquette docs/maquettes/4h_copie_historique.*, approuvée le 2026-12-06) ----------
+/* ---------- 7b. Effectif de départ : copier des joueurs de l'historique (phase 4h ; maquette docs/maquettes/archives/4h_copie_historique.*, approuvée le 2026-12-06) ----------
    Jetons existants seulement : --ink1 (repère d'équipe), --st-warn / --st-err (statuts, toujours avec une icône ou un texte), neutres, --fs-*, --r-*, --sp-*.
    Seule variable nouvelle : --cp-g, largeur de la gouttière de ligne (36 px : ×, 60 px dès qu'une ligne copiée existe : marque + × ou annulation). */
 
@@ -1158,7 +1158,7 @@ table.grid.ev.np-dft td.ro.calc{font-style:italic;background:var(--panel-2)!impo
 .ft-order td svg,.ft-stats .mk-mine svg,.ft-stats .ft-hold svg,.ft-legend .mk-mine svg,.ft-legend .ft-hold svg{width:10px;height:10px;display:inline-block;vertical-align:-1px;flex:none}
 .ft-stats .mv svg{width:9px;height:9px;display:inline-block;vertical-align:0}
 
-/* ===== Ajustements 4d après mise en ligne (maquette docs/maquettes/4d_ajustements.html, approuvée le 2026-11-23) ===== */
+/* ===== Ajustements 4d après mise en ligne (maquette docs/maquettes/archives/4d_ajustements.html, approuvée le 2026-11-23) ===== */
 
 /* ---------- A. Choix de départ : case à cocher à la taille du texte, bouton « Retirer » (×) ----------
    Défaut corrigé : la règle des grilles « table.grid.ev td.ci input.cell » (events/style_events.css : 56 × 30 px, bordure) s'appliquait
@@ -1248,7 +1248,7 @@ table.ft-stats:is(.suc2,.pk2) tfoot td{background:var(--panel-2);height:32px}
 table.ft-stats:is(.suc2,.pk2) tfoot td:first-child{background:var(--panel-2)}
 table.ft-stats.suc2 tfoot .ft-pbar>span{background:var(--ink1)}
 
-/* ---------- E2. Analyse (phase 4h, maquette docs/maquettes/4h_valeur.*, approuvée le 2026-12-06) ---------- */
+/* ---------- E2. Analyse (phase 4h, maquette docs/maquettes/archives/4h_valeur.*, approuvée le 2026-12-06) ---------- */
 /* En-tête « Tes joueurs repêchés » : un seul jeu de filtres pour les cartes qui le suivent (valeur, Carrière, Honneurs, tableau des choix) */
 .dft-drafted{display:grid;gap:var(--sp-4);grid-column:1/-1;min-width:0}
 .dft-drafted>header{display:grid;gap:var(--sp-2);padding:0 2px}
@@ -1337,7 +1337,7 @@ main>.ft-redirect{margin:0;max-width:78ch}
 @media (max-width:900px){.fc-tools{margin:0 calc(-1 * var(--sp-3)) var(--sp-3);padding:var(--sp-2) var(--sp-3)}.fc-sel{min-width:170px}}
 @media print{.fc-tools{position:static}}
 
-/* ===== Records de l'équipe (team_records.html, phase 4f ; maquette docs/maquettes/4f_records.*, approuvée le 2026-11-28) =====
+/* ===== Records de l'équipe (team_records.html, phase 4f ; maquette docs/maquettes/archives/4f_records.*, approuvée le 2026-11-28) =====
    Jetons existants seulement. Sélecteurs stables : [data-ctl][data-v], select[data-ctl], section.rc-board[data-stat], button.rc-chip[data-f], #rc-fpanel,
    a.rc-pl[data-pid], a.rc-ss[data-season], th[data-sort] > button. */
 /* ---------- 1.1 Page : conteneur (les colonnes suivent la largeur du CONTENU, barre verticale ouverte ou non) ---------- */
@@ -2032,7 +2032,7 @@ b.gt-nm{cursor:default;text-decoration:none;font-weight:var(--w-bold)}
 /* ===== fin de Évolution, Composition, Transactions ===== */
 
 /* ===== Classement historique (results.html#standings/history, records/standings_hist.js) et Records de la ligue (league_records.html, records/league_ui.js) —
-   maquette docs/maquettes/4e4_ligue.*, approuvée le 2026-12-03 ; préfixe lg-. Prolonge les Records de l'équipe (.rc-*, .fc-tools) sans les redéfinir.
+   maquette docs/maquettes/archives/4e4_ligue.*, approuvée le 2026-12-03 ; préfixe lg-. Prolonge les Records de l'équipe (.rc-*, .fc-tools) sans les redéfinir.
    Jetons existants seulement (aucune couleur d'équipe en dur) : --ink1 / --best-bg / --tint1 (équipe), --fg / --muted / --line / --line-strong / --panel-2 /
    --hatch (neutres), --focus / --focus-halo ; clair et sombre par les jetons. Conteneur : .lg-page (main.rc de la page Records de la ligue, ou le bloc
    de l'Historique dans main.entry.view). Sélecteurs stables : [data-ctl][data-v], select[data-ctl], table.lg-grid td[data-s][data-r], #lg-read,
@@ -2234,7 +2234,7 @@ td.lg-trc{min-width:300px;white-space:normal}
 @container (max-width:860px){.lg-page .fc-sel.era{min-width:0;width:100%}.lg-page .fc-row>label:has(.era){flex:1 1 240px}}
 @container (max-width:760px){.lg-champs-h{display:none}.lg-champs summary{grid-template-columns:62px minmax(0,1fr) minmax(0,1fr);padding:6px 10px;row-gap:2px}.lg-champs .sc{justify-content:flex-start}.lg-champs .mb{grid-column:2/-1;justify-content:flex-start}
   .lg-members{grid-template-columns:minmax(0,1fr);padding-left:10px}}
-/* ---------- Phase 4e.5 : classement réel d'avant la franchise (maquette docs/maquettes/4e5_classement_reel.*, approuvée le 2026-12-03) ----------
+/* ---------- Phase 4e.5 : classement réel d'avant la franchise (maquette docs/maquettes/archives/4e5_classement_reel.*, approuvée le 2026-12-03) ----------
    Jetons existants seulement (--ink1 : filet « début de ta franchise » ; neutres ; couleurs de lignée --o1 / --o2 de connect/ft_logo.js). */
 /* ---------- 1.1 Barre d'outils sur deux rangées (portée, disposition, type ; période et filtres) ---------- */
 .lg-tools2 .fc-row+.fc-row{margin-top:var(--sp-2)}
@@ -2348,7 +2348,7 @@ table.lg-cups.split col.c-b{width:260px}
 /* ===== fin du Classement historique et des Records de la ligue ===== */
 
 /* ===================================================================================================
-   Revue 4g de la coquille (approuvée par Gabriel le 2026-12-05 ; maquette docs/maquettes/4g_nav_revue.*, gabarit 4g_nav_revue_gabarit.md).
+   Revue 4g de la coquille (approuvée par Gabriel le 2026-12-05 ; maquette docs/maquettes/archives/4g_nav_revue.*, gabarit 4g_nav_revue_gabarit.md).
    Sélecteurs : a.ft-skip, main#ft-main, header.top .ft-hb (commandes d'en-tête), .ft-pop > button[data-pop] + .ft-panel#ft-pop-<id>, .ft-plist,
    nav.ft-tabs a.ft-tab, .ft-find (Trouver un joueur), p.ft-warn (autre saison), .ft-xlink (lien entre vues), a.ft-card (icône Fiche), accueil .ft-now.
    Aucune couleur d'équipe en dur : --ink1, --on-base1, --base1 ; focus commun.

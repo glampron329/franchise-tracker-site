@@ -1,6 +1,6 @@
-main.entry .pick{margin-bottom:var(--sp-3)}   /* largeur : conteneur commun (--wrap, prototype/style.css) */
+main.entry .pick{margin-bottom:var(--sp-3)}   /* largeur : conteneur commun (--wrap, common/style.css) */
 .acts{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}
-/* (boutons : composant commun .btn de prototype/style.css) */
+/* (boutons : composant commun .btn de common/style.css) */
 table.grid{font-size:var(--fs-2)}table.grid th,table.grid td{padding:2px 4px}table.grid th.who{position:sticky;left:0;background:var(--panel);z-index:1;min-width:150px;font-size:var(--fs-2);color:var(--fg)}
 table.grid thead th{position:sticky;top:0;background:var(--panel);z-index:2}
 td.ci{padding:0}input.cell{width:56px;font:inherit;font-size:var(--fs-2);text-align:right;padding:5px 6px;border:1px solid var(--field-line);border-radius:var(--r-1);background:var(--panel);color:var(--fg);font-variant-numeric:tabular-nums}
@@ -24,7 +24,7 @@ table.grid.ev{border-collapse:separate;border-spacing:0;width:auto;min-width:0}
 table.grid.ev th,table.grid.ev td{box-sizing:border-box;height:var(--row-h-in);padding:0 4px;border-bottom:1px solid var(--line);vertical-align:middle;line-height:1.2;white-space:nowrap}
 table.grid.ev th.pl{position:sticky;left:0;background:var(--panel);z-index:1;text-align:left;min-width:170px;color:var(--fg);font-size:var(--fs-2);border-right:1px solid var(--line-strong)}
 table.grid.ev thead th{position:sticky;top:0;background:var(--panel);z-index:2;font-size:var(--fs-1);border-bottom-color:var(--line-strong)}table.grid.ev thead th.pl{z-index:3}
-/* cases à saisir : variante A commune (prototype/style.css, « Case de saisie des grilles ») ; valeurs calculées à droite (chiffres) */
+/* cases à saisir : variante A commune (common/style.css, « Case de saisie des grilles ») ; valeurs calculées à droite (chiffres) */
 table.grid.ev td.ci :is(input.cell,select.cell){box-sizing:border-box}
 table.grid.ev td.d{text-align:right;padding:0 8px}table.grid.ev thead th.d{background:var(--panel-2)}table.grid.ev thead th.d,table.grid.ev thead th.num{text-align:right;padding:0 8px}
 /* alignement : groupes (capitaine et assistants, trios, paires, gardiens, réservistes) */
@@ -481,7 +481,7 @@ table.grid.ev.standings td.ro.own svg{width:11px;height:11px;flex:none;color:var
 table.grid.ev.picks select.cell[data-c="pos"],table.grid.ev.picks select.cell[data-c="pos2"]{min-width:52px;max-width:60px}table.grid.ev.picks select.cell[data-c="ptype"],table.grid.ev.picks input.cell[data-c="ptype"]{min-width:140px;max-width:150px}table.grid.ev.picks th{white-space:normal;hyphens:auto}
 .trlist .trc.focus{outline:2px solid var(--ink1);outline-offset:2px}
 /* Onglet Étoiles : le logo noir et or des fiches (connect/ft_allstar.js) remplace le titre texte de chaque équipe ; texte alternatif sur le SVG (role=img).
-   72 px de large (décision de Gabriel, révision 4e approuvée le 2026-11-27 ; maquette docs/maquettes/4e_revision.css, section 6, à 60 px) */
+   72 px de large (décision de Gabriel, révision 4e approuvée le 2026-11-27 ; maquette docs/maquettes/archives/4e_revision.css, section 6, à 60 px) */
 .lineup h4.as-logo{display:flex;justify-content:center;margin:0 0 10px;line-height:0}
 .lineup h4.as-logo .fc-as{width:72px;height:auto;filter:drop-shadow(0 2px 3px rgba(0,0,0,.3))}
 /* Ligne de rachat (Effectif › Contrats) : cap mort par saison, calculé, en lecture seule (décision de Gabriel du 2026-12-01) */

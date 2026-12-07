@@ -24,7 +24,7 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTC = api;
 })(typeof window !== 'undefined' ? window : this);
 
-;/* Records de l'équipe (team_records.html, phase 4f ; maquette docs/maquettes/4f_records.*, approuvée le 2026-11-28) : calculs sans DOM.
+;/* Records de l'équipe (team_records.html, phase 4f ; maquette docs/maquettes/archives/4f_records.*, approuvée le 2026-11-28) : calculs sans DOM.
    Données : lignes de saison des vues SQL (migration 91 : v_skater_season, v_skater_season_rates, v_goalie_season, v_team_season,
    v_player_status, v_season_scope, record_threshold), au format compact de connect/live_data.js:assembleRecords (= records/build_records_data.py).
    Règle (DECISIONS.md, 2026-11-28) : les vues donnent les valeurs de saison et les numérateurs / dénominateurs ; ce module FILTRE, SOMME
@@ -280,7 +280,7 @@
   }
 
   // Cellule de statut des classements (team_records, league_records) : forme longue .l + forme courte .s (t(key, true), « Ret. ») avec la forme longue en
-  // infobulle ; le CSS (prototype/style.css, Records 1.5) n'affiche la courte que si deux classements sont côte à côte (décision de Gabriel, 2026-12-05).
+  // infobulle ; le CSS (common/style.css, Records 1.5) n'affiche la courte que si deux classements sont côte à côte (décision de Gabriel, 2026-12-05).
   // Sans forme courte distincte : la forme longue seule. Seul ajout de mise en forme de ce module : les deux pages le chargent déjà.
   function statusHTML(t, esc, key) {
     var l = t(key), s = t(key, true);
@@ -293,7 +293,7 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTREC = api;
 })(typeof window !== 'undefined' ? window : this);
 
-;/* Records de l'équipe (team_records.html, phase 4f ; maquette docs/maquettes/4f_records.*, approuvée le 2026-11-28 ; gabarit 4f_records_gabarit.md).
+;/* Records de l'équipe (team_records.html, phase 4f ; maquette docs/maquettes/archives/4f_records.*, approuvée le 2026-11-28 ; gabarit 4f_records_gabarit.md).
    makeApp(DATA) → { state, view(), act(), choose(), t, sync, strip() } : les fonctions de rendu retournent du HTML (testables sans navigateur, records/test_records_ui.js).
    Calculs : records/records_core.js (filtre, somme Σ num ÷ Σ den, tri, rang) ; ici, mise en forme seulement.
    Onglets skaters / goalies / team = state.tab, synchronisé avec la coquille (connect/ft_shell.js, attribut « tab »).

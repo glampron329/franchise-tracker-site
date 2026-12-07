@@ -111,7 +111,7 @@
    Niveaux : NHL, AHL, CHL (junior sous contrat, dans son équipe junior), RIGHTS (non signé, droits de repêchage).
    var + IIFE, globale FTROSTER + module.exports. */
 (function (root) {
-  var CORE = root.FT || (typeof require !== 'undefined' ? require('../prototype/core.js') : null);
+  var CORE = root.FT || (typeof require !== 'undefined' ? require('../common/core.js') : null);
   // âge en années révolues (connect/ft_stats.js:ageOn) : lu à l'appel (ordre de chargement des scripts de la page indifférent)
   function stats() { return root.FTSTATS || (typeof require !== 'undefined' ? require('../connect/ft_stats.js') : null); }
 
@@ -1167,6 +1167,7 @@
   var FR = root.FTROSTER || (typeof require !== 'undefined' ? require('../analysis/roster_core.js') : null);
   // barre d'actions commune (menu Exporter, Effacer) et sélecteur segmenté : moteur commun des grilles (revue de design du 2026-12-05)
   var GI = root.FTGI || (typeof require !== 'undefined' ? require('../connect/grid_input.js') : null);
+  var FTP = root.FTP || (typeof require !== 'undefined' ? require('../connect/sync_panel.js') : null);   // download()
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
   var STORE_KEY = 'ft_entries_v1';
 
@@ -1598,7 +1599,6 @@
       var al = tr.querySelector('td.al'); al.title = app.alertsText(info.alerts); al.innerHTML = info.alerts.length ? '<span class="badge' + (info.alerts.some(function (a) { return a.level === 'err'; }) ? ' bad' : '') + '">' + info.alerts.length + '</span>' : '';
       var tot = rootEl.querySelector('#totals'); if (tot) tot.innerHTML = app.totalsHTML();
     }
-    function download(name, text, type) { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
     rootEl.addEventListener('change', function (e) {
       var el = e.target;
       if (el.id === 'sn') { app.state.season = +el.value; draw(); }
@@ -1635,8 +1635,8 @@
       else if (b.dataset.act === 'restore') { gi.edit(function () { app.restoreRemoved(); }); }
       else if (b.dataset.act === 'order-reset') { gi.edit(function () { app.resetOrder(); }); }
       else if (b.dataset.lang) app.state.lang = b.dataset.lang; else if (b.dataset.mode) app.state.mode = +b.dataset.mode; else if (b.dataset.tab) app.state.tab = b.dataset.tab;
-      else if (b.dataset.act === 'csv') { download('saisie_' + app.state.tab + '_' + app.state.season + '_' + (app.state.mode ? 'PO' : 'RS') + '.csv', app.csvRows(), 'text/csv'); return; }
-      else if (b.dataset.act === 'json') { download('saisies.json', app.jsonExport(), 'application/json'); return; }
+      else if (b.dataset.act === 'csv') { FTP.download('saisie_' + app.state.tab + '_' + app.state.season + '_' + (app.state.mode ? 'PO' : 'RS') + '.csv', app.csvRows(), 'text/csv'); return; }
+      else if (b.dataset.act === 'json') { FTP.download('saisies.json', app.jsonExport(), 'application/json'); return; }
       else if (b.dataset.act === 'reset') { if (window.confirm(app.t('entry.confirm_reset'))) app.reset(); else return; }
       else return;
       draw();

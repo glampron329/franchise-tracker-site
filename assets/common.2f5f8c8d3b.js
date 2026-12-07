@@ -308,9 +308,15 @@
       return j;
     }
     function setSession(j) { session = { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: now() + (j.expires_in || 3600), user: j.user }; save(); return session; }
-    async function signIn(email, password) { return setSession(await auth('token?grant_type=password', { email: email, password: password })); }
+    async function signIn(email, password) { expired = false; return setSession(await auth('token?grant_type=password', { email: email, password: password })); }
     async function refresh() { return setSession(await auth('token?grant_type=refresh_token', { refresh_token: session.refresh_token })); }
-    async function ensure() { if (session && session.expires_at - 60 < now()) { try { await refresh(); } catch (e) { session = null; save(); } } }
+    // jeton expiré et rafraîchissement refusé : session vidée, la requête échoue avec FT_SESSION_EXPIRED au lieu de partir sans jeton (dette n° 16)
+    var expired = false;
+    async function ensure() {
+      if (session && session.expires_at - 60 < now()) {
+        try { await refresh(); } catch (e) { session = null; save(); expired = true; var x = new Error('session expired'); x.code = 'FT_SESSION_EXPIRED'; throw x; }
+      }
+    }
     function signOut() { session = null; save(); }
     // Requêtes simultanées limitées (cfg.concurrency, 6 par défaut) : les suivantes attendent dans une file, dans l'ordre d'arrivée
     var LIMIT = cfg.concurrency || 6, active = 0, queue = [];
@@ -420,7 +426,7 @@
     }
     async function ensureFranchise() { if (fid == null) await resolveFranchise(); return fid; }
     function chooseFranchise(id) { fid = +id; remember(fid); }
-    return { signIn: signIn, signOut: signOut, user: function () { return session && session.user; }, signedIn: function () { return !!(session && session.access_token); },
+    return { signIn: signIn, signOut: signOut, user: function () { return session && session.user; }, signedIn: function () { return !!(session && session.access_token); }, expired: function () { return expired; },
              count: count, select: select, selectAll: selectAll, readerFor: readerFor, upsert: upsert, insert: insert, remove: remove, patch: patch, rest: rest, rpc: rpc,
              setFranchise: setFranchise, chooseFranchise: chooseFranchise, resolveFranchise: resolveFranchise, ensureFranchise: ensureFranchise, storedFranchise: stored, franchiseId: function () { return fid; }, scope: function (table, query) { return scopeQuery(table, query, fid, true); } };
   }
@@ -841,7 +847,7 @@
       thr: thr, scopes: scopes
     };
   }
-  // Records de la ligue (league_records.html, phase 4e.4 ; maquette docs/maquettes/4e4_ligue.*) : même structure que records/build_league_data.py.
+  // Records de la ligue (league_records.html, phase 4e.4 ; maquette docs/maquettes/archives/4e4_ligue.*) : même structure que records/build_league_data.py.
   // Classement et séries : parties de assembleSeason (Résultats › Classement, Historique, lit les mêmes) ; calculs dans records/league_core.js.
   var LG_RET = ['season', 'pid', 'name', 'team', 'pos', 'hof', 'gp', 'g', 'a', 'pm', 'w', 'so', 'sv', 'gaa', 'ms_g05', 'ms_a075', 'ms_p1', 'ms_20g', 'ms_30g', 'ms_50g', 'ms_50p', 'ms_75p', 'ms_100p',
     'ms_20w', 'ms_30w', 'ms_c30w', 'ms_40w', 'ms_wins', 'key'];
@@ -1121,7 +1127,9 @@
       else if (act === 'push') { s.busy = true; draw(); app.doPush(client).then(function () { draw(); }); }
     }, true);
   }
-  var api = { panel: panel, wire: wire };
+  // Téléchargement d'un fichier texte (CSV, JSON) produit par la page ; seule copie (dette n° 11, phase 4e.7)
+  function download(name, text, type) { var a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: type })); a.download = name; document.body.appendChild(a); a.click(); a.remove(); }
+  var api = { panel: panel, wire: wire, download: download };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTP = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -1449,7 +1457,7 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTNAV = api;
 })(typeof window !== 'undefined' ? window : this);
 
-;/* Coquille de navigation (phase 4b, docs/NAVIGATION.md ; barre verticale décidée le 2026-11-26, maquette docs/maquettes/4e_nav.js) : barre verticale
+;/* Coquille de navigation (phase 4b, docs/NAVIGATION.md ; barre verticale décidée le 2026-11-26, maquette docs/maquettes/archives/4e_nav.js) : barre verticale
    (Accueil, Saisir, Consulter, groupes repliables et leurs onglets, 2026-11-27), titre de la page, compteur de saisies en attente,
    onglets « À venir », onglet dans l'URL (#onglet), volets d'une page (Franchise : deux applications), pied de page.
    La page déclare window.FT_PAGE = { group, panes: ['main'] | ['setup', 'hist'], attr: 'tab' | 'view', index, connect }.
@@ -1472,7 +1480,7 @@
   // liens de la coquille (barre, rangée d'onglets, accueil, compteur) : seuls les paramètres de la coquille suivent (franchise, perf) ;
   // ceux d'une vue (?pid=, ?season=, ?tr=…) restent sur leur page (revue 4g, 2026-12-05 : ils se propageaient à toute la barre)
   function search(loc) { var keep = String(loc || '').replace(/^\?/, '').split('&').filter(function (p) { return /^(franchise|perf)=/.test(p); }); return keep.length ? '?' + keep.join('&') : ''; }
-  // Icônes de la barre verticale (maquette docs/maquettes/4e_nav.js, approuvée le 2026-11-26) : 16 × 16, trait 1,5, couleur du texte ; une par onglet
+  // Icônes de la barre verticale (maquette docs/maquettes/archives/4e_nav.js, approuvée le 2026-11-26) : 16 × 16, trait 1,5, couleur du texte ; une par onglet
   var ICONS = {
     home: '<path d="M2.5 7.5 8 2.8l5.5 4.7v6H9.8V10H6.2v3.5H2.5z"/>',
     shield: '<path d="M8 1.8 13.2 3.6v4.1c0 3-2.2 5.3-5.2 6.5-3-1.2-5.2-3.5-5.2-6.5V3.6z"/>',
@@ -1547,7 +1555,7 @@
     'analysis.opening': 'puck', 'analysis.depth': 'layers', 'analysis.contracts': 'money', 'analysis.evolution': 'trend', 'analysis.makeup': 'pie', 'analysis.trades': 'swapLens'
   };
   function icon(name, cls) { return '<svg class="ic' + (cls ? ' ' + cls : '') + '" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">' + (ICONS[name] || ICONS.list) + '</g></svg>'; }
-  // Barre verticale (décision du 2026-11-26 ; groupes repliables, décision du 2026-11-27, maquette docs/maquettes/4e_revision.js) : Accueil, puis Saisir et Consulter,
+  // Barre verticale (décision du 2026-11-26 ; groupes repliables, décision du 2026-11-27, maquette docs/maquettes/archives/4e_revision.js) : Accueil, puis Saisir et Consulter,
   // chaque groupe avec ses onglets dessous. Le titre d'un groupe est un bouton qui replie ou déplie sa liste ; le groupe de la page ouverte garde un titre simple, toujours déplié.
   // gid : groupe de la page ('index' pour l'accueil) ; cur : onglet affiché ; pane / attr : volet affiché et attribut lu par son application
   // (les onglets du groupe courant portent data-navtab, et data-<attr> quand l'application du volet les sert elle-même) ; q : paramètres gardés ;
@@ -2180,7 +2188,7 @@
       if (needLabels() && labelsState < 2) return '';
       return '<header class="top"><div class="brand"><span class="crest"></span><div><div class="fr">' + esc(T('sb.live_title')) + '</div><div class="sub">' + esc(T('sb.title')) + '</div></div></div>' +
         '<div class="ctl"><div class="seg" role="group"><button data-ulang="fr" aria-pressed="' + (ui.lang === 'fr') + '">FR</button><button data-ulang="en" aria-pressed="' + (ui.lang === 'en') + '">EN</button></div></div></header>' +
-        '<main class="entry"><section class="card sb"><h3>' + esc(T('sb.title')) + '</h3><p class="muted">' + esc(T('sb.login_needed')) + '</p>' +
+        '<main class="entry"><section class="card sb"><h3>' + esc(T('sb.title')) + '</h3><p class="muted">' + esc(T(client.expired && client.expired() ? 'sb.session_expired' : 'sb.login_needed')) + '</p>' +
         (ui.busy ? '<p class="muted">' + esc(T('sb.loading', [ui.progress])) + '</p>' : '<div class="acts left"><input id="sb-email" type="email" placeholder="' + esc(T('sb.email')) + '" autocomplete="username"><input id="sb-pw" type="password" placeholder="' + esc(T('sb.password')) + '" autocomplete="current-password"><button class="btn" data-sb="login">' + esc(T('sb.login')) + '</button></div>') +
         (ui.error ? '<p class="bad">' + esc(ui.error) + '</p>' : '') + '</section></main>';
     }
@@ -2306,6 +2314,7 @@
           RAW = R; VERS = await vp; if (VERS) { var vk = {}; Object.keys(VERS).forEach(function (n) { if (n in R) vk[n] = VERS[n]; }); VERS = vk; } forgetFailed(R);   apply(R, 'sb.connected'); report(page); save(fid);   // versions gardées : celles des tables lues seulement (une autre page lira les siennes)
         }
       } catch (e) {
+        if (e.code === 'FT_SESSION_EXPIRED') { e.ftKey = 'sb.session_expired'; e.message = T('sb.session_expired'); }   // dette n° 16 : message clair, saisies gardées
         ui.errKey = e.ftKey || null; ui.error = e.ftKey ? e.message : T('sb.failed', [e.message]); if (app) { app.sync.msg = ui.error; app.sync.level = 'bad'; app.sync.busy = false; }
         ui.busy = false; draw(); report(page);
       }
@@ -2323,7 +2332,7 @@
       var fid = client.franchiseId(); if (fid == null || !RAW) return;
       try { await refresh(fid, await versions(fid), pageName() + ' (après envoi)'); } catch (e) { /* l'envoi a réussi : le prochain chargement relira la base */ }
     }
-    function fail(e) { ui.error = T('sb.failed', [e.message]); if (app) { app.sync.msg = ui.error; app.sync.level = 'bad'; app.sync.busy = false; } draw(); }
+    function fail(e) { ui.error = e && e.code === 'FT_SESSION_EXPIRED' ? T('sb.session_expired') : T('sb.failed', [e.message]); if (app) { app.sync.msg = ui.error; app.sync.level = 'bad'; app.sync.busy = false; } draw(); }
     rootEl.addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('button') : null; if (!b) return;
       if (b.dataset.ulang) { ui.lang = b.dataset.ulang; draw(); return; }
@@ -2335,7 +2344,7 @@
       } else if (act === 'logout') {
         client.signOut(); if (DATA0.__lite) app = null; else { app.sync.user = null; app.sync.msg = ''; } draw();
       } else if (act === 'pull') { loadLive(true); }
-      else if (act === 'push' && app) { app.sync.busy = true; draw(); app.doPush(client).then(function (okPush) { draw(); if (okPush !== false) return afterPush(); }); }
+      else if (act === 'push' && app) { app.sync.busy = true; draw(); app.doPush(client).then(function (okPush) { if (client.expired && client.expired()) { app.sync.msg = T('sb.session_expired'); app.sync.level = 'bad'; } draw(); if (okPush !== false) return afterPush(); }); }
     }, true);
     // Entrée dans le formulaire de connexion : même action que le bouton (revue 4g)
     rootEl.addEventListener('submit', function (e) { var f = e.target; if (!f || !f.hasAttribute || !f.hasAttribute('data-sb-form')) return; e.preventDefault(); var b = f.querySelector('[data-sb="login"]'); if (b) b.click(); }, true);
