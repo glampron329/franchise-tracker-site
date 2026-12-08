@@ -933,7 +933,7 @@ table.grid.ev.r0 td.ci.ed :is(input,select).cell{border-color:var(--st-warn);fon
    tr.hg (groupes, hauteur fixe --r0-gh) puis tr.hc (colonnes, collée sous la 1re) ; coin figé th.hg.fz (Identité) ; nom du groupe .hgl collant à droite du coin figé ;
    filet .gs au début de chaque groupe. Neutre : --panel-2, --fg, --line-strong ; aucune couleur d'équipe. */
 @property --r0-c2{syntax:'<length>';inherits:true;initial-value:166px}
-table.grid.ev.r0:has(>thead>tr.hg){--r0-gh:24px;--r0-c2:calc(18ch + 14px + 8px)}
+table.grid.ev.r0.hg-on{--r0-gh:24px;--r0-c2:calc(18ch + 14px + 8px)}
 table.grid.ev.r0 thead tr.hg>:is(th,td){position:sticky;top:0;z-index:2;box-sizing:border-box;height:var(--r0-gh);padding:0 8px;background:var(--panel-2);border-bottom:1px solid var(--line-strong);
   font-size:var(--fs-1);font-weight:var(--w-bold);line-height:1;color:var(--fg);text-align:left;vertical-align:middle;white-space:nowrap}
 table.grid.ev.r0 thead tr.hc>th{top:var(--r0-gh)}
@@ -947,15 +947,15 @@ table.grid.ev.r0 :is(th,td).gs{border-left:1px solid var(--line-strong)}
 
 /* Gouttière de ligne (moteur : tb.rmFirst) : th.rmg / td.rmg en 1re colonne, collée à gauche avec Prénom et Nom (2e et 3e colonnes).
    td.rmg > span.cp-mark (icône + .vh) puis button.x[data-rm] (ligne en attente) ou button.cp-undo[data-vact=copy-undo-ask] (ligne copiée envoyée). */
-table.grid.ev.r0:has(>thead>tr>th.rmg){--cp-g:36px}
-table.grid.ev.r0:has(>thead>tr>th.rmg):has(>tbody>tr[data-copy]){--cp-g:60px}
-table.grid.ev.r0:has(>thead>tr>th.rmg) tbody tr[data-row]>td:is(:nth-child(1),:nth-child(2),:nth-child(3)){position:sticky;z-index:3;background:var(--panel)}
-table.grid.ev.r0:has(>thead>tr>th.rmg) thead tr:last-child>th:is(:nth-child(1),:nth-child(2),:nth-child(3)){position:sticky;top:var(--r0-gh,0px);z-index:5;background:var(--panel)}
-table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead tr:last-child>th):nth-child(1){left:0;width:var(--cp-g);min-width:var(--cp-g);max-width:var(--cp-g);padding:0 3px;text-align:right;white-space:nowrap}   /* × et annulation toujours au même endroit, la marque à leur gauche */
-table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead tr:last-child>th):nth-child(2){left:var(--cp-g);box-shadow:none}
-table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead tr:last-child>th):nth-child(3){left:calc(var(--cp-g) + var(--r0-c1));box-shadow:inset -1px 0 0 var(--line-strong)}
+table.grid.ev.r0.rmg-on{--cp-g:36px}
+table.grid.ev.r0.rmg-on.copy-on{--cp-g:60px}
+table.grid.ev.r0.rmg-on tbody tr[data-row]>td:is(:nth-child(1),:nth-child(2),:nth-child(3)){position:sticky;z-index:3;background:var(--panel)}
+table.grid.ev.r0.rmg-on thead tr:last-child>th:is(:nth-child(1),:nth-child(2),:nth-child(3)){position:sticky;top:var(--r0-gh,0px);z-index:5;background:var(--panel)}
+table.grid.ev.r0.rmg-on :is(tbody tr[data-row]>td,thead tr:last-child>th):nth-child(1){left:0;width:var(--cp-g);min-width:var(--cp-g);max-width:var(--cp-g);padding:0 3px;text-align:right;white-space:nowrap}   /* × et annulation toujours au même endroit, la marque à leur gauche */
+table.grid.ev.r0.rmg-on :is(tbody tr[data-row]>td,thead tr:last-child>th):nth-child(2){left:var(--cp-g);box-shadow:none}
+table.grid.ev.r0.rmg-on :is(tbody tr[data-row]>td,thead tr:last-child>th):nth-child(3){left:calc(var(--cp-g) + var(--r0-c1));box-shadow:inset -1px 0 0 var(--line-strong)}
 /* la ligne qui a le focus (ou survolée) passe devant les colonnes collantes des lignes suivantes : sa bulle n'est plus recouverte (maquette 4i, B4) */
-table.grid.ev.r0:has(>thead>tr>th.rmg) tbody tr[data-row]:is(:focus-within,:hover)>td:is(:nth-child(1),:nth-child(2),:nth-child(3)){z-index:4}   /* même préfixe :has() que la règle z-index:3 ci-dessus, sinon elle l'emporte */
+table.grid.ev.r0.rmg-on tbody tr[data-row]:is(:focus-within,:hover)>td:is(:nth-child(1),:nth-child(2),:nth-child(3)){z-index:4}   /* même préfixe que la règle z-index:3 ci-dessus, sinon elle l'emporte */
 td.rmg>.cp-mark{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-right:2px;vertical-align:middle;color:var(--muted)}
 td.rmg>.cp-mark .ic{width:15px;height:15px}
 tr[data-copy="sent"]>td.rmg>.cp-mark{color:var(--ink1)}   /* envoyée : repère d'équipe ; en attente : neutre (la ligne garde son ×) */
@@ -1012,10 +1012,10 @@ table.cp-list :is(th,td).cp-c{width:36px;padding:0 4px 0 12px}
 table.cp-list td label{cursor:pointer}
 table.cp-list tr.grphead th{height:26px;padding:6px 12px 0;background:var(--panel);border-bottom:1px solid var(--line);font-size:var(--fs-1);font-weight:var(--w-bold);color:var(--fg)}
 /* ligne cochée : teinte neutre de l'encre d'équipe + filet au début (même repère que la ligne active de la grille) */
-table.cp-list tbody tr:has(>td.cp-c input:checked)>td{background:color-mix(in srgb,var(--ink1) 8%,var(--panel))}
-table.cp-list tbody tr:has(>td.cp-c input:checked)>td.cp-c{box-shadow:inset 3px 0 0 var(--ink1)}
+table.cp-list tbody tr.cp-on>td{background:color-mix(in srgb,var(--ink1) 8%,var(--panel))}
+table.cp-list tbody tr.cp-on>td.cp-c{box-shadow:inset 3px 0 0 var(--ink1)}
 table.cp-list tbody tr[data-pid]:not(.cp-dis):hover>td{background:color-mix(in srgb,var(--ink1) 5%,var(--panel))}
-table.cp-list tbody tr[data-pid]:has(>td.cp-c input:checked):hover>td{background:color-mix(in srgb,var(--ink1) 11%,var(--panel))}
+table.cp-list tbody tr[data-pid].cp-on:hover>td{background:color-mix(in srgb,var(--ink1) 11%,var(--panel))}
 /* homonyme : case désactivée sur hachures, texte secondaire, raison en mots + icône ; explication sur la sous-ligne */
 table.cp-list tr.cp-dis>td{color:var(--muted);border-bottom:0}
 table.cp-list tr.cp-dis>td.cp-c{background:repeating-linear-gradient(135deg,transparent 0 5px,var(--hatch) 5px 6px)}
@@ -2986,7 +2986,7 @@ table.grid.ev td.lg.d,table.grid.ev td.lg.ro{text-align:center}
 table.grid.ev.ct input.cell.money{width:100px}table.trg input.cell.money{width:80px}
 .fld{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);margin:10px 0;max-width:520px}.fld input{font:inherit;font-size:15px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg)}.ok{color:#1e8449;font-weight:600}.bad{color:#c0392b;font-weight:600}tr.badrow td{background:color-mix(in srgb,#c0392b 12%,transparent)}main.entry{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}</style></head>
 <body><div id="app"></div>
-<script id="cfg" type="application/json">{"home": "index.html", "url": "https://zbvpzklmbvvodnrlhumi.supabase.co", "key": "sb_publishable_7fo7NGJa5V5Tq9jc5ABsPQ_RNzdhCt5", "expected": {"award": 13, "franchise": 1, "historical_award_counts": 14, "label": 5742, "league_season_hist": 0, "nhl_career_record_ref": 0, "player": 1257, "player_rating": 1554, "player_stint": 348, "position_change": 10, "record_threshold": 7, "retirement": 384, "role_assignment": 648, "roster_move": 672, "salary_cap_season": 25, "schedule_game": 2050, "skater_season_stats": 5459, "stanley_cup_member": 575, "team": 39, "team_rating_param": 3, "team_rating_weight": 9, "team_season_stats": 50, "trade": 174, "trade_asset": 782, "all_star_selection": 300, "award_win": 334, "contract": 713, "contract_year": 1444, "cup_final_hist": 0, "data_issue": 604, "data_version": 0, "draft_lottery": 384, "draft_pick": 181, "draft_pick_initial": 182, "draft_pick_value": 224, "draft_success_rate": 11, "draft_top3": 72, "goalie_season_stats": 494, "hall_of_fame": 0, "historical_award_player": 471, "nhl_career_record": 357, "offer_sheet": 0, "offer_sheet_pick": 0, "playoff_series": 375, "standing": 800, "stanley_cup_result": 25}, "views": ["v_contract_year_level", "v_radar_thresholds_skater", "v_skater_season", "v_goalie_season", "v_team_season", "v_skater_career", "v_goalie_career", "v_team_career", "v_radar_goalie", "v_radar_thresholds_goalie"]}</script>
+<script id="cfg" type="application/json">{"home": "index.html", "url": "https://zbvpzklmbvvodnrlhumi.supabase.co", "key": "sb_publishable_7fo7NGJa5V5Tq9jc5ABsPQ_RNzdhCt5", "expected": {"award": 13, "franchise": 1, "historical_award_counts": 14, "label": 6022, "league_season_hist": 0, "nhl_career_record_ref": 0, "player": 1257, "player_rating": 1554, "player_stint": 348, "position_change": 10, "record_threshold": 7, "retirement": 384, "role_assignment": 648, "roster_move": 672, "salary_cap_season": 25, "schedule_game": 2050, "skater_season_stats": 5459, "stanley_cup_member": 575, "team": 39, "team_rating_param": 3, "team_rating_weight": 9, "team_season_stats": 50, "trade": 174, "trade_asset": 782, "all_star_selection": 300, "award_win": 334, "contract": 713, "contract_year": 1444, "cup_final_hist": 0, "data_issue": 604, "data_version": 0, "draft_lottery": 384, "draft_pick": 181, "draft_pick_initial": 182, "draft_pick_value": 224, "draft_success_rate": 11, "draft_top3": 72, "goalie_season_stats": 494, "hall_of_fame": 0, "historical_award_player": 471, "nhl_career_record": 357, "offer_sheet": 0, "offer_sheet_pick": 0, "playoff_series": 375, "standing": 800, "stanley_cup_result": 25}, "views": ["v_contract_year_level", "v_radar_thresholds_skater", "v_skater_season", "v_goalie_season", "v_team_season", "v_skater_career", "v_goalie_career", "v_team_career", "v_radar_goalie", "v_radar_thresholds_goalie"]}</script>
 <script>/* Petit client Supabase sans dépendance : connexion par courriel, lecture, écriture, comptage. Utilise seulement fetch. */
 (function (root) {
   // Tables propres à une franchise : chaque lecture et chaque modification est filtrée sur la franchise active (franchise_id).
@@ -3055,8 +3055,10 @@ table.grid.ev.ct input.cell.money{width:100px}table.trg input.cell.money{width:8
       }
     }
     function signOut() { session = null; save(); }
-    // Requêtes simultanées limitées (cfg.concurrency, 6 par défaut) : les suivantes attendent dans une file, dans l'ordre d'arrivée
-    var LIMIT = cfg.concurrency || 6, active = 0, queue = [];
+    // Requêtes simultanées limitées (cfg.concurrency, 16 par défaut) : les suivantes attendent dans une file, dans l'ordre d'arrivée.
+    // 16 et non 6 (dette n° 30, 2026-12-08) : Supabase répond en HTTP/2 (une connexion, requêtes en parallèle) ; 6 imitait la limite
+    // de HTTP/1.1 et allongeait le premier chargement d'un tiers (banc connect/perf_server.js avec H2 : Records 3,1 → 1,9 s)
+    var LIMIT = cfg.concurrency || 16, active = 0, queue = [];
     function acquire() { if (active < LIMIT) { active++; return Promise.resolve(); } return new Promise(function (res) { queue.push(res); }); }
     function release() { var next = queue.shift(); if (next) next(); else active--; }
     async function rest(method, path, opts) {

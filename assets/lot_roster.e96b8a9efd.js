@@ -1296,20 +1296,34 @@
       if (bar.parentNode !== main || main.lastElementChild !== bar) main.appendChild(bar);
     }
     // ---- en-têtes des colonnes de chiffres (th.num : à droite, comme leurs valeurs) et repère de lecture (th.gi-cur) ----
+    // true : colonne de chiffres ; false : non ; null : case texte dont seul le style calculé dit si elle est à droite (ex. taille)
     function numCell(c) {
       if (!c || !c.classList) return false;
       if (c.classList.contains('num') || c.classList.contains('calc')) return true;
       var el = c.querySelector && c.querySelector('input.cell'); if (!el || el.type === 'checkbox') return false;
       if (/(^|\s)(int|money|num|weight|dec\d*)(\s|$)/.test(el.className) || /^(decimal|numeric)$/.test(el.getAttribute('inputmode') || '')) return true;
-      return !!(doc.defaultView && doc.defaultView.getComputedStyle && doc.defaultView.getComputedStyle(el).textAlign === 'right');   // case texte affichée à droite (ex. taille) : l'en-tête suit
+      return doc.defaultView && doc.defaultView.getComputedStyle ? null : false;
     }
+    function rightAligned(c) { var el = c.querySelector('input.cell'); return !!el && doc.defaultView.getComputedStyle(el).textAlign === 'right'; }
     function headRow(tb) { var h = tb.tHead; return h && h.rows.length ? h.rows[h.rows.length - 1] : null; }
+    // Dette n° 30 (2026-12-08) : lire le style calculé juste après un dessin forçait un recalcul des styles de toute la page
+    // (Honneurs › Retraites : 13 s à la première ouverture). Les cas sûrs sont posés tout de suite ; les cases texte à vérifier
+    // le sont après l'affichage, quand les styles sont déjà calculés (lecture sans recalcul), écritures groupées après les lectures.
+    var lateQ = [], lateOn = false;
+    function lateTag() {
+      lateOn = false; var q = lateQ, put = []; lateQ = [];
+      q.forEach(function (x) { if (x[0].isConnected && x[1].isConnected && !x[0].classList.contains('num') && rightAligned(x[1])) put.push(x[0]); });
+      put.forEach(function (th) { th.classList.add('num'); });
+    }
     function tagNum() {
+      var put = [];
       [].forEach.call(rootEl.querySelectorAll('table.grid'), function (tb) {
         var hr = headRow(tb), body = tb.tBodies && tb.tBodies[0]; if (!hr || !body) return;
-        var row = [].filter.call(body.rows, function (r) { return r.cells.length === hr.cells.length && r.querySelector('.cell'); })[0]; if (!row) return;
-        [].forEach.call(hr.cells, function (th, i) { if (!th.classList.contains('num') && numCell(row.cells[i])) th.classList.add('num'); });
+        var row = [].find.call(body.rows, function (r) { return r.cells.length === hr.cells.length && r.querySelector('.cell'); }); if (!row) return;
+        [].forEach.call(hr.cells, function (th, i) { if (th.classList.contains('num')) return; var k = numCell(row.cells[i]); if (k) put.push(th); else if (k === null) lateQ.push([th, row.cells[i]]); });
       });
+      put.forEach(function (th) { th.classList.add('num'); });
+      if (lateQ.length && !lateOn) { lateOn = true; (win.requestAnimationFrame || setTimeout)(function () { setTimeout(lateTag, 0); }); }
     }
     function markCol(el) {
       [].forEach.call(rootEl.querySelectorAll('th.gi-cur'), function (x) { x.classList.remove('gi-cur'); });
@@ -1508,6 +1522,7 @@
   var HO = root.FTHOMO || (typeof require !== 'undefined' ? require('../connect/homonym_ui.js') : null);   // question « Même joueur ? »
   var FTLOGO = root.FTLOGO || (typeof require !== 'undefined' ? require('../connect/ft_logo.js') : null);   // logo d'équipe avec repli (seule définition, 2026-12-02)
   var TX = root.FTTEXT || (typeof require !== 'undefined' ? require('../connect/ft_text.js') : null);   // esc, fill
+  var FE = root.FTERR || (typeof require !== 'undefined' ? require('../connect/ft_errors.js') : null);   // refus SQL par code FTnnn → libellé (dette n° 25)
   var FP = root.FTPOS || (typeof require !== 'undefined' ? require('../connect/ft_pos.js') : null);   // groupe de poste, main L/R ↔ Left/Right
   var FS = root.FTSEASON || (typeof require !== 'undefined' ? require('../connect/ft_season.js') : null);   // libellé de saison
   var esc = TX.esc;
@@ -2138,6 +2153,7 @@
       return '<p class="tsave-msg ' + cls + '" id="tsave-msg-' + ti + '" role="' + role + '">' + m + '</p>';
     }
     // message technique du serveur (droits, JSON…) → texte générique ; les messages en français des fonctions RPC sont gardés
+    function codedError(e) { return FE.text(e, t, { sl: sl }); }   // refus SQL codé FTnnn (dette n° 25)
     function plainError(msg) { return /permission denied|JWT|PGRST|json|syntax error|violates|row-level/i.test(msg || '') ? t('sb.failed_generic') : msg; }
     async function saveTrade(client, ti) {
       var tr = entries.trf[ti]; if (!tr || tr.save === 'busy') return false;
@@ -2152,7 +2168,7 @@
         entries.trf.splice(ti, 1); persist();
         if (V.isDate(date)) await pullTab(client, 'tr', V.seasonOf(date)); if (V.isDate(date) && V.seasonOf(date) !== state.season) await pullTab(client, 'tr', state.season);
         say('ok', 'tr.saved_msg', [date, teamName(partner)]); return true;
-      } catch (e) { entries.tr = []; tr.save = 'fail'; tr.msg = HO.errText(e, t) || plainError(e.message); persist(); return false; }
+      } catch (e) { entries.tr = []; tr.save = 'fail'; tr.msg = HO.errText(e, t) || codedError(e) || plainError(e.message); persist(); return false; }
       finally { if (tr.save === 'busy') tr.save = ''; }
     }
     // ---- côté reçu : choix d'un joueur avec saisie libre (FTPC) et sous-ligne « nouveau joueur » (maquette approuvée) ----
@@ -2309,7 +2325,7 @@
         if ('player_type' in p) r[11] = p.player_type; if ('country' in p) r[16] = p.country; if ('draft_team' in p) { r[12] = p.draft_year; r[13] = p.draft_round; r[14] = p.draft_pick; r[15] = p.draft_team; }
         if ('jersey_number' in p) r[2] = p.jersey_number;
         var pid = r[0]; plClose(); PLE.just = pid; PLE.live = fmt('pl.saved_msg', [plName(r)]); PLE.liveCls = 'ok'; return true;
-      } catch (e) { PLE.save = 'fail'; PLE.msg = HO.errText(e, t, true) || plainError(e.message); return false; }
+      } catch (e) { PLE.save = 'fail'; PLE.msg = HO.errText(e, t, true) || codedError(e) || plainError(e.message); return false; }
     }
     function plFieldHTML(r, f, label, ctl, v, miss) {
       var a = v[f], id = 'pf-' + r[0] + '-' + f, mid = 'pfm-' + r[0] + '-' + f, cls = 'pf' + (a ? (a.lvl === 'err' ? ' err' : ' wn') : '') + (miss ? ' miss' : '');
@@ -2583,7 +2599,7 @@
         var n = await pushTab(client, fid, tab); entries[tab] = []; if (tab === 'mv') entries.mvx = []; if (tab === 'ct') entries.ctx = []; if (tab === 'tr') entries.trf = []; persist();
         var seasonsList = Object.keys(touched).map(Number); for (var si = 0; si < seasonsList.length; si++) await pullTab(client, tab, seasonsList[si]);
         say('ok', 'sb.pushed', [n]); sync.busy = false; return true;
-      } catch (e) { var hm = HO.errText(e, t); if (hm) { sync.level = 'bad'; sync.msg = hm; } else say('bad', 'sb.failed', [e.message]); sync.busy = false; return false; }
+      } catch (e) { var hm = HO.errText(e, t) || codedError(e); if (hm) { sync.level = 'bad'; sync.msg = hm; } else say('bad', 'sb.failed', [e.message]); sync.busy = false; return false; }
     }
 
     // ---- exports ----

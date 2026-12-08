@@ -404,8 +404,10 @@
       }
     }
     function signOut() { session = null; save(); }
-    // Requêtes simultanées limitées (cfg.concurrency, 6 par défaut) : les suivantes attendent dans une file, dans l'ordre d'arrivée
-    var LIMIT = cfg.concurrency || 6, active = 0, queue = [];
+    // Requêtes simultanées limitées (cfg.concurrency, 16 par défaut) : les suivantes attendent dans une file, dans l'ordre d'arrivée.
+    // 16 et non 6 (dette n° 30, 2026-12-08) : Supabase répond en HTTP/2 (une connexion, requêtes en parallèle) ; 6 imitait la limite
+    // de HTTP/1.1 et allongeait le premier chargement d'un tiers (banc connect/perf_server.js avec H2 : Records 3,1 → 1,9 s)
+    var LIMIT = cfg.concurrency || 16, active = 0, queue = [];
     function acquire() { if (active < LIMIT) { active++; return Promise.resolve(); } return new Promise(function (res) { queue.push(res); }); }
     function release() { var next = queue.shift(); if (next) next(); else active--; }
     async function rest(method, path, opts) {
@@ -526,6 +528,90 @@
   }
   var api = { makeClient: makeClient, SCOPED: SCOPED, CHILD: CHILD };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTSB = api;
+})(typeof window !== 'undefined' ? window : this);
+
+;/* Refus des fonctions SQL → message dans la langue de l'écran (dette n° 25, 2026-12-08).
+   Chaque refus a un code FTnnn (migrations 120 et 123) et ses paramètres dans e.details (sb.js les relit en objet) ;
+   le texte français du serveur ne sert plus qu'au journal. Libellés err.* (db/seed_labels.sql) ; tableau des codes : docs/SCHEMA.md.
+   FTERR.text(e, t, opts) : message traduit, ou null si le code n'est pas connu ici (la page garde alors son propre message).
+   t(clé) rend le texte d'un libellé ; opts.sl(saison) : libellé d'une saison (2048 → 2048-49), facultatif. */
+(function (root) {
+  'use strict';
+  function fill(s, a) { return String(s).replace(/\{(\d+)\}/g, function (m, i) { var v = a[+i]; return v == null ? '' : String(v); }); }
+  // contexte « what » : texte français construit par le SQL à partir d'une liste finie (ux-writer, 2026-12-08) ; inconnu → err.what.generic
+  var WHAT = [
+    [/^Contrat (\d+)$/, 'err.what.contract'], [/^Mouvement (\d+)$/, 'err.what.move'], [/^Échange (\d+)$/, 'err.what.trade'], [/^Offre (\d+)$/, 'err.what.offer'],
+    [/^Choix de départ (\d+)$/, 'err.what.start_pick'], [/^Choix de départ$/, 'err.what.start_picks'], [/^Choix (\d+)$/, 'err.what.pick'],
+    [/^Barème, ligne (\d+)$/, 'err.what.scale_row'], [/^Barème$/, 'err.what.scale'],
+    [/^Effectif de départ (\d+) \(« (.*) »\)$/, 'err.what.start_roster_named'], [/^Effectif de départ (\d+)$/, 'err.what.start_roster'],
+    [/^Joueur « (.*) »$/, 'err.what.player_named'], [/^Joueur$/, 'err.what.player'],
+    [/^Annulation de la copie \(« (.*) »\)$/, 'err.what.undo_copy_named'], [/^Annulation de la copie$/, 'err.what.undo_copy'],
+    [/^Opération (\d+) \(.*\)$/, 'err.what.op']];
+  var SFX = { 'nouveau joueur': 'new_player', 'élément': 'item', 'choix': 'pick', 'année': 'year', 'clause': 'clause', 'profil': 'profile', 'set': 'set', 'match': 'match', 'séjour': 'stint' };
+  var FIELD = { 'année de repêchage': 'draft_year', 'année du repêchage': 'draft_year', 'taille (pouces)': 'height', 'poids (livres)': 'weight', 'ronde de repêchage': 'draft_round',
+    'rang de repêchage': 'draft_pick', 'numéro': 'jersey', "matchs de la saison de l'arrivée": 'rookie_gp_cur', 'matchs de la saison précédente': 'rookie_gp_prev',
+    'année': 'year', 'ronde': 'round', 'rang global': 'overall_pick' };
+  var BLOCK = { stint: 1, contract: 1, stats: 1, rating: 1, roster_move: 1, position_change: 1, role: 1, trade: 1, offer_sheet: 1, draft_pick: 1, honors: 1, cup: 1, retirement: 1 };   // codes de ft_private.start_copy_blockers (114)
+  var GROUP = { F: ['C', 'LW', 'RW'], D: ['LD', 'RD'], G: ['G'] };
+  function what(w, t) {
+    var s = w == null ? '' : String(w).trim(), sfx = [], m;
+    // suffixes « (…) » à la fin, du plus externe au plus profond ; « (« Nom ») » et « (op table) » restent dans le préfixe
+    while ((m = /^(.*\S) \(([^()«»]+)\)$/.exec(s)) && SFX[m[2]]) { sfx.unshift(SFX[m[2]]); s = m[1]; }
+    var out = null;
+    for (var i = 0; i < WHAT.length && out === null; i++) { var x = WHAT[i][0].exec(s); if (x) out = fill(t(WHAT[i][1]), x.slice(1)); }
+    if (out === null) return t('err.what.generic');   // absent, nom de table brut ou forme inconnue
+    sfx.forEach(function (k) { out = fill(t('err.what_sfx.' + k), [out]); });
+    return out;
+  }
+  function pos(p, t) { return /^(C|LW|RW|LD|RD|G|F|D)$/.test(p || '') ? t('pc.' + p) : p == null ? '' : String(p); }   // valeur inconnue : telle quelle
+  function group(g, t) { return (GROUP[g] || []).map(function (p) { return pos(p, t); }).join(', '); }
+  function text(e, t, opts) {
+    if (!e || !e.code || !/^FT\d{3}$/.test(String(e.code))) return null;
+    var c = String(e.code), d = e.details && typeof e.details === 'object' ? e.details : {}, o = opts || {}, sl = o.sl || function (s) { return s; };
+    var W = function () { return what(d.what, t); }, L = function (k, a) { return fill(t(k), a || []); };
+    switch (c) {
+      case 'FT005': return L('err.FT005');
+      case 'FT011': return d.color === 3 || d.color === '3' ? L('err.FT011.c3', [d.value]) : null;   // couleurs 1 et 2 : libellé de la page Franchise
+      case 'FT023': return L('err.FT023', [W()]);
+      case 'FT024': return L('err.FT024', [d.count]);
+      case 'FT026': return L('err.FT026', [W(), t('err.kind.' + ({ player: 1, stint: 1, contract: 1, offer_sheet: 1, roster_move: 1, trade: 1 }[d.kind] ? d.kind : 'other'))]);
+      case 'FT027': return d.team != null ? L('err.FT027.code', [W(), d.team]) : L('err.FT027', [W()]);
+      case 'FT029': return L('err.FT029', [d.team]);
+      case 'FT030': return L('err.FT030', [d.divisions, d.min]);
+      case 'FT031': return L('err.FT031', [d.full_name, d.birth_date]);
+      case 'FT032': return L('err.FT032', [d.what != null ? W() : d.full_name || t('err.what.generic'), d.legacy_key]);
+      case 'FT033': return L('err.FT033', [W(), d.full_name, t('err.tab.' + (d.table === 'retirement' ? 'retirement' : 'all_star_selection')), sl(d.season)]);
+      case 'FT034': return { duplicate: 1, stint_exists: 1, twin: 1 }[d.reason] ? L('err.FT034.' + d.reason) : null;
+      case 'FT037': return L('err.FT037', [W(), pos(d.value, t)]);
+      case 'FT038': return L('err.FT038', [W(), group(d.group, t)]);
+      case 'FT039': return L('err.FT039', [W(), pos(d.position, t), group(d.group, t)]);
+      case 'FT040': case 'FT062': return L('err.' + c, [W(), d.value]);
+      case 'FT043': return L('err.FT043', [W(), FIELD[d.field] ? t('err.field.' + FIELD[d.field]) : (d.field || ''), d.value, d.min, d.max]);
+      case 'FT050': return L('err.FT050', [W(), t('err.kind.' + (d.kind === 'roster_move' ? 'roster_move' : 'contract'))]);
+      case 'FT051': return L('err.FT051.' + (d.kind === 'roster_move' ? 'roster_move' : 'contract'), [W()]);
+      case 'FT058': case 'FT063': return L('err.' + c, [W(), d.date, d.from, d.to]);
+      case 'FT064': case 'FT065': return L('err.' + c, [W(), d.date, d.from]);
+      case 'FT068': return L('err.FT068', [(Array.isArray(d.blockers) ? d.blockers : String(d.blockers || '').split(',')).filter(Boolean)
+        .map(function (b) { b = String(b).trim(); return BLOCK[b] ? t('err.blocker.' + b) : b; }).join(', ')]);
+      case 'FT071': case 'FT072': return L('err.' + c, [W(), sl(d.season)]);
+      case 'FT078':   // cas précis (migration 123 : details.case), sinon message général ; valeur absente → « vide », comme le serveur
+        var V = function (v) { return v == null || v === '' ? t('err.empty') : v; };
+        if (d.case === 'franchise') return L('err.FT078.franchise', [W()]);
+        if (d.case === 'round' || d.case === 'year' || d.case === 'team') return L('err.FT078.' + d.case, [W(), V(d[d.case])]);
+        if (d.case === 'not_own') return L('err.FT078.not_own', [W(), V(d.team), V(d.year), V(d.round)]);
+        return L('err.FT078', [W(), d.year, d.round, d.team]);
+      case 'FT079': return L('err.FT079', [W(), d.year, d.round, d.team]);
+      case 'FT081': return L('err.FT081', [W(), d.value, d.min, d.max]);
+      case 'FT082': return L('err.FT082', [W(), d.pick]);
+      case 'FT083': return L('err.FT083', [d.band, d.from, d.to == null ? t('err.range_end') : d.to, d.other_band, d.other_from, d.other_to == null ? t('err.range_end') : d.other_to]);
+      case 'FT022': case 'FT025': case 'FT028': case 'FT054': case 'FT075': case 'FT087': return L('err.' + c);
+    }
+    var n = +c.slice(2);
+    if (n >= 35 && n <= 88) return L('err.' + c, [W()]);   // codes dont le seul paramètre est le contexte (FT035, FT041, FT044…)
+    return null;                                            // FT001 à FT021 : messages propres à la page qui les lève
+  }
+  var api = { text: text, what: what };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTERR = api;
 })(typeof window !== 'undefined' ? window : this);
 
 ;/* Cache local des tables lues dans Supabase, une entrée par utilisateur et par franchise (IndexedDB dans le navigateur, mémoire dans les tests).
@@ -2834,8 +2920,8 @@
       if (!e) return null;
       if (e.code === 'FT002') return fill(t(rename ? 'val.homonym_rename' : 'val.homonym_unanswered'), [nm]);
       if (e.code === 'FT003') return fill(t('val.homonym_birth_missing'), [nm]);
-      if (e.code === '23505' && d.reason === 'same_birth') return fill(t('val.homonym_same_birth'), [nm, d.birth_date || '']);
-      if (e.code === '23505' && d.reason === 'key_taken') return fill(t('val.homonym_birth_missing'), [nm]);
+      if (e.code === 'FT031' || e.code === '23505' && d.reason === 'same_birth') return fill(t('val.homonym_same_birth'), [nm, d.birth_date || '']);
+      if (e.code === 'FT032' || e.code === '23505' && d.reason === 'key_taken') return fill(t('val.homonym_birth_missing'), [nm]);
       return null;
     }
     return { errText: errText, bindKeys: bindKeys, boxHTML: boxHTML, career: career, find: find, labels: labels, status: status, sameBirth: sameBirth, norm: norm };

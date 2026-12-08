@@ -1085,20 +1085,34 @@
       if (bar.parentNode !== main || main.lastElementChild !== bar) main.appendChild(bar);
     }
     // ---- en-têtes des colonnes de chiffres (th.num : à droite, comme leurs valeurs) et repère de lecture (th.gi-cur) ----
+    // true : colonne de chiffres ; false : non ; null : case texte dont seul le style calculé dit si elle est à droite (ex. taille)
     function numCell(c) {
       if (!c || !c.classList) return false;
       if (c.classList.contains('num') || c.classList.contains('calc')) return true;
       var el = c.querySelector && c.querySelector('input.cell'); if (!el || el.type === 'checkbox') return false;
       if (/(^|\s)(int|money|num|weight|dec\d*)(\s|$)/.test(el.className) || /^(decimal|numeric)$/.test(el.getAttribute('inputmode') || '')) return true;
-      return !!(doc.defaultView && doc.defaultView.getComputedStyle && doc.defaultView.getComputedStyle(el).textAlign === 'right');   // case texte affichée à droite (ex. taille) : l'en-tête suit
+      return doc.defaultView && doc.defaultView.getComputedStyle ? null : false;
     }
+    function rightAligned(c) { var el = c.querySelector('input.cell'); return !!el && doc.defaultView.getComputedStyle(el).textAlign === 'right'; }
     function headRow(tb) { var h = tb.tHead; return h && h.rows.length ? h.rows[h.rows.length - 1] : null; }
+    // Dette n° 30 (2026-12-08) : lire le style calculé juste après un dessin forçait un recalcul des styles de toute la page
+    // (Honneurs › Retraites : 13 s à la première ouverture). Les cas sûrs sont posés tout de suite ; les cases texte à vérifier
+    // le sont après l'affichage, quand les styles sont déjà calculés (lecture sans recalcul), écritures groupées après les lectures.
+    var lateQ = [], lateOn = false;
+    function lateTag() {
+      lateOn = false; var q = lateQ, put = []; lateQ = [];
+      q.forEach(function (x) { if (x[0].isConnected && x[1].isConnected && !x[0].classList.contains('num') && rightAligned(x[1])) put.push(x[0]); });
+      put.forEach(function (th) { th.classList.add('num'); });
+    }
     function tagNum() {
+      var put = [];
       [].forEach.call(rootEl.querySelectorAll('table.grid'), function (tb) {
         var hr = headRow(tb), body = tb.tBodies && tb.tBodies[0]; if (!hr || !body) return;
-        var row = [].filter.call(body.rows, function (r) { return r.cells.length === hr.cells.length && r.querySelector('.cell'); })[0]; if (!row) return;
-        [].forEach.call(hr.cells, function (th, i) { if (!th.classList.contains('num') && numCell(row.cells[i])) th.classList.add('num'); });
+        var row = [].find.call(body.rows, function (r) { return r.cells.length === hr.cells.length && r.querySelector('.cell'); }); if (!row) return;
+        [].forEach.call(hr.cells, function (th, i) { if (th.classList.contains('num')) return; var k = numCell(row.cells[i]); if (k) put.push(th); else if (k === null) lateQ.push([th, row.cells[i]]); });
       });
+      put.forEach(function (th) { th.classList.add('num'); });
+      if (lateQ.length && !lateOn) { lateOn = true; (win.requestAnimationFrame || setTimeout)(function () { setTimeout(lateTag, 0); }); }
     }
     function markCol(el) {
       [].forEach.call(rootEl.querySelectorAll('th.gi-cur'), function (x) { x.classList.remove('gi-cur'); });
@@ -1295,6 +1309,7 @@
   var FTP = root.FTP || (typeof require !== 'undefined' ? require('../connect/sync_panel.js') : null);   // panel(), download()
   // modules communs (connect/page_builder.py COMMON) : texte, nombres, saisons, aide, étiquettes d'homonymes
   var TX = root.FTTEXT || (typeof require !== 'undefined' ? require('../connect/ft_text.js') : null);
+  var FE = root.FTERR || (typeof require !== 'undefined' ? require('../connect/ft_errors.js') : null);   // refus SQL par code FTnnn → libellé (dette n° 25)
   var UN = root.FTUNITS || (typeof require !== 'undefined' ? require('../connect/ft_units.js') : null);
   var FSN = root.FTSEASON || (typeof require !== 'undefined' ? require('../connect/ft_season.js') : null);
   var FH = root.FTHELP || (typeof require !== 'undefined' ? require('../connect/ft_help.js') : null);
@@ -1693,7 +1708,7 @@
         await client.rpc('ft_apply_batch', { p_franchise_id: fid, p_ops: ops });
         await doPull(client, true); say('ok', 'sb.pushed', [pl.rows.length + pl.deletes.length]);
         return true;
-      } catch (e) { say('bad', 'sb.failed', [e.message]); return false; } finally { sync.busy = false; }
+      } catch (e) { var fx = FE.text(e, t); if (fx) { sync.level = 'bad'; sync.msg = fx; } else say('bad', 'sb.failed', [e.message]); return false; } finally { sync.busy = false; }
     }
 
     // ---- export ----

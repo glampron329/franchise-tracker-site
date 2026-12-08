@@ -191,6 +191,7 @@
   var TX = root.FTTEXT || (typeof require !== 'undefined' ? require('../connect/ft_text.js') : null);
   var FSN = root.FTSEASON || (typeof require !== 'undefined' ? require('../connect/ft_season.js') : null);
   var FH = root.FTHELP || (typeof require !== 'undefined' ? require('../connect/ft_help.js') : null);
+  function FE() { return root.FTERR || require('../connect/ft_errors.js'); }   // refus SQL par code FTnnn (dette n° 25)
   var SVG = function (d, c) { return '<svg class="ic' + (c ? ' ' + c : '') + '" viewBox="0 0 16 16" aria-hidden="true" focusable="false">' + d + '</svg>'; };
   var ICON_ADD = SVG('<path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
       ICON_DL = SVG('<path d="M8 2.5v7.5M4.5 6.8 8 10.2l3.5-3.4M3 13.2h10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>'),
@@ -206,7 +207,7 @@
       creating: false, saved: null, quota: null, exp: {}, createErr: null };     // plusieurs franchises (maquette docs/maquettes/franchises_multiples.html) : mode création, plafond {used, max}, export par franchise
     function t(key, short) { var e = DATA.labels[key]; if (!e) return key; var v = e[state.lang] || e.en || [key, key]; return short && v[1] ? v[1] : v[0]; }
     function fmt(k, p) { return TX.fill(t(k), p); }
-    function say(level, k, p) { sync.level = level; sync.msg = fmt(k, p); }
+    function say(level, k, p, txt) { sync.level = level; sync.msg = txt != null ? txt : fmt(k, p); }   // txt : message déjà traduit (FTERR)
     // erreur du serveur : code FT0xx (migration 120, e.details en paramètres) → libellé dans la langue de l'écran ; autre refus : texte du serveur
     // dans setup.err_refused ; erreur réseau ou de session : sb.failed (2026-12-08)
     var ERR = { FT005: ['sb.login_needed'], FT006: ['setup.games_invalid'], FT007: ['setup.year_invalid', function (d) { return [d.min, curSeason()]; }],
@@ -215,7 +216,10 @@
       FT017: ['setup.cu_err_conf', function (d) { return [d.east, d.west]; }], FT018: ['setup.team_dropped', function (d) { return [teamName(d.team), sl(d.season)]; }],
       FT019: ['setup.err_import_running'], FT020: ['setup.err_no_history'], FT021: ['setup.cu_err_hist_replaced'] };
     function fail(e) {
+      var fx = e && e.code !== 'FT005' && !(e.code === 'FT011' && e.details && +e.details.color === 3) ? null : FE().text(e, t, { sl: sl });   // FT005 étendu (écritures) et couleur 3 : FTERR
+      if (fx) { say('bad', null, null, fx); return; }
       var m = e && ERR[e.code]; if (m) { say('bad', m[0], m[1] ? m[1](e.details || {}) : []); return; }
+      var tx = FE().text(e, t, { sl: sl }); if (tx) { say('bad', null, null, tx); return; }   // FT022 à FT088 (migration 123)
       if (e && e.status >= 400 && e.status < 500 && e.code && e.code !== 'FT_SESSION_EXPIRED') { say('bad', 'setup.err_refused', [String(e.message || '').replace(/[\s.]+$/, '')]); return; }
       say('bad', 'sb.failed', [e && e.message]);
     }
@@ -651,6 +655,7 @@
   var HO = root.FTHOMO || (typeof require !== 'undefined' ? require('../connect/homonym_ui.js') : null);   // joueurs homonymes (migration 71)
   var FH = root.FTHELP || (typeof require !== 'undefined' ? require('../connect/ft_help.js') : null);
   var TX = root.FTTEXT || (typeof require !== 'undefined' ? require('../connect/ft_text.js') : null);
+  var FE = root.FTERR || (typeof require !== 'undefined' ? require('../connect/ft_errors.js') : null);   // refus SQL par code FTnnn → libellé (dette n° 25)
   var FS = root.FTSEASON || (typeof require !== 'undefined' ? require('../connect/ft_season.js') : null);
   var COLS = { sk: FTL.HSK, gk: FTL.HGK }, TABLE = { sk: 'skater_season_stats', gk: 'goalie_season_stats' };
   // en-têtes : clés stat.* (même ordre que COLS) ; abréviation affichée, forme longue en infobulle et pour le lecteur d'écran
@@ -784,7 +789,7 @@
           var row = findRow(kind, id); Object.keys(patch).forEach(function (c) { row[OFFSET + COLS[kind].indexOf(c)] = patch[c]; }); row[4] = 1; n++;
         }
         state.edits = {}; say('ok', 'hist.saved', [n]); return true;
-      } catch (e) { var hm = HO.errText(e, t, true); if (hm) { sync.level = 'bad'; sync.msg = hm; } else say('bad', 'sb.failed', [e.message]); return false; } finally { sync.busy = false; }
+      } catch (e) { var hm = HO.errText(e, t, true) || FE.text(e, t); if (hm) { sync.level = 'bad'; sync.msg = hm; } else say('bad', 'sb.failed', [e.message]); return false; } finally { sync.busy = false; }
     }
     async function restore(client, kind, id) {
       try { await client.patch(TABLE[kind], 'id=eq.' + id, { manual: false }); findRow(kind, id)[4] = 0; say('ok', 'hist.restored'); return true; }

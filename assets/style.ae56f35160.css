@@ -930,7 +930,7 @@ table.grid.ev.r0 td.ci.ed :is(input,select).cell{border-color:var(--st-warn);fon
    tr.hg (groupes, hauteur fixe --r0-gh) puis tr.hc (colonnes, collée sous la 1re) ; coin figé th.hg.fz (Identité) ; nom du groupe .hgl collant à droite du coin figé ;
    filet .gs au début de chaque groupe. Neutre : --panel-2, --fg, --line-strong ; aucune couleur d'équipe. */
 @property --r0-c2{syntax:'<length>';inherits:true;initial-value:166px}
-table.grid.ev.r0:has(>thead>tr.hg){--r0-gh:24px;--r0-c2:calc(18ch + 14px + 8px)}
+table.grid.ev.r0.hg-on{--r0-gh:24px;--r0-c2:calc(18ch + 14px + 8px)}
 table.grid.ev.r0 thead tr.hg>:is(th,td){position:sticky;top:0;z-index:2;box-sizing:border-box;height:var(--r0-gh);padding:0 8px;background:var(--panel-2);border-bottom:1px solid var(--line-strong);
   font-size:var(--fs-1);font-weight:var(--w-bold);line-height:1;color:var(--fg);text-align:left;vertical-align:middle;white-space:nowrap}
 table.grid.ev.r0 thead tr.hc>th{top:var(--r0-gh)}
@@ -944,15 +944,15 @@ table.grid.ev.r0 :is(th,td).gs{border-left:1px solid var(--line-strong)}
 
 /* Gouttière de ligne (moteur : tb.rmFirst) : th.rmg / td.rmg en 1re colonne, collée à gauche avec Prénom et Nom (2e et 3e colonnes).
    td.rmg > span.cp-mark (icône + .vh) puis button.x[data-rm] (ligne en attente) ou button.cp-undo[data-vact=copy-undo-ask] (ligne copiée envoyée). */
-table.grid.ev.r0:has(>thead>tr>th.rmg){--cp-g:36px}
-table.grid.ev.r0:has(>thead>tr>th.rmg):has(>tbody>tr[data-copy]){--cp-g:60px}
-table.grid.ev.r0:has(>thead>tr>th.rmg) tbody tr[data-row]>td:is(:nth-child(1),:nth-child(2),:nth-child(3)){position:sticky;z-index:3;background:var(--panel)}
-table.grid.ev.r0:has(>thead>tr>th.rmg) thead tr:last-child>th:is(:nth-child(1),:nth-child(2),:nth-child(3)){position:sticky;top:var(--r0-gh,0px);z-index:5;background:var(--panel)}
-table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead tr:last-child>th):nth-child(1){left:0;width:var(--cp-g);min-width:var(--cp-g);max-width:var(--cp-g);padding:0 3px;text-align:right;white-space:nowrap}   /* × et annulation toujours au même endroit, la marque à leur gauche */
-table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead tr:last-child>th):nth-child(2){left:var(--cp-g);box-shadow:none}
-table.grid.ev.r0:has(>thead>tr>th.rmg) :is(tbody tr[data-row]>td,thead tr:last-child>th):nth-child(3){left:calc(var(--cp-g) + var(--r0-c1));box-shadow:inset -1px 0 0 var(--line-strong)}
+table.grid.ev.r0.rmg-on{--cp-g:36px}
+table.grid.ev.r0.rmg-on.copy-on{--cp-g:60px}
+table.grid.ev.r0.rmg-on tbody tr[data-row]>td:is(:nth-child(1),:nth-child(2),:nth-child(3)){position:sticky;z-index:3;background:var(--panel)}
+table.grid.ev.r0.rmg-on thead tr:last-child>th:is(:nth-child(1),:nth-child(2),:nth-child(3)){position:sticky;top:var(--r0-gh,0px);z-index:5;background:var(--panel)}
+table.grid.ev.r0.rmg-on :is(tbody tr[data-row]>td,thead tr:last-child>th):nth-child(1){left:0;width:var(--cp-g);min-width:var(--cp-g);max-width:var(--cp-g);padding:0 3px;text-align:right;white-space:nowrap}   /* × et annulation toujours au même endroit, la marque à leur gauche */
+table.grid.ev.r0.rmg-on :is(tbody tr[data-row]>td,thead tr:last-child>th):nth-child(2){left:var(--cp-g);box-shadow:none}
+table.grid.ev.r0.rmg-on :is(tbody tr[data-row]>td,thead tr:last-child>th):nth-child(3){left:calc(var(--cp-g) + var(--r0-c1));box-shadow:inset -1px 0 0 var(--line-strong)}
 /* la ligne qui a le focus (ou survolée) passe devant les colonnes collantes des lignes suivantes : sa bulle n'est plus recouverte (maquette 4i, B4) */
-table.grid.ev.r0:has(>thead>tr>th.rmg) tbody tr[data-row]:is(:focus-within,:hover)>td:is(:nth-child(1),:nth-child(2),:nth-child(3)){z-index:4}   /* même préfixe :has() que la règle z-index:3 ci-dessus, sinon elle l'emporte */
+table.grid.ev.r0.rmg-on tbody tr[data-row]:is(:focus-within,:hover)>td:is(:nth-child(1),:nth-child(2),:nth-child(3)){z-index:4}   /* même préfixe que la règle z-index:3 ci-dessus, sinon elle l'emporte */
 td.rmg>.cp-mark{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-right:2px;vertical-align:middle;color:var(--muted)}
 td.rmg>.cp-mark .ic{width:15px;height:15px}
 tr[data-copy="sent"]>td.rmg>.cp-mark{color:var(--ink1)}   /* envoyée : repère d'équipe ; en attente : neutre (la ligne garde son ×) */
@@ -1009,10 +1009,10 @@ table.cp-list :is(th,td).cp-c{width:36px;padding:0 4px 0 12px}
 table.cp-list td label{cursor:pointer}
 table.cp-list tr.grphead th{height:26px;padding:6px 12px 0;background:var(--panel);border-bottom:1px solid var(--line);font-size:var(--fs-1);font-weight:var(--w-bold);color:var(--fg)}
 /* ligne cochée : teinte neutre de l'encre d'équipe + filet au début (même repère que la ligne active de la grille) */
-table.cp-list tbody tr:has(>td.cp-c input:checked)>td{background:color-mix(in srgb,var(--ink1) 8%,var(--panel))}
-table.cp-list tbody tr:has(>td.cp-c input:checked)>td.cp-c{box-shadow:inset 3px 0 0 var(--ink1)}
+table.cp-list tbody tr.cp-on>td{background:color-mix(in srgb,var(--ink1) 8%,var(--panel))}
+table.cp-list tbody tr.cp-on>td.cp-c{box-shadow:inset 3px 0 0 var(--ink1)}
 table.cp-list tbody tr[data-pid]:not(.cp-dis):hover>td{background:color-mix(in srgb,var(--ink1) 5%,var(--panel))}
-table.cp-list tbody tr[data-pid]:has(>td.cp-c input:checked):hover>td{background:color-mix(in srgb,var(--ink1) 11%,var(--panel))}
+table.cp-list tbody tr[data-pid].cp-on:hover>td{background:color-mix(in srgb,var(--ink1) 11%,var(--panel))}
 /* homonyme : case désactivée sur hachures, texte secondaire, raison en mots + icône ; explication sur la sous-ligne */
 table.cp-list tr.cp-dis>td{color:var(--muted);border-bottom:0}
 table.cp-list tr.cp-dis>td.cp-c{background:repeating-linear-gradient(135deg,transparent 0 5px,var(--hatch) 5px 6px)}

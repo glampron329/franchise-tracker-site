@@ -2452,20 +2452,34 @@
       if (bar.parentNode !== main || main.lastElementChild !== bar) main.appendChild(bar);
     }
     // ---- en-têtes des colonnes de chiffres (th.num : à droite, comme leurs valeurs) et repère de lecture (th.gi-cur) ----
+    // true : colonne de chiffres ; false : non ; null : case texte dont seul le style calculé dit si elle est à droite (ex. taille)
     function numCell(c) {
       if (!c || !c.classList) return false;
       if (c.classList.contains('num') || c.classList.contains('calc')) return true;
       var el = c.querySelector && c.querySelector('input.cell'); if (!el || el.type === 'checkbox') return false;
       if (/(^|\s)(int|money|num|weight|dec\d*)(\s|$)/.test(el.className) || /^(decimal|numeric)$/.test(el.getAttribute('inputmode') || '')) return true;
-      return !!(doc.defaultView && doc.defaultView.getComputedStyle && doc.defaultView.getComputedStyle(el).textAlign === 'right');   // case texte affichée à droite (ex. taille) : l'en-tête suit
+      return doc.defaultView && doc.defaultView.getComputedStyle ? null : false;
     }
+    function rightAligned(c) { var el = c.querySelector('input.cell'); return !!el && doc.defaultView.getComputedStyle(el).textAlign === 'right'; }
     function headRow(tb) { var h = tb.tHead; return h && h.rows.length ? h.rows[h.rows.length - 1] : null; }
+    // Dette n° 30 (2026-12-08) : lire le style calculé juste après un dessin forçait un recalcul des styles de toute la page
+    // (Honneurs › Retraites : 13 s à la première ouverture). Les cas sûrs sont posés tout de suite ; les cases texte à vérifier
+    // le sont après l'affichage, quand les styles sont déjà calculés (lecture sans recalcul), écritures groupées après les lectures.
+    var lateQ = [], lateOn = false;
+    function lateTag() {
+      lateOn = false; var q = lateQ, put = []; lateQ = [];
+      q.forEach(function (x) { if (x[0].isConnected && x[1].isConnected && !x[0].classList.contains('num') && rightAligned(x[1])) put.push(x[0]); });
+      put.forEach(function (th) { th.classList.add('num'); });
+    }
     function tagNum() {
+      var put = [];
       [].forEach.call(rootEl.querySelectorAll('table.grid'), function (tb) {
         var hr = headRow(tb), body = tb.tBodies && tb.tBodies[0]; if (!hr || !body) return;
-        var row = [].filter.call(body.rows, function (r) { return r.cells.length === hr.cells.length && r.querySelector('.cell'); })[0]; if (!row) return;
-        [].forEach.call(hr.cells, function (th, i) { if (!th.classList.contains('num') && numCell(row.cells[i])) th.classList.add('num'); });
+        var row = [].find.call(body.rows, function (r) { return r.cells.length === hr.cells.length && r.querySelector('.cell'); }); if (!row) return;
+        [].forEach.call(hr.cells, function (th, i) { if (th.classList.contains('num')) return; var k = numCell(row.cells[i]); if (k) put.push(th); else if (k === null) lateQ.push([th, row.cells[i]]); });
       });
+      put.forEach(function (th) { th.classList.add('num'); });
+      if (lateQ.length && !lateOn) { lateOn = true; (win.requestAnimationFrame || setTimeout)(function () { setTimeout(lateTag, 0); }); }
     }
     function markCol(el) {
       [].forEach.call(rootEl.querySelectorAll('th.gi-cur'), function (x) { x.classList.remove('gi-cur'); });
@@ -2657,6 +2671,7 @@
   var GIC = root.FTGIC || (typeof require !== 'undefined' ? require('../connect/grid_input_core.js') : null);   // nombres selon la langue (num)
   var IMP = root.FTIMP || (typeof require !== 'undefined' ? require('./import_tools.js') : null);
   var TX = root.FTTEXT || (typeof require !== 'undefined' ? require('../connect/ft_text.js') : null);   // esc
+  var FE = root.FTERR || (typeof require !== 'undefined' ? require('../connect/ft_errors.js') : null);   // refus SQL par code FTnnn → libellé (dette n° 25)
   var FS = root.FTSEASON || (typeof require !== 'undefined' ? require('../connect/ft_season.js') : null);   // libellé de saison
   var SH = root.FTSHELL || (typeof require !== 'undefined' ? require('../connect/ft_shell.js') : null);   // icônes
   // logo d'équipe : connect/ft_logo.js (FTLOGO), seule définition (2026-12-02)
@@ -2910,7 +2925,10 @@
             '<td class="al" title="' + esc(alertsText(a)) + '">' + (a.length ? '<span class="badge' + (a.some(function (x) { return x.level === 'err'; }) ? ' bad' : '') + '">' + a.length + '</span>' : '') + '</td>' + (tb.rmFirst ? '' : '<td>' + rmB + '</td>') + '</tr>';
           if (after) body += after;
         });
-        return '<div class="scroll' + (idxs.length > 16 ? ' vs' : '') + '"><table class="grid ev ' + (tb.tableClass || '') + '" id="' + id + '">' + colg + '<thead>' + headHTML + '</thead><tbody>' + body + '</tbody></table></div>';
+        // hg-on, rmg-on, copy-on : posées ici plutôt que lues par :has() dans le CSS (dette n° 30, 2026-12-08 : ces :has() rendaient le calcul des styles
+        // de toute grande grille très lent, ex. Honneurs › Retraites 13 s à la première ouverture)
+        var onCls = (hgRow ? ' hg-on' : '') + (tb.rmFirst ? ' rmg-on' : '') + (/ data-copy="/.test(body) ? ' copy-on' : '');
+        return '<div class="scroll' + (idxs.length > 16 ? ' vs' : '') + '"><table class="grid ev ' + (tb.tableClass || '') + onCls + '" id="' + id + '">' + colg + '<thead>' + headHTML + '</thead><tbody>' + body + '</tbody></table></div>';
       }
       var all = []; for (var i = 0; i < n; i++) { total += (al[i] || []).length; if (!vis || vis.indexOf(i) >= 0) all.push(i); }
       if (!tb.panels || tb.mode === 'log') return { html: tableOf(all, 'grid'), alerts: total };
@@ -3110,7 +3128,7 @@
     // refus de la base (validation : SQLSTATE 22…, 23…, P0…, 55…, FT… ; code exposé par connect/sb.js dans e.code) : « Refusé : … Corrige la ligne »,
     // sans le conseil réseau de sb.failed ; le point final du détail est retiré (le libellé en ajoute un)
     function isRefusal(e) { return !!(e && e.code && /^(22|23|P0|55|FT)/i.test(String(e.code))); }
-    function sayFail(e) { var m = String(e && e.message || e || ''); if (isRefusal(e)) say('bad', 'sb.refused', [m.replace(/[\s.]+$/, '')]); else say('bad', 'sb.failed', [m]); }
+    function sayFail(e) { var fx = FE.text(e, t, { sl: sl }); if (fx) { sync.level = 'bad'; sync.msg = fx; return; } var m = String(e && e.message || e || ''); if (isRefusal(e)) say('bad', 'sb.refused', [m.replace(/[\s.]+$/, '')]); else say('bad', 'sb.failed', [m]); }
 
     // ---- exports : seules les lignes modifiées (ou toute la saison pour les tableaux « ensemble ») ----
     function exportRows(tb) {
@@ -5359,7 +5377,7 @@
       h += '<tr class="grphead"><th colspan="' + cols + '">' + esc(t('pre.grp_' + g)) + '</th></tr>';
       gl.forEach(function (x) {
         var nm = cpName(x), pos = x.grp === 'G' ? 'G' : x.pos, dis = !!x.twin;
-        h += '<tr data-pid="' + x.id + '"' + (dis ? ' class="cp-dis"' : '') + '><td class="cp-c"><input type="checkbox" data-vf="cp-' + x.id + '" aria-label="' + esc(cpFmt(t, 'start.copy_pick', [nm])) + '"' + (CP.pick[x.id] && !dis ? ' checked' : '') + (dis ? ' disabled aria-describedby="cp-why-' + x.id + '"' : '') + '></td>' +
+        h += '<tr data-pid="' + x.id + '"' + (dis ? ' class="cp-dis"' : CP.pick[x.id] ? ' class="cp-on"' : '') + '><td class="cp-c"><input type="checkbox" data-vf="cp-' + x.id + '" aria-label="' + esc(cpFmt(t, 'start.copy_pick', [nm])) + '"' + (CP.pick[x.id] && !dis ? ' checked' : '') + (dis ? ' disabled aria-describedby="cp-why-' + x.id + '"' : '') + '></td>' +
           '<td>' + esc(nm) + (dis ? ' <span class="cp-why">' + cpIcon('warn') + esc(t('start.copy_homonym')) + '</span>' : '') + '</td><td>' + (pos ? esc(t('pc.' + pos)) : '—') + '</td><td class="num">' + dash(x.age) + '</td><td class="num">' + dash(x.gp_rs) + '</td>' + (hasPO ? '<td class="num cp-po">' + (x.gp_po ? esc(x.gp_po) : '—') + '</td>' : '') + '</tr>';
         if (dis) h += '<tr class="cp-whyrow"><td></td><td colspan="' + (cols - 1) + '" id="cp-why-' + x.id + '"><span>' + esc(t('start.copy_homonym_hint')) + '</span></td></tr>';
       });
@@ -5427,7 +5445,7 @@
   }
   function cpUndoError(e, ds) {
     var p = +ds.pid, x = CP_SENT[p], code = e && (e.code || (e.details && e.details.code));
-    if (String(code) === '55000' || /undo_blocked/.test(String(e && e.message))) { CP.refused = p; return ['val.start_copy_undo_refused', [x ? x.full : '']]; }
+    if (String(code) === '55000' || String(code) === 'FT068' || /undo_blocked/.test(String(e && e.message))) { CP.refused = p; return ['val.start_copy_undo_refused', [x ? x.full : '']]; }
     return null;
   }
   // refus de l'envoi pour une ligne copiée (114) : message du joueur visé (details.player_id), sinon message générique
@@ -5437,7 +5455,9 @@
     if (d.reason === 'twin' || d.reason === 'same_birth' || code === 'FT002' || code === 'FT003') return ['val.start_copy_homonym', [nm]];
     if (d.reason === 'duplicate' || d.reason === 'stint_exists') return ['val.start_copy_dup', [nm]];
     if (code === '23502') return [r.pos ? 'val.start_copy_birth' : 'val.start_copy_pos', [nm]];
-    if (code === '22023' && r.pos && r.cgrp && POSGRP[r.pos] !== r.cgrp) return ['val.start_copy_group', [nm, r.pos, r.cgrp]];
+    if (code === 'FT041') return ['val.start_copy_birth', [nm]];   // codes de la migration 123 (avant : 23502, 22023)
+    if (code === 'FT038') return ['val.start_copy_pos', [nm]];
+    if ((code === '22023' || code === 'FT039') && r.pos && r.cgrp && POSGRP[r.pos] !== r.cgrp) return ['val.start_copy_group', [nm, r.pos, r.cgrp]];
     return null;
   }
   function teamCodeOf(DATA, name) { if (!name) return ''; var t = (DATA.teams || []).filter(function (x) { return x.code === name || x.en === name || x.fr === name; })[0]; return t ? t.code : ''; }
