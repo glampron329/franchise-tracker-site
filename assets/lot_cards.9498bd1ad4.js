@@ -970,7 +970,15 @@
       var lib = typeof root.echarts !== 'undefined', P = lib ? palette() : null;
       var tm = rootEl.querySelector('.fc-team'); if (tm && f && f.colors) { var ink = chartInks(f.colors); tm.style.setProperty('--k1', ink.k1); tm.style.setProperty('--k2', ink.k2); tm.style.setProperty('--ksel', ink.ksel); if (P) P.ksel = ink.ksel; }
       if (P && !P.ksel) P.ksel = P.ink2;
-      (app.charts() || []).forEach(function (s) { var el = rootEl.querySelector('#ch-' + s.id); if (!el) return; if (lib) { try { ecDraw(el, s, P); return; } catch (e) { if (root.console) console.error(e); } } svgDraw(el, s); });
+      (app.charts() || []).forEach(function (s) {
+        var el = rootEl.querySelector('#ch-' + s.id); if (!el) return;
+        if (lib) { try { ecDraw(el, s, P); return; } catch (e) { if (root.console) console.error(e); } }
+        try { svgDraw(el, s); } catch (e) {   // dessin impossible : message dans la zone du graphique, les autres graphiques sont dessinés (2026-12-08)
+          if (root.console) console.error(e);
+          el.removeAttribute('role'); el.removeAttribute('aria-label');   // la zone n'est plus une image : le message est lu
+          el.innerHTML = '<p class="ft-msg" data-kind="err" role="status">' + IC.err + '<span>' + esc(app.t('card.chart_failed')) + '</span></p>';
+        }
+      });
       var b = rootEl.querySelector('.fc-tools'); if (b) doc.documentElement.style.setProperty('--fc-tools-h', (b.getBoundingClientRect().height + 12) + 'px');
       spy(rootEl);
     }

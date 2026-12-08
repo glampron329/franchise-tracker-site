@@ -1697,14 +1697,15 @@
     }
 
     // ---- export ----
-    function csvRows() {
+    function csvRows(fid) {   // fid : franchise active (franchise_id des lignes) ; inconnue : vide, jamais 1 en dur (2026-12-08)
+      if (fid == null) fid = '';
       var tab = state.tab, k = key(), out = [], list = tab === 'sk' ? E.SK : E.GK;
       var dbc = tab === 'sk' ? SK_DB : GK_DB;
       var head = ['franchise_id', 'player_id', 'season', 'game_type', 'origin'].concat(dbc);
       out.push(head.join(','));
       Object.keys(entries[tab][k] || {}).forEach(function (p) {
         var vals = list.map(function (c) { var v = value(tab, +p, c); return v == null ? '' : v; });
-        out.push([1, p, state.season, state.mode ? 'PO' : 'RS', 'franchise'].concat(vals).join(','));
+        out.push([fid, p, state.season, state.mode ? 'PO' : 'RS', 'franchise'].concat(vals).join(','));
       });
       return out.join('\r\n') + '\r\n';
     }
@@ -1722,6 +1723,7 @@
     var ls = { get: function (k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { window.localStorage.setItem(k, v); }, remove: function (k) { try { window.localStorage.removeItem(k); } catch (e) { /* ignore */ } } };
     var rootEl = document.getElementById('app'), CFG0 = JSON.parse(document.getElementById('cfg').textContent);
     var host = FTLM.run({ DATA0: DATA, store: ls, cfg: CFG0, rootEl: rootEl, makeApp: function (d, st) { return makeEntryApp(d, st || ls); }, assemble: FTLIVE.assembleEntry });
+    function activeFid() { var c = host && host.client; return c && c.franchiseId ? c.franchiseId() : null; }
     var app = new Proxy({}, { get: function (_, k) { var a = host.app(); return a ? a[k] : undefined; } });
     FH.bind(rootEl);   // aide en contexte : ouvrir/fermer sans redessiner la page
     // sélecteur de l'élément qui a le focus (case, bouton d'action, champ à identifiant), pour le retrouver après un dessin
@@ -1796,7 +1798,7 @@
       else if (b.dataset.act === 'restore') { gi.edit(function () { app.restoreRemoved(); }); }
       else if (b.dataset.act === 'order-reset') { gi.edit(function () { app.resetOrder(); }); }
       else if (b.dataset.lang) app.state.lang = b.dataset.lang; else if (b.dataset.mode) app.state.mode = +b.dataset.mode; else if (b.dataset.tab) app.state.tab = b.dataset.tab;
-      else if (b.dataset.act === 'csv') { FTP.download(TX.fill(app.t('entry.file_csv'), [app.state.tab, app.state.season, app.state.mode ? 'PO' : 'RS']), app.csvRows(), 'text/csv'); return; }
+      else if (b.dataset.act === 'csv') { FTP.download(TX.fill(app.t('entry.file_csv'), [app.state.tab, app.state.season, app.state.mode ? 'PO' : 'RS']), app.csvRows(activeFid()), 'text/csv'); return; }
       else if (b.dataset.act === 'json') { FTP.download(app.t('entry.file_json'), app.jsonExport(), 'application/json'); return; }
       else if (b.dataset.act === 'reset') { if (window.confirm(app.t('entry.confirm_reset'))) app.reset(); else return; }
       else return;
