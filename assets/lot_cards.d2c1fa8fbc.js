@@ -62,8 +62,8 @@
   var HON_ORDER = ['stanley_cup', 'art_ross', 'hart', 'norris', 'lady_byng', 'calder', 'conn_smythe', 'vezina', 'jennings', 'masterton', 'selke', 'ted_lindsay', 'rocket_richard', 'all_star_1', 'all_star_2', 'hall_of_fame'];
 
   function index(DATA) {
-    var V = (DATA && DATA.v) || {}, M = { franchise: (DATA && DATA.franchise) || {}, teams: (DATA && DATA.teams) || [], byId: {}, P: {}, views: V };
-    ((DATA && DATA.players) || []).forEach(function (p) { M.byId[p.id] = p; });
+    var V = DATA.v || {}, M = { franchise: DATA.franchise || {}, teams: DATA.teams || [], byId: {}, P: {}, views: V };
+    (DATA.players || []).forEach(function (p) { M.byId[p.id] = p; });
     PLAYER_VIEWS.forEach(function (n) { M.P[n] = by(table(V[n]).filter(function (r) { return M.byId[r.player_id]; }), function (r) { return r.player_id; }); });
     M.thrSk = table(V.v_radar_thresholds_skater); M.thrG = table(V.v_radar_thresholds_goalie);
     M.teamSeason = by(table(V.v_team_season), function (r) { return r.game_type; });
@@ -80,13 +80,13 @@
     M.skaters = Object.keys(M.P.v_skater_season).map(function (id) { return M.byId[id]; }).sort(name);
     M.goalies = Object.keys(M.P.v_goalie_season).map(function (id) { return M.byId[id]; }).sort(name);
     // erreur de lecture : des joueurs, mais aucune ligne de v_player_draft_result (une ligne par joueur) → vues des fiches absentes (migration 85)
-    M.missing = !!(DATA && (!DATA.v || (((DATA.players || []).length) && !(V.v_player_draft_result && V.v_player_draft_result.r.length))));
+    M.missing = !!(!DATA.v || ((DATA.players || []).length && !(V.v_player_draft_result && V.v_player_draft_result.r.length)));
     return M;
   }
   function rows(M, view, pid) { return (M.P[view] && M.P[view][pid]) || []; }
   function one(M, view, pid, f) { var r = rows(M, view, pid); for (var i = 0; i < r.length; i++) if (!f || f(r[i])) return r[i]; return null; }
   function inScope(scope) { return function (r) { return scope !== 'franchise' || r.origin === 'franchise'; }; }
-  // joueur affiché au départ : le plus de matchs de saison régulière (même règle que l'ancienne fiche, prototype/ui.js, retirée le 2026-11-30)
+  // joueur affiché au départ : le plus de matchs de saison régulière
   function defaultPlayer(M, kind) {
     var view = kind === 'G' ? 'v_goalie_career' : 'v_skater_career', list = kind === 'G' ? M.goalies : M.skaters, best = null, bgp = -1;
     list.forEach(function (p) { var c = one(M, view, p.id, function (r) { return r.game_type === 'RS' && r.scope === 'all' && (kind === 'G' || r.position_group === 'all'); }); var gp = c ? c.gp : 0; if (gp > bgp) { bgp = gp; best = p; } });
@@ -163,19 +163,10 @@
     for (var i = 0; i < ids.length; i++) { var r = P[ids[i]].filter(function (x) { return x.kind === kind && x.game_type === gt && x.stat === stat && x.min_value != null; })[0]; if (r) return r.min_value; }
     return null;
   }
-  // minimum de matchs à un poste sous lequel le profil est un « petit échantillon » : aucune vue ne le donne encore (question posée au coordinateur) ;
-  // tant qu'il manque, la mention n'est pas affichée (aucun nombre écrit en dur). Lu ici dès qu'une vue le fournit (record_threshold, code 'profile_gp').
-  // seuil du « petit échantillon » du profil par poste : v_skater_career.profile_min_gp (record_threshold 'profile_gp'), le même sur toutes les lignes d'un type de match
-  function smallSampleMin(M, gt) {
-    var P = M.P.v_skater_career || {}, ids = Object.keys(P);
-    for (var i = 0; i < ids.length; i++) { var r = P[ids[i]].filter(function (x) { return x.game_type === gt && x.profile_min_gp != null; })[0]; if (r) return r.profile_min_gp; }
-    return null;
-  }
   function radarMinGp(M, gt) { var r = M.thrG.filter(function (x) { return x.game_type === gt; })[0]; return r ? r.min_gp : null; }
-  function best(list, f) { var b = null; list.forEach(function (r) { var v = f(r); if (v != null && (b == null || v > f(b))) b = r; }); return b; }
 
   var api = { table: table, index: index, rows: rows, one: one, defaultPlayer: defaultPlayer, skaterSeasons: skaterSeasons, goalieSeasons: goalieSeasons, skaterCareer: skaterCareer, goalieCareer: goalieCareer,
-    record: record, peaks: peaks, peakMin: peakMin, radarMinGp: radarMinGp, smallSampleMin: smallSampleMin, skaterRadars: skaterRadars, goalieRadar: goalieRadar, showcase: showcase, team: team, teamPeak: teamPeak, histOf: histOf, histSeries: histSeries, best: best, HON_ORDER: HON_ORDER, PLAYER_VIEWS: PLAYER_VIEWS };
+    record: record, peaks: peaks, peakMin: peakMin, radarMinGp: radarMinGp, skaterRadars: skaterRadars, goalieRadar: goalieRadar, showcase: showcase, team: team, teamPeak: teamPeak, histOf: histOf, histSeries: histSeries };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTCC = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -184,7 +175,7 @@
    svg(t, year, level) : t(clé) = libellé (card.as_1 / card.as_2 dans le logo, card.as_league, card.as_awards ; texte alternatif card.hon_as1 / card.hon_as2 + année) ;
    year = année de fin de saison (2049 pour 2048-49), facultative ; level = 1 ou 2. Mêmes couleurs pour toutes les équipes : aucune couleur d'équipe. */
 (function (root) {
-  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  var esc = (root.FTTEXT || (typeof require !== 'undefined' ? require('./ft_text.js') : null)).esc;
   function svg(t, year, level) {
     var full = t(level === 2 ? 'card.as_2' : 'card.as_1'), lines = full.split(' '), alt = t(level === 2 ? 'card.hon_as2' : 'card.hon_as1') + (year ? ' ' + year : '');
     if (lines.length > 3) lines = [lines.slice(0, 2).join(' '), lines.slice(2).join(' ')];
@@ -216,12 +207,10 @@
   var FTP = root.FTP || (typeof require !== 'undefined' ? require('../connect/sync_panel.js') : null);
   var FU = root.FTUNITS || (typeof require !== 'undefined' ? require('../connect/ft_units.js') : null);   // taille et poids (seule définition, 2026-12-02)
   var FTLOGO = root.FTLOGO || (typeof require !== 'undefined' ? require('../connect/ft_logo.js') : null);   // logo d'équipe avec repli (seule définition, 2026-12-02)
+  var TX = root.FTTEXT || (typeof require !== 'undefined' ? require('../connect/ft_text.js') : null);
+  var FS = root.FTSEASON || (typeof require !== 'undefined' ? require('../connect/ft_season.js') : null);
   var FTC = root.FTC || null;   // season/countries.js : nom français et drapeau (facultatif)
-  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
-  var HEX = /^#[0-9A-Fa-f]{6}$/;
-  function lum(hex) { var n = parseInt(hex.slice(1), 16), k = [0.2126, 0.7152, 0.0722]; return [n >> 16 & 255, n >> 8 & 255, n & 255].reduce(function (s, v, i) { v /= 255; return s + k[i] * (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)); }, 0); }
-  function contrast(a, b) { var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
-  function mixHex(a, b, p) { var x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16); return '#' + [16, 8, 0].map(function (s) { var v = Math.round(p * (x >> s & 255) + (1 - p) * (y >> s & 255)); return (v < 16 ? '0' : '') + v.toString(16); }).join('').toUpperCase(); }
+  var esc = TX.esc;
   var IC = {
     help: '<svg class="help-ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M7.6 7.7a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.5v.6"/><circle cx="10" cy="14.4" r="1.1" fill="currentColor"/></svg>',
     chev: '<svg class="help-chev" viewBox="0 0 10 10" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M1.5 3.5 5 7l3.5-3.5"/></svg>',
@@ -242,13 +231,13 @@
   function makeApp(DATA, store) {
     var M = CC.index(DATA);
     var sync = { user: null, busy: false, msg: '', level: '' };
-    var detailsSaved = null; try { detailsSaved = store && store.get ? store.get(DET_KEY) : null; } catch (e) { detailsSaved = null; }
+    var detailsSaved = store && store.get ? store.get(DET_KEY) : null;
     var state = { lang: 'fr', view: 'player', gt: 'RS', scope: 'all', pid: CC.defaultPlayer(M, 'S'), cmp: null, gid: CC.defaultPlayer(M, 'G'), gcmp: null, mode: 'abs', season: null, details: detailsSaved !== '0' };
     var CH = [];
     // choix des fiches gardés d'une visite à l'autre (décision du 2026-11-27) : type de match, portée de la fiche Équipe, mode du tableau,
     // patineur, gardien et comparaisons ; jamais la saison affichée (une nouvelle saison saisie s'affiche sans action). Une clé par franchise
     // (identifiants de joueurs propres à la franchise) ; une valeur inconnue ou un joueur absent est ignoré.
-    var CHO_KEY = 'ft_cards_v1_f' + ((store && store.franchiseId) || (DATA.franchise || {}).id || 0),   // franchiseId : magasin de live_mount.js (assembleCards ne donne pas d'id ; corrigé le 2026-11-29)
+    var CHO_KEY = 'ft_cards_v1_f' + ((store && store.franchiseId) || (DATA.franchise || {}).id || 0),   // franchiseId : magasin de live_mount.js (assembleCards ne donne pas d'id)
       CHO = ['gt', 'scope', 'mode', 'pid', 'cmp', 'gid', 'gcmp'];
     // portées de la fiche Équipe (migration 87, v_season_scope ; décision du 2026-11-27) : [valeur, libellé] dans l'ordre du menu
     var TEAM_SCOPES = [['all', 'rec.scope_all'], ['founding', 'card.era.founding'], ['original6', 'card.era.original6'], ['expansion', 'card.era.expansion'], ['deadpuck', 'card.era.deadpuck'], ['modern', 'card.era.modern'], ['franchise', 'rec.scope_franchise']];
@@ -265,7 +254,7 @@
     // lien d'une autre page (Records de l'équipe, 2026-11-28) : cards.html?pid=<joueur>#player|goalie ; cards.html?season=<année>&gt=RS|PO#team
     // (la saison demandée s'affiche dans la portée « Toute l'histoire », qui contient toutes les saisons)
     (function () {
-      var q = ''; try { q = root.location && root.location.search || ''; } catch (e) { q = ''; } if (!q) return;
+      var q = root.location && root.location.search || ''; if (!q) return;
       var m = /[?&]pid=(\d+)(&|$)/.exec(q), id = m ? +m[1] : null;
       if (id != null && M.byId[id]) { if (M.P.v_goalie_season && M.P.v_goalie_season[id]) state.gid = id; else state.pid = id; }
       var s = /[?&]season=(\d{4})(&|$)/.exec(q), g = /[?&]gt=(RS|PO)(&|$)/.exec(q);
@@ -276,19 +265,20 @@
 
     // ---------- libellés et mise en forme (aucun calcul de statistique) ----------
     function raw(k) { var e = (DATA.labels || {})[k]; if (!e) return null; return e[state.lang] || e.fr || e.en || null; }
-    function fill(s, a) { (a || []).forEach(function (x, i) { s = String(s).split('{' + i + '}').join(x); }); return s; }
-    function t(k, a) { var v = raw(k), s = v ? (a === true && v[1] ? v[1] : v[0]) : k; return Array.isArray(a) ? fill(s, a) : s; }
+    var fill = TX.fill;
+    // t(clé) ; t(clé, true) : abrégé ; t(clé, [valeurs]) : {0}, {1}… remplacés
+    function t(k, a) { var s = TX.label(DATA.labels, k, state.lang, a === true); return Array.isArray(a) ? fill(s, a) : s; }
     function plain(k) { return t(k).replace(/\s*\([^)]*\)\s*$/, ''); }   // parenthèse d'un libellé : seulement au survol (décision du 2026-11-26)
     function ab(k) { var x = raw('card.sd.' + k); return '<abbr title="' + esc(t(k) + (x ? ' : ' + x[0] : '')) + '">' + esc(t(k, true)) + '</abbr>'; }
     function loc() { return state.lang === 'en' ? 'en-CA' : 'fr-CA'; }
-    function nf(x, d) { if (x == null || isNaN(x)) return '—'; d = d || 0; return new Intl.NumberFormat(loc(), { minimumFractionDigits: d, maximumFractionDigits: d }).format(x); }
+    function nf(x, d) { return FU.nf(x, d, state.lang); }
     function pf(x, d) { return x == null || isNaN(x) ? '—' : new Intl.NumberFormat(loc(), { style: 'percent', minimumFractionDigits: d == null ? 1 : d, maximumFractionDigits: d == null ? 1 : d }).format(x); }
     // montants : connect/ft_units.js (seule définition, 2026-12-06) ; abrégé des titres et des graphiques : « 14,3 M $ » / « $14.3M »
     function money(x) { return FU.money(x, state.lang); }
     function moneyM(x) { return FU.money(x, state.lang, { abbr: true }); }
     function sg(x, d) { return x == null ? '—' : (x > 0 ? '+' : x < 0 ? '−' : '') + nf(Math.abs(x), d); }
     function mmss(x) { if (x == null) return '—'; var m = Math.floor(x), s = Math.round((x - m) * 60); if (s === 60) { m++; s = 0; } return m + ':' + (s < 10 ? '0' : '') + s; }
-    function sl(y) { return y == null ? '—' : y + '-' + String((y + 1) % 100).padStart(2, '0'); }
+    function sl(y) { return FS.label(y); }
     function sls(y) { return '’' + String(y).slice(2); }
     function ord(n) { var k = state.lang === 'en' ? (n % 100 >= 11 && n % 100 <= 13 ? 'n' : n % 10 === 1 ? 1 : n % 10 === 2 ? 2 : n % 10 === 3 ? 3 : 'n') : (n === 1 ? 1 : 'n'); return t('ui.ord_' + k, [n]); }
     function ordF(n) { return n === 1 ? t('ui.ord_1f', [n]) : ord(n); }
@@ -301,8 +291,7 @@
     var TEAMS = {}, TEAM_EN = {}; (DATA.teams || []).forEach(function (x) { TEAMS[x.code] = x; TEAM_EN[x.en] = x; });
     function tname(en) { var x = TEAM_EN[en]; return x ? (state.lang === 'en' ? x.en : x.fr || x.en) : en; }
     function nm(id) { var p = M.byId[id]; return p ? (p.first ? p.first.charAt(0) + '. ' + p.last : p.name) : ''; }
-    function key() { return state.gt + '_' + state.scope; }
-    function npHist() { return raw('card.h_np_hist') ? t('card.h_np_hist') : t('card.col_np', true); }   // « Non joué » (saison historique) : clé proposée card.h_np_hist, repli sur le court de card.col_np
+    function npHist() { return t('card.h_np_hist'); }   // « Non joué » d'une saison historique
     function check(v) { return v == null ? '—' : v >= 1 ? '<span class="fc-check">' + IC.ok + esc(t('card.yes')) + '</span>' : '<span class="fc-check no">' + IC.no + esc(t('card.no')) + '</span>'; }
 
     // ---------- graphiques : spécifications communes (dessinées après le rendu par after()) ----------
@@ -469,10 +458,9 @@
 
     // ---------- vitrine des trophées ----------
     function allStarSVG(year, level) { return (root.FTALLSTAR || require('../connect/ft_allstar.js')).svg(t, year, level); }   // logo noir et or : module commun avec Honneurs › Étoiles (connect/ft_allstar.js)
-    // année inconnue : la phrase sur les Coupes ne vaut que pour la Coupe Stanley (clé proposée card.hon_year_unknown_cup ; card.hon_year_unknown à réduire à la 1re phrase)
-    function yearUnknown(code) { return code === 'stanley_cup' && raw('card.hon_year_unknown_cup') ? t('card.hon_year_unknown_cup') : t('card.hon_year_unknown'); }
+    // année inconnue : la phrase sur les Coupes ne vaut que pour la Coupe Stanley
+    function yearUnknown(code) { return t(code === 'stanley_cup' ? 'card.hon_year_unknown_cup' : 'card.hon_year_unknown'); }
     function trophyName(c) { return c === 'stanley_cup' ? t('card.hon_cup') : c === 'all_star_1' ? t('card.hon_as1') : c === 'all_star_2' ? t('card.hon_as2') : c === 'hall_of_fame' ? t('card.hon_hof') : t('award.' + c); }
-    function trophyImg(c) { return (root.FT_TROPHY_BASE || '') + c + '.png'; }
     function honors(list) {
       return '<section class="card" data-card="honors"><ul class="fc-case" aria-label="' + esc(t('card.hon_show')) + '">' + list.map(function (x) {
         var img = x.code === 'all_star_1' || x.code === 'all_star_2' ? allStarSVG(x.lastEnd, x.code === 'all_star_2' ? 2 : 1) : (TROPHY[x.code] ? '<img src="' + TROPHY[x.code] + '" alt="">' : '');
@@ -480,7 +468,7 @@
         return '<li class="fc-troph"><div class="im">' + img + '</div><p class="nm">' + esc(trophyName(x.code)) + '</p>' + (x.code === 'hall_of_fame' ? '' : '<p class="n">' + esc(t(x.n === 1 ? 'card.hon_n_one' : 'card.hon_n_other', [nf(x.n)])) + '</p>') + (x.lastEnd == null ? (function (u) { return '<p class="ly" title="' + esc(u) + '"><span aria-hidden="true">—</span><span class="vh">' + esc(u) + '</span></p>'; })(yearUnknown(x.code)) : '<p class="ly">' + esc(last) + '</p>') + '</li>';
       }).join('') + '</ul></section>';
     }
-    var TROPHY = (function () { var T = root.FT_TROPHY_IMG || {}; return T; })();   // images transparentes des trophées (cards/trophies.js, base 64) ; absentes : nom seulement
+    var TROPHY = root.FT_TROPHY_IMG || {};   // images transparentes des trophées (cards/trophies.js, base 64) ; absentes : nom seulement
 
     // ---------- tableau détaillé ----------
     // sommet personnel : une ligne de v_player_season_peak existe pour (saison, statistique, mode) ; aucun calcul ici
@@ -528,7 +516,7 @@
         { k: 'oa', l: 'col.rating', gs: 1, pk: 'rating', pm: 'abs', v: function (r) { return r.oa; }, f: I }, { k: 'role', l: 'card.col_role', tl: 1, v: function (r) { return r.role; }, f: roleTxt }, { k: 'capt', l: 'card.col_capt', tl: 1, v: function (r) { return r.capt; }, f: captTxt }];
     }
     function detKey(extra, bestKey) { return '<p class="fc-key"><span><span class="best">123</span> ' + esc(t(bestKey || 'card.det_key_best')) + '</span><span><span class="ro">' + esc(t('card.det_key_ro')) + '</span></span><span>' + esc(t('ui.dash_hint')) + '</span>' + (extra ? '<span>' + esc(extra) + '</span>' : '') + '</p>'; }
-    function sections(pid, kind, hasRows, overview) {
+    function sections(pid, kind, hasRows) {
       var list = CC.showcase(M, pid, PS), h = '';
       h += '<h2 class="fc-h" id="sec-contract" tabindex="-1">' + esc(t('card.sec.contract')) + (state.gt === 'PO' ? ' <small>' + esc(t('card.rs_only')) + '</small>' : '') + '</h2><div class="fc-grid">' + contractBlock(pid, kind) + '</div>';
       var dft = hasDraft(pid); if (dft) h += '<h2 class="fc-h" id="sec-draft" tabindex="-1">' + esc(t('card.sec.draft')) + '</h2><div class="fc-grid">' + draftBlock(pid) + '</div>';
@@ -541,7 +529,7 @@
     // et position_group : hauteur = MJ de la saison, en couleur les saisons à ce poste), mention « petit échantillon » si un minimum est donné
     function groupPanel(p, g) {
       var c = CC.one(M, 'v_skater_career', p.id, function (r) { return r.game_type === state.gt && r.scope === PS && r.position_group === g; });
-      var all = CC.rows(M, 'v_skater_season', p.id).filter(function (r) { return r.game_type === state.gt && (PS === 'all' || r.origin === 'franchise'); });
+      var all = CC.rows(M, 'v_skater_season', p.id).filter(function (r) { return r.game_type === state.gt; });
       var mx = Math.max.apply(null, all.map(function (r) { return r.gp || 0; }).concat([1])), min = c ? c.profile_min_gp : null, small = !!(c && c.small_sample === 1);   // seuil et verdict lus dans v_skater_career (record_threshold profile_gp)
       var name = t('pos.' + g), meta = c ? t('ui.season_range', [sl(c.first_season), sl(c.last_season)]) + ', ' + t(c.seasons_played === 1 ? 'ui.n_season_one' : 'ui.n_seasons', [c.seasons_played]) : '';
       var strip = '<div class="gstrip" role="img" aria-label="' + esc(t('ui.seasons') + ' (' + name + ') : ' + all.filter(function (r) { return r.position_group === g; }).map(function (r) { return sl(r.season); }).join(', ')) + '">' +
@@ -577,7 +565,7 @@
             .concat(n100 ? [{ name: t('card.lg_threshold', [nf(THR)]), type: 'line', key: 'ref', noTip: 1, data: rows.map(function () { return THR; }) }] : [])
             .concat(c ? [{ name: t('card.cmp_pts', [c.name]), type: 'line', key: 'ink2', data: rows.map(function (r) { return cmpBy[r.season] == null ? null : cmpBy[r.season]; }) }] : []) };
         var lg1 = [['soft', t('stat.g')], ['soft2', t('stat.a')]].concat(hlI ? [['hl', t('card.lg_peak', [nf(pk.peak_value), sl(pk.season)])]] : []).concat(n100 ? [['ref', t('card.lg_threshold', [nf(THR)])]] : []).concat(c ? [['line2', t('card.cmp_pts', [c.name])]] : []);
-        var cum = function (k) { return rows.map(function (r) { return r.rates ? r.rates[PS === 'all' ? k + '_cumul' : k + '_cumul_franchise'] : null; }); };
+        var cum = function (k) { return rows.map(function (r) { return r.rates ? r.rates[k + '_cumul'] : null; }); };
         var cumT = cr ? t('card.cum_title', [nf(cr.pts), nf(cr.g), nf(cr.a)]) : t('card.axis_cumul');
         // cumul : points en trait plein --ink1 sur une aire légère ; buts et passes (composantes) en référence grise ; total au bout de chaque courbe
         var spec2 = { id: 'cum', kind: 'xy', title: cumT, cats: spec1.cats, tip: spec1.tip, y: [{ name: t('card.axis_cumul'), fmt: I }], endLab: 1,
@@ -603,7 +591,7 @@
           var axR = [['ev_ppg', 'card.ax.ev_ppg'], ['pp_share', 'card.ax.pp_share'], ['shp_per_gp', 'card.ax.shp'], ['vor', 'card.ax.vor'], ['xg', 'card.ax.xg'], ['a_per_60', 'card.ax.a60']];
           var mk = function (ax) { return ax.map(function (a) { var th = rd.thr[a[0]] || {}; return { short: t(a[1], true), long: plain(a[1]), tip: axTip(a[0], vf(a[0], rd.row[a[0]]), rd.row[a[0] + '_score'], th.n, t('card.grp_' + rd.grp)), vals: [vf(a[0], rd.row[a[0]])].concat(rc ? [vf(a[0], rc.row[a[0]])] : []) }; }); };
           var ser = function (ax, r, k, nmx) { return { name: nmx, key: k, data: ax.map(function (a) { return r.row[a[0] + '_score']; }) }; };
-          var sub = t('card.radar_sub', [t('card.grp_' + rd.grp), t(PS === 'all' ? 'rec.scope_all' : 'rec.scope_franchise')]);
+          var sub = t('card.radar_sub', [t('card.grp_' + rd.grp), t('rec.scope_all')]);
           var lg = [['c1', p.name]].concat(rc ? [['line2', c.name]] : []).concat([['ref', t('card.ring_p50')], ['ref2', t('card.ring_p90')]]);
           h += '<div class="s6">' + radarCard('rp' + sfx, radarTitle(t('card.radar_profile'), axP.map(function (a) { return rd.row[a[0] + '_score']; })), sub, mk(axP), ser(axP, rd, 'p1', p.name), rc ? ser(axP, rc, 'p2', c.name) : null, lg) + '</div>' +
             '<div class="s6">' + radarCard('rr' + sfx, radarTitle(t('card.radar_role'), axR.map(function (a) { return rd.row[a[0] + '_score']; })), sub, mk(axR), ser(axR, rd, 'p1', p.name), rc ? ser(axR, rc, 'p2', c.name) : null, lg) + '</div>' +
@@ -618,7 +606,7 @@
         seg('mode', t('card.mode'), [['abs', t('card.mode_abs')], ['gp', t('card.mode_gp')], ['60', t('card.mode_60')]], state.mode) + '</div>' + detKey(state.mode !== 'abs' ? t('card.det_rate_note') : null) +
         detTable(rows, skCols(), state.mode === 'abs' ? cr : CC.one(M, 'v_skater_career_rates', p.id, function (r) { return r.game_type === state.gt && r.scope === PS && r.position_group === 'all'; }), CC.peaks(M, p.id, 'S', state.gt, PS)) + '</section>';
       var tools = '<div class="fc-tools"><div class="fc-row">' + sel('pid', t('nav.t.cards.player'), pickOpts(M.skaters), p.id) + sel('cmp', t('ui.compare_with'), [['', t('card.compare_none')]].concat(pickOpts(M.skaters.filter(function (x) { return x.id !== p.id; }))), c ? c.id : '') +
-        commonSegs() + secNav(['overview'].concat(sx.nav.slice(1))) + '</div></div>';   // index des sections sur la même rangée (revue de design du 2026-12-05)
+        commonSegs() + secNav(sx.nav) + '</div></div>';   // index des sections sur la même rangée (revue de design du 2026-12-05)
       return tools + h;
     }
 
@@ -648,7 +636,7 @@
             '<p class="fc-note">' + esc(t('card.rec_g_min', [nf(CC.radarMinGp(M, 'RS')), nf(CC.peakMin(M, 'G', 'RS', 'sv_pct')), nf(CC.radarMinGp(M, 'PO')), nf(CC.peakMin(M, 'G', 'PO', 'sv_pct'))])) + '</p></section>';
         }
         var g = CC.goalieRadar(M, p.id, state.gt, PS), gc = c ? CC.goalieRadar(M, c.id, state.gt, PS) : null;
-        var sub = t('card.radar_g_sub', [t(PS === 'all' ? 'rec.scope_all' : 'rec.scope_franchise')]);
+        var sub = t('card.radar_g_sub', [t('rec.scope_all')]);
         if (!g.val || !g.score) {
           var below = '<div class="fc-below">' + IC.radar + '<p style="margin:0"><b>' + esc(t('card.radar_below', [g.minGp, t(state.gt === 'PO' ? 'ui.playoffs' : 'ui.regular_season').toLowerCase(), p.name, nf(cr.gp)])) + '</b></p><p class="muted" style="margin:0">' + esc(t('card.radar_below_hint')) + '</p></div>';
           h += '<section class="card s6" data-card="radar-below">' + cardHead(t('card.radar_perf'), sub) + below + '</section><section class="card s6">' + cardHead(t('card.radar_role'), sub) + below + '</section>';
@@ -679,15 +667,13 @@
       if (d == null) return '—'; var good = lowerBetter ? d < 0 : d > 0;
       return '<span class="d">' + (d === 0 ? '' : good ? IC.up : IC.down) + esc(fmt(d)) + '<span class="vh"> (' + esc(t(good ? 'card.d_better' : 'card.d_worse')) + ')</span></span>';
     }
-    // mesures de v_team_season_hist : libellé et infobulle ; format ; masquée en séries
-    // clé proposée (ux-writer), repli sur l'ancienne tant qu'elle n'est pas dans la table label ; tip : clé sans le préfixe card.tip.
-    function lk(k, fb, tip) { var x = raw(k) ? k : fb; return tip ? x.replace('card.tip.', '') : x; }
+    // mesures de v_team_season_hist : [libellé, format, infobulle (clé card.tip.* sans le préfixe), 1 = masquée en séries]
     var D2b = function (v) { return nf(v, 2); }, P1b = function (v) { return pf(v, 1); }, Ib = function (v) { return nf(v); }, D1b = function (v) { return nf(v, 1); };
-    var MEAS = { gf_per_gp: ['stat.gf_pg', D2b, 'gf_per_gp'], ga_per_gp: ['stat.ga_pg', D2b, 'ga_per_gp'], pp_pct: ['stat.pp_pct', P1b, 'pp_pct'], pk_pct: ['stat.pk_pct', P1b, 'pk_pct'], gf_5v5_per_gp: [lk('card.m.gf_5v5_pg', 'card.m.gf_5v5'), D2b, lk('card.tip.gf_5v5_pg', 'card.tip.gf_5v5', 1)], ga_5v5_per_gp: [lk('card.m.ga_5v5_pg', 'card.m.ga_5v5'), D2b, lk('card.tip.ga_5v5_pg', 'card.tip.ga_5v5', 1)],   // par match (décision du 2026-11-27)
-      fo_pct: ['stat.fo_pct', P1b, 'fo_pct'], shot_pct: ['stat.shot_pct', P1b, 'shot_pct'], avg_rating: ['card.m.rating', D1b, 'rating'], rw: ['stat.rw', Ib, 'rw', 1], ot_games: ['card.m.mjpr', Ib, 'mjpr', 1], ot_win_pct: ['card.m.ot_w_pct', P1b, 'ot_w_pct', 1],
+    var MEAS = { gf_per_gp: ['stat.gf_pg', D2b, 'gf_per_gp'], ga_per_gp: ['stat.ga_pg', D2b, 'ga_per_gp'], pp_pct: ['stat.pp_pct', P1b, 'pp_pct'], pk_pct: ['stat.pk_pct', P1b, 'pk_pct'], gf_5v5_per_gp: ['card.m.gf_5v5_pg', D2b, 'gf_5v5_pg'], ga_5v5_per_gp: ['card.m.ga_5v5_pg', D2b, 'ga_5v5_pg'],   // par match (décision du 2026-11-27)
+      fo_pct: ['stat.fo_pct', P1b, 'fo_pct'], shot_pct: ['stat.shot_pct', P1b, 'shot_pct'], ot_win_pct: ['card.m.ot_w_pct', P1b, 'ot_w_pct', 1],
       special_teams_pct: ['card.m.st_pct', P1b, 'st_pct'], pp_net_pct: ['card.m.pp_net', P1b, 'pp_net'], pk_net_pct: ['card.m.pk_net', P1b, 'pk_net'], special_teams_net: ['card.m.st_net', P1b, 'st_net'], shots_against_per_gp: ['card.m.sa_pg', D1b, 'sa_pg'],
       team_sv_pct: ['stat.sv_pct', P1b, 'sv_pct'], hits_per_gp: ['card.m.hits_pg', D1b, 'hits_pg'], blocks_per_gp: ['card.m.blocks_pg', D1b, 'blocks_pg'], giveaways_per_gp: ['card.m.gv_pg', D1b, 'gv_pg'], takeaways_per_gp: ['card.m.tk_pg', D1b, 'tk_pg'],
-      shots_per_gp: ['card.m.shots_pg', D1b, 'shots_pg'], reg_games_pct: ['card.m.reg_games_pct', P1b, 'reg_games_pct', 1], reg_win_pct: ['card.m.reg_win_pct', P1b, 'reg_win_pct', 1] };   // migration 89 ; [3] = 1 : absente en séries
+      shots_per_gp: ['card.m.shots_pg', D1b, 'shots_pg'], reg_games_pct: ['card.m.reg_games_pct', P1b, 'reg_games_pct', 1], reg_win_pct: ['card.m.reg_win_pct', P1b, 'reg_win_pct', 1] };   // migration 89
     // tuiles de l'historique du club en 5 sections, dans l'ordre de Gabriel (maquette 4e_equipe_sections, approuvée le 2026-11-28) ; VR, MJPR et Cote moyenne ne sont plus des tuiles
     var GROUPS = [['goals', 'card.t_grp_goals', ['gf_per_gp', 'ga_per_gp', 'gf_5v5_per_gp', 'ga_5v5_per_gp']],
       ['special', 'card.t_grp_special', ['pp_pct', 'pk_pct', 'special_teams_pct', 'pp_net_pct', 'pk_net_pct', 'special_teams_net']],
@@ -810,7 +796,7 @@
       else if (M.missing) body = errorView();
       else body = state.view === 'goalie' ? goalieView() : state.view === 'team' ? teamView() : playerView();
       var libMsg = lite || M.missing || (typeof root.echarts !== 'undefined') || !root.document ? '' : '<p class="ft-msg fc-libmsg" role="note">' + IC.info + '<span>' + esc(t('ui.chart_fallback')) + '</span></p>';
-      return header() + '<main class="fc" data-tab="' + esc(state.view) + '">' + (FTP ? FTP.panel(t, esc, sync, { noPush: true }) : '') + libMsg + body + '</main>';
+      return header() + '<main class="fc" data-tab="' + esc(state.view) + '">' + FTP.panel(t, esc, sync, { noPush: true }) + libMsg + body + '</main>';
     }
     // actions (délégation de la page) : retourne le sélecteur à qui rendre le focus après le dessin, ou null si rien n'a changé
     function act(ds) {
@@ -823,7 +809,7 @@
     function choose(ctl, value) {
       if (ctl === 'scope') { if (SCOPES.indexOf(value) < 0) return null; state.scope = value; saveChoices(); return 'select[data-ctl="scope"]'; }   // menu des ères de la fiche Équipe
       if (['pid', 'cmp', 'gid', 'gcmp', 'season'].indexOf(ctl) < 0) return null; state[ctl] = value === '' || value == null ? null : +value; if (ctl !== 'season') saveChoices(); return 'select[data-ctl="' + ctl + '"]'; }
-    return { sync: sync, state: state, view: view, act: act, choose: choose, t: t, charts: function () { return CH; }, M: M, allStarSVG: allStarSVG, chartData: { mixHex: mixHex, contrast: contrast, HEX: HEX } };
+    return { sync: sync, state: state, view: view, act: act, choose: choose, t: t, charts: function () { return CH; }, M: M, allStarSVG: allStarSVG };
   }
 
   // =====================================================================================================
@@ -831,9 +817,10 @@
   // =====================================================================================================
   function browser() {
     var doc = root.document, cx2 = null;   // canevas créé au premier besoin (absent du DOM minimal des tests Node)
+    var LM = root.FTLM, lum = LM.lum, contrast = LM.contrast, mixHex = LM.mixHex, HEX = LM.HEX;   // couleurs : connect/live_mount.js (chargé avant le montage)
     function resolve(v) { if (!cx2) { var cv = doc.createElement('canvas'); cv.width = cv.height = 1; cx2 = cv.getContext('2d', { willReadFrequently: true }); } var p = doc.createElement('span'); p.style.color = 'var(' + v + ')'; p.style.display = 'none'; doc.body.appendChild(p); var c = getComputedStyle(p).color; p.remove(); cx2.clearRect(0, 0, 1, 1); cx2.fillStyle = '#000'; cx2.fillStyle = c; cx2.fillRect(0, 0, 1, 1); var d = cx2.getImageData(0, 0, 1, 1).data; return '#' + [d[0], d[1], d[2]].map(function (x) { return ('0' + x.toString(16)).slice(-2); }).join('').toUpperCase(); }
     function rgba(hex, a) { return 'rgba(' + parseInt(hex.substr(1, 2), 16) + ',' + parseInt(hex.substr(3, 2), 16) + ',' + parseInt(hex.substr(5, 2), 16) + ',' + a + ')'; }
-    function palette() { var o = {}; ['--c1', '--ink1', '--c2', '--ink2', '--muted', '--line', '--line-strong', '--fg', '--panel', '--panel-2', '--field-line', '--c1-soft', '--c1-soft-2', '--c1-hl', '--ref'].forEach(function (v) { o[v.slice(2).replace(/-/g, '_')] = resolve(v); }); o.font = getComputedStyle(doc.body).fontFamily; o.c1b = mixHex(o.c1, o.panel, 0.4); o.c1_hl2 = mixHex(o.c1_hl, o.panel, 0.55); return o; }
+    function palette() { var o = {}; ['--c1', '--ink1', '--c2', '--ink2', '--muted', '--line', '--line-strong', '--fg', '--panel', '--panel-2', '--field-line', '--c1-soft', '--c1-soft-2', '--c1-hl', '--ref'].forEach(function (v) { o[v.slice(2).replace(/-/g, '_')] = resolve(v); }); o.font = getComputedStyle(doc.body).fontFamily; o.c1_hl2 = mixHex(o.c1_hl, o.panel, 0.55); return o; }
     // --c1-hl (valeur mise en évidence, revue de design du 2026-12-05) : --c1 tel que le thème l'affiche s'il fait 3:1 contre le panneau ; sinon la règle de contraste
     // des fiches (décision du 2026-11-26) : couleur 2 telle que le thème l'affiche, puis couleur 3, puis noir ou blanc. Posée sur <html> à chaque dessin (thème et équipe compris).
     function setHL(colors) {
@@ -864,7 +851,6 @@
         if (x.key === 'soft') return { color: P.c1_soft, borderColor: P.ink1, borderWidth: 1 };
         if (x.key === 'soft2') return { color: P.c1_soft_2, borderColor: P.ink1, borderWidth: 1 };
         if (x.key === 'c1') return { color: P.c1, borderColor: P.ink1, borderWidth: 1 };
-        if (x.key === 'c1b') return { color: P.c1b, borderColor: P.ink1, borderWidth: 1 };
         if (x.key === 'hatch') return { color: P.panel, borderColor: P.fg, borderWidth: 1, decal: { symbol: 'rect', symbolSize: 1, dashArrayX: [1, 0], dashArrayY: [1.5, 3], rotation: -Math.PI / 4, color: P.fg } };
         if (x.key === 'empty') return { color: P.panel, borderColor: P.field_line, borderWidth: 1 };
         return { color: P.ink1 };
@@ -934,7 +920,7 @@
             var y0 = sc.y(b0), y1 = sc.y(b1), xx = Lm + i * bw + bw * 0.2, w = Math.max(bw * 0.6, 1);
             var hi = !!(x.hl && x.hl.indexOf(i) >= 0);
             var st = hi ? (x.hlKey === 'sel' ? 'fill="var(--ksel,var(--ink2))" stroke="var(--fg)" stroke-width="1.5"' : x.key === 'soft' ? 'fill="var(--c1-hl)" stroke="var(--ink1)" stroke-width="1.5"' : x.key === 'soft2' ? 'fill="color-mix(in srgb,var(--c1-hl) 55%,var(--panel))" stroke="var(--ink1)" stroke-width="1.5"' : 'fill="var(--ink1)" stroke="var(--ink1)" stroke-width="1"')
-              : (x.key === 'soft' ? 'fill="var(--c1-soft)" stroke="var(--ink1)"' : x.key === 'soft2' ? 'fill="var(--c1-soft-2)" stroke="var(--ink1)"' : x.key === 'c1' ? 'fill="var(--c1)" stroke="var(--ink1)"' : x.key === 'c1b' ? 'fill="color-mix(in srgb,var(--c1) 40%,var(--panel))" stroke="var(--ink1)"' : x.key === 'hatch' ? 'fill="url(#fc-hatch)" stroke="var(--fg)"' : 'fill="var(--panel)" stroke="var(--field-line)"') + ' stroke-width="1"';
+              : (x.key === 'soft' ? 'fill="var(--c1-soft)" stroke="var(--ink1)"' : x.key === 'soft2' ? 'fill="var(--c1-soft-2)" stroke="var(--ink1)"' : x.key === 'c1' ? 'fill="var(--c1)" stroke="var(--ink1)"' : x.key === 'hatch' ? 'fill="url(#fc-hatch)" stroke="var(--fg)"' : 'fill="var(--panel)" stroke="var(--field-line)"') + ' stroke-width="1"';
             g += '<rect x="' + xx.toFixed(1) + '" y="' + Math.min(y0, y1).toFixed(1) + '" width="' + w.toFixed(1) + '" height="' + Math.abs(y1 - y0).toFixed(1) + '" ' + st + '><title>' + esc(s.tip[i] + ' : ' + x.name + ' ' + (x.fmt || sc.fmt)(val)) + '</title></rect>';
             if (x.labels && x.labels[i]) g += '<text class="lbl" x="' + (xx + w / 2).toFixed(1) + '" y="' + (Math.min(y0, y1) - 4).toFixed(1) + '" text-anchor="middle">' + esc(x.labels[i]) + '</text>';
             if (hi && x.hlLabel) g += '<text class="hlt" x="' + (xx + w / 2).toFixed(1) + '" y="' + (Math.min(y0, y1) - 5).toFixed(1) + '" text-anchor="middle">' + esc(x.hlLabel) + '</text>';
@@ -979,13 +965,13 @@
     if (doc && typeof doc.addEventListener === 'function') doc.addEventListener('keydown', function (e) { if (e.key === 'Escape' && TIP && !TIP.hidden) tipHide(); });
     function draw(rootEl, app) { try { draw0(rootEl, app); } catch (e) { if (root.console && root.console.error) root.console.error(e); } }
     function draw0(rootEl, app) {
-      EC.forEach(function (c) { try { c.dispose(); } catch (e) { /* ignore */ } }); EC = []; tipHide();
+      EC.forEach(function (c) { c.dispose(); }); EC = []; tipHide();
       var f = app.M.franchise; setHL(f && f.colors);   // avant palette() : P.c1_hl lit la valeur posée
       var lib = typeof root.echarts !== 'undefined', P = lib ? palette() : null;
       var tm = rootEl.querySelector('.fc-team'); if (tm && f && f.colors) { var ink = chartInks(f.colors); tm.style.setProperty('--k1', ink.k1); tm.style.setProperty('--k2', ink.k2); tm.style.setProperty('--ksel', ink.ksel); if (P) P.ksel = ink.ksel; }
       if (P && !P.ksel) P.ksel = P.ink2;
       (app.charts() || []).forEach(function (s) { var el = rootEl.querySelector('#ch-' + s.id); if (!el) return; if (lib) { try { ecDraw(el, s, P); return; } catch (e) { if (root.console) console.error(e); } } svgDraw(el, s); });
-      var h = doc.querySelector('header.top'), b = rootEl.querySelector('.fc-tools'); if (b) doc.documentElement.style.setProperty('--fc-tools-h', (b.getBoundingClientRect().height + 12) + 'px');
+      var b = rootEl.querySelector('.fc-tools'); if (b) doc.documentElement.style.setProperty('--fc-tools-h', (b.getBoundingClientRect().height + 12) + 'px');
       spy(rootEl);
     }
     var IO = null;
@@ -1036,6 +1022,6 @@
     if (root.FTHELP) root.FTHELP.bind(rootEl);   // « Comment lire » de la section Repêchage : ouvre et ferme sans redessiner (connect/ft_help.js)
     host.start();
     // lien direct vers une section : cards.html?sec=contract#player (décision du 2026-11-26)
-    try { var sec = /[?&]sec=([a-z]+)/.exec(location.search); if (sec && SECS.indexOf(sec[1]) >= 0) setTimeout(function () { B.goSec(sec[1], false); }, 300); } catch (e) { /* ignore */ }
+    var sec = /[?&]sec=([a-z]+)/.exec(location.search); if (sec && SECS.indexOf(sec[1]) >= 0) setTimeout(function () { B.goSec(sec[1], false); }, 300);
   }
 })(typeof window !== 'undefined' ? window : this);

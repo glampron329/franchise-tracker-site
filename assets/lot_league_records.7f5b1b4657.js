@@ -1,11 +1,13 @@
 /* Début de saison et saison morte : modèles de lignes et règles de validation (sans interface, testable avec Node). */
 (function (root) {
+  var FSTAT = root.FTSTATS || (typeof require !== 'undefined' ? require('../connect/ft_stats.js') : null);   // isDate
+  var FP = root.FTPOS || (typeof require !== 'undefined' ? require('../connect/ft_pos.js') : null);   // postes, groupes et types de joueur
   var SLOTS = ['CAPTAIN', 'A1', 'A2', 'A3', 'L1_LW', 'L1_C', 'L1_RW', 'L2_LW', 'L2_C', 'L2_RW', 'L3_LW', 'L3_C', 'L3_RW', 'L4_LW', 'L4_C', 'L4_RW', 'P1_LD', 'P1_RD', 'P2_LD', 'P2_RD', 'P3_LD', 'P3_RD', 'G_STARTER', 'G_BACKUP', 'X1', 'X2', 'X3'];
-  var AWARDS = [['art_ross', 1], ['hart', 1], ['norris', 1], ['lady_byng', 1], ['calder', 1], ['conn_smythe', 1], ['vezina', 1], ['jennings', 1], ['jennings', 2], ['masterton', 1], ['jack_adams', 1], ['selke', 1], ['ted_lindsay', 1], ['rocket_richard', 1]];
   var ALLSTAR = []; [1, 2].forEach(function (l) { ['F', 'F', 'F', 'D', 'D', 'G'].forEach(function (p) { ALLSTAR.push([l, p]); }); });
   function A(c, level, k, p) { return { c: c, level: level, k: k, p: p || [] }; }
+  // ≠ FTSTATS.num : une chaîne de blancs donne 0 ici (gardé tel quel)
   function num(v) { return v === null || v === undefined || v === '' || isNaN(v) ? null : +v; }
-  function isDate(s) { return typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !isNaN(Date.parse(s)); }
+  var isDate = FSTAT.isDate;
   function days(a, b) { return Math.round((Date.parse(b) - Date.parse(a)) / 86400000); }
   var KEY = /^[FDG] - .+/;
 
@@ -20,7 +22,8 @@
     return { id: 'X', kind: 'ext', list: 'X' };
   }
   var LEADERS = ['CAPTAIN', 'A1', 'A2', 'A3'], MAX_LEADERS = 3;
-  // Un joueur de ce poste (F, D, G) peut-il occuper cet emplacement ?
+  // vrai si un joueur du groupe pos (F, D, G) peut occuper l'emplacement : même groupe pour un trio, une paire ou un gardien ;
+  // tout sauf un gardien pour le capitaine et les adjoints ; tous pour les réservistes
   function posFits(slot, pos) { var g = slotGroup(slot); return g === 'F' || g === 'D' || g === 'G' ? pos === g : g === 'S' ? pos !== 'G' : true; }
   function validateRoles(rows, ctx) {
     var used = {}, lead = {}, out = [], filledLead = rows.filter(function (r) { return LEADERS.indexOf(r.slot) >= 0 && r.pid; });
@@ -87,7 +90,7 @@
   }
   // ---- loterie et top 3 ----
   function validateLottery(rows, ctx) {
-    var seenR = {}, n = ctx.leagueSize || 32; rows.forEach(function (r) { if (r.pre !== '' && r.pre != null) seenR[r.pre] = (seenR[r.pre] || 0) + 1; });
+    var seenR = {}, n = ctx.leagueSize; rows.forEach(function (r) { if (r.pre !== '' && r.pre != null) seenR[r.pre] = (seenR[r.pre] || 0) + 1; });
     return rows.map(function (r) {
       var a = [], pre = num(r.pre), orig = pre !== null ? ctx.rankTeam(pre) : null;
       if (pre === null) { if (r.owner) a.push(A('pre', 'err', 'val.required')); return a; }
@@ -111,8 +114,7 @@
     });
   }
   var PICK_GROUP_ALL = ['F', 'D', 'G'];
-  var PICK_POS = ['C', 'LW', 'RW', 'LD', 'RD', 'G'], PICK_GROUP = { C: 'F', LW: 'F', RW: 'F', LD: 'D', RD: 'D', G: 'G' };
-  var PTYPES = { F: ['Power Forward', '2 Way Forward', 'Grinder', 'Sniper', 'Playmaker', 'Enforcer'], D: ['Enforcer', '2 Way Defenseman', 'Offensive Defenseman', 'Defensive Defenseman'], G: ['Butterfly', 'Hybrid', 'Stand-up'] };
+  var PICK_POS = FP.POSITIONS, GROUP = FP.GROUP, PTYPES = FP.PTYPES;
   // taille en pouces et poids en livres (valeurs internes ; l'écran les affiche en cm et en kg en français)
   function validatePicks(rows, ctx) {
     var seen = {}; rows.forEach(function (r) { if (r.year !== '' && r.overall !== '' && r.overall != null) { var k = r.year + '|' + r.overall; seen[k] = (seen[k] || 0) + 1; } });
@@ -120,7 +122,7 @@
     return rows.map(function (r) {
       var a = [];
       if (!cols.some(function (c) { return r[c] !== '' && r[c] != null; })) return a;
-      var lenient = !!r.key && !r._edited, yr = num(r.year), rd = num(r.round), ov = num(r.overall), max = ctx.draftSize || 224, wt = num(r.weight), ht = num(r.height);
+      var lenient = !!r.key && !r._edited, yr = num(r.year), rd = num(r.round), ov = num(r.overall), max = ctx.draftSize, wt = num(r.weight), ht = num(r.height);
       if (yr === null) a.push(A('year', 'err', 'val.required')); else if ((ctx.draftYears || []).indexOf(yr) < 0) a.push(A('year', 'err', 'val.draft_year_range'));
       if (rd === null || rd < 1 || rd > 7) a.push(A('round', 'err', 'val.round_range', [7]));
       if (ov === null) { if (!lenient) a.push(A('overall', 'err', 'val.required')); } else if (ov < 1 || ov > max) a.push(A('overall', 'warn', 'val.round_pick', [max]));
@@ -132,7 +134,7 @@
       if (r.birth) { if (!isDate(r.birth)) a.push(A('birth', 'err', 'val.date_format')); else if (yr !== null) { var age = (Date.parse(yr + '-06-27') - Date.parse(r.birth)) / 31557600000; if (age < 17 || age > 22) a.push(A('birth', 'warn', 'val.draft_age', [Math.round(age)])); } }
       if (ht !== null && (ht < 60 || ht > 84)) a.push(A('height', 'warn', 'val.height_range'));   // même plage qu'Événements (5'0" à 7'0", décision du 2026-11-16)
       if (wt !== null && (wt < 120 || wt > 300)) a.push(A('weight', 'warn', 'val.weight_range'));
-      if (r.ptype && r.pos && PICK_GROUP[r.pos] && PTYPES[PICK_GROUP[r.pos]].indexOf(r.ptype) < 0 && Object.keys(PTYPES).some(function (g) { return PTYPES[g].indexOf(r.ptype) >= 0; })) a.push(A('ptype', 'warn', 'val.ptype_pos'));
+      if (r.ptype && r.pos && GROUP[r.pos] && PTYPES[GROUP[r.pos]].indexOf(r.ptype) < 0 && Object.keys(PTYPES).some(function (g) { return PTYPES[g].indexOf(r.ptype) >= 0; })) a.push(A('ptype', 'warn', 'val.ptype_pos'));
       return a;
     });
   }
@@ -175,8 +177,7 @@
       return a;
     });
   }
-  var RET_GROUP = { C: 'F', LW: 'F', RW: 'F', LD: 'D', RD: 'D', G: 'G' };
-  function retireKey(pos, name) { name = String(name == null ? '' : name).trim(); return name ? (RET_GROUP[pos] || 'F') + ' - ' + name : ''; }
+  function retireKey(pos, name) { name = String(name == null ? '' : name).trim(); return name ? (GROUP[pos] || 'F') + ' - ' + name : ''; }
   function validateRetire(rows, ctx) {
     var seen = {}; rows.forEach(function (r) { if (r.name && r.season !== '' && r.season != null) { var k = r.season + '|' + retireKey(r.pos, r.name); seen[k] = (seen[k] || 0) + 1; } });
     return rows.map(function (r) {
@@ -185,7 +186,7 @@
       var lenient = r.id != null && r.id !== '' && !r._edited, se = num(r.season), hof = num(r.hof), gp = num(r.gp), sv = num(r.svp), gaa = num(r.gaa), goalie = r.pos === 'G', skater = r.pos && r.pos !== 'G';
       if (se === null) a.push(A('season', 'err', 'val.required')); else if (ctx.franchiseFirst && (se < ctx.franchiseFirst || se > ctx.franchiseCurrent + 1)) a.push(A('season', 'warn', 'val.retire_season_range'));
       if (!r.name || !String(r.name).trim()) a.push(A('name', 'err', 'val.required'));
-      if (!r.pos) { if (!lenient) a.push(A('pos', 'err', 'val.required')); } else if (RET_GROUP[r.pos] === undefined) a.push(A('pos', 'err', 'val.position_unknown'));
+      if (!r.pos) { if (!lenient) a.push(A('pos', 'err', 'val.required')); } else if (GROUP[r.pos] === undefined) a.push(A('pos', 'err', 'val.position_unknown'));
       if (r.team && !ctx.teamOk(r.team)) a.push(A('team', 'err', 'val.team_code'));
       if (se !== null && r.name && seen[r.season + '|' + retireKey(r.pos, r.name)] > 1) a.push(A('name', 'err', 'val.retire_dup'));
       if (hof !== null && se !== null) { var d = hof - se; if (d < 1 || d > 15) a.push(A('hof', 'warn', 'val.hof_delay', [d])); }   // l'intronisation suit la retraite de 1 à 15 ans
@@ -204,6 +205,7 @@
 
   // ---- séries éliminatoires : reconstruction du tableau à partir du classement et des victoires ----
   var SERIES_ORDER = [[1, 'WEST', 1], [1, 'WEST', 2], [1, 'WEST', 3], [1, 'WEST', 4], [1, 'EAST', 1], [1, 'EAST', 2], [1, 'EAST', 3], [1, 'EAST', 4], [2, 'WEST', 1], [2, 'WEST', 2], [2, 'EAST', 1], [2, 'EAST', 2], [3, 'WEST', 1], [3, 'EAST', 1], [4, 'FINAL', 1]];
+  // divisions de chaque association, dans l'ordre du tableau des séries ; aussi les seules divisions reconnues par le classement
   var DIVS = { WEST: ['CEN', 'PAC'], EAST: ['MET', 'ATL'] };
   // teams : [[code, rang, points, association, division, rang dans la division], ...]
   function seeds(teams, conf) {
@@ -261,29 +263,28 @@
   // Z = rang 1 de la ligue ; Y = la mieux classée de chaque association (une seule par association ; si c'est la 1re de la ligue, elle porte Z) ;
   // X = 3 premières de chaque division, dans l'ordre du rang ; W = 2 suivantes de l'association (quatrièmes as) ;
   // rang de repêchage = équipes non qualifiées comptées depuis le bas (1 = la pire), donc adapté au nombre d'équipes.
-  var STD_DIVS = { EAST: ['ATL', 'MET'], WEST: ['CEN', 'PAC'] };
   function standCalc(rows, ctx) {
     var seen = {}, out = rows.map(function (r, i) {
       var code = r.team || '', own = !!code && code === ctx.myCode && !!ctx.own, w = own ? ctx.own.w : num(r.w), l = own ? ctx.own.l : num(r.l);
       var cd = code ? ctx.confDiv(code) : null, dup = code && seen[code] != null ? seen[code] : null; if (code && dup == null) seen[code] = i;
       var otl = own && ctx.own.otl != null ? ctx.own.otl : w != null && l != null ? ctx.games - w - l : null;   // ligne de la franchise : la fiche Équipe fait foi (DPR compris)
-      var known = !!(cd && STD_DIVS[cd[0]] && STD_DIVS[cd[0]].indexOf(cd[1]) >= 0);   // association et division connues
+      var known = !!(cd && DIVS[cd[0]] && DIVS[cd[0]].indexOf(cd[1]) >= 0);   // association et division connues
       return { i: i, code: code, own: own, w: w, l: l, otl: otl, pts: otl != null ? 2 * w + otl : null, conf: cd ? cd[0] : '', div: cd ? cd[1] : '', dup: dup, ok: !!(code && known && dup == null && ctx.teamOk(code) && w != null && l != null), q: '', dr: null, wc: null, draft: null };   // ligne incomplète : ni lettre ni rang
     });
     var ok = out.filter(function (x) { return x.ok; }), lead = {}, inDiv = {};
     ok.forEach(function (x) { if (!lead[x.conf]) lead[x.conf] = x; inDiv[x.div] = (inDiv[x.div] || 0) + 1; if (inDiv[x.div] <= 3) { x.dr = inDiv[x.div]; x.q = 'X'; } });
-    Object.keys(STD_DIVS).forEach(function (c) { var n = 0; ok.forEach(function (x) { if (x.conf === c && !x.q && n < 2) { x.wc = ++n; x.q = 'W'; } }); if (lead[c]) lead[c].q = 'Y'; });
+    Object.keys(DIVS).forEach(function (c) { var n = 0; ok.forEach(function (x) { if (x.conf === c && !x.q && n < 2) { x.wc = ++n; x.q = 'W'; } }); if (lead[c]) lead[c].q = 'Y'; });
     if (ok.length && ok[0] === out[0]) out[0].q = 'Z';
     var d = 0; for (var k = out.length - 1; k >= 0; k--) if (out[k].ok && !out[k].q) out[k].draft = ++d;
     return out;
   }
   function validateStandings(rows, ctx) {
     var C = standCalc(rows, ctx), any = rows.some(function (r) { return r.team || (r.w !== '' && r.w != null) || (r.l !== '' && r.l != null); });
-    var A = function (c, level, k, p) { return { c: c, level: level, k: k, p: p || [] }; }, lbl = function (x) { return ctx.teamLabel(x); };
+    var lbl = function (x) { return ctx.teamLabel(x); };
     var out = C.map(function (x, i) {
       var a = []; if (!any) return a;
       if (!x.code) a.push(A('team', 'err', 'val.std_team_missing', [i + 1]));
-      else if (!ctx.teamOk(x.code) || !x.conf || !STD_DIVS[x.conf] || STD_DIVS[x.conf].indexOf(x.div) < 0) a.push(A('team', 'err', 'val.std_team_outside', [lbl(x.code), ctx.seasonLabel]));
+      else if (!ctx.teamOk(x.code) || !x.conf || !DIVS[x.conf] || DIVS[x.conf].indexOf(x.div) < 0) a.push(A('team', 'err', 'val.std_team_outside', [lbl(x.code), ctx.seasonLabel]));
       else if (x.dup != null) a.push(A('team', 'err', 'val.std_team_dup', [lbl(x.code), x.dup + 1]));
       if (x.code && !x.own) {
         if (x.w == null || x.l == null) a.push(A(x.w == null ? 'w' : 'l', 'err', 'val.std_wl_missing', [lbl(x.code)]));
@@ -299,7 +300,7 @@
     if (any && full && sw !== slo) out[0].push(A('w', 'warn', 'val.std_sum', [sw, slo]));
     return out;
   }
-  var api = { retireKey: retireKey, standCalc: standCalc, validateStandings: validateStandings, awardKey: awardKey, AWARD_POS: AWARD_POS, PTYPES: PTYPES, PICK_GROUP: PICK_GROUP, maxSalary: maxSalary, slotMeta: slotMeta, posFits: posFits, LEADERS: LEADERS, MAX_LEADERS: MAX_LEADERS, SERIES_ORDER: SERIES_ORDER, computeBracket: computeBracket, validateSeries: validateSeries, SLOTS: SLOTS, AWARDS: AWARDS, ALLSTAR: ALLSTAR, KEY: KEY, slotGroup: slotGroup, num: num, isDate: isDate, validateRoles: validateRoles, validateRatings: validateRatings, validateSchedule: validateSchedule,
+  var api = { retireKey: retireKey, standCalc: standCalc, validateStandings: validateStandings, awardKey: awardKey, AWARD_POS: AWARD_POS, PICK_GROUP: GROUP, maxSalary: maxSalary, slotMeta: slotMeta, posFits: posFits, SERIES_ORDER: SERIES_ORDER, computeBracket: computeBracket, validateSeries: validateSeries, SLOTS: SLOTS, ALLSTAR: ALLSTAR, slotGroup: slotGroup, num: num, isDate: isDate, validateRoles: validateRoles, validateRatings: validateRatings, validateSchedule: validateSchedule,
               validateCap: validateCap, validateLottery: validateLottery, validateTop3: validateTop3, validatePicks: validatePicks, validateAwards: validateAwards, validateAllStar: validateAllStar, validateCup: validateCup, validateRetire: validateRetire };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTS = api;
 })(typeof window !== 'undefined' ? window : this);
@@ -353,7 +354,7 @@
               tpp: 'stat.tpp', shga: 'stat.shga', ppga: 'stat.ppga', tsh: 'stat.tsh', shgf: 'stat.shgf', hw: 'stat.home_w', hl: 'stat.home_l', ho: 'stat.home_otl', aw: 'stat.away_w', al: 'stat.away_l', ao: 'stat.away_otl' };
   var DECIMAL = { toi: 1, min: 1 };
 
-    // Ordre des colonnes à l'écran, comme dans le jeu : « @nom » = colonne calculée (en lecture seule), le reste = cellule à saisir
+  // Ordre des colonnes à l'écran, comme dans le jeu : « @nom » = colonne calculée (en lecture seule), le reste = cellule à saisir
   var LAYOUT = {
     sk: ['gp', 'g', 'a', '@pts', 'pm', 'pim', 's', '@shot_pct', 'gwg', 'ppg', 'ppp', 'shg', 'shp', '@toi_per_game', 'toi', 'fow', 'fot', '@fo_pct', 'hits', 'bks', 'gv', 'tk', '@oa_start', 'oa', '@oa_avg'],
     gk: ['gp', 'w', 'l', 'otl', 'so', '@sv_pct', '@gaa', 'sv', 'sa', '@ga', 'min', 'pim', 'g', 'a', '@pts', '@oa_start', 'oa', '@oa_avg'],
@@ -370,7 +371,7 @@
   function setGames(n) { GAMES = n >= 20 && n <= 84 && n % 2 === 0 ? n : 82; }
   function seasonGames() { return GAMES; }
   function skaterGpCheck(sumGp, games) {
-    if (games === null || games === undefined || !games) return null;
+    if (!games) return null;
     var expected = SKATERS_PER_GAME * games; return { sum: sumGp, expected: expected, games: games, ok: sumGp === expected };
   }
 
@@ -440,7 +441,7 @@
     if (skaterGoals !== null && skaterGoals !== undefined && n(v.gf) !== null && skaterGoals !== z(v.gf)) add('gf', 'warn', 'val.team_goals_mismatch', [skaterGoals, z(v.gf)]);
     return out;
   }
-  var api = { LINKED: LINKED, LAYOUT: LAYOUT, DER: DER, DLBL: DLBL, layout: layout, skaterGpCheck: skaterGpCheck, SKATERS_PER_GAME: SKATERS_PER_GAME, setGames: setGames, seasonGames: seasonGames, SK: SK, GK: GK, TM_RS: TM_RS, TM_PO: TM_PO, LBL: LBL, DECIMAL: DECIMAL, n: n, z: z, skaterDerived: skaterDerived, goalieDerived: goalieDerived, teamDerived: teamDerived,
+  var api = { LINKED: LINKED, DER: DER, DLBL: DLBL, layout: layout, skaterGpCheck: skaterGpCheck, setGames: setGames, seasonGames: seasonGames, SK: SK, GK: GK, TM_RS: TM_RS, TM_PO: TM_PO, LBL: LBL, DECIMAL: DECIMAL, n: n, z: z, skaterDerived: skaterDerived, goalieDerived: goalieDerived, teamDerived: teamDerived,
               validateSkater: validateSkater, validateGoalie: validateGoalie, validateTeam: validateTeam };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTE = api;
 })(typeof window !== 'undefined' ? window : this);
@@ -470,6 +471,8 @@
   function valueOf(values) { var m = {}; (values || []).forEach(function (v) { if (v[1] != null) m[v[0]] = +v[1]; }); return function (p) { return p == null ? null : m[p] != null ? m[p] : pickValueDefault(p); }; }
 
   function key(y, r, t) { return y + '|' + r + '|' + t; }
+  // nombre d'équipes de la ligue (32 si inconnu)
+  function leagueSize(D) { return (D.league && D.league.size) || 32; }
 
   // ---- Ordre (DraftRanks) ----
   // Vainqueur d'une série [ronde, association, rang, équipe A, équipe B, victoires A, victoires B] : 4 victoires (seule définition :
@@ -501,7 +504,7 @@
   //   r > taille − 16 : équipe des séries de rang taille + 1 − r (le champion choisit en dernier).
   // Classement et séries de la saison année − 1. Retour : { year, size, status : 'final' | 'partial' | 'none', picks : [{ overall, round, rank, team }] }.
   function draftOrder(D, year) {
-    var n = (D.league && D.league.size) || 32, np = n - PLAYOFF_TEAMS, season = String(year - 1);
+    var n = leagueSize(D), np = n - PLAYOFF_TEAMS, season = String(year - 1);
     // Pas de blocage par la date du jeu (écart voulu avec DraftRanks!AH4, 2026-12-05) : le classement, les séries et la loterie ne sont
     // saisis qu'en fin de saison, donc l'ordre se calcule dès qu'ils existent ('partial' tant qu'il en manque).
     var lot = (D.base && D.base.lottery && D.base.lottery[String(year)]) || [], byPick = {}, byPre = {};
@@ -582,7 +585,7 @@
   function projectFn(D) {
     var seasons = Object.keys(D.standings || {}).map(Number).sort(function (a, b) { return b - a; }), lastSt = seasons.length ? D.standings[String(seasons[0])] : [], rk = {};
     lastSt.forEach(function (s) { if (s[1] != null) rk[s[0]] = s[1]; });
-    var n = (D.league && D.league.size) || 32;
+    var n = leagueSize(D);
     return function (round, team) { var r = rk[team] != null ? n + 1 - rk[team] : null; return r != null ? { overall: (round - 1) * n + r, basis: 'projected' } : { overall: (round - 1) * n + Math.floor(n / 2), basis: 'middle' }; };
   }
 
@@ -674,7 +677,7 @@
   // Joueurs de l'Analyse enrichis : lv / lvT (niveaux carrière / avec l'équipe, emboîtés), gpc (PJ de carrière, ≥ PJ avec l'équipe),
   // honneurs, valeur attendue et réalisée (null sans rang global ou sans taux : hors du graphique, compté dans les tableaux).
   function successPicks(D, picks) {
-    var dd = D.draft || {}, res = {}, hon = {}, rates = dd.rates || [], n = (D.league && D.league.size) || 32;
+    var dd = D.draft || {}, res = {}, hon = {}, rates = dd.rates || [], n = leagueSize(D);
     (dd.res || []).forEach(function (r) { res[r[0]] = r; }); (dd.honors || []).forEach(function (h) { hon[h[0]] = h; });
     var K = levelKey(valueOf(dd.values), rates, ROUNDS * n), cur = D.franchise && D.franchise.current;
     var out = (picks || boardPicks(D)).map(function (p) {
@@ -766,7 +769,7 @@
   // ---- Assemblage pour la page Repêchage (onglets Choix détenus, Ordre, Analyse) et Point de départ (Choix de départ) ----
   function assemble(D) {
     var L = ledger(D), val = valueOf(D.draft && D.draft.values), holder = holderFn(D, L), project = projectFn(D), orders = {}, years = {};
-    var n = (D.league && D.league.size) || 32;
+    var n = leagueSize(D);
     draftYears(D.franchise.first).forEach(function (y) { years[y] = 1; }); L.held.concat(L.lost).forEach(function (p) { years[p.year] = 1; });
     Object.keys(years).forEach(function (y) { orders[y] = draftOrder(D, +y); });
     var exercised = {}; Object.keys((D.base && D.base.picks) || {}).forEach(function (y) { D.base.picks[y].forEach(function (p) { exercised[key(+y, p[0], p[1])] = p; }); });
@@ -786,7 +789,7 @@
              owned: owned, lost: L.lost, issues: issues, orders: ordersOut, values: values, board: { top3: (D.base && D.base.top3) || {}, picks: boardPicks(D) } };
   }
 
-  var api = { SEASONS: SEASONS, ROUNDS: ROUNDS, draftYears: draftYears, pickValueDefault: pickValueDefault, valueOf: valueOf, seriesWinner: seriesWinner, playoffRanks: playoffRanks, draftOrder: draftOrder, finalOrder: finalOrder, overallOf: overallOf, projectFn: projectFn, pickRank: pickRank, ledger: ledger, boardPicks: boardPicks, boardRows: boardRows, validateInitial: validateInitial, YOUNG: YOUNG, rateOf: rateOf, levelKey: levelKey, nestLevels: nestLevels, realizedValue: realizedValue, keyInversion: keyInversion, expectedValue: expectedValue, successPicks: successPicks, valueSeries: valueSeries, careerSummary: careerSummary, honorsSummary: honorsSummary, pickTimeline: pickTimeline, assemble: assemble };
+  var api = { ROUNDS: ROUNDS, draftYears: draftYears, pickValueDefault: pickValueDefault, valueOf: valueOf, seriesWinner: seriesWinner, playoffRanks: playoffRanks, draftOrder: draftOrder, finalOrder: finalOrder, overallOf: overallOf, projectFn: projectFn, pickRank: pickRank, ledger: ledger, boardRows: boardRows, validateInitial: validateInitial, YOUNG: YOUNG, rateOf: rateOf, levelKey: levelKey, nestLevels: nestLevels, realizedValue: realizedValue, keyInversion: keyInversion, expectedValue: expectedValue, successPicks: successPicks, valueSeries: valueSeries, careerSummary: careerSummary, honorsSummary: honorsSummary, pickTimeline: pickTimeline, assemble: assemble };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTDRAFT = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -869,7 +872,7 @@
   function frFilters(M) { return FR_FILTERS.filter(function (k) { return k !== 'fc' || !(M && M.histCountry); }); }
   function frOnly(M, o) { var f = o.f || {}; return frFilters(M).some(function (k) { return !!f[k]; }); }
   function passPlayer(M, o, p) {
-    var f = o.f || {}; if (!p) return false;
+    var f = o.f || {};
     if (frOnly(M, o) && !p.fr) return false;
     if (f.fs && p.status !== f.fs) return false;
     if (f.fd) { if (f.fd === 'other') { if (!p.draft || p.draft === 'UND' || p.draft === M.home) return false; } else if (p.draft !== f.fd) return false; }
@@ -1053,9 +1056,12 @@
     return s && s !== l ? '<span class="l">' + esc(l) + '</span><span class="s" aria-hidden="true" title="' + esc(l) + '">' + esc(s) + '</span>' : esc(l);
   }
 
-  var api = { statusHTML: statusHTML, table: table, index: index, scopeOf: scopeOf, inScope: inScope, thr: thr, SKS: SKS, GKS: GKS, SK_FIX: SK_FIX, SK_CHOICE: SK_CHOICE, GK_FIX: GK_FIX, GK_CHOICE: GK_CHOICE,
-    FR_FILTERS: FR_FILTERS, frFilters: frFilters, frOnly: frOnly, passPlayer: passPlayer, rowsFor: rowsFor, minFor: minFor, rank: rank, competition: competition, trackNote: trackNote, toiSince: toiSince, mainGrp: mainGrp,
-    HL_SK: HL_SK, HL_GK: HL_GK, leaders: leaders, MS: MS, crossings: crossings, MK_SK: MK_SK, MK_GK: MK_GK, marks: marks, streak30: streak30, TS: TS, topN: topN, teamRows: teamRows, team: team };
+  // libellé de chaque portée (v_season_scope) : sélecteur « Portée » des Records de l'équipe et de la ligue
+  var SCOPE_LBL = { all: 'rec.scope_all', founding: 'card.era.founding', original6: 'card.era.original6', expansion: 'card.era.expansion', deadpuck: 'card.era.deadpuck', modern: 'card.era.modern', franchise: 'rec.scope_franchise' };
+
+  var api = { statusHTML: statusHTML, SCOPE_LBL: SCOPE_LBL, table: table, index: index, scopeOf: scopeOf, inScope: inScope, SKS: SKS, GKS: GKS, SK_FIX: SK_FIX, SK_CHOICE: SK_CHOICE, GK_FIX: GK_FIX, GK_CHOICE: GK_CHOICE,
+    FR_FILTERS: FR_FILTERS, frFilters: frFilters, frOnly: frOnly, rowsFor: rowsFor, minFor: minFor, rank: rank, competition: competition, trackNote: trackNote, toiSince: toiSince, mainGrp: mainGrp,
+    HL_SK: HL_SK, HL_GK: HL_GK, leaders: leaders, crossings: crossings, marks: marks, streak30: streak30, topN: topN, team: team };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTREC = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -1102,7 +1108,7 @@
     var H = { D: D, size: (D.league && D.league.size) || ((D.league || {}).teams || []).length || 0, sizes: {}, seasons: [], by: {}, complete: {}, po: {}, teams: {}, fo: {},
       first: (D.franchise || {}).first || null, hist: {}, gpMax: {}, lins: {}, pending: [] };
     var LT = (D.league || {}).teams || [], games = (D.franchise || {}).games || null;
-    var cd = {}; ((D.league || {}).teams || []).forEach(function (x) { cd[x[0]] = { conf: x[1], div: x[2] }; });
+    var cd = {}; LT.forEach(function (x) { cd[x[0]] = { conf: x[1], div: x[2] }; });
     (D.teams || []).forEach(function (t) { H.teams[t.code] = Object.assign({}, t, cd[t.code] || {}); });
     // taille de la ligue : league.size (connect/live_data.js:assembleSeason), sinon ses équipes, sinon la plus grande saison saisie (jamais 32 en dur)
     if (!H.size) Object.keys(D.standings || {}).forEach(function (sk) { H.size = Math.max(H.size, (D.standings[sk] || []).filter(function (x) { return x && x[0]; }).length); });
@@ -1418,10 +1424,10 @@
   }
   function hofPre(L) { return ((L && L.hof_pre) || []).map(function (x) { return { year: x[0], name: x[1], pid: x[2] == null ? null : x[2] }; }); }
 
-  var api = { history: history, reach: reach, resKey: resKey, applies: applies, positions: positions, finalOrder: finalOrder, grid: grid, head: head, teamRows: teamRows, DIVS: DIVS, LOCKOUT: LOCKOUT, RESN: RESN,
-    lineageOf: lineageOf, gone: gone, linEraName: linEraName, rowsOf: rowsOf, minGp: minGp, sizeRange: sizeRange,
+  var api = { history: history, reach: reach, resKey: resKey, applies: applies, positions: positions, finalOrder: finalOrder, grid: grid, head: head, teamRows: teamRows, DIVS: DIVS, LOCKOUT: LOCKOUT,
+    lineageOf: lineageOf, gone: gone, linEraName: linEraName, minGp: minGp, sizeRange: sizeRange,
     scopeSeasons: scopeSeasons, teamStats: teamStats, topK: topK, cupTable: cupTable, champions: champions,
-    CAT_SK: CAT_SK, CAT_GK: CAT_GK, PROJ_N: PROJ_N, MIN_GP_DEFAULT: MIN_GP_DEFAULT, players: players, merged: merged, board: board, pace: pace, activeValue: activeValue, norm: norm, grpOfPos: grpOfPos,
+    CAT_SK: CAT_SK, CAT_GK: CAT_GK, PROJ_N: PROJ_N, MIN_GP_DEFAULT: MIN_GP_DEFAULT, players: players, merged: merged, board: board, pace: pace, norm: norm,
     TROPHIES: TROPHIES, hof: hof, hofPre: hofPre };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTLG = api;
 })(typeof window !== 'undefined' ? window : this);
@@ -1461,14 +1467,18 @@
   var RCS = root.FTREC || (typeof require !== 'undefined' ? require('./records_core.js') : null);   // statusHTML : statut long / court des classements
   var LOGO = root.FTLOGO || (typeof require !== 'undefined' ? require('../connect/ft_logo.js') : null);
   var FTP = root.FTP || (typeof require !== 'undefined' ? require('../connect/sync_panel.js') : null);
-  var TROPHY = root.FT_TROPHY_IMG || (function () { try { return typeof require !== 'undefined' ? require('../cards/trophies.js') : {}; } catch (e) { return {}; } })() || {};
+  var TX = root.FTTEXT || (typeof require !== 'undefined' ? require('../connect/ft_text.js') : null);
+  var UN = root.FTUNITS || (typeof require !== 'undefined' ? require('../connect/ft_units.js') : null);
+  var FS = root.FTSEASON || (typeof require !== 'undefined' ? require('../connect/ft_season.js') : null);
+  var SH = root.FTSHELL || (typeof require !== 'undefined' ? require('../connect/ft_shell.js') : null);
+  var TROPHY = root.FT_TROPHY_IMG || (typeof require !== 'undefined' ? require('../cards/trophies.js') : {});
   // navigateur : une adresse blob: par image (le tableau du Temple répète un trophée des centaines de fois ; une image base 64 recopiée alourdirait la page)
   if (typeof document !== 'undefined' && root.URL && root.URL.createObjectURL && root.atob && root.Blob) TROPHY = (function (T) {
     var out = {}; Object.keys(T).forEach(function (k) {
       try { var m = /^data:([^;]+);base64,(.*)$/.exec(T[k]); if (!m) { out[k] = T[k]; return; } var b = root.atob(m[2]), u = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); out[k] = root.URL.createObjectURL(new root.Blob([u], { type: m[1] })); } catch (e) { out[k] = T[k]; }
     }); return out;
   })(TROPHY);
-  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  var esc = TX.esc;
   var IC = {
     info: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.3" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 7.2v4M8 4.9v.2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>',
     err: '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 14.6 13.6H1.4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6.2v3.6M8 11.6v.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>',
@@ -1478,7 +1488,6 @@
     chev: '<svg class="chev" viewBox="0 0 10 10" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M1.5 3.5 5 7l3.5-3.5"/></svg>'
   };
   var TABS = ['players', 'teams', 'hof'];
-  var SCOPE_LBL = { all: 'rec.scope_all', founding: 'card.era.founding', original6: 'card.era.original6', expansion: 'card.era.expansion', deadpuck: 'card.era.deadpuck', modern: 'card.era.modern', franchise: 'rec.scope_franchise' };
   var CAT_LBL = { gp: 'stat.gp', g: 'stat.g', a: 'stat.a', pts: 'stat.pts', pm: 'stat.plus_minus', w: 'stat.w', so: 'stat.so', sv_pct: 'stat.sv_pct', gaa: 'stat.gaa' };
   function catKey(c) { return CAT_LBL[c] || 'rec.nhl.cat.' + c; }
   var MS_SK = [['ms_g05', 'm05'], ['ms_a075', 'm075'], ['ms_p1', 'mp1'], ['ms_20g', 'm20g'], ['ms_30g', 'm30g'], ['ms_50g', 'm50g'], ['ms_50p', 'm50p'], ['ms_75p', 'm75p'], ['ms_100p', 'm100p']];
@@ -1489,7 +1498,7 @@
     DATA = DATA || {};
     var H = LG.history(DATA), P = LG.players(DATA), HOF = LG.hof(DATA), PRE = LG.hofPre(DATA);
     var sync = { user: null, busy: false, msg: '', level: '' };
-    var HL = null; try { var mh = /[?&]pid=(\d+)(&|$)/.exec(root.location && root.location.search || ''); if (mh) HL = +mh[1]; } catch (e) { HL = null; }   // lien d'une fiche (revue 4g) : ligne du joueur mise en évidence
+    var HL = SH.pidParam(root.location && root.location.search);   // lien d'une fiche (revue 4g) : ligne du joueur mise en évidence
     var state = { lang: 'fr', tab: 'players', csk: 'gp', cgk: 'sv_pct', scope: 'all', hy: '', hp: '', ht: '', hm: false, hc: 'car', hs: 'year', hd: 'desc', champs: true, pre: false, open: '' };
     var MINE = (DATA.franchise || {}).code || null, SNAPY = (DATA.franchise || {}).first || null;
     var SCOPES = (DATA.scopes || []).length ? DATA.scopes : [['all', null, null, null]];
@@ -1497,25 +1506,23 @@
     var CHO_KEY = 'ft_league_records_v1_f' + ((store && store.franchiseId) || (DATA.franchise || {}).id || 0), CHO = ['csk', 'cgk', 'scope', 'hy', 'hp', 'ht', 'hm', 'hc', 'hs', 'hd', 'champs', 'pre'];
     var CHO_OK = { csk: LG.CAT_SK, cgk: LG.CAT_GK, hp: ['', 'F', 'D', 'G'], hc: ['car', 'ms', 'tr'], hd: ['asc', 'desc'] };
     function restoreChoices() {
-      var o = null; try { o = JSON.parse(store && store.get ? store.get(CHO_KEY) || 'null' : 'null'); } catch (e) { o = null; }
-      if (!o || typeof o !== 'object') return;
+      var o = SH.readChoices(store, CHO_KEY); if (!o) return;
       Object.keys(CHO_OK).forEach(function (k) { if (CHO_OK[k].indexOf(o[k]) >= 0) state[k] = o[k]; });
       if (SCOPES.some(function (s) { return s[0] === o.scope; })) state.scope = o.scope;
       ['hy', 'ht', 'hs'].forEach(function (k) { if (typeof o[k] === 'string') state[k] = o[k]; });
       ['hm', 'champs', 'pre'].forEach(function (k) { if (typeof o[k] === 'boolean') state[k] = o[k]; });
     }
-    function saveChoices() { var x = {}; CHO.forEach(function (k) { x[k] = state[k]; }); try { if (store && store.set) store.set(CHO_KEY, JSON.stringify(x)); } catch (e) { /* stockage bloqué : les choix valent pour la visite */ } }
+    function saveChoices() { SH.saveChoices(store, CHO_KEY, state, CHO); }
 
     // ---------- libellés et mise en forme ----------
-    function raw(k) { var e = (DATA.labels || {})[k]; if (!e) return null; return e[state.lang] || e.fr || e.en || null; }
-    function fill(s, a) { (a || []).forEach(function (x, i) { s = String(s).split('{' + i + '}').join(x); }); return s; }
-    function t(k, a) { var v = raw(k), s = v ? (a === true && v[1] ? v[1] : v[0]) : k; return Array.isArray(a) ? fill(s, a) : s; }
+    // t(clé) ; t(clé, true) : abrégé ; t(clé, [paramètres]) : {0}, {1}… remplacés
+    function t(k, a) { var s = TX.label(DATA.labels, k, state.lang, a === true); return Array.isArray(a) ? TX.fill(s, a) : s; }
     function plural(k, n, a) { return t(k + (n === 1 || (n === 0 && state.lang === 'fr') ? '_one' : '_other'), a); }   // français : 0 et 1 au singulier
     function loc() { return state.lang === 'en' ? 'en-CA' : 'fr-CA'; }
-    function nf(x, d) { if (x == null || isNaN(x)) return '—'; d = d || 0; return new Intl.NumberFormat(loc(), { minimumFractionDigits: d, maximumFractionDigits: d }).format(x); }
+    function nf(x, d) { return UN.nf(x, d, state.lang); }
     function d3(x) { return x == null || isNaN(x) ? '—' : nf(x, 3).replace(/^0(?=[.,])/, ''); }   // % AR : ,915 / .915
     function sg(x) { return x == null ? '—' : (x > 0 ? '+' : x < 0 ? '−' : '') + nf(Math.abs(x)); }
-    function sl(y) { return y == null ? '—' : y + '-' + String((y + 1) % 100).padStart(2, '0'); }
+    function sl(y) { return FS.label(y); }
     function ab(k) { return '<abbr title="' + esc(t(k)) + '">' + esc(t(k, true)) + '</abbr>'; }
     function note(x) { return x ? '<p class="rc-note">' + IC.info + '<span>' + esc(x) + '</span></p>' : ''; }
     var TEAMS = {}; (DATA.teams || []).forEach(function (x) { TEAMS[x.code] = x; });
@@ -1536,14 +1543,8 @@
     function fmtCat(cat, v) { return cat === 'sv_pct' ? d3(v) : cat === 'gaa' ? nf(v, 2) : cat === 'pm' ? sg(v) : nf(v); }
 
     // ---------- contrôles (barre de la fiche Équipe : .fc-tools, .fc-fld, .fc-sel, .seg.page) ----------
-    function seg(ctl, label, opts, cur) {
-      return '<div class="fc-fld"><span id="lb-' + ctl + '">' + esc(label) + '</span><div class="seg page" role="group" aria-labelledby="lb-' + ctl + '">' + opts.map(function (x) {
-        return '<button type="button" data-ctl="' + ctl + '" data-v="' + esc(x[0]) + '" aria-pressed="' + (String(x[0]) === String(cur)) + '">' + esc(x[1]) + '</button>'; }).join('') + '</div></div>';
-    }
-    function sel(ctl, label, opts, cur, cls) {
-      return '<label class="fc-fld"><span>' + esc(label) + '</span><select class="fc-sel' + (cls ? ' ' + cls : '') + '" data-ctl="' + ctl + '">' +
-        opts.map(function (x) { return '<option value="' + esc(x[0]) + '"' + (String(x[0]) === String(cur) ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select></label>';
-    }
+    function seg(ctl, label, opts, cur) { return SH.seg('ctl', ctl, label, opts, cur); }
+    function sel(ctl, label, opts, cur, cls) { return SH.sel('ctl', ctl, label, opts, cur, cls); }
     function plLink(pid, name, isG) {
       return pid ? '<a class="rc-pl" data-pid="' + pid + '" href="cards.html?pid=' + pid + '#' + (isG ? 'goalie' : 'player') + '" title="' + esc(t('rec.open_player', [name])) + '">' + esc(name) + '</a>' : '<span class="lg-pn">' + esc(name) + '</span>';
     }
@@ -1613,7 +1614,7 @@
     function teamsView() {
       var SHL = root.FTSHELL, hq = SHL && SHL.search && root.location ? SHL.search(root.location.search || '') : '';   // revue 4g : lien vers Résultats › Classement › Historique
       var hist = SHL ? '<a class="ft-xlink" data-to="results.standings" href="results.html' + hq + '#standings/history">' + esc(t('std.h.title')) + SHL.icon('go') + '</a>' : '';
-      var tools = '<div class="fc-tools"><div class="fc-row">' + sel('scope', t('card.scope'), SCOPES.map(function (s) { return [s[0], t(SCOPE_LBL[s[0]] || s[0])]; }), state.scope, 'era') + hist + '</div></div>';
+      var tools = '<div class="fc-tools"><div class="fc-row">' + sel('scope', t('card.scope'), SCOPES.map(function (s) { return [s[0], t(RCS.SCOPE_LBL[s[0]] || s[0])]; }), state.scope, 'era') + hist + '</div></div>';
       var sc = SCOPES.filter(function (x) { return x[0] === state.scope; })[0] || SCOPES[0], seas = LG.scopeSeasons(H, sc);
       if (!seas.length) return tools + '<div class="ft-empty" role="status" data-state="noera">' + IC.empty + '<p class="lead">' + esc(t('card.t_noera_lead')) + '</p><p>' + esc(t('rec.lt.none')) + '</p>' + (state.scope !== 'all' ? '<button type="button" class="btn" data-ctl="scope" data-v="all">' + esc(t('card.noscope_go')) + '</button>' : '') + '</div>';
       var rng = t('ui.season_range', [sl(seas[0]), sl(seas[seas.length - 1])]), T = LG.teamStats(H, seas), I = function (v) { return nf(v); }, FIRST = H.first;
@@ -1732,20 +1733,19 @@
     }
 
     // ---------- page ----------
-    var EMPTY = { players: function () { return !P.snap.length && !P.ret.length && !Object.keys(P.act).length; }, teams: function () { return !H.seasons.length; }, hof: function () { return false; } };
+    var EMPTY = { players: function () { return !P.snap.length && !P.ret.length && !Object.keys(P.act).length; }, teams: function () { return !H.seasons.length; } };   // Temple vide : message de hofView()
     function emptyView() { return '<div class="ft-empty" role="status" data-state="empty">' + IC.empty + '<p class="lead">' + esc(t('rec.lg.empty_lead')) + '</p><p>' + esc(t('rec.lg.empty_body')) + '</p><a class="btn primary" href="results.html#standings">' + esc(t('rec.lg.empty_go')) + '</a></div>'; }
     function errorView() { var k = state.tab === 'hof' ? 'rec.hof.' : 'rec.lg.'; return '<div class="ft-msg" data-kind="err" data-state="error" role="alert">' + IC.err + '<div><b>' + esc(t(k + 'err_lead')) + '</b><br>' + esc(t(k + 'err_body')) + '</div><div class="acts"><button type="button" class="btn" data-sb="pull">' + esc(t('card.retry')) + '</button></div></div>'; }
     function header() {
-      var f = DATA.franchise || {}, tm = TEAMS[f.code], name = tm ? tname(f.code) : (f.name || '');
-      return '<header class="top"><div class="brand"><span class="crest"></span><div><div class="fr">' + esc(name) + '</div><div class="sub">' + esc(t('nav.g.league_records')) + '</div></div></div>' +
-        '<div class="ctl"><div class="seg" role="group" aria-label="' + esc(t('ui.language')) + '"><button data-lang="fr" aria-pressed="' + (state.lang === 'fr') + '">FR</button><button data-lang="en" aria-pressed="' + (state.lang === 'en') + '">EN</button></div></div></header>';
+      var f = DATA.franchise || {};
+      return SH.pageHeader(TEAMS[f.code] ? tname(f.code) : (f.name || ''), t('nav.g.league_records'), state.lang, t('ui.language'));
     }
     function view() {
       if (TABS.indexOf(state.tab) < 0) state.tab = 'players';
       var body;
       if (DATA.__lite) body = '';
       else if (DATA.missing) body = errorView();
-      else if (EMPTY[state.tab]()) body = emptyView();
+      else if (EMPTY[state.tab] && EMPTY[state.tab]()) body = emptyView();
       else body = state.tab === 'teams' ? teamsView() : state.tab === 'hof' ? hofView() : playersView();
       return header() + '<main class="rc lg-page" data-tab="' + esc(state.tab) + '">' + (FTP ? FTP.panel(t, esc, sync, { noPush: true }) : '') + body + '</main>';
     }
@@ -1771,11 +1771,10 @@
       if (season != null) state.open = open ? String(season) : (String(state.open) === String(season) ? '' : state.open);
     }
     restoreChoices();
-    function keep(fn) { return function (a, b) { var r = fn(a, b); if (r) saveChoices(); return r; }; }
-    return { sync: sync, state: state, view: view, act: keep(act), choose: keep(choose), fold: fold, t: t, H: H, P: P, HOF: HOF, PRE: PRE };
+    return { sync: sync, state: state, view: view, act: SH.keepChoices(act, saveChoices), choose: SH.keepChoices(choose, saveChoices), fold: fold, t: t, P: P };
   }
 
-  var api = { makeApp: makeApp, esc: esc };
+  var api = { makeApp: makeApp };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTLGUI = api;
 
   // ---------- montage dans la page ----------
@@ -1792,13 +1791,7 @@
     });
     rootEl.addEventListener('change', function (e) { var a = app(), x = e.target; if (!a || x.tagName !== 'SELECT' || !x.dataset.ctl) return; var sel = a.choose(x.dataset.ctl, x.value); if (sel) host.draw(sel); });
     rootEl.addEventListener('toggle', function (e) { var a = app(), d = e.target; if (!a || !d || d.tagName !== 'DETAILS') return; a.fold(d.getAttribute('data-fold'), d.open, d.getAttribute('data-season')); }, true);
-    // flèches dans les pilules : la flèche choisit (comme des boutons radio) ; Début / Fin
-    rootEl.addEventListener('keydown', function (e) {
-      var k = e.key; if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].indexOf(k) < 0) return;
-      var el = e.target, grp = el.matches && el.matches('.seg.page button[data-ctl]') ? el.parentNode : null; if (!grp) return;
-      var list = [].slice.call(grp.querySelectorAll('button')), i = list.indexOf(el), j = k === 'ArrowRight' ? (i + 1) % list.length : k === 'ArrowLeft' ? (i - 1 + list.length) % list.length : k === 'Home' ? 0 : list.length - 1;
-      e.preventDefault(); list[j].click();
-    });
+    rootEl.addEventListener('keydown', SH.segKey);   // flèches dans les pilules
     host.start();
   }
 })(typeof window !== 'undefined' ? window : this);

@@ -2,16 +2,16 @@
    Le texte saisi se résout en code d'équipe : nom complet (français ou anglais), code à trois lettres, ou partie du nom si une seule équipe correspond ;
    sans accents ni majuscules. */
 (function (root) {
-  function norm(s) { return String(s == null ? '' : s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+  var NM = root.FTNAMES || (typeof require !== 'undefined' ? require('./ft_names.js') : null);
+  var norm = NM.fold;
   // renvoie le code, '' (champ vidé) ou null (texte ambigu ou inconnu)
   function resolve(text, teams) {
     var t = norm(text); if (!t) return '';
-    var i, ex = teams.filter(function (x) { return norm(x.fr) === t || norm(x.en) === t || norm(x.code) === t; }); if (ex.length === 1) return ex[0].code;
+    var ex = teams.filter(function (x) { return norm(x.fr) === t || norm(x.en) === t || norm(x.code) === t; }); if (ex.length === 1) return ex[0].code;
     var part = teams.filter(function (x) { return norm(x.fr).indexOf(t) >= 0 || norm(x.en).indexOf(t) >= 0; }); if (part.length === 1) return part[0].code;
     var start = part.filter(function (x) { return norm(x.fr).indexOf(t) === 0 || norm(x.en).indexOf(t) === 0; }); if (start.length === 1) return start[0].code;
     return null;
   }
-  function labelOf(teams, code, label) { var tm = teams.filter(function (x) { return x.code === code; })[0]; return tm ? label(tm) : code || ''; }
   function datalist(id, teams, label, esc) { return '<datalist id="' + id + '">' + teams.map(function (x) { return '<option value="' + esc(label(x)) + '"></option>'; }).join('') + '</datalist>'; }
   // équipes de la ligue de la franchise pendant la saison y : league = [code, association, division, première saison, dernière saison]
   // (connect/live_data.js:leagueTeams) ; sans cette liste, les équipes actives (x.active !== 0). Sans l'équipe `own` (adversaire) ;
@@ -26,7 +26,7 @@
     var seen = {};
     return teams.filter(function (x) { if (x.code === own || !inLeague(league, teams, x.code, y) || seen[x.en]) return false; seen[x.en] = 1; return true; });
   }
-  var api = { norm: norm, resolve: resolve, labelOf: labelOf, datalist: datalist, inLeague: inLeague, leagueList: leagueList };
+  var api = { norm: norm, resolve: resolve, datalist: datalist, inLeague: inLeague, leagueList: leagueList };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTTC = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -74,12 +74,13 @@
    (1 ligne), chaque ligne porte son franchise_id, chaque ligne enfant a son parent dans l'export ; sinon arrêt, aucun ZIP. */
 (function (root) {
   var Z = root.FTZIP || (typeof require !== 'undefined' ? require('./ft_zip.js') : null);
+  var FTP = root.FTP || (typeof require !== 'undefined' ? require('./sync_panel.js') : null);
   // [fichier, table, tri, ajouts] ; ajouts : P = nom et clé du joueur après player_id ; T:<col> = nom d'équipe après un code ; I:<col> = code et nom après un id d'équipe
   var TABLES = [
     ['franchise', 'franchise', 'id', ['-owner_id']], ['team', 'team', 'id', ['-logo']], ['franchise_league_team', 'franchise_league_team', 'id', ['-logo', 'T:team_code']],
     ['player', 'player', 'id', []], ['player_stint', 'player_stint', 'id', ['P']], ['position_change', 'position_change', 'id', ['P']],
     ['skater_season_stats', 'skater_season_stats', 'id', ['P']], ['goalie_season_stats', 'goalie_season_stats', 'id', ['P']],
-    ['player_rating', 'player_rating', 'player_id,season', ['P']],   // projected_level : table supprimée (db/105, niveau calculé en JS)
+    ['player_rating', 'player_rating', 'player_id,season', ['P']],
     ['role_assignment', 'role_assignment', 'id', ['P']], ['roster_move', 'roster_move', 'id', ['P']], ['team_season_stats', 'team_season_stats', 'id', []],
     ['standing', 'standing', 'id', ['T:team_code']], ['schedule_game', 'schedule_game', 'season,game_no', ['T:opponent_code']],
     ['playoff_series', 'playoff_series', 'id', ['T:team_a_code', 'T:team_b_code', 'I:winner_team_id']],
@@ -166,14 +167,14 @@
   }
   // page Franchise : app.state.exp[fid] = { st: 'run', i, n } → { st: 'done', file } | { st: 'fail', i } | { st: 'login' } ; onUpdate() redessine
   async function run(client, app, fid, onUpdate) {
-    var st = app.state, f = (app.franchiseList ? app.franchiseList() : []).filter(function (x) { return +x.id === +fid; })[0];
+    var st = app.state, f = app.franchiseList().filter(function (x) { return +x.id === +fid; })[0];
     st.exp = st.exp || {};
     if (!client || !client.signedIn || !client.signedIn() || !f) { st.exp[fid] = { st: 'login' }; onUpdate(); return false; }
     var cur = 0; st.exp[fid] = { st: 'run', i: 0, n: TABLES.length }; onUpdate();
     try {
       var files = await build(client.readerFor(+fid), +fid, st.lang, function (i, n) { cur = i; st.exp[fid] = { st: 'run', i: i, n: n }; onUpdate(); });
       var name = app.expName(f), bytes = Z.zip(files);
-      if (typeof document !== 'undefined') { var a = document.createElement('a'), url = URL.createObjectURL(new Blob([bytes], { type: 'application/zip' })); a.href = url; a.download = name; document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1000); }
+      if (typeof document !== 'undefined') FTP.download(name, bytes, 'application/zip');
       st.exp[fid] = { st: 'done', file: name, bytes: bytes }; onUpdate(); return true;
     } catch (e) { st.exp[fid] = { st: 'fail', i: e.table || cur || 1, err: e.message }; onUpdate(); return false; }
   }
@@ -187,6 +188,9 @@
   var TC = root.FTTC || (typeof require !== 'undefined' ? require('../connect/team_combo.js') : null);
   var FTP = root.FTP || (typeof require !== 'undefined' ? require('../connect/sync_panel.js') : null);
   var LOGO = root.FTLOGO || (typeof require !== 'undefined' ? require('../connect/ft_logo.js') : null);
+  var TX = root.FTTEXT || (typeof require !== 'undefined' ? require('../connect/ft_text.js') : null);
+  var FSN = root.FTSEASON || (typeof require !== 'undefined' ? require('../connect/ft_season.js') : null);
+  var FH = root.FTHELP || (typeof require !== 'undefined' ? require('../connect/ft_help.js') : null);
   var SVG = function (d, c) { return '<svg class="ic' + (c ? ' ' + c : '') + '" viewBox="0 0 16 16" aria-hidden="true" focusable="false">' + d + '</svg>'; };
   var ICON_ADD = SVG('<path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
       ICON_DL = SVG('<path d="M8 2.5v7.5M4.5 6.8 8 10.2l3.5-3.4M3 13.2h10" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>'),
@@ -194,14 +198,14 @@
       ICON_ERR = SVG('<circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>', 'st'),
       ICON_LOCK = SVG('<rect x="3.2" y="7" width="9.6" height="6.8" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.4 7V5.2a2.6 2.6 0 0 1 5.2 0V7" fill="none" stroke="currentColor" stroke-width="1.6"/>', 'st'),
       ICON_NEW = SVG('<rect x="1.8" y="1.8" width="12.4" height="12.4" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 5v6M5 8h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>', 'st');
-  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  var esc = TX.esc;
 
   function makeSetupApp(DATA, store) {
     var sync = { user: null, busy: false, msg: '', level: '' };
     var state = { custom: [], divs: {}, form: null, showLeague: false, dropped: null, lang: 'fr', team: '', first: (DATA.franchise && DATA.franchise.first) || 2024, job: null, favLang: (DATA.franchise && DATA.franchise.locale) || 'fr', games: (DATA.franchise && DATA.franchise.games) || 82,
       creating: false, saved: null, quota: null, exp: {}, createErr: null };     // plusieurs franchises (maquette docs/maquettes/franchises_multiples.html) : mode création, plafond {used, max}, export par franchise
     function t(key, short) { var e = DATA.labels[key]; if (!e) return key; var v = e[state.lang] || e.en || [key, key]; return short && v[1] ? v[1] : v[0]; }
-    function fmt(k, p) { var s = t(k); (p || []).forEach(function (x, i) { s = s.replace('{' + i + '}', x); }); return s; }
+    function fmt(k, p) { return TX.fill(t(k), p); }
     function say(level, k, p) { sync.level = level; sync.msg = fmt(k, p); }
     function setField(k, v) {
       if (k === 'team') state.team = String(v).trim().toUpperCase(); else if (k === 'first') { var prevFirst = state.first; state.first = parseInt(v, 10) || state.first; if (state.first !== prevFirst) resetLeague(); state.dropped = null; if (!DATA.hasFranchise && state.team && !inLeague(state.team, state.first)) { state.dropped = teamName(state.team, leagueRows(Math.min(Math.max(state.first, 2014), curSeason())).filter(function (r) { return r.team_code === state.team; })[0] || (DATA.league || []).filter(function (r) { return r.team_code === state.team; })[0]); state.team = ''; } }
@@ -239,8 +243,10 @@
       return state.job;
     }
     async function loadLeague(client) {
-      try { var rows = await client.select('league_format', 'select=team_code,season_from,season_to,name_en,name_fr,conference,division&order=season_from,team_code'); if (rows && rows.length) DATA.league = rows; } catch (e) { /* table absente (migration 37 non exécutée) : le format intégré à la page sert */ }
+      var rows = await client.select('league_format', 'select=team_code,season_from,season_to,name_en,name_fr,conference,division&order=season_from,team_code'); if (rows.length) DATA.league = rows;
     }
+    // ligne de la table franchise → objet de la page (même forme que franchiseInfo de connect/live_data.js)
+    function franchiseOf(x) { return { id: x.id, name: x.name, code: x.abbreviation, colors: [x.color_primary, x.color_secondary, x.color_tertiary], first: x.first_season_start_year, current: x.current_season_start_year }; }
     async function refreshFranchise(client) {
       await loadLeague(client);
       // franchise active seulement ; juste après une création (aucune active), la franchise créée devient la franchise active
@@ -248,9 +254,9 @@
       var all = await client.select('franchise', 'select=*&order=id'), fid = client.franchiseId();
       if (fid == null) { var created = all.filter(function (x) { return !known[x.id]; }); if (created.length === 1) { fid = created[0].id; client.setFranchise(fid); if (store) store.set('ft_franchise', String(fid)); } }
       DATA.franchiseIds = all.map(function (x) { return x.id; });
-      DATA.franchises = all.map(function (x) { return { id: x.id, name: x.name, code: x.abbreviation, colors: [x.color_primary, x.color_secondary, x.color_tertiary], first: x.first_season_start_year, current: x.current_season_start_year }; });
+      DATA.franchises = all.map(franchiseOf);
       var f = all.filter(function (x) { return x.id === fid; })[0];
-      if (f) { DATA.franchise = { id: f.id, name: f.name, code: f.abbreviation, colors: [f.color_primary, f.color_secondary, f.color_tertiary], first: f.first_season_start_year, current: f.current_season_start_year, locale: f.ui_locale, games: f.games_per_season || 82 }; DATA.hasFranchise = true; state.first = f.first_season_start_year; state.games = f.games_per_season || 82; }
+      if (f) { DATA.franchise = Object.assign(franchiseOf(f), { locale: f.ui_locale, games: f.games_per_season || 82 }); DATA.hasFranchise = true; state.first = f.first_season_start_year; state.games = f.games_per_season || 82; }
     }
     // ---- plusieurs franchises par compte (migration 75) : plafond, mode création, export ----
     // plafond du compte : {used, max} ; null = migration 75 absente ou non connecté (ni compteur ni bouton)
@@ -259,7 +265,7 @@
       try { var q = await client.rest('POST', 'rpc/ft_franchise_quota', { body: {} }); q = q && q.data; state.quota = q && q.max ? { used: +q.used || 0, max: +q.max } : null; } catch (e) { state.quota = null; }
       if (needsList()) {
         DATA.listTried = true;   // une tentative par jeu de données (rechargement compris) : jamais de boucle si la lecture échoue
-        try { var all = await client.select('franchise', 'select=id,name,abbreviation,color_primary,color_secondary,color_tertiary,first_season_start_year,current_season_start_year&order=id'); DATA.franchiseIds = all.map(function (x) { return x.id; }); DATA.franchises = all.map(function (x) { return { id: x.id, name: x.name, code: x.abbreviation, colors: [x.color_primary, x.color_secondary, x.color_tertiary], first: x.first_season_start_year, current: x.current_season_start_year }; }); } catch (e) { /* liste illisible : la tuile de la franchise active reste */ }
+        var all = await client.select('franchise', 'select=id,name,abbreviation,color_primary,color_secondary,color_tertiary,first_season_start_year,current_season_start_year&order=id'); DATA.franchiseIds = all.map(function (x) { return x.id; }); DATA.franchises = all.map(franchiseOf);
       }
       return state.quota;
     }
@@ -298,7 +304,6 @@
         '<button type="button" class="btn fra-add" data-setup="new-open"' + (full ? ' aria-disabled="true" aria-describedby="fra-full"' : '') + '>' + ICON_ADD + esc(t('setup.new_btn')) + '</button></div>' +
         (full ? '<p class="note fra-full" id="fra-full">' + ICON_LOCK + '<span>' + esc(fmt('setup.new_full', [q.used, q.max])) + '</span></p>' : '');
     }
-    // Crée la franchise si besoin, puis lance l'importation (la base fait le reste toute seule)
     // ---- format de la ligue selon l'année de début (2014-15 et après) ----
     var DIVS = ['ATL', 'MET', 'CEN', 'PAC'];
     function curSeason() { var d = new Date(); return d.getMonth() >= 6 ? d.getFullYear() : d.getFullYear() - 1; }     // la saison commence en octobre : de juillet à juin
@@ -307,7 +312,7 @@
     function teamName(code, row) { var tm = (DATA.teams || []).filter(function (x) { return x.code === code; })[0] || {}; return state.lang === 'fr' ? ((row && row.name_fr) || tm.fr || (row && row.name_en) || tm.en || code) : ((row && row.name_en) || tm.en || code); }
     function seasonChoices() { var out = [], y = curSeason(); for (; y >= 2014; y--) out.push(y); return out; }
     function yearOk() { var y = state.first; if (DATA.hasFranchise && DATA.franchise) return y >= 1917 && y <= DATA.franchise.first; return leagueOn() ? y >= 2014 && y <= curSeason() : y >= 1917 && y <= 2100; }
-    function sl(y) { return y + '-' + String((y + 1) % 100).padStart(2, '0'); }
+    var sl = FSN.label;
     // ---- ligue personnalisée : équipes ajoutées ou remplacées, historique rattaché, divisions ----
     var CODE_RE = /^[A-Z]{3}$/, HEX_RE = /^#[0-9A-Fa-f]{6}$/;
     function allCodes() { return (DATA.teams || []).map(function (x) { return x.code; }); }
@@ -368,9 +373,9 @@
       var ov = {}; Object.keys(state.divs).forEach(function (code) { if (state.divs[code] !== baseDivision(code, state.first)) ov[code] = state.divs[code]; }); if (Object.keys(ov).length) p.p_divisions = ov;
       return p;
     }
-    // Aperçu : l'en-tête prend les couleurs (et le logo) de l'équipe choisie, y compris une équipe personnalisée, avant même la création
     // équipes proposées dans le menu (avec saisie au clavier) : celles de la ligue de l'année choisie, équipes personnalisées comprises
     function teamChoices() { return leagueOn() ? leagueTeams(state.first).map(function (x) { return { code: x.code, fr: x.name, en: x.name }; }) : DATA.teams.filter(function (x) { return x.active !== 0; }).map(function (x) { return { code: x.code, fr: x.fr, en: x.en }; }); }
+    // Aperçu : l'en-tête prend les couleurs (et le logo) de l'équipe choisie, y compris une équipe personnalisée, avant même la création
     function preview() {
       if (DATA.hasFranchise || !state.team) return null;
       var c = customByCode(state.team), tm = teamRec(state.team);
@@ -426,6 +431,7 @@
       return h + divisionsHTML() + '</section>';
     }
 
+    // Crée la franchise si besoin, puis lance l'importation (la base fait le reste toute seule)
     async function start(client) {
       sync.busy = true; sync.msg = '';
       try {
@@ -456,8 +462,6 @@
       try { await rpc(client, 'resume_hr_import', { p_franchise_id: client.franchiseId() }); await poll(client); say('ok', 'setup.started'); return true; }
       catch (e) { say('bad', 'sb.failed', [e.message]); return false; } finally { sync.busy = false; }
     }
-    async function doPull(client) { try { if (state.creating) cancelNew(); await refreshFranchise(client); await loadQuota(client); await poll(client); say('ok', 'sb.connected'); } catch (e) { say('bad', 'sb.failed', [e.message]); } }
-    function doLogout(client) { client.signOut(); sync.user = null; sync.msg = ''; state.job = null; }
     async function doLogin(client, email, pw) { try { await client.signIn(email, pw); var u = client.user(); sync.user = u ? (u.email || u.id) : null; await loadLeague(client); await loadQuota(client); say('ok', 'sb.connected'); } catch (e) { say('bad', 'sb.failed', [e.message]); } return !!sync.user; }
 
     function statusHTML() {
@@ -492,7 +496,7 @@
       if (franchiseList().length) parts.push('mf');      // franchise existante, ou création d'une 2e : « Annuler », changer, exporter
       var pick = function (k) { var a = []; parts.forEach(function (p) { (HELP_PARTS[p][k] || []).forEach(function (x) { a.push('setup.help_' + x); }); }); return a; };
       var sec = function (k, h, ordered) { var a = pick(k); return a.length ? [{ h: h, items: a, ordered: ordered, lead: !ordered }] : null; };
-      var where = pick('where'), FH = root.FTHELP || (typeof require !== 'undefined' ? require('../connect/ft_help.js') : null);
+      var where = pick('where');
       return FH.html({
         screen: 'setup', prefix: 'setup.', t: t, esc: esc, defaults: { open: false, common: false },
         summary: esc(t(isNew ? 'setup.help_sum_new' : 'setup.help_sum_existing')), chip: t(isNew ? 'setup.help_chip_new' : 'setup.help_chip_existing'),
@@ -559,18 +563,17 @@
         (hasJob() && st === 'done' ? '<p><a href="#history_fix">' + esc(t('setup.edit_link')) + '</a></p>' : '') + '</section></div></div></main>';
       return h;
     }
-    return { loadQuota: loadQuota, needsList: needsList, canCreate: canCreate, openNew: openNew, cancelNew: cancelNew, expName: expName, chooseActive: chooseActive, franchiseList: franchiseList, teamChoices: teamChoices, confCounts: confCounts, lotterySize: lotterySize, conferencesOk: conferencesOk, leagueSizeOk: leagueSizeOk, preview: preview, openForm: openForm, setForm: setForm, setFormLogo: setFormLogo, saveForm: saveForm, validateForm: validateForm, removeCustom: removeCustom, setDivision: setDivision, resetDivisions: resetDivisions, defunctFranchises: defunctFranchises, divCounts: divCounts, payload: payload, hasHistory: hasHistory, leagueTeams: leagueTeams, inLeague: inLeague, seasonChoices: seasonChoices, loadLeague: loadLeague, helpHTML: helpHTML, saveGames: saveGames, gamesOk: gamesOk, saveLang: saveLang, sync: sync, state: state, view: view, t: t, fmt: fmt, setField: setField, poll: poll, start: start, resume: resume, doPull: doPull, doLogin: doLogin, doLogout: doLogout, active: active, counts: counts };
+    return { loadQuota: loadQuota, needsList: needsList, canCreate: canCreate, openNew: openNew, cancelNew: cancelNew, expName: expName, chooseActive: chooseActive, franchiseList: franchiseList, teamChoices: teamChoices, confCounts: confCounts, lotterySize: lotterySize, conferencesOk: conferencesOk, leagueSizeOk: leagueSizeOk, preview: preview, openForm: openForm, setForm: setForm, setFormLogo: setFormLogo, saveForm: saveForm, validateForm: validateForm, removeCustom: removeCustom, setDivision: setDivision, resetDivisions: resetDivisions, defunctFranchises: defunctFranchises, divCounts: divCounts, payload: payload, hasHistory: hasHistory, leagueTeams: leagueTeams, inLeague: inLeague, seasonChoices: seasonChoices, saveGames: saveGames, saveLang: saveLang, sync: sync, state: state, view: view, t: t, fmt: fmt, setField: setField, poll: poll, start: start, resume: resume, doLogin: doLogin, active: active, counts: counts };
   }
 
-  var api = { makeSetupApp: makeSetupApp, esc: esc };
-  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTSETUP = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = { makeSetupApp: makeSetupApp };
 
-  // volet de la page Franchise (connect/ft_shell.js : monté à sa première ouverture) ; sans coquille, monté tout de suite sur #app
-  if (typeof document !== 'undefined') (root.FTSHELL && root.FTSHELL.page() ? function (f) { root.FTSHELL.mount('setup', f); } : function (f) { f(document.getElementById('app')); })(function (rootEl) {
+  // volet de la page Franchise (connect/ft_shell.js : monté à sa première ouverture ; sans coquille, tout de suite sur #app)
+  if (typeof document !== 'undefined') root.FTSHELL.mountPane('setup', function (rootEl) {
     var DATA0 = JSON.parse(document.getElementById((rootEl.getAttribute && rootEl.getAttribute('data-data')) || 'data').textContent), ls = { get: function (k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { window.localStorage.setItem(k, v); }, remove: function (k) { try { window.localStorage.removeItem(k); } catch (e) { /* ignore */ } } };
     var CFG0 = JSON.parse(document.getElementById('cfg').textContent);
-    var host = FTLM.run({ DATA0: DATA0, store: ls, cfg: CFG0, rootEl: rootEl, makeApp: function (d, st) { setTimeout(function () { ensureQuota(); }, 0); return makeSetupApp(d, st || ls); }, assemble: FTLIVE.assembleSetup });   // quota lu après chaque construction (données reçues)
-    if (window.FTHELP) FTHELP.bind(rootEl);   // aide en contexte : ouvrir/fermer sans redessiner la page
+    var host = FTLM.run({ DATA0: DATA0, store: ls, cfg: CFG0, rootEl: rootEl, makeApp: function (d, st) { setTimeout(function () { ensureQuota(); }, 0); return makeSetupApp(d, st); }, assemble: FTLIVE.assembleSetup });   // quota lu après chaque construction (données reçues)
+    FH.bind(rootEl);   // aide en contexte : ouvrir/fermer sans redessiner la page
     rootEl.addEventListener('change', function (e) {
       var el = e.target, a = host.app(); if (!a) return;
       if (el.dataset && el.dataset.cf) { var cf = el.dataset.cf, text = el.tagName === 'INPUT' && el.type !== 'checkbox' && el.type !== 'radio' && el.type !== 'color'; a.setForm(cf, el.type === 'checkbox' ? el.checked : el.value); if (!text) host.draw(); return; }   // champs de texte : pas de redessin (il ferait perdre le curseur)
@@ -599,14 +602,13 @@
       else if (b.dataset.setup === 'cust-del') { a.removeCustom(b.dataset.code); host.draw(); }
       else if (b.dataset.setup === 'divs-reset') { a.resetDivisions(); host.draw(); }
       else if (b.dataset.setup === 'new-open') { if (b.getAttribute('aria-disabled') === 'true') return; if (a.openNew()) { host.draw(); var y = document.getElementById('setup-first'); if (y) y.focus(); } }   // focus : 1er champ du formulaire
-      else if (b.dataset.setup === 'new-cancel') { var hadErr = !!a.state.createErr; if (a.cancelNew()) { if (hadErr && host.reload) host.reload(true); host.draw(); var n = rootEl.querySelector('[data-setup="new-open"]'); if (n) n.focus(); } }     // focus : retour sur « Nouvelle franchise »
+      else if (b.dataset.setup === 'new-cancel') { var hadErr = !!a.state.createErr; if (a.cancelNew()) { if (hadErr) host.reload(true); host.draw(); var n = rootEl.querySelector('[data-setup="new-open"]'); if (n) n.focus(); } }     // focus : retour sur « Nouvelle franchise »
       else if (b.dataset.setup === 'export') { if (b.getAttribute('aria-disabled') === 'true') return; var fid = b.dataset.fid; FTEXPORT.run(host.client, a, +fid, function () { host.draw(); var x = rootEl.querySelector('[data-setup="export"][data-fid="' + fid + '"]'); if (x && document.activeElement === document.body) x.focus(); }); }
       else if (b.dataset.setup === 'start') {
-        if (DATA0 && a.state.job && a.state.job.id && !window.confirm(a.t('setup.confirm'))) return;
+        if (a.state.job && a.state.job.id && !window.confirm(a.t('setup.confirm'))) return;
         a.sync.busy = true; host.draw(); a.start(host.client).then(function () { host.draw(); });
       } else if (b.dataset.setup === 'resume') { a.sync.busy = true; host.draw(); a.resume(host.client).then(function () { host.draw(); }); }
     });
-    // suivi : on interroge la base toutes les 5 secondes tant que la page est ouverte et connectée
     // redessin périodique (suivi de l'importation) : le focus revient sur le même élément (sinon il retombe sur la page toutes les 5 s)
     function focusSel() {
       var el = document.activeElement; if (!el || el === document.body || !rootEl.contains(el)) return null;
@@ -620,6 +622,7 @@
     function ensureQuota() { var a = host.app(); if (!a || quotaBusy || (a.state.quota && !a.needsList()) || !host.client.signedIn()) return; quotaBusy = true; a.loadQuota(host.client).then(function () { quotaBusy = false; if (host.app() && host.app().state.quota) { redraw(); focusPending(); } }, function () { quotaBusy = false; }); }
     var focusAfter = null;
     function focusPending() { var r = focusAfter && document.getElementById(focusAfter); if (r) { r.focus(); focusAfter = null; } }
+    // suivi : on interroge la base toutes les 5 secondes tant que la page est ouverte et connectée
     setInterval(function () { var a = host.app(); ensureQuota(); if (a && host.client.signedIn() && !a.sync.busy && (a.active() || !a.state.job)) a.poll(host.client).then(function () { redraw(); }); }, 5000);
     host.start();
     setTimeout(function () { var a = host.app(); if (a && host.client.signedIn()) a.poll(host.client).then(function () { redraw(); }); }, 2500);
@@ -633,12 +636,14 @@
   var FTP = root.FTP || (typeof require !== 'undefined' ? require('../connect/sync_panel.js') : null);
   var HO = root.FTHOMO || (typeof require !== 'undefined' ? require('../connect/homonym_ui.js') : null);   // joueurs homonymes (migration 71)
   var FH = root.FTHELP || (typeof require !== 'undefined' ? require('../connect/ft_help.js') : null);
+  var TX = root.FTTEXT || (typeof require !== 'undefined' ? require('../connect/ft_text.js') : null);
+  var FS = root.FTSEASON || (typeof require !== 'undefined' ? require('../connect/ft_season.js') : null);
   var COLS = { sk: FTL.HSK, gk: FTL.HGK }, TABLE = { sk: 'skater_season_stats', gk: 'goalie_season_stats' };
   // en-têtes : clés stat.* (même ordre que COLS) ; abréviation affichée, forme longue en infobulle et pour le lecteur d'écran
   var HEAD = { sk: ['gp', 'g', 'a', 'plus_minus', 'pim', 'shots', 'gwg', 'ppg', 'shg', 'ppp', 'shp', 'toi', 'fow', 'fot', 'hits', 'blocks', 'giveaways', 'takeaways'], gk: ['gp', 'w', 'l', 'otl', 'so', 'saves', 'sa', 'ga', 'min', 'pim', 'g', 'a'] };
   var NOTNULL = { sk: ['gp', 'g', 'a', 'plus_minus', 'pim', 'shots', 'gwg', 'ppg', 'shg', 'ppp', 'shp'], gk: ['gp', 'w', 'l', 'otl', 'so', 'pim', 'g', 'a'] };
   var DEC = { sk: ['toi_minutes'], gk: ['minutes'] }, SIGNED = ['plus_minus'], OFFSET = 5;   // une ligne : [id, joueur, saison, période, manuel, ...valeurs]
-  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  var esc = TX.esc;
   // Aide en contexte (connect/ft_help.js) : clé sans point = préfixe hist.help_ ; avec point = clé complète
   var HELP_COLS = {
     sk: { where: ['st_where', 'sk_where_opt'], order: ['st_order_1', 'st_order_2', 'st_order_3', 'st_order_4'], errors: ['st_err_red', 'sk_err_zero', 'st_err_time', 'st_err_find'], alerts: ['st_al_nocheck', 'al_count', 'st_al_manual', 'st_al_restore', 'sk_al_pts'] },
@@ -647,8 +652,12 @@
   };
   var HELP_COMMON = ['hist.help_c_reload', 'hist.help_c_scope', 'hist.help_c_msg'];
   // case refusée : infobulle qui dit comment corriger, selon la règle de la colonne (voir parse)
-  function fixKey(kind, col) { return DEC[kind].indexOf(col) >= 0 ? 'hist.fix_dec' : SIGNED.indexOf(col) >= 0 ? 'hist.fix_signed' : NOTNULL[kind].indexOf(col) >= 0 ? 'hist.fix_int' : 'hist.fix_opt'; }
-  function sn(s) { return s + '-' + String((s + 1) % 100).padStart(2, '0'); }
+  function fixKey(kind, col) {
+    if (DEC[kind].indexOf(col) >= 0) return 'hist.fix_dec';
+    if (SIGNED.indexOf(col) >= 0) return 'hist.fix_signed';
+    if (NOTNULL[kind].indexOf(col) >= 0) return 'hist.fix_int';
+    return 'hist.fix_opt';
+  }
 
   // Valeur saisie -> { ok, v }
   function parse(kind, col, raw) {
@@ -660,21 +669,21 @@
     return { ok: true, v: v };
   }
 
-  function makeHistApp(DATA, store) {
+  function makeHistApp(DATA) {
     var sync = { user: null, busy: false, msg: '', level: '' };
     var seasons0 = DATA.sk.concat(DATA.gk).map(function (r) { return r[2]; });
     var state = { lang: 'fr', kind: 'sk', season: seasons0.length ? Math.max.apply(null, seasons0) : null, gt: 'RS', filter: '', edits: {}, names: {}, homo: {}, hbirth: {} };
+    // repli sur l'anglais puis sur la clé, pas sur le français comme FTTEXT.label : gardé tel quel pour ne pas changer le rendu
     function t(key, short) { var e = DATA.labels[key]; if (!e) return key; var v = e[state.lang] || e.en || [key, key]; return short && v[1] ? v[1] : v[0]; }
-    function fmt(k, p) { var s = t(k); (p || []).forEach(function (x, i) { s = s.replace('{' + i + '}', x); }); return s; }
+    function fmt(k, p) { return TX.fill(t(k), p); }
     function say(level, k, p) { sync.level = level; sync.msg = fmt(k, p); }
     function seasons() { var seen = {}; DATA[state.kind].forEach(function (r) { seen[r[2]] = 1; }); return Object.keys(seen).map(Number).sort(function (a, b) { return b - a; }); }
     // ---- noms des joueurs : adapter l'orthographe à celle du jeu (ex. « JJ Peterka » = « John-Jason Peterka ») ----
-    function nrm(x) { return HO.norm(x); }   // même simplification que la base (public.hr_norm)
     function plList() { return DATA.pl || []; }
     function plFind(id) { return plList().filter(function (r) { return r[0] === id; })[0]; }
     function cleanName(raw) { return String(raw == null ? '' : raw).replace(/\s+/g, ' ').trim(); }
-    // homonymes du nouveau nom (même groupe, même nom simplifié, historiques compris), sauf le joueur lui-même
-    function nameCands(id) { var raw = state.names[id], r = plFind(id); if (raw === undefined || !r) return []; var nm = cleanName(raw); return nm && nrm(nm) !== nrm(r[1]) ? HO.find(DATA.homo || [], nm, r[2], id) : []; }
+    // homonymes du nouveau nom (même groupe, même nom simplifié, historiques compris), sauf le joueur lui-même ; HO.norm : même simplification que la base (public.hr_norm)
+    function nameCands(id) { var raw = state.names[id], r = plFind(id); if (raw === undefined || !r) return []; var nm = cleanName(raw); return nm && HO.norm(nm) !== HO.norm(r[1]) ? HO.find(DATA.homo || [], nm, r[2], id) : []; }
     function ownBirth(id) { var p = (DATA.homo || []).filter(function (x) { return x.id === id; })[0]; return p && p.birth_date ? String(p.birth_date).slice(0, 10) : ''; }
     function nameBirth(id) { return state.hbirth[id] !== undefined ? String(state.hbirth[id]).trim() : ownBirth(id); }
     // '' (inchangé), 'ok', 'empty', puis pour un homonyme : 'ask' (sans réponse), 'refused' (« Oui » : on ne fusionne pas en renommant), 'nobirth', 'badbirth', 'samebirth'
@@ -696,15 +705,17 @@
     function setName(id, raw) { var r = plFind(id); if (!r) return; if (cleanName(raw) === r[1]) delete state.names[id]; else state.names[id] = String(raw); }
     function namesEdited() { return Object.keys(state.names).filter(function (id) { return nameState(+id) !== ''; }).length; }
     function namesInvalid() { return Object.keys(state.names).filter(function (id) { var st = nameState(+id); return NAME_BAD.indexOf(st) >= 0; }).length; }
-    function plShown() { var f = nrm(state.filter); return plList().filter(function (r) { return !f || nrm(r[1]).indexOf(f) >= 0 || nrm((state.names[r[0]] || '')).indexOf(f) >= 0; }).sort(function (a, b) { return a[1].localeCompare(b[1], state.lang); }); }
+    function plShown() { var f = HO.norm(state.filter); return plList().filter(function (r) { return !f || HO.norm(r[1]).indexOf(f) >= 0 || HO.norm(state.names[r[0]] || '').indexOf(f) >= 0; }).sort(function (a, b) { return a[1].localeCompare(b[1], state.lang); }); }
     function setField(k, v) {
       if (k === 'kind') { state.kind = v; var s = v === 'pl' ? [] : seasons(); if (s.indexOf(state.season) < 0) state.season = s[0]; }
       else if (k === 'season') state.season = parseInt(v, 10); else if (k === 'gt') state.gt = v; else if (k === 'filter') state.filter = String(v || '');
     }
     function rowsShown() {
-      var f = state.filter.trim().toLowerCase(), cols = COLS[state.kind];
+      var f = state.filter.trim().toLowerCase();
+      // ordre : points (buts + passes) des patineurs, matchs joués des gardiens, puis nom
+      function rank(r) { return state.kind === 'sk' ? (r[OFFSET + 1] || 0) + (r[OFFSET + 2] || 0) : (r[OFFSET] || 0); }
       return DATA[state.kind].filter(function (r) { var p = DATA.players[r[1]] || {}; return r[2] === state.season && r[3] === state.gt && (!f || String(p.name || '').toLowerCase().indexOf(f) >= 0); })
-        .sort(function (a, b) { var ga = state.kind === 'sk' ? (a[OFFSET + 1] || 0) + (a[OFFSET + 2] || 0) : (a[OFFSET] || 0), gb = state.kind === 'sk' ? (b[OFFSET + 1] || 0) + (b[OFFSET + 2] || 0) : (b[OFFSET] || 0); return gb - ga || String((DATA.players[a[1]] || {}).name).localeCompare(String((DATA.players[b[1]] || {}).name)); });
+        .sort(function (a, b) { return rank(b) - rank(a) || String((DATA.players[a[1]] || {}).name).localeCompare(String((DATA.players[b[1]] || {}).name)); });
     }
     function findRow(kind, id) { return DATA[kind].filter(function (r) { return r[0] === id; })[0]; }
     function ekey(kind, id) { return kind + '|' + id; }
@@ -747,7 +758,7 @@
         for (var ni = 0; ni < ids.length; ni++) {
           var r0 = plFind(ids[ni]), nm = cleanName(state.names[ids[ni]]), parts = nm.split(' '), first = parts[0], last = parts.slice(1).join(' '), pp = { id: ids[ni], first_name: first, last_name: last }, hc0 = nameCands(ids[ni]);
           if (hc0.length) { pp.distinct_from = state.homo[ids[ni]].no; if (state.hbirth[ids[ni]] !== undefined) pp.birth_date = nameBirth(ids[ni]); }
-          var res = await client.rpc('ft_rename_player', { p_franchise_id: fid, p_player: pp }) || {};
+          await client.rpc('ft_rename_player', { p_franchise_id: fid, p_player: pp });
           r0[1] = nm; if (DATA.players[ids[ni]]) DATA.players[ids[ni]].name = nm;
           (DATA.homo || []).forEach(function (x) { if (x.id === ids[ni]) { x.full_name = nm; if (pp.birth_date) x.birth_date = pp.birth_date; } });
           delete state.names[ids[ni]]; delete state.homo[ids[ni]]; delete state.hbirth[ids[ni]]; n++;
@@ -767,12 +778,10 @@
     }
     async function doPull(client) {
       try {
-        var cols = { sk: 'select=id,player_id,season,game_type,manual,' + COLS.sk.join(',') + '&origin=eq.historical&order=id', gk: 'select=id,player_id,season,game_type,manual,' + COLS.gk.join(',') + '&origin=eq.historical&order=id' };
-        for (var k in TABLE) { var rows = await client.selectAll(TABLE[k], cols[k]); DATA[k] = rows.map(function (s) { return [s.id, s.player_id, s.season, s.game_type, s.manual === true || s.manual === 1 ? 1 : 0].concat(COLS[k].map(function (c) { return s[c] == null ? null : s[c]; })); }); }
+        for (var k in TABLE) { var rows = await client.selectAll(TABLE[k], 'select=id,player_id,season,game_type,manual,' + COLS[k].join(',') + '&origin=eq.historical&order=id'); DATA[k] = rows.map(function (s) { return [s.id, s.player_id, s.season, s.game_type, s.manual === true || s.manual === 1 ? 1 : 0].concat(COLS[k].map(function (c) { return s[c] == null ? null : s[c]; })); }); }
         state.edits = {}; say('ok', 'sb.connected');
       } catch (e) { say('bad', 'sb.failed', [e.message]); }
     }
-    function doLogout(client) { client.signOut(); sync.user = null; sync.msg = ''; }
     async function doLogin(client, email, pw) { try { await client.signIn(email, pw); var u = client.user(); sync.user = u ? (u.email || u.id) : null; say('ok', 'sb.connected'); } catch (e) { say('bad', 'sb.failed', [e.message]); } return !!sync.user; }
 
     function barHTML() {
@@ -786,7 +795,7 @@
       h += '<main class="entry">' + FTP.panel(t, esc, sync, { noPush: true }) + helpHTML();
       h += '<section class="card wide"><p class="muted">' + esc(t('hist.intro')) + '</p><div class="acts left">' +
         '<label class="fld">' + esc(t('hist.kind')) + '<select id="hist-kind"><option value="sk"' + (kind === 'sk' ? ' selected' : '') + '>' + esc(t('hist.skaters')) + '</option><option value="gk"' + (kind === 'gk' ? ' selected' : '') + '>' + esc(t('hist.goalies')) + '</option><option value="pl"' + (kind === 'pl' ? ' selected' : '') + '>' + esc(t('hist.names')) + '</option></select></label>' +
-        (kind === 'pl' ? '' : '<label class="fld">' + esc(t('hist.season')) + '<select id="hist-season">' + seasons().map(function (s) { return '<option value="' + s + '"' + (s === state.season ? ' selected' : '') + '>' + sn(s) + '</option>'; }).join('') + '</select></label>' +
+        (kind === 'pl' ? '' : '<label class="fld">' + esc(t('hist.season')) + '<select id="hist-season">' + seasons().map(function (s) { return '<option value="' + s + '"' + (s === state.season ? ' selected' : '') + '>' + FS.label(s) + '</option>'; }).join('') + '</select></label>' +
         '<label class="fld">' + esc(t('hist.gt')) + '<select id="hist-gt"><option value="RS"' + (state.gt === 'RS' ? ' selected' : '') + '>' + esc(t('hist.rs')) + '</option><option value="PO"' + (state.gt === 'PO' ? ' selected' : '') + '>' + esc(t('hist.po')) + '</option></select></label>') +
         '<label class="fld">' + esc(t('hist.filter')) + '<input id="hist-filter" value="' + esc(state.filter) + '"></label></div><div id="hist-bar" class="hist-bar">' + barHTML() + '</div>';
       if (kind === 'pl') {
@@ -795,7 +804,7 @@
         h += '<div class="scroll vs"><table class="hist names"><thead><tr><th>' + esc(t('hist.name_col')) + '</th><th>' + esc(t('hist.pos_col')) + '</th><th>' + esc(t('hist.seasons_col')) + '</th><th>' + esc(t('hist.source_col')) + '</th></tr></thead><tbody>';
         pr.forEach(function (r) {
           var raw = state.names[r[0]] !== undefined ? state.names[r[0]] : r[1], st = nameState(r[0]), cl = st === 'ok' ? ' ed' : NAME_BAD.indexOf(st) >= 0 ? ' inv' : '', hc = nameCands(r[0]);
-          h += '<tr' + (hc.length ? ' class="has-homo"' : '') + '><td><input class="cell nm-in' + cl + '" data-pid="' + r[0] + '" value="' + esc(raw) + '" aria-label="' + esc(r[1]) + '"' + (cl === ' inv' ? ' aria-invalid="true"' : '') + ' maxlength="80">' + (st === 'empty' ? ' <span class="bad">' + esc(t('hist.name_empty')) + '</span>' : '') + '</td><td>' + esc(r[2]) + '</td><td class="muted">' + (r[7] ? esc(sn(r[5]) + ' – ' + sn(r[6]) + ' (' + r[7] + ')') : '—') + '</td><td class="muted">' + esc(r[4] === 'historical' ? t('hist.src_hist') : t('hist.src_game')) + (r[3] ? ' · ' + esc(r[3]) : '') + '</td></tr>';
+          h += '<tr' + (hc.length ? ' class="has-homo"' : '') + '><td><input class="cell nm-in' + cl + '" data-pid="' + r[0] + '" value="' + esc(raw) + '" aria-label="' + esc(r[1]) + '"' + (cl === ' inv' ? ' aria-invalid="true"' : '') + ' maxlength="80">' + (st === 'empty' ? ' <span class="bad">' + esc(t('hist.name_empty')) + '</span>' : '') + '</td><td>' + esc(r[2]) + '</td><td class="muted">' + (r[7] ? esc(FS.label(r[5]) + ' – ' + FS.label(r[6]) + ' (' + r[7] + ')') : '—') + '</td><td class="muted">' + esc(r[4] === 'historical' ? t('hist.src_hist') : t('hist.src_game')) + (r[3] ? ' · ' + esc(r[3]) : '') + '</td></tr>';
           // homonyme : question « Même joueur ? » sous la ligne ; « Oui » refusé (on ne fusionne pas en renommant), « Non » demande la date de naissance
           if (hc.length) {
             var nm_ = cleanName(state.names[r[0]]), no_ = st === 'nobirth' || st === 'badbirth' || st === 'samebirth' || (st === 'ok' && HO.status(hc, state.homo[r[0]]) === 'no'), o_ = { ref: 'pl-' + r[0], name: nm_, group: r[2], cands: hc, answer: no_ ? 'no' : null, refused: st === 'refused', jumpHint: st === 'ask', dateField: no_ ? { value: nameBirth(r[0]) } : null };
@@ -808,7 +817,7 @@
       if (!rows.length) return h + '<p class="muted">' + esc(t('hist.no_rows')) + '</p></section></main>';
       h += '<div class="scroll"><table class="hist"><thead><tr><th>' + esc(t('hist.player')) + '</th>' + HEAD[kind].map(function (x) { return '<th class="num" title="' + esc(t('stat.' + x)) + '">' + esc(t('stat.' + x, true)) + '</th>'; }).join('') + '<th></th></tr></thead><tbody>';
       rows.forEach(function (r) {
-        var p = DATA.players[r[1]] || { name: '?', pos: '' }, rg = kind === 'sk' && r.length > 5 + COLS.sk.length ? r[5 + COLS.sk.length] : null;
+        var p = DATA.players[r[1]] || { name: '?', pos: '' }, rg = kind === 'sk' && r.length > OFFSET + COLS.sk.length ? r[OFFSET + COLS.sk.length] : null;
         if (rg) p = { name: p.name, pos: rg };   // groupe de poste de la LIGNE (migration 66 : un joueur fusionné F/D garde le groupe de chaque saison)
         h += '<tr' + (r[4] === 1 ? ' class="manual"' : '') + '><td>' + esc(p.name) + (kind === 'sk' ? ' <span class="muted">' + esc(t('pc.' + p.pos) === 'pc.' + p.pos ? p.pos : t('pc.' + p.pos)) + '</span>' : '') + (r[4] === 1 ? ' <span class="badge" title="' + esc(t('hist.manual_tip')) + '">' + esc(t('hist.manual_badge')) + '</span>' : '') + '</td>' +
           COLS[kind].map(function (c, ci) { var cs = cellState(kind, r[0], c); return '<td class="num"><input class="cell ' + cs + '" data-k="' + kind + '" data-id="' + r[0] + '" data-c="' + c + '" value="' + esc(shown(kind, r, ci)) + '" inputmode="decimal" aria-label="' + esc(p.name + ' ' + t('stat.' + HEAD[kind][ci])) + '"' + (cs === 'inv' ? ' title="' + esc(fixText(kind, c)) + '" aria-invalid="true"' : '') + '></td>'; }).join('') +
@@ -816,17 +825,18 @@
       });
       return h + '</tbody></table></div></section></main>';
     }
-    return { homoAnswer: homoAnswer, setBirth: setBirth, nameCands: nameCands, setName: setName, nameState: nameState, namesEdited: namesEdited, plShown: plShown, sync: sync, state: state, view: view, barHTML: barHTML, t: t, fmt: fmt, setField: setField, setEdit: setEdit, cancel: cancel, doPush: doPush, restore: restore, doPull: doPull, doLogin: doLogin, doLogout: doLogout, rowsShown: rowsShown, seasons: seasons, editedRows: editedRows, invalidCount: invalidCount, manualCount: manualCount, cellState: cellState, fixText: fixText, helpHTML: helpHTML };
+    return { homoAnswer: homoAnswer, setBirth: setBirth, nameCands: nameCands, setName: setName, nameState: nameState, namesEdited: namesEdited, plShown: plShown, sync: sync, state: state, view: view, barHTML: barHTML, t: t, fmt: fmt, setField: setField, setEdit: setEdit, cancel: cancel, doPush: doPush, restore: restore, doPull: doPull, doLogin: doLogin, rowsShown: rowsShown, seasons: seasons, editedRows: editedRows, invalidCount: invalidCount, manualCount: manualCount, cellState: cellState, fixText: fixText, helpHTML: helpHTML };
   }
 
-  var api = { makeHistApp: makeHistApp, parse: parse, esc: esc };
+  var api = { makeHistApp: makeHistApp, parse: parse };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTHIST = api;
 
-  // volet de la page Franchise (connect/ft_shell.js : monté à sa première ouverture) ; sans coquille, monté tout de suite sur #app
-  if (typeof document !== 'undefined') (root.FTSHELL && root.FTSHELL.page() ? function (f) { root.FTSHELL.mount('hist', f); } : function (f) { f(document.getElementById('app')); })(function (rootEl) {
+  // volet de la page Franchise (connect/ft_shell.js : monté à sa première ouverture ; sans coquille, tout de suite sur #app)
+  if (typeof document !== 'undefined') root.FTSHELL.mountPane('hist', function (rootEl) {
+    // ls.set lève quand le stockage est plein : live_mount.js s'en sert pour le détecter (FTTEXT.localStore ne lève pas)
     var DATA0 = JSON.parse(document.getElementById((rootEl.getAttribute && rootEl.getAttribute('data-data')) || 'data').textContent), ls = { get: function (k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { window.localStorage.setItem(k, v); }, remove: function (k) { try { window.localStorage.removeItem(k); } catch (e) { /* ignore */ } } };
     var CFG0 = JSON.parse(document.getElementById('cfg').textContent);
-    var host = FTLM.run({ DATA0: DATA0, store: ls, cfg: CFG0, rootEl: rootEl, makeApp: function (d, st) { return makeHistApp(d, st || ls); }, assemble: FTLIVE.assembleHistory });
+    var host = FTLM.run({ DATA0: DATA0, store: ls, cfg: CFG0, rootEl: rootEl, makeApp: makeHistApp, assemble: FTLIVE.assembleHistory });
     rootEl.addEventListener('change', function (e) {
       var el = e.target, a = host.app(); if (!a) return;
       if (el.dataset && el.dataset.homo === 'birth') { a.setBirth(el.dataset.ref, el.value); host.draw('input.cell.date[data-homo="birth"][data-ref="' + el.dataset.ref + '"]'); return; }
@@ -849,7 +859,7 @@
     FH.bind(rootEl); HO.bindKeys(rootEl);       // aide : délégation sur rootEl, survit aux redessins
     // Modifications non enregistrées : avertissement du navigateur avant de rafraîchir, fermer l'onglet ou changer de page
     // (« Recharger depuis Supabase » les garde : l'état de la page est recopié)
-    if (typeof window.addEventListener === 'function') window.addEventListener('beforeunload', function (e) { var a = host.app(); if (!a || !(a.editedRows() > 0)) return; e.preventDefault(); e.returnValue = ''; return ''; });
+    window.addEventListener('beforeunload', function (e) { var a = host.app(); if (!a || !(a.editedRows() > 0)) return; e.preventDefault(); e.returnValue = ''; return ''; });
     host.start();
   });
 })(typeof window !== 'undefined' ? window : this);

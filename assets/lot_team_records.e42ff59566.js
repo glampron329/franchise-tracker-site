@@ -103,7 +103,7 @@
   function frFilters(M) { return FR_FILTERS.filter(function (k) { return k !== 'fc' || !(M && M.histCountry); }); }
   function frOnly(M, o) { var f = o.f || {}; return frFilters(M).some(function (k) { return !!f[k]; }); }
   function passPlayer(M, o, p) {
-    var f = o.f || {}; if (!p) return false;
+    var f = o.f || {};
     if (frOnly(M, o) && !p.fr) return false;
     if (f.fs && p.status !== f.fs) return false;
     if (f.fd) { if (f.fd === 'other') { if (!p.draft || p.draft === 'UND' || p.draft === M.home) return false; } else if (p.draft !== f.fd) return false; }
@@ -287,9 +287,12 @@
     return s && s !== l ? '<span class="l">' + esc(l) + '</span><span class="s" aria-hidden="true" title="' + esc(l) + '">' + esc(s) + '</span>' : esc(l);
   }
 
-  var api = { statusHTML: statusHTML, table: table, index: index, scopeOf: scopeOf, inScope: inScope, thr: thr, SKS: SKS, GKS: GKS, SK_FIX: SK_FIX, SK_CHOICE: SK_CHOICE, GK_FIX: GK_FIX, GK_CHOICE: GK_CHOICE,
-    FR_FILTERS: FR_FILTERS, frFilters: frFilters, frOnly: frOnly, passPlayer: passPlayer, rowsFor: rowsFor, minFor: minFor, rank: rank, competition: competition, trackNote: trackNote, toiSince: toiSince, mainGrp: mainGrp,
-    HL_SK: HL_SK, HL_GK: HL_GK, leaders: leaders, MS: MS, crossings: crossings, MK_SK: MK_SK, MK_GK: MK_GK, marks: marks, streak30: streak30, TS: TS, topN: topN, teamRows: teamRows, team: team };
+  // libellé de chaque portée (v_season_scope) : sélecteur « Portée » des Records de l'équipe et de la ligue
+  var SCOPE_LBL = { all: 'rec.scope_all', founding: 'card.era.founding', original6: 'card.era.original6', expansion: 'card.era.expansion', deadpuck: 'card.era.deadpuck', modern: 'card.era.modern', franchise: 'rec.scope_franchise' };
+
+  var api = { statusHTML: statusHTML, SCOPE_LBL: SCOPE_LBL, table: table, index: index, scopeOf: scopeOf, inScope: inScope, SKS: SKS, GKS: GKS, SK_FIX: SK_FIX, SK_CHOICE: SK_CHOICE, GK_FIX: GK_FIX, GK_CHOICE: GK_CHOICE,
+    FR_FILTERS: FR_FILTERS, frFilters: frFilters, frOnly: frOnly, rowsFor: rowsFor, minFor: minFor, rank: rank, competition: competition, trackNote: trackNote, toiSince: toiSince, mainGrp: mainGrp,
+    HL_SK: HL_SK, HL_GK: HL_GK, leaders: leaders, crossings: crossings, marks: marks, streak30: streak30, topN: topN, team: team };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTREC = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -303,7 +306,11 @@
   'use strict';
   var RC = root.FTREC || (typeof require !== 'undefined' ? require('./records_core.js') : null);
   var FTP = root.FTP || (typeof require !== 'undefined' ? require('../connect/sync_panel.js') : null);
-  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  var TX = root.FTTEXT || (typeof require !== 'undefined' ? require('../connect/ft_text.js') : null);
+  var UN = root.FTUNITS || (typeof require !== 'undefined' ? require('../connect/ft_units.js') : null);
+  var FS = root.FTSEASON || (typeof require !== 'undefined' ? require('../connect/ft_season.js') : null);
+  var SH = root.FTSHELL || (typeof require !== 'undefined' ? require('../connect/ft_shell.js') : null);
+  var esc = TX.esc;
   var IC = {
     filter: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 3.5h12l-4.6 5.2v4.1l-2.8 1.2V8.7z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
     chev: '<svg class="chev" viewBox="0 0 10 10" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M1.5 3.5 5 7l3.5-3.5"/></svg>',
@@ -316,7 +323,6 @@
     help: '<svg class="help-ic" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="8.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" d="M7.6 7.7a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.5v.6"/><circle cx="10" cy="14.4" r="1.1" fill="currentColor"/></svg>',
     hchev: '<svg class="help-chev" viewBox="0 0 10 10" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M1.5 3.5 5 7l3.5-3.5"/></svg>'
   };
-  var SCOPE_LBL = { all: 'rec.scope_all', founding: 'card.era.founding', original6: 'card.era.original6', expansion: 'card.era.expansion', deadpuck: 'card.era.deadpuck', modern: 'card.era.modern', franchise: 'rec.scope_franchise' };
   var TABS = ['skaters', 'goalies', 'team'], FILTERS = ['fs', 'fd', 'fp', 'fe', 'fa', 'fc'];
 
   function makeApp(DATA, store) {
@@ -325,7 +331,7 @@
     var state = { lang: 'fr', tab: 'skaters', view: 'records', scope: 'all', gt: 'RS', rt: 'career', st: 'total', rg: 1, s6: null, fo: false,
       f: { fs: '', fd: '', fp: '', fe: '', fa: '', fc: '' }, hs: null, mk: 'all', so: null };
     var STRIP = null;
-    var HL = null; try { var mh = /[?&]pid=(\d+)(&|$)/.exec(root.location && root.location.search || ''); if (mh) HL = +mh[1]; } catch (e) { HL = null; }   // lien d'une fiche (revue 4g)
+    var HL = SH.pidParam(root.location && root.location.search);   // lien d'une fiche (revue 4g)
     var LAST_HIST = null; M.TM.forEach(function (r) { if (!r.fr && r.gt === 'RS' && (LAST_HIST == null || r.season > LAST_HIST)) LAST_HIST = r.season; });
     // choix gardés d'une visite à l'autre (Gabriel, 2026-11-29, comme les fiches ft_cards_v1_f<id>) : sous-vue, portée, type de match,
     // type et mesure de record, les 6 filtres et les menus de classement (s6, hs, mk, so). Une clé par franchise ; une valeur inconnue est ignorée.
@@ -334,25 +340,23 @@
        CHO = ['view', 'scope', 'gt', 'rt', 'st', 's6', 'hs', 'mk', 'so', 'f'];
     var CHO_OK = { view: ['records', 'highlights'], gt: ['RS', 'PO'], rt: ['career', 'season'], st: ['total', 'gp', '60'] };
     function restoreChoices() {   // appelée en fin de makeApp : filterDefs() a besoin de TEAMS et des libellés
-      var o = null; try { o = JSON.parse(store && store.get ? store.get(CHO_KEY) || 'null' : 'null'); } catch (e) { o = null; }
-      if (!o || typeof o !== 'object') return;
+      var o = SH.readChoices(store, CHO_KEY); if (!o) return;
       Object.keys(CHO_OK).forEach(function (k) { if (CHO_OK[k].indexOf(o[k]) >= 0) state[k] = o[k]; });
       if (M.scopes.some(function (s) { return s[0] === o.scope; })) state.scope = o.scope;
       ['s6', 'hs', 'mk', 'so'].forEach(function (k) { if (typeof o[k] === 'string') state[k] = o[k]; });   // validés au rendu (repli sur le choix par défaut)
       if (o.f && typeof o.f === 'object') filterDefs().forEach(function (d) { var v = o.f[d[0]]; if (typeof v === 'string' && d[2].some(function (x) { return x[0] === v; })) state.f[d[0]] = v; });
     }
-    function saveChoices() { var x = {}; CHO.forEach(function (k) { x[k] = state[k]; }); try { if (store && store.set) store.set(CHO_KEY, JSON.stringify(x)); } catch (e) { /* stockage bloqué : les choix valent pour la visite */ } }
+    function saveChoices() { SH.saveChoices(store, CHO_KEY, state, CHO); }
 
     // ---------- libellés et mise en forme ----------
-    function raw(k) { var e = (DATA.labels || {})[k]; if (!e) return null; return e[state.lang] || e.fr || e.en || null; }
-    function fill(s, a) { (a || []).forEach(function (x, i) { s = String(s).split('{' + i + '}').join(x); }); return s; }
-    function t(k, a) { var v = raw(k), s = v ? (a === true && v[1] ? v[1] : v[0]) : k; return Array.isArray(a) ? fill(s, a) : s; }
+    // t(clé) ; t(clé, true) : abrégé ; t(clé, [paramètres]) : {0}, {1}… remplacés
+    function t(k, a) { var s = TX.label(DATA.labels, k, state.lang, a === true); return Array.isArray(a) ? TX.fill(s, a) : s; }
     function loc() { return state.lang === 'en' ? 'en-CA' : 'fr-CA'; }
-    function nf(x, d) { if (x == null || isNaN(x)) return '—'; d = d || 0; return new Intl.NumberFormat(loc(), { minimumFractionDigits: d, maximumFractionDigits: d }).format(x); }
+    function nf(x, d) { return UN.nf(x, d, state.lang); }
     function pf(x, d) { return x == null || isNaN(x) ? '—' : new Intl.NumberFormat(loc(), { style: 'percent', minimumFractionDigits: d == null ? 1 : d, maximumFractionDigits: d == null ? 1 : d }).format(x); }
     function sg(x) { return x == null ? '—' : (x > 0 ? '+' : x < 0 ? '−' : '') + nf(Math.abs(x)); }
     function mmss(m) { if (m == null || isNaN(m)) return '—'; var s = Math.round(m * 60); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }   // minutes → m:ss (affichage)
-    function sl(y) { return y == null ? '—' : y + '-' + String((y + 1) % 100).padStart(2, '0'); }
+    function sl(y) { return FS.label(y); }
     function ab(k) { return '<abbr title="' + esc(t(k)) + '">' + esc(t(k, true)) + '</abbr>'; }
     var TEAMS = {}; (DATA.teams || []).forEach(function (x) { TEAMS[x.code] = x; });
     function tname(c) { var x = TEAMS[c]; return x ? (state.lang === 'en' ? x.en : x.fr || x.en) : c; }
@@ -361,15 +365,8 @@
     function noteP(x) { return x ? '<p class="rc-note">' + IC.info + '<span>' + esc(x) + '</span></p>' : ''; }
 
     // ---------- contrôles (barre collante de la fiche Équipe : .fc-tools, .fc-fld, .fc-sel, .seg.page) ----------
-    function seg(ctl, label, opts, cur) {
-      return '<div class="fc-fld"><span id="lb-' + ctl + '">' + esc(label) + '</span><div class="seg page" role="group" aria-labelledby="lb-' + ctl + '">' + opts.map(function (x) {
-        return '<button type="button" data-ctl="' + ctl + '" data-v="' + esc(x[0]) + '" aria-pressed="' + (String(x[0]) === String(cur)) + '"' + (x[2] ? ' title="' + esc(x[2]) + '"' : '') + '>' + esc(x[1]) + '</button>'; }).join('') + '</div></div>';
-    }
-    function sel(ctl, label, opts, cur, cls, mark, title) {
-      return '<label class="fc-fld"' + (title ? ' title="' + esc(title) + '"' : '') + '><span>' + esc(label) + (mark ? '<span class="fr-mark">(' + esc(t('rec.f.fr_mark')) + ')</span>' : '') + '</span><select class="fc-sel' + (cls ? ' ' + cls : '') + '" data-ctl="' + ctl + '">' +
-        opts.map(function (x) { return '<option value="' + esc(x[0]) + '"' + (String(x[0]) === String(cur) ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</select></label>';
-    }
-    function scopeSel() { return sel('scope', t('card.scope'), M.scopes.map(function (s) { return [s[0], t(SCOPE_LBL[s[0]] || s[0])]; }), state.scope, 'era'); }
+    function seg(ctl, label, opts, cur) { return SH.seg('ctl', ctl, label, opts, cur); }
+    function scopeSel() { return SH.sel('ctl', 'scope', t('card.scope'), M.scopes.map(function (s) { return [s[0], t(RC.SCOPE_LBL[s[0]] || s[0])]; }), state.scope, 'era'); }
     function gtSeg() { return seg('gt', t('card.game_type'), [['RS', t('ui.regular_season')], ['PO', t('ui.playoffs', true)]], state.gt); }
     function viewSeg() { return seg('view', t('rec.view'), [['records', t('rec.view_records')], ['highlights', t('rec.view_hl')]], state.view); }
     // filtres des joueurs [clé, libellé, options, limité au mode franchise (RC.frFilters : Acquis par ; Nationalité tant qu'aucun
@@ -402,7 +399,7 @@
         (active.length ? '<span class="n">' + active.length + '</span>' : '') + IC.chev + '</button></div>' +
         (active.length ? '<div class="fc-fld" style="flex:1 1 260px"><span aria-hidden="true">&nbsp;</span><ul class="rc-chips">' + chips + '<li><button type="button" class="btn quiet rc-clear" data-ctl="fclear" data-v="all">' + esc(t('rec.filters_clear')) + '</button></li></ul></div>' : '');
       var panel = '<div class="rc-fpanel" id="rc-fpanel" role="group" aria-label="' + esc(t('rec.filters')) + '"' + (state.fo ? '' : ' hidden') + '>' + defs.map(function (d) {
-        return sel(d[0], t(d[1]), d[2], state.f[d[0]], '', d[3], d[4] || (d[3] ? t('rec.f.fr_title', [sl(M.firstFr)]) : ''));
+        return SH.sel('ctl', d[0], t(d[1]), d[2], state.f[d[0]], '', { mark: d[3] ? t('rec.f.fr_mark') : '', title: d[4] || (d[3] ? t('rec.f.fr_title', [sl(M.firstFr)]) : '') });
       }).join('') + '</div>';
       return { row: row2, panel: panel };
     }
@@ -439,11 +436,11 @@
       return def.signed ? sg(v) : nf(v);
     }
     function posOf(u) { var p = M.PL[u.pid] || {}; if (p.pos && p.pos !== 'G') return t('pc.' + p.pos, true); var g = RC.mainGrp(u); return g ? t('pc.' + g, true) : '—'; }
-    // statut : forme longue (.l) ; forme courte (.s, « Ret. ») affichée par le CSS seulement quand deux classements sont côte à côte (décision de Gabriel,
-    // 2026-12-05) : la forme longue reste alors lue par les lecteurs d'écran (.l masquée visuellement) et sert d'infobulle à la forme courte
     function statusCell(p) { return p && p.status ? RC.statusHTML(t, esc, 'rec.nhl.status.' + p.status) : '—'; }
+    // page de rangs affichée : les gardiens n'en ont que 3 (rang 1 à 60), les patineurs 5
+    function rangeOf(isG) { return Math.min(state.rg, isG ? 3 : 5); }
     function board(rows, id, isG, choice) {
-      var R = RC.rank(M, o(), isG, id, rows), def = R.def, per = R.per, from = (state.rg - 1) * 20, part = R.list.slice(from, from + 20), top = R.list[0];
+      var R = RC.rank(M, o(), isG, id, rows), def = R.def, per = R.per, from = (rangeOf(isG) - 1) * 20, part = R.list.slice(from, from + 20), top = R.list[0];
       var name = t(def.k) + (per === 'gp' ? ' ' + t('rec.stype_gp_sfx') : per === '60' ? ' ' + t('rec.stype_60_sfx') : '');
       var defs = isG ? RC.GKS : RC.SKS;
       var h3 = choice ? '<label class="vh" for="rc-s6">' + esc(t('rec.stat6')) + '</label><select class="fc-sel" id="rc-s6" data-ctl="s6" title="' + esc(t('rec.stat6')) + '">' + choice.map(function (c) { return '<option value="' + c + '"' + (c === id ? ' selected' : '') + '>' + esc(t(defs[c].k)) + ' (' + esc(t(defs[c].k, true)) + ')</option>'; }).join('') + '</select>'
@@ -472,7 +469,7 @@
       var maxR = isG ? 3 : 5, total = Math.max.apply(null, boards.map(function (b) { return b.n; }));
       if (!total) return frMsg() + '<div class="ft-empty" role="status" data-state="nomatch">' + IC.empty + '<p class="lead">' + esc(t('rec.none_all_lead')) + '</p><p>' + esc(t('rec.none_all_body')) + '</p><button type="button" class="btn" data-ctl="fclear" data-v="all">' + esc(t('rec.filters_clear')) + '</button></div>';
       var ranges = []; for (var i = 1; i <= maxR; i++) ranges.push([i, t('ui.season_range', [(i - 1) * 20 + 1, i * 20])]);
-      var bar = seg('rg', t('rec.range'), ranges, Math.min(state.rg, maxR)) +
+      var bar = seg('rg', t('rec.range'), ranges, rangeOf(isG)) +
         '<p class="rc-key"><span><span class="best">123</span>' + esc(t('rec.key_record')) + '</span><span>' + esc(t('rec.key_dag')) + '</span><span>' + esc(t('ui.dash_hint')) + '</span></p>';
       return frMsg() + howTo(bar) + '<div class="rc-boards">' + boards.map(function (b) { return b.html; }).join('') + '</div>';
     }
@@ -565,9 +562,8 @@
     function emptyView() { return '<div class="ft-empty" role="status" data-state="empty">' + IC.empty + '<p class="lead">' + esc(t('rec.empty_lead')) + '</p><p>' + esc(t('rec.empty_body')) + '</p><a class="btn primary" href="stats.html#skaters">' + esc(t('rec.empty_go')) + '</a></div>'; }
     function errorView() { return '<div class="ft-msg" data-kind="err" data-state="error" role="alert">' + IC.err + '<div><b>' + esc(t('rec.err_lead')) + '</b><br>' + esc(t('rec.err_body')) + '</div><div class="acts"><button type="button" class="btn" data-sb="pull">' + esc(t('card.retry')) + '</button></div></div>'; }
     function header() {
-      var f = DATA.franchise || {}, tm = TEAMS[f.code], name = tm ? (state.lang === 'en' ? tm.en : tm.fr || tm.en) : (f.name || '');
-      return '<header class="top"><div class="brand"><span class="crest"></span><div><div class="fr">' + esc(name) + '</div><div class="sub">' + esc(t('nav.g.team_records')) + '</div></div></div>' +
-        '<div class="ctl"><div class="seg" role="group" aria-label="' + esc(t('ui.language')) + '"><button data-lang="fr" aria-pressed="' + (state.lang === 'fr') + '">FR</button><button data-lang="en" aria-pressed="' + (state.lang === 'en') + '">EN</button></div></div></header>';
+      var f = DATA.franchise || {};
+      return SH.pageHeader(TEAMS[f.code] ? tname(f.code) : (f.name || ''), t('nav.g.team_records'), state.lang, t('ui.language'));
     }
     function view() {
       STRIP = null;
@@ -598,8 +594,7 @@
       return null;
     }
     restoreChoices();
-    function keep(fn) { return function (a, b) { var r = fn(a, b); if (r) saveChoices(); return r; }; }   // un choix qui change quelque chose est gardé
-    return { sync: sync, state: state, view: view, act: keep(act), choose: keep(choose), t: t, M: M, strip: function () { return STRIP; }, sl: sl, nf: nf, fmtHL: fmtHL };
+    return { sync: sync, state: state, view: view, act: SH.keepChoices(act, saveChoices), choose: SH.keepChoices(choose, saveChoices), t: t, M: M, strip: function () { return STRIP; }, sl: sl, nf: nf, fmtHL: fmtHL };
   }
 
   // =====================================================================================================
@@ -621,7 +616,7 @@
     el.setAttribute('viewBox', '0 0 ' + W.toFixed(0) + ' ' + Ht); el.setAttribute('height', Ht); el.innerHTML = h;
   }
 
-  var api = { makeApp: makeApp, esc: esc, drawStrip: drawStrip };
+  var api = { makeApp: makeApp };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTRECUI = api;
 
   // ---------- montage dans la page ----------
@@ -632,21 +627,14 @@
     var app = function () { return host.app(); };
     var pending = false;
     if (root.MutationObserver) new MutationObserver(function () { if (pending) return; pending = true; setTimeout(function () { pending = false; drawStrip(document, app()); }, 0); }).observe(rootEl, { childList: true });
-    function draw(sel) { host.draw(sel); }
     rootEl.addEventListener('click', function (e) {
       var a = app(); if (!a) return;
-      var b = e.target.closest('button'); if (b && b.dataset.lang) { a.state.lang = b.dataset.lang; draw('[data-lang="' + b.dataset.lang + '"]'); return; }
+      var b = e.target.closest('button'); if (b && b.dataset.lang) { a.state.lang = b.dataset.lang; host.draw('[data-lang="' + b.dataset.lang + '"]'); return; }
       var x = e.target.closest('button[data-ctl], button[data-f]'); if (!x || !x.dataset) return;
-      var sel = a.act(Object.assign({}, x.dataset)); if (sel) draw(sel);
+      var sel = a.act(Object.assign({}, x.dataset)); if (sel) host.draw(sel);
     });
-    rootEl.addEventListener('change', function (e) { var a = app(), x = e.target; if (!a || x.tagName !== 'SELECT' || !x.dataset.ctl) return; var sel = a.choose(x.dataset.ctl, x.value); if (sel) draw(sel); });
-    // flèches dans les pilules : la flèche choisit (comme des boutons radio) ; Début / Fin
-    rootEl.addEventListener('keydown', function (e) {
-      var k = e.key; if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].indexOf(k) < 0) return;
-      var el = e.target, grp = el.matches && el.matches('.seg.page button[data-ctl]') ? el.parentNode : null; if (!grp) return;
-      var list = [].slice.call(grp.querySelectorAll('button')), i = list.indexOf(el), j = k === 'ArrowRight' ? (i + 1) % list.length : k === 'ArrowLeft' ? (i - 1 + list.length) % list.length : k === 'Home' ? 0 : list.length - 1;
-      e.preventDefault(); list[j].click();
-    });
+    rootEl.addEventListener('change', function (e) { var a = app(), x = e.target; if (!a || x.tagName !== 'SELECT' || !x.dataset.ctl) return; var sel = a.choose(x.dataset.ctl, x.value); if (sel) host.draw(sel); });
+    rootEl.addEventListener('keydown', SH.segKey);   // flèches dans les pilules
     var rT = null; if (window.addEventListener) window.addEventListener('resize', function () { clearTimeout(rT); rT = setTimeout(function () { drawStrip(document, app()); }, 120); });
     if (root.FTHELP) root.FTHELP.bind(rootEl);   // « Comment lire » : ouvre et ferme sans redessiner (connect/ft_help.js)
     host.start();
