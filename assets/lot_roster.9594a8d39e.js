@@ -19,10 +19,18 @@
   var CLAUSES = ['NMC', 'NTC'].concat(NTC_N.map(function (n) { return 'M-NTC-' + n; })).concat(NTC_N.map(function (n) { return 'NMC | M-NTC-' + n; }));
   var isDate = ST.isDate;
   function seasonOf(d) { return ST.seasonOf(d); }   // connect/ft_stats.js, seule règle
-  // ≠ FTSTATS.num : une chaîne de blancs donne 0 ici (gardé tel quel)
+  // ≠ FTSTATS.num : une chaîne de blancs donne 0 dans les saisies du mode franchise ; vide dans l'historique (hist_ui parse) — décision de Gabriel du 2026-12-08
   function num(v) { return v === null || v === undefined || v === '' || isNaN(v) ? null : +v; }
   function A(c, level, k, p) { return { c: c, level: level, k: k, p: p || [] }; }
   var sl = FS.label;
+  // âge en années révolues à une date (FTSTATS.ageOn, comme DATEDIF de l'Excel ; décision de Gabriel du 2026-12-08) : l'âge s'il est hors de [lo, hi],
+  // 0 si la naissance suit la date, sinon false (rien à signaler). Arrivée : 16 à 45 ans (validateNewPlayer, events_ui). Même règle au repêchage
+  // (season_core.js, 17 à 22 ans au 27 juin, écrite sur place : season_core ne charge pas events_core).
+  function ageWarn(birth, date, lo, hi) { var a = ST.ageOn(birth, date); return a === null ? 0 : a < lo || a > hi ? a : false; }
+  // début d'un contrat (start_on) : le plus tard de la signature et du 1er juillet de la 1re saison, pour tous les types, comme l'Excel (Contracts!R ;
+  // décision de Gabriel du 2026-12-08). Seule définition JS (Effectif › Contrats, Point de départ) ; jumeaux : import_xlsm.py (fix_contracts),
+  // db/122_contract_start_rule.sql (ft_private.contract_fix_rows).
+  function contractStart(signed, first) { var j = first + '-07-01'; return signed > j ? signed : j; }
   function addDays(d, n) { var t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
 
   // ---- mouvements et blessures ----
@@ -231,7 +239,7 @@
     if (r.pos && POS.indexOf(r.pos) < 0) out.push(A('pos', 'err', 'val.position_unknown'));
     if (r.birth && !isDate(r.birth)) out.push(A('birth', 'err', 'val.date_format'));
     if (r.date && !isDate(r.date)) out.push(A('date', 'err', 'val.date_format'));
-    if (r.birth && r.date && isDate(r.birth) && isDate(r.date)) { var age = (Date.parse(r.date) - Date.parse(r.birth)) / 31557600000; if (age < 16 || age > 45) out.push(A('birth', 'warn', 'val.age_range', [Math.round(age)])); }
+    if (r.birth && r.date && isDate(r.birth) && isDate(r.date)) { var age = ageWarn(r.birth, r.date, 16, 45); if (age !== false) out.push(A('birth', 'warn', 'val.age_range', [age])); }
     var hh = num(r.height); if (r.height !== '' && r.height != null && (hh === null || hh < 60 || hh > 84)) out.push(A('height', 'warn', 'val.height_range'));
     var w = num(r.weight); if (w !== null && (w < 120 || w > 300)) out.push(A('weight', 'warn', 'val.weight_range'));
     var dr = num(r.dround), dp = num(r.dpick); if (dr !== null && (dr < 1 || dr > roundMax(num(r.dyear)))) out.push(A('dround', 'err', 'val.round_range', [roundMax(num(r.dyear))])); if (dp !== null && (dp < 1 || dp > 300)) out.push(A('dpick', 'warn', 'val.pick_range'));
@@ -244,7 +252,7 @@
     return out;
   }
 
-  var api = { roundMax: roundMax, CHL_TYPES: CHL_TYPES, MAX_CONTRACTS: MAX_CONTRACTS, chlEligible: chlEligible, contractsIn: contractsIn, secondaryOptions: secondaryOptions, validateOffer: validateOffer, CLAUSES: CLAUSES, NO_TERMS: NO_TERMS, ACTIVE_ONLY: ACTIVE_ONLY, activeAt: activeAt, missedGames: missedGames, POS: POS, MOVES: MOVES, EVENTS: EVENTS, isDate: isDate, seasonOf: seasonOf, num: num, contractDerived: contractDerived,
+  var api = { contractStart: contractStart, ageWarn: ageWarn, roundMax: roundMax, CHL_TYPES: CHL_TYPES, MAX_CONTRACTS: MAX_CONTRACTS, chlEligible: chlEligible, contractsIn: contractsIn, secondaryOptions: secondaryOptions, validateOffer: validateOffer, CLAUSES: CLAUSES, NO_TERMS: NO_TERMS, ACTIVE_ONLY: ACTIVE_ONLY, activeAt: activeAt, missedGames: missedGames, POS: POS, MOVES: MOVES, EVENTS: EVENTS, isDate: isDate, seasonOf: seasonOf, num: num, contractDerived: contractDerived,
               validateMove: validateMove, validateContract: validateContract, tradeGroups: tradeGroups, validateTradeRow: validateTradeRow, validateTradeGroup: validateTradeGroup,
               validatePosChange: validatePosChange, validateNewPlayer: validateNewPlayer };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTV = api;
@@ -860,7 +868,7 @@
   function result(x) {
     if (x === true || (x && x.ok === true)) return { ok: true };
     if (x === null || x === undefined) return { ok: null };
-    if (x && typeof x === 'object') return { ok: false, k: x.k || 'val.bad_value', p: x.p || [] };
+    if (x && typeof x === 'object') { var o = { ok: false, k: x.k || 'val.bad_value', p: x.p || [] }; if (x.stay) o.stay = true; return o; }   // stay : case « Joueur », plusieurs joueurs possibles (Entrée garde le focus)
     return { ok: false, k: 'val.bad_value', p: [] };
   }
 
@@ -942,6 +950,11 @@
      alerts()              → nombre d'alertes de la vue affichée (barre d'état)
      storageOk()           → false si le navigateur a refusé d'enregistrer les saisies (barre en erreur)
      ctx()                 → clé de la vue affichée (onglet, saison…) : une valeur refusée reste attachée à sa vue
+     plCtx(el)             → facultatif : contexte FTPC de la case « Joueur » el (input.pcombo[role=combobox][aria-controls=ft-pl]) ou null ;
+                             la liste flottante #ft-pl est alors pilotée ici (voir « Case Joueur » plus bas)
+     plCommit(el, how)     → facultatif : validation d'une case « Joueur » hors grille (sans data-r : Statistiques › Ajouter un joueur) ;
+                             how = 'enter' | 'tab' | 'click' | 'blur' ; rend le résultat ({ ok, stay }) ou rien
+     plCancel(el)          → facultatif : Échap sur une case « Joueur » hors grille refusée ; la page efface son refus et rend true
    Barre d'état (maquette docs/maquettes/saisie_moteur_commun.html, variante A) : dernier enfant de <main>, toujours visible ;
    case refusée : le texte tapé reste, td.err.rej, bulle .gi-tip qui dit comment corriger.
    Revue de design du 2026-12-05 (maquette docs/maquettes/revue_design.html, approuvée) :
@@ -954,12 +967,19 @@
    Bulles des cases (maquette docs/maquettes/4j_bulles_suite.html, acceptée le 2026-12-07) :
    - FTTIP (ci-dessous, seule définition) place en position:fixed toute bulle affichée (.al-tip, .gi-tip) de la page ; branché par attach.
    - FTTIP.reveal : la case qui reçoit le focus n'est jamais sous une colonne collante de sa ligne (scroll-padding-inline mesuré + défilement explicite).
+   Case « Joueur » (maquette docs/maquettes/saisie_nom_joueur.html, validée par Gabriel le 2026-12-08) : une seule liste #ft-pl par page, dans
+   document.body (hors de la grille redessinée), même règle de placement que FTTIP ; contenu FTPC.listHTML (connect/player_combo.js).
+   Lettres : ouvre la liste (un seul joueur possible : choisi d'avance) ; ↑/↓ : parcourent la liste ouverte, sinon changent de ligne ;
+   Alt+↓ : toute la liste par groupe de poste (liste fermée seulement) ; Entrée : choisit et descend, plusieurs joueurs possibles (stay) :
+   le focus reste et la liste se rouvre ; Tab : choisit et avance toujours (refus si ambigu ou introuvable) ; Échap : ferme la liste, puis
+   remet la valeur d'avant ; clic : choisit, le focus reste dans la case. La règle Entrée des <select> (2026-11-11) ne s'y applique pas.
    - barre d'état : plus de ligne de correction ; le message de refus de #gbar-live est masqué à l'écran (toujours lu) quand la bulle de la case
      active l'affiche (.gbar-live.tipd) ; --gbar-h suit la hauteur réelle de la barre (ResizeObserver).
 */
 (function (root) {
   var C = root.FTGIC || (typeof require !== 'undefined' ? require('./grid_input_core.js') : null);
   var TX = root.FTTEXT || (typeof require !== 'undefined' ? require('./ft_text.js') : null);
+  var PCX = root.FTPC || (typeof require !== 'undefined' ? require('./player_combo.js') : null);   // case « Joueur » : correspondances et rendu de la liste
 
   function cellSel(r, c) { return '.cell[data-r="' + r + '"][data-c="' + String(c).replace(/"/g, '\\"') + '"]'; }
   // case à cocher de la grille : valeur « 1 » (cochée) ou « » (vide), comparée à son état au dernier dessin (defaultChecked)
@@ -1151,20 +1171,23 @@
       // avec Tab, le champ suivant n'a pas encore le focus au moment du « change » : on redessine juste après, puis on lui rend le focus
       // si Tab mène hors des cases (dernière case d'une nouvelle ligne : la ligne suivante n'existe qu'après le redessin), on suit l'ordre des cases
       var r0 = el.dataset.r, c0 = el.dataset.c, dir = tabDir;
-      setTimeout(function () {
-        var s = activeSel(), got = redraw(s ? [s] : []), ae = doc.activeElement; if (got || !dir || (ae && ae !== doc.body && rootEl.contains(ae))) return;
-        var cells = [].filter.call(rootEl.querySelectorAll('.cell'), function (x) { return isCell(x) && !x.disabled && x.offsetParent !== null; }), from = rootEl.querySelector(cellSel(r0, c0)), i = cells.indexOf(from), nx = i < 0 ? null : cells[i + dir];
-        if (nx) { nx.focus(); if (nx.select) nx.select(); }
-      }, 0);
+      setTimeout(function () { afterTab(r0, c0, dir); }, 0);
     });
+    // après Tab : redessin, puis focus rendu à la case qui l'a reçu (ou, si elle n'existait qu'après le redessin, à la suivante dans l'ordre des cases)
+    function afterTab(r0, c0, dir) {
+      var s = activeSel(), got = redraw(s ? [s] : []), ae = doc.activeElement; if (got || !dir || (ae && ae !== doc.body && rootEl.contains(ae))) return;
+      var cells = [].filter.call(rootEl.querySelectorAll('.cell'), function (x) { return isCell(x) && !x.disabled && x.offsetParent !== null; }), from = rootEl.querySelector(cellSel(r0, c0)), i = cells.indexOf(from), nx = i < 0 ? null : cells[i + dir];
+      if (nx) { nx.focus(); if (nx.select) nx.select(); }
+    }
     var tabDir = 0;   // sens du dernier Tab (1, −1), 0 pour toute autre touche
     on(rootEl, 'keydown', function (e) { tabDir = e.key === 'Tab' ? (e.shiftKey ? -1 : 1) : 0; }, true);
 
     on(rootEl, 'keydown', function (e) {
       var el = e.target;
+      if (isCombo(el) && plKey(e, el)) return;
       if (ad.onKey && ad.onKey(e, el)) return;
       if (!isCell(el) || el.tagName === 'SELECT') return;                      // liste déroulante : Entrée garde son comportement natif
-      if (el.classList.contains('pcombo') && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) return;   // ↑/↓ parcourent la liste du navigateur
+      if (el.classList.contains('pcombo') && !isCombo(el) && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) return;   // ancien FTPC (datalist) : ↑/↓ parcourent la liste du navigateur
       var move = e.key === 'Enter' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
       if (!move || e.altKey || e.ctrlKey || e.metaKey) return;
       e.preventDefault();
@@ -1339,7 +1362,119 @@
       setTimeout(function () { var x = sel ? rootEl.querySelector(sel) : null; if (x) x.focus(); }, 0);
     }
 
-    function render() { if (!rootEl.querySelector) return; if (app()) applyRefused(); tagNum(); refreshBar(); FTTIP.update(); }   // pas encore de données (page lite avant connexion) : rien à reposer
+    // ---- case « Joueur » : liste flottante #ft-pl (une par page, partagée si la page branche plusieurs grilles) ----
+    var PL = { el: null, ctx: null, act: -1, ids: [], full: false };
+    function isCombo(el) { return !!(ad.plCtx && el && el.tagName === 'INPUT' && el.getAttribute && el.getAttribute('role') === 'combobox' && el.getAttribute('aria-controls') === 'ft-pl'); }
+    function plBox() {
+      if (!doc.createElement || !doc.body) return null;
+      var b = doc.getElementById('ft-pl');
+      if (!b) {
+        b = doc.createElement('div'); b.className = 'pl-list'; b.id = 'ft-pl'; b.setAttribute('role', 'listbox'); b.hidden = true; doc.body.appendChild(b);
+        var lv = doc.createElement('p'); lv.className = 'vh'; lv.id = 'ft-pl-live'; lv.setAttribute('aria-live', 'polite'); doc.body.appendChild(lv);
+        // souris : mousedown garde le focus dans la case ; le clic choisit (une option grisée n'a pas de data-pid : rien)
+        b.addEventListener('mousedown', function (e) { e.preventDefault(); });
+        b.addEventListener('click', function (e) { var o = e.target.closest ? e.target.closest('.pl-opt[data-pid]') : null; if (o && b.plOwner) b.plOwner(+o.dataset.i); });
+      }
+      return b;
+    }
+    function plCtxOf(el) { var c = ad.plCtx(el); if (c && !c.t) c.t = t; return c; }
+    function plOpen(el, full) {
+      var b = plBox(), ctx = b ? plCtxOf(el) : null; if (!ctx) { plClose(); return; }
+      var q = full ? '' : el.value; if (!full && !String(q).trim()) { plClose(); return; }
+      var m = PCX.match(q, ctx, true), act = -1;
+      if (!full) { if (ctx.kind === 'open') { var ex = m.on.filter(function (x) { return x.h.rank === 0; }); if (ex.length === 1) act = m.on.indexOf(ex[0]); } else if (m.on.length === 1) act = 0; }   // un seul joueur possible : choisi d'avance
+      var res = PCX.listHTML(q, ctx, act, full);
+      if (PL.el && PL.el !== el) plClose();
+      PL = { el: el, ctx: ctx, act: act, ids: res.ids, full: !!full };
+      b.innerHTML = res.html; b.hidden = false; b.setAttribute('aria-label', t('ui.pl_listbox')); b.plOwner = plClick;
+      el.setAttribute('aria-expanded', 'true'); var td = el.closest('td,.lcell,.gi-host'); if (td) td.classList.add('pl-open');
+      if (act >= 0) el.setAttribute('aria-activedescendant', 'ft-pl-o' + res.ids[act]); else el.removeAttribute('aria-activedescendant');
+      var lv = doc.getElementById('ft-pl-live'); if (lv) lv.textContent = PCX.countText(res.count, q, ctx);
+      plPlace();
+    }
+    function plClose() {
+      var b = doc.getElementById ? doc.getElementById('ft-pl') : null; if (b) { b.hidden = true; b.innerHTML = ''; }
+      var el = PL.el; PL = { el: null, ctx: null, act: -1, ids: [], full: false }; if (!el) return;
+      el.setAttribute('aria-expanded', 'false'); el.removeAttribute('aria-activedescendant'); var td = el.closest('td,.lcell,.gi-host'); if (td) td.classList.remove('pl-open');
+    }
+    function plIsOpen(el) { var b = doc.getElementById('ft-pl'); return !!b && !b.hidden && PL.el === el; }
+    function plSetAct(i) {
+      var b = doc.getElementById('ft-pl'); if (!b || !PL.el) return; PL.act = i;
+      [].forEach.call(b.querySelectorAll('.pl-opt[data-i]'), function (o) { o.setAttribute('aria-selected', String(+o.dataset.i === i)); });
+      var st = b.querySelector('.stat'); if (st) st.parentNode.removeChild(st);
+      var o = doc.getElementById('ft-pl-o' + PL.ids[i]); if (o) { PL.el.setAttribute('aria-activedescendant', o.id); if (o.scrollIntoView) o.scrollIntoView({ block: 'nearest' }); }
+    }
+    // texte du joueur actif : étiquette d'homonyme ou nom ; « Garder … : nouveau joueur » : le texte tapé
+    function plChosen() {
+      var id = PL.ids[PL.act]; if (id === undefined) return null; if (id === 'new') return PL.el.value.trim();
+      var p = (PL.ctx.players || []).filter(function (x) { return x.id === id; })[0]; return p ? PCX.pickText(p) : null;
+    }
+    function plTake() { var v = PL.act >= 0 ? plChosen() : null; if (v != null) PL.el.value = v; return v != null; }
+    // placement : sous la case, sinon au-dessus ; dans la fenêtre (même règle que les bulles FTTIP)
+    function plPlace() {
+      var b = doc.getElementById('ft-pl'), el = PL.el; if (!b || b.hidden || !el || !el.getBoundingClientRect) return;
+      var rc = el.getBoundingClientRect(), w = Math.max(rc.width, 340), vw = win.innerWidth, vh = win.innerHeight, hgt = b.offsetHeight;
+      var x = Math.min(Math.max(8, rc.left), vw - w - 8), below = vh - rc.bottom - 8, y = below >= hgt + 4 || below >= rc.top ? rc.bottom + 4 : rc.top - hgt - 4;
+      b.style.setProperty('--pl-x', Math.round(x) + 'px'); b.style.setProperty('--pl-y', Math.round(Math.max(8, y)) + 'px'); b.style.setProperty('--pl-w', Math.round(w) + 'px');
+    }
+    // valide la case « Joueur » ; → résultat du moteur ({ ok, k, p, stay }) ou null (rien de modifié). La case est marquée comme traitée.
+    function plCommit(el, how) {
+      if (!isCell(el)) return ad.plCommit ? ad.plCommit(el, how) || null : null;
+      var res = commit(el); if (res) { if (res.ok !== false) markCommitted(el); else el.dataset.giRaw = el.value; }
+      return res;
+    }
+    function plStay(r, c, raw) { var nel = redraw([cellSel(r, c)]); if (nel) { nel.value = raw; nel.dataset.giRaw = raw; var n = raw.length; try { nel.setSelectionRange(n, n); } catch (x) { /* rien */ } plOpen(nel); } }
+    function plClick(i) {
+      var el = PL.el; if (!el || i < 0) return; PL.act = i; plTake(); plClose();
+      if (!isCell(el)) { plCommit(el, 'click'); return; }
+      var r = el.dataset.r, c = el.dataset.c; plCommit(el, 'click'); redraw([cellSel(r, c)]);
+    }
+    function plKey(e, el) {
+      var open = plIsOpen(el), k = e.key;
+      if (k === 'ArrowDown' && e.altKey && !e.ctrlKey && !e.metaKey) { var cx = plCtxOf(el); if (!cx || cx.kind === 'open') return false; e.preventDefault(); plOpen(el, true); return true; }
+      if (open && (k === 'ArrowDown' || k === 'ArrowUp') && !e.altKey) {
+        e.preventDefault(); var n = PL.ids.length; if (n) plSetAct(PL.act < 0 ? (k === 'ArrowDown' ? 0 : n - 1) : (PL.act + (k === 'ArrowDown' ? 1 : n - 1)) % n); return true;
+      }
+      if (k === 'Escape') {
+        if (open) { e.preventDefault(); e.stopPropagation(); plClose(); return true; }
+        if (!isCell(el)) {   // champ hors grille : la page efface d'abord son refus (plCancel → valeur d'avant et bulle retirée), sinon on remet la valeur affichée
+          if (ad.plCancel && ad.plCancel(el)) { e.preventDefault(); e.stopPropagation(); return true; }
+          if (el.value !== el.defaultValue) { e.preventDefault(); el.value = el.defaultValue; return true; } return false;
+        }
+        var key = el.dataset.r + '|' + el.dataset.c, here = refusedHere();
+        if (!dirty(el) && !here[key]) return false;
+        e.preventDefault(); e.stopPropagation(); delete here[key]; delete el.dataset.giRaw; el.value = el.defaultValue; redraw([cellSel(el.dataset.r, el.dataset.c)]); refreshBar(); return true;
+      }
+      if (k === 'Enter' && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        if (open) plTake(); plClose();
+        var r = el.dataset.r, c = el.dataset.c, raw = el.value, res = plCommit(el, 'enter');
+        if (res && res.ok === false && res.stay) { e.preventDefault(); if (isCell(el)) plStay(r, c, raw); else { var ne = el.isConnected ? el : el.id && doc.getElementById(el.id); if (ne) { if (doc.activeElement !== ne) ne.focus(); ne.value = raw; try { ne.setSelectionRange(raw.length, raw.length); } catch (x) { /* rien */ } plOpen(ne); } } return true; }
+        if (!isCell(el)) { e.preventDefault(); return true; }
+        return false;   // la suite d'Entrée (descendre) : moteur ou page
+      }
+      if (k === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        var took = open && plTake(); plClose();
+        if (!isCell(el)) { if (took || el.value !== el.defaultValue) plCommit(el, 'tab'); return true; }   // le navigateur avance
+        if (!dirty(el)) return true;
+        var r1 = el.dataset.r, c1 = el.dataset.c, dir = e.shiftKey ? -1 : 1; plCommit(el, 'tab');
+        setTimeout(function () { afterTab(r1, c1, dir); }, 0);
+        return true;
+      }
+      return false;
+    }
+    on(rootEl, 'input', function (e) { var el = e.target; if (isCombo(el)) plOpen(el); });
+    on(rootEl, 'focusout', function (e) {
+      var el = e.target; if (!isCombo(el)) return;
+      setTimeout(function () {
+        if (doc.activeElement === el) return;
+        if (PL.el === el) plClose();
+        if (!isCell(el) && el.isConnected && el.value !== el.defaultValue && el.value.trim()) plCommit(el, 'blur');   // case hors grille : sortie du champ = validation
+      }, 0);
+    });
+    on(win, 'scroll', function () { if (PL.el) plPlace(); }, true);
+    on(win, 'resize', function () { if (PL.el) plPlace(); });
+
+    function render() { if (!rootEl.querySelector) return; if (PL.el && !PL.el.isConnected) plClose(); if (app()) applyRefused(); tagNum(); refreshBar(); FTTIP.update(); }   // pas encore de données (page lite avant connexion) : rien à reposer
     // après chaque dessin de la page (ou recalcul d'une ligne) : on repose les cases refusées et la barre
     var pendingRender = false;
     if (typeof MutationObserver !== 'undefined') new MutationObserver(function (ms) {
@@ -1430,6 +1565,38 @@
       var l = allPlayers().filter(function (p) { return !V.isDate(tr.date) || !DATA.stints || !V.activeAt(DATA.stints, p.id, tr.date); }).map(function (p) { return { id: p.id, name: p.name, label: plLabels()[p.id] || null, g: p.pos, o: 'franchise' }; });
       return l.concat((DATA.hist || []).map(function (h) { return { id: h[0], name: h[1], label: plLabels()[h[0]] || null, g: h[2], o: 'historical' }; }));
     }
+    // ---- case « Joueur » unique (FTPC, maquette docs/maquettes/saisie_nom_joueur.html validée le 2026-12-08) ----
+    // joueurs proposés : franchise (prénom, nom, poste actuel, séjours et numéro du séjour) et historiques (écrans exclus seulement)
+    var PPL = { key: null, list: [] };
+    function plPeople() {
+      var k = [state.lang, DATA.players.length, (DATA.homo || []).length, (DATA.hist || []).length, (DATA.stints || []).length].join('|');
+      if (PPL.key === k && PPL.players === DATA.players && PPL.stints === DATA.stints) return PPL.list;
+      var ro = {}; (DATA.roster || []).forEach(function (x) { ro[x[0]] = x; });
+      var L = DATA.players.map(function (p) { var x = ro[p.id] || []; return { id: p.id, name: p.name, first: x[22] || null, last: x[23] || null, g: p.pos, pos1: x[4] || p.pos1 || x[3] || null }; })
+        .concat((DATA.hist || []).map(function (h) { return { id: h[0], name: h[1], g: h[2], o: 'historical' }; }));
+      PPL = { key: k, players: DATA.players, stints: DATA.stints, list: PC.people(L, { stints: DATA.stints, homo: DATA.homo, labels: plLabels() }) };
+      return PPL.list;
+    }
+    // contexte d'une case « Joueur » : actifs à la date de la ligne, sinon pendant la saison de l'onglet (règle 1 de Gabriel) ; ligne pas encore
+    // créée (row null : sa date affichée n'est qu'une proposition) : la saison de l'onglet ;
+    // open = écrans exclus (agent libre, réclamation au ballottage, joueur reçu) : anciens joueurs et historiques, nouveau nom accepté
+    function plCtxRow(row, open) {
+      var d = row && V.isDate(row.date) ? row.date : null;
+      return { players: plPeople(), date: d, season: d ? V.seasonOf(d) : state.season, kind: open ? 'open' : 'closed', t: t };
+    }
+    function plCtx(r, c) {
+      var tab = state.tab, it, p = String(c).split(':');
+      if (tab === 'tr') { var tr = entries.trf[r] || null; if (p.length !== 3) return null; return p[0] === 'out' && p[2] === 'pid' ? plCtxRow(tr, false) : p[0] === 'in' && p[2] === 'pname' ? plCtxRow(tr, true) : null; }
+      if (c !== 'pid' && c !== 'pname') return null;
+      if (isMv()) { it = mvItems()[r]; return plCtxRow(it ? it.r : null, newCap('mv', it)); }
+      if (tab === 'ct') { it = ctItems()[r]; return plCtxRow(it ? it.r : null, newCap('ct', it)); }
+      if (tab === 'pc') return plCtxRow(entries.pc[r] || null, false);
+      return null;
+    }
+    // nom tapé dans une case fermée → { ok: true, pid } ou refus du moteur (bulle .gi-tip) ; un identifiant (collage d'une exportation) passe tel quel
+    function plPick(v, row) { v = String(v == null ? '' : v).trim(); if (v === '') return { ok: true, pid: null }; if (/^-?\d+$/.test(v)) return { ok: true, pid: +v }; return PC.resolvePick(v, plCtxRow(row, false)); }
+    // case fermée (balisage de la maquette, section 3) : lien coché quand un joueur est choisi
+    function plComboTD(ri, c, r, a, ac) { return tipTD('<td class="ci' + cellClass(a, ac || 'pid') + '">' + PC.comboHTML({ r: ri, c: c, value: r.pid ? nameOf(r.pid) : '', label: t('col.player'), st: r.pid ? 'linked' : '' }, esc, t) + '</td>', a, ac || 'pid'); }
 
     var storeErr = false, lastAlerts = 0;   // stockage refusé (barre d'état en erreur) ; alertes du dernier dessin (barre d'état)
     function persist() { try { store && store.set(STORE_KEY, JSON.stringify(entries)); storeErr = false; } catch (e) { storeErr = true; } }
@@ -1459,8 +1626,9 @@
       var v = String(raw == null ? '' : raw).trim();
       if (def[2] === 'int' && v !== '') { v = GIC.num(v, state.lang); if (isNaN(v)) return false; v = Math.round(v); }
       if (def[2] === 'team') { var tcode = TC.resolve(v, DATA.teams); if (tcode === null) return false; v = tcode; }
+      if (def[2] === 'player') { var pk = plPick(v, rows[r] || null); if (!pk.ok) return pk; v = pk.pid; }
       if (r >= rows.length) { rows.push(blank(tab)); r = rows.length - 1; }
-      if (def[2] === 'player') { rows[r].pname = v; rows[r].pid = pidFromName(v); } else rows[r][c] = v;
+      if (def[2] === 'player') { rows[r].pid = v; rows[r].pname = v == null ? '' : nameOf(v); } else rows[r][c] = v;
       persist(); return true;
     }
     function removeRow(r) {
@@ -1517,10 +1685,17 @@
     function cellList(tab, r) { var k = NEWP[tab]; return r[k[0]] === k[1] ? newList(r) : pickList(tab, r); }
     function evNewCell(tab, it, c, raw) {
       var v = String(raw == null ? '' : raw); if (tab === 'mv' && state.tab === 'inj') return false;   // Blessures : liste fermée (pas de création)
-      if (!it && c === 'pname' && freeCell(tab, it)) { var nb = blank(tab); if (tab === 'mv') nb.move = ''; entries[tab].push(nb); it = { kind: 'new', i: entries[tab].length - 1, r: nb }; }
+      var res0 = null;   // ligne pas encore créée : nom résolu d'abord (portée de la saison, comme sa liste) ; un refus ne crée pas de ligne vide
+      if (!it && c === 'pname' && freeCell(tab, it)) { res0 = plPick(v, null); if (!res0.ok && res0.stay) return res0; var nb = blank(tab); if (tab === 'mv') nb.move = ''; entries[tab].push(nb); it = { kind: 'new', i: entries[tab].length - 1, r: nb }; }
       if (c === 'pname' && freeCell(tab, it) && !newCap(tab, it)) {   // pas (encore) de création : le nom se lie à un joueur de la liste, sinon il reste tapé
-        var r0 = it.r, res = PC.resolve(v.trim(), null, pickList(tab, r0), 'free'); dropNew(r0);
-        if (res.st === 'linked') { r0.pid = res.p.id; r0.pname = res.p.name; } else { r0.pid = null; r0.pname = v.trim(); }
+        // case « Joueur » unique : joueur actif à la date (règle 1) ; plusieurs possibles : refus (Entrée garde le focus) ; un nom inconnu reste
+        // tapé tant que l'événement n'est pas choisi (décision du 2026-11-22 : Agent libre / Réclamation le crée), refusé sinon
+        // (événement pas encore choisi : le nom exact d'un joueur de la franchise, même absent à la date, s'y lie comme avant ; l'événement dira s'il convient)
+        var r0 = it.r, res = res0 || plPick(v, r0);
+        if (!res.ok && (res.stay || r0[NEWP[tab][0]])) return res;
+        if (!res.ok) { var nx = PC.norm(v), ex = plPeople().filter(function (p) { return p.o !== 'historical' && (PC.norm(p.name) === nx || (p.label && PC.norm(p.label) === nx)); }); if (ex.length === 1) res = { ok: true, pid: ex[0].id }; }
+        dropNew(r0);
+        if (res.ok) { r0.pid = res.pid; r0.pname = res.pid == null ? '' : nameOf(res.pid); } else { r0.pid = null; r0.pname = v.trim(); }
         r0.touched = true; persist(); return true;
       }
       if (!newCap(tab, it)) return false; var r = it.r;
@@ -1553,8 +1728,7 @@
     }
     function newPidCell(tab, i, r, a) {
       var hp = !r.pid && r.hc && r.hc.length && HO.status(trCands(r), r.homo) === 'ask', al = a.filter(function (x) { return x.c === 'pid' || x.c === 'np'; }), cr = r[NEWP[tab][0]] === NEWP[tab][1], list = cellList(tab, r);
-      return '<td class="ci' + (hp ? ' warn' : cellClass(al.filter(function (x) { return x.c === 'pid'; }), 'pid')) + '">' + PC.cellHTML({ r: i, c: 'pname', value: r.pid ? nameOf(r.pid) : r.pname || '', list: list, unknown: cr ? 'new' : 'free', listId: 'dl-new-' + tab + '-' + i, label: t('col.player'), touched: r.touched, noSug: true, res: hp ? { st: 'homo', p: null, near: null } : null }, esc, t) +
-        PC.datalistHTML('dl-new-' + tab + '-' + i, list.slice().sort(function (x, y) { return x.name.localeCompare(y.name, state.lang); }), esc, t) + '</td>';
+      return '<td class="ci' + (hp ? ' warn' : cellClass(al.filter(function (x) { return x.c === 'pid'; }), 'pid')) + '">' + PC.cellHTML({ r: i, c: 'pname', value: r.pid ? nameOf(r.pid) : r.pname || '', list: list, unknown: cr ? 'new' : 'free', combo: true, label: t('col.player'), touched: r.touched, noSug: true, res: hp ? { st: 'homo', p: null, near: null } : null }, esc, t) + '</td>';
     }
     // ligne sous la ligne : question « Même joueur ? » et champs du nouveau joueur
     function newRowHTML(tab, i, r, a, span) {
@@ -1677,7 +1851,7 @@
       if (c === 'pname' || /^np_/.test(c)) return evNewCell('mv', mvItems()[ri], c, raw);
       var def = SCHEMA[state.tab === 'inj' ? 'inj' : 'mv'].filter(function (d) { return d[0] === c; })[0]; if (!def || c === 'games') return false;
       var v = String(raw == null ? '' : raw).trim(), items = mvItems(), it = items[ri];
-      if (c === 'pid') { var n = v === '' ? null : /^-?\d+$/.test(v) ? +v : pidFromName(v); if (v !== '' && n == null) return false; v = n; }
+      if (c === 'pid') { var pk = plPick(v, it ? it.r : null); if (!pk.ok) return pk; v = pk.pid; }
       if (!it) { var nb = blank('mv'); nb.move = state.tab === 'inj' ? 'injury' : ''; entries.mv.push(nb); it = { kind: 'new', i: entries.mv.length - 1, r: nb }; }
       var tgt = it.kind === 'new' ? entries.mv[it.i] : (mvEdit(it.id) || (entries.mvx.push({ id: it.id }), mvEdit(it.id)));
       tgt[c] = v; if (c === 'pid') { tgt.pname = v == null ? '' : nameOf(v); dropNew(tgt); }
@@ -1708,9 +1882,8 @@
       for (var i = 0; i <= items.length; i++) {
         var it = items[i], r = it ? it.r : Object.assign(blank('mv'), { move: isInj ? 'injury' : '' }), a = al[i] || [], inj = r.move === 'injury', sd = r.move === 'send_down', g = inj && it ? gamesOfRow(r) : null;
         total += a.length;
-        var opts = '<option value=""></option>' + mvPlayers(r.date, r.pid).map(function (p) { return '<option value="' + p.id + '"' + (p.id === r.pid ? ' selected' : '') + '>' + esc(p.name) + '</option>'; }).join('');
         body += '<tr data-row="' + i + '"' + (it && it.kind === 'base' ? ' class="saved' + (it.edited ? ' edited' : '') + '"' : '') + '>' + cellHTML(def('date'), r, i, a) +
-          (freeCell('mv', it) && !isInj ? newPidCell('mv', i, r, a) : tipTD('<td class="ci' + cellClass(a, 'pid') + '"><select class="cell" data-r="' + i + '" data-c="pid" aria-label="' + esc(t('col.player')) + '">' + opts + '</select></td>', a, 'pid')) +
+          (freeCell('mv', it) && !isInj ? newPidCell('mv', i, r, a) : plComboTD(i, 'pid', r, a)) +
           (isInj ? cellHTML(def('ret'), r, i, a) + '<td class="num d' + cellClass(a, 'games') + '"' + cellTitle(a, 'games') + '>' + (g == null ? '—' : g) + '</td>'
                  : cellHTML(def('move'), r, i, a) + (sd ? cellHTML(def('claimed'), r, i, a) : na)) +
           '<td class="al" title="' + esc(alertsText(a)) + '">' + (a.length ? '<span class="badge' + (a.some(function (x) { return x.level === 'err'; }) ? ' bad' : '') + '">' + a.length + '</span>' : '') + '</td><td>' + (it && (it.kind === 'new' || it.edited) ? '<button class="x" data-rm="' + i + '" title="' + esc(t(it.kind === 'new' ? 'ev.remove' : 'ev.undo_edit')) + '">×</button>' : '') + '</td></tr>' + (newCap('mv', it) ? newRowHTML('mv', i, r, a, sc.length + 2) : '');
@@ -1767,7 +1940,7 @@
       if (c === 'pname' || /^np_/.test(c)) return evNewCell('ct', ctItems()[ri], c, raw);
       var def = SCHEMA.ct.filter(function (d) { return d[0] === c; })[0]; if (!def) return false;
       var v = String(raw == null ? '' : raw).trim(), items = ctItems(), it = items[ri];
-      if (c === 'pid') { var n = v === '' ? null : /^-?\d+$/.test(v) ? +v : pidFromName(v); if (v !== '' && n == null) return false; v = n; }
+      if (c === 'pid') { var pk = plPick(v, it ? it.r : null); if (!pk.ok) return pk; v = pk.pid; }
       else if (c === 'aav') { v = FU.parseMoney(v, state.lang); if (v !== '' && isNaN(v)) return false; }   // 8500000, 8 500 000 $, $8,500,000, 8,500,000 (FU.parseMoney)
       else if (c === 'years' || c === 'first') { if (v !== '' && isNaN(v)) return false; v = v === '' ? '' : +v; }
       else if (c === 'chl') { v = chlOn(v); if (v && it && !chlAllowed(it.r)) chlRefK = chlRefusalKey(it.r); if (v === null || (v && it && !chlAllowed(it.r))) return false; }   // case refusée si le type ne la permet pas (val.chl_type) ou tant que le contrat n'est pas à deux volets (val.chl_one_way)
@@ -1805,7 +1978,7 @@
         if (r.first !== '' && r.first != null && !fo.some(function (o) { return +o[0] === +r.first; })) fo.push([r.first, sl(+r.first)]);
         total += a.length;
         var chlTD = chlAllowed(r) ? tipTD('<td class="ci chk' + cellClass(a, 'chl') + '"><input type="checkbox" class="cell" data-r="' + i + '" data-c="chl"' + (+r.chl ? ' checked' : '') + ' aria-label="' + esc(t('col.chl_contract')) + '"></td>', a, 'chl') : na;
-        var d = it && terms ? derived('ct', r) : ['—', '—'], row = '<tr data-row="' + i + '"' + (it && it.kind === 'base' ? ' class="saved' + (it.edited ? ' edited' : '') + '"' : '') + '>' + cellHTML(def('date'), r, i, a) + (freeCell('ct', it) ? newPidCell('ct', i, r, a) : selTD('pid', i, a, playerOpts(ctPlayers(r.date, r.pid, r.event)), r.pid)) + cellHTML(def('event'), r, i, a) +
+        var d = it && terms ? derived('ct', r) : ['—', '—'], row = '<tr data-row="' + i + '"' + (it && it.kind === 'base' ? ' class="saved' + (it.edited ? ' edited' : '') + '"' : '') + '>' + cellHTML(def('date'), r, i, a) + (freeCell('ct', it) ? newPidCell('ct', i, r, a) : plComboTD(i, 'pid', r, a)) + cellHTML(def('event'), r, i, a) +
           (r.event === 'buy_out' && it ? buyoutTD(bo(r)) : (terms ? cellHTML(def('ctype'), r, i, a) : na) + chlTD + (terms ? selTD('years', i, a, yrsOpts, r.years) : na) + (terms ? selTD('first', i, a, fo, r.first) : na) + (terms ? cellHTML(def('aav'), r, i, a) : na));
         for (k = 1; k <= 8; k++) row += one && k <= yrs ? selTD('cl' + k, i, a, clOpts, r['cl' + k]) : na;
         body += row + d.map(function (x, n) { return '<td class="num d" data-d="' + n + '">' + esc(x) + '</td>'; }).join('') + alertTD(a, it && (it.kind === 'new' || it.edited), t(it && it.kind === 'new' ? 'ev.remove' : 'ev.undo_edit')).replace('data-rm="@"', 'data-rm="' + i + '"') + '</tr>' +
@@ -1860,7 +2033,7 @@
       var v = String(raw == null ? '' : raw).trim(), parts = c.split(':'), field = parts.length === 3 ? parts[2] : c;
       if (parts.length === 1) { if (c === 'partner') { var code = TC.resolve(v, DATA.teams); if (code === null) return false; v = code; } else if (c !== 'date') return false; }
       else if (['out', 'in'].indexOf(parts[0]) < 0 || +parts[1] >= TR_SLOTS) return false;
-      else if (field === 'pid') { var n = v === '' ? null : /^-?\d+$/.test(v) ? +v : pidFromName(v); if (v !== '' && n == null) return false; v = n; }
+      else if (field === 'pid') { var pk = plPick(v, entries.trf[ti] || null); if (!pk.ok) return pk; v = pk.pid; }
       else if (field === 'orig') { var oc = TC.resolve(v, DATA.teams); if (oc === null) return false; v = oc; }
       else if (field === 'ret') { v = FU.parseMoney(v, state.lang); if (v !== '' && isNaN(v)) return false; }   // salaire retenu : montant (FU.parseMoney)
       else if (['ryears', 'year', 'round'].indexOf(field) >= 0) { v = GIC.num(v, state.lang); if (v !== '' && isNaN(v)) return false; v = v === '' ? '' : Math.round(+v); }
@@ -1929,8 +2102,7 @@
         body += '<tr><th class="el" scope="row">' + esc(fmt('tr.element', [s + 1])) + '</th>';
         TR_SIDES.forEach(function (side, si) {
           var sl = tr[side][s], a = trSlotAlerts(m, ti, side, s), isP = sl.type === 'player', isK = sl.type === 'pick'; total += a.length;
-          var pl = side === 'out' ? mvPlayers(tr.date, sl.pid) : allPlayers().filter(function (p) { return p.id === sl.pid || !V.isDate(tr.date) || !DATA.stints || !V.activeAt(DATA.stints, p.id, tr.date); }).sort(function (x, y) { return x.name.localeCompare(y.name, state.lang); });
-          body += sel(side, s, 'type', a, [['player', t('tr.type_player')], ['pick', t('tr.type_pick')]], sl.type) + (isP ? (side === 'in' ? pcbCell(ti, s, sl, a, tr) : sel(side, s, 'pid', a, pl.map(function (p) { return [p.id, p.name]; }), sl.pid)) : na) +
+          body += sel(side, s, 'type', a, [['player', t('tr.type_player')], ['pick', t('tr.type_pick')]], sl.type) + (isP ? (side === 'in' ? pcbCell(ti, s, sl, a, tr) : plComboTD(ti, side + ':' + s + ':pid', sl, ae(a, 'pid'))) : na) +
             (isP ? inp(side, s, 'ryears', a, sl.ryears, 'int') + inp(side, s, 'ret', a, sl.ret, 'money') : na + na) +
             (isK ? tipTD('<td class="ci' + cellClass(ae(a, 'orig'), 'orig') + '"><input class="cell tcombo" list="dl-lg" data-r="' + ti + '" data-c="' + side + ':' + s + ':orig" value="' + esc(sl.orig ? teamName(sl.orig) : '') + '" autocomplete="off"></td>', a, 'orig') + inp(side, s, 'year', a, sl.year, 'int') + sel(side, s, 'round', a, rOpts.map(function (x) { return [x, x]; }), sl.round) : na + na + na) + (si === 0 ? '<td class="gap"></td>' : '');
         });
@@ -1947,7 +2119,7 @@
         (tr.editId ? '<span class="tedit">' + esc(fmt('tr.editing', [tr.date])) + '</span>' : '') + (ha.length ? '<span class="badge' + (ha.some(function (x) { return x.level === 'err'; }) ? ' bad' : '') + '" title="' + esc(alertsText(ha)) + '">' + ha.length + '</span>' : '') +
         (entries.trf[ti] ? saveBtnHTML(tr, ti, trCardErrors(m, ti)) + '<button class="x" data-rm="' + ti + '" title="' + esc(t(tr.editId ? 'tr.undo' : 'ev.remove')) + '">×</button>' : '') + '</header>' +
         (entries.trf[ti] ? saveMsgHTML(tr, ti, trCardErrors(m, ti)) : '') +
-        '<div class="scroll"><table class="grid ev trg"><thead><tr class="tsides"><th></th>' + sideHead('out') + '<th class="gap"></th>' + sideHead('in') + '</tr><tr><th></th>' + sub + '<th class="gap"></th>' + sub + '</tr><tr><th></th>' + sub2 + '<th class="gap"></th>' + sub2 + '</tr></thead><tbody>' + body + '</tbody></table></div>' + PC.datalistHTML('dl-in-' + ti, inList(tr).slice().sort(function (x, y) { return x.name.localeCompare(y.name, state.lang); }), esc, t) + '</section>';
+        '<div class="scroll"><table class="grid ev trg"><thead><tr class="tsides"><th></th>' + sideHead('out') + '<th class="gap"></th>' + sideHead('in') + '</tr><tr><th></th>' + sub + '<th class="gap"></th>' + sub + '</tr><tr><th></th>' + sub2 + '<th class="gap"></th>' + sub2 + '</tr></thead><tbody>' + body + '</tbody></table></div>' + '</section>';
       return { html: html, alerts: total };
     }
     // ---- bouton « Enregistrer » d'une carte d'échange (maquette approuvée) : un seul échange par appel ----
@@ -1987,7 +2159,7 @@
     function pcbCell(ti, s, sl, a, tr) {
       var al = a.filter(function (x) { return x.c === 'pid' || x.c === 'np'; });
       var hp = !sl.pid && sl.hc && sl.hc.length && HO.status(trCands(sl), sl.homo) === 'ask';   // réponse attendue : état « homo » (trait pointillé orange)
-      return '<td class="ci' + (hp ? ' warn' : cellClass(al.filter(function (x) { return x.c === 'pid'; }), 'pid')) + '">' + PC.cellHTML({ r: ti, c: 'in:' + s + ':pname', value: sl.pid ? nameOf(sl.pid) : sl.pname, list: inList(tr), unknown: 'new', listId: 'dl-in-' + ti, label: t('tr.player'), touched: sl.touched, noSug: true, res: hp ? { st: 'homo', p: null, near: null } : null }, esc, t) + '</td>';
+      return '<td class="ci' + (hp ? ' warn' : cellClass(al.filter(function (x) { return x.c === 'pid'; }), 'pid')) + '">' + PC.cellHTML({ r: ti, c: 'in:' + s + ':pname', value: sl.pid ? nameOf(sl.pid) : sl.pname, list: inList(tr), unknown: 'new', combo: true, label: t('tr.player'), touched: sl.touched, noSug: true, res: hp ? { st: 'homo', p: null, near: null } : null }, esc, t) + '</td>';
     }
     // bloc « nouveau joueur » (prénom, nom, poste, naissance) sous la ligne : échanges (côté reçus), Contrats (agent libre) et Mouvements (réclamation)
     // o : { r: data-r, pre: préfixe des champs, pc: data-c du nom, id, sl: { np, pname, touched }, al, list, tag, note }
@@ -2075,7 +2247,7 @@
       if (d.first.trim() && d.last.trim()) { var nn = plNorm(d.first + ' ' + d.last), dup = (DATA.roster || []).filter(function (x) { return x[0] !== r[0] && plGroup(x) === g && plNorm(plName(x)) === nn; })[0]; if (dup) A('last', 'err', 'val.pl_name_taken', [plName(dup), posLabel(dup[3])]); }
       if (d.num !== '' && !/^\d{1,2}$/.test(d.num.trim())) A('num', 'err', 'val.jersey_range');
       if (d.birth && !V.isDate(d.birth)) A('birth', 'err', 'val.date_format');
-      else if (d.birth && r[18] && V.isDate(r[18])) { var age = (Date.parse(r[18]) - Date.parse(d.birth)) / 31557600000; if (age < 16 || age > 45) A('birth', 'wn', 'val.age_range', [Math.round(age)]); }
+      else if (d.birth && r[18] && V.isDate(r[18])) { var age = V.ageWarn(d.birth, r[18], 16, 45); if (age !== false) A('birth', 'wn', 'val.age_range', [age]); }
       var hh = parseHeight(d.height); if (hh === false) A('height', 'err', 'val.pl_height_format'); else if (hh !== '' && (hh < 60 || hh > 84)) A('height', 'wn', 'val.height_range');
       var ww = parseWeight(d.weight); if (ww === false) A('weight', 'err', 'val.pl_weight_format'); else if (ww !== '' && (ww < 120 || ww > 300)) A('weight', 'wn', 'val.weight_range');   // bornes comparées en lb, après conversion
       if (d.ptype && FP.PTYPES[g] && FP.PTYPES[g].indexOf(d.ptype) < 0) A('ptype', 'wn', 'val.ptype_group');
@@ -2234,7 +2406,6 @@
     function parseWeight(v) { return FU.parseWeight(v, state.lang); }
     function posLabel(code) { var o = POSOPT.filter(function (x) { return x[0] === code; })[0]; return o ? t(o[1]) : code; }
     // une liste de suggestions par ligne : joueurs actifs avec l'équipe à la date de la ligne
-    function pcLists() { var out = ''; for (var i = 0; i <= entries.pc.length; i++) { var r = entries.pc[i] || {}; out += '<datalist id="pl-pc-' + i + '">' + mvPlayers(r.date, r.pid).map(function (p) { return '<option value="' + esc(p.name) + '"></option>'; }).join('') + '</datalist>'; } return out; }
     // contrat enregistré d'une ligne (fin prévue en [13]) : V.contractDerived garde son échéance, glissement compris (2026-12-02)
     function ctSaved(r) { var c = r && r.id != null ? DATA.base.ct.filter(function (x) { return x[0] === r.id; })[0] : null; return c ? { first: c[7], years: c[5], planned_end_on: c[13] || null } : null; }
     // valeurs calculées d'une ligne de Contrats : dernière saison et date de fin
@@ -2257,7 +2428,8 @@
       if (type === 'sel') return tipTD('<td class="' + cls + '"><select class="cell" data-r="' + ri + '" data-c="' + c + '"' + lbl + '><option value=""></option>' + def[3].map(function (o) { return '<option value="' + esc(o[0]) + '"' + (val === o[0] ? ' selected' : '') + '>' + esc(t(o[1])) + '</option>'; }).join('') + '</select></td>', al, c);
       if (type === 'team') return tipTD('<td class="' + cls + '"><input class="cell tcombo" list="' + (c === 'partner' ? 'dl-opp' : 'dl-lg') + '" data-r="' + ri + '" data-c="' + c + '" value="' + esc(val ? teamName(val) : '') + '" autocomplete="off"' + lbl + '></td>', al, c);
       if (type === 'money') return tipTD('<td class="' + cls + '"><input class="cell int money" data-r="' + ri + '" data-c="' + c + '" value="' + esc(money(val)) + '" inputmode="numeric" autocomplete="off"' + lbl + '></td>', al, c);   // 8 500 000 $ / $8,500,000 ; largeur des cases int
-      return tipTD('<td class="' + cls + '"><input class="cell ' + type + '" data-r="' + ri + '" data-c="' + c + '" value="' + esc(val == null ? '' : val) + '"' + (type === 'player' ? ' list="' + (state.tab === 'pc' ? 'pl-pc-' + ri : 'plist') + '"' : '') + (type === 'date' ? ' placeholder="' + esc(t('ui.date_ph')) + '"' : '') + ' autocomplete="off"' + lbl + '></td>', al, c);
+      if (type === 'player' && state.tab === 'pc') return plComboTD(ri, c, r, al, c);   // case « Joueur » unique (2026-12-08)
+      return tipTD('<td class="' + cls + '"><input class="cell ' + type + '" data-r="' + ri + '" data-c="' + c + '" value="' + esc(val == null ? '' : val) + '"' + (type === 'player' ? ' list="plist"' : '') + (type === 'date' ? ' placeholder="' + esc(t('ui.date_ph')) + '"' : '') + ' autocomplete="off"' + lbl + '></td>', al, c);
     }
     function gridHTML() {
       if (state.tab === 'pl') return plGridHTML();
@@ -2300,7 +2472,7 @@
         // partenaire : équipes de la ligue pendant la saison choisie, sans la nôtre ; choix (équipe d'origine) : la nôtre comprise (Gabriel, 2026-12-07)
         TC.datalist('dl-opp', TC.leagueList((DATA.league || {}).teams, DATA.teams, state.season, DATA.franchise.code), function (x) { return teamName(x.en); }, esc) + TC.datalist('dl-lg', TC.leagueList((DATA.league || {}).teams, DATA.teams, state.season), function (x) { return teamName(x.en); }, esc) + '</section>' +
         (npConv ? '<p class="note warn ev-npconv" role="status">' + esc(fmt('ev.np_converted', [npConv])) + '</p>' : '') +
-        '<section class="card wide">' + (state.tab === 'tr' ? helpHTML() : '') + baseHTML() + '<h3>' + esc(t(titled ? 'ev.' + state.tab + '_title' : 'ev.new_rows')) + '</h3>' + (state.tab === 'tr' ? '' : helpHTML()) + g.html + (state.tab === 'pc' ? pcLists() : '') +   // Transactions : aide en tête de la carte, au-dessus de « Déjà saisi » (choix de Gabriel)
+        '<section class="card wide">' + (state.tab === 'tr' ? helpHTML() : '') + baseHTML() + '<h3>' + esc(t(titled ? 'ev.' + state.tab + '_title' : 'ev.new_rows')) + '</h3>' + (state.tab === 'tr' ? '' : helpHTML()) + g.html +   // Transactions : aide en tête de la carte, au-dessus de « Déjà saisi » (choix de Gabriel)
         '<p class="note muted">' + esc(t('entry.local_note')) + '</p></section></main>';
     }
 
@@ -2333,7 +2505,7 @@
       } else if (tab === 'pc') {
         await client.insert('position_change', rows.map(function (r) { return { franchise_id: fid, player_id: r.pid, changed_on: r.date, from_primary: fromOf(r.pid, r.date, entries.pc.indexOf(r))[0] || null, from_secondary: nn(fromOf(r.pid, r.date, entries.pc.indexOf(r))[1]), to_primary: r.tp, to_secondary: nn(r.ts) }; }));
       } else if (tab === 'ct') {
-        var ctBody = function (r) { var terms = V.NO_TERMS.indexOf(r.event) < 0, first = +r.first, yrs = +r.years, start = !terms ? r.date : (['acquired', 'traded_for', 'free_agent'].indexOf(r.event) >= 0 ? r.date : (r.date > first + '-07-01' ? r.date : first + '-07-01')); return { signed_on: r.date, player_id: r.pid, event_type: r.event, contract_type: terms ? r.ctype : null, first_season: terms ? first : null, years: terms ? yrs : null, aav: terms ? +r.aav : null, start_on: start, end_on: terms ? V.contractDerived(r, ctSaved(r)).end : null }; };
+        var ctBody = function (r) { var terms = V.NO_TERMS.indexOf(r.event) < 0, first = +r.first, yrs = +r.years, start = !terms ? r.date : V.contractStart(r.date, first); return { signed_on: r.date, player_id: r.pid, event_type: r.event, contract_type: terms ? r.ctype : null, first_season: terms ? first : null, years: terms ? yrs : null, aav: terms ? +r.aav : null, start_on: start, end_on: terms ? V.contractDerived(r, ctSaved(r)).end : null }; };
         // case « Contrat LCH » (migration 103) : envoyée cochée à la création, et à la modification seulement si elle change
         var chlOf = function (r) { return !!+r.chl && V.CHL_TYPES.indexOf(r.event) >= 0 && r.ctype === 'two_way'; };
         var ctYears = function (cid, r) { var ys = [], terms = V.NO_TERMS.indexOf(r.event) < 0; if (terms) ST.contractSeasons({ first_season: +r.first, years: +r.years, planned_end_on: V.contractDerived(r, ctSaved(r)).end }).forEach(function (S, k) { ys.push({ contract_id: cid, season: S, cap_hit: +r.aav, clause: r.ctype === 'one_way' ? nn(r['cl' + (k + 1)]) : null }); }); return ys; };   // saisons glissées comprises (FTSTATS.contractSeasons)
@@ -2367,7 +2539,7 @@
     }
     async function pullTab(client, tab, seasonArg) {
       var pl = await client.select('player', 'select=id,full_name,position_group,position_original&origin=eq.franchise&order=full_name'); setPlayers(pl);
-      DATA.stints = (await client.select('player_stint', 'select=player_id,acquired_on,departed_on&order=player_id,acquired_on')).filter(function (x) { return x.acquired_on != null; }).map(function (x) { return [x.player_id, x.acquired_on, x.departed_on]; });
+      DATA.stints = (await client.select('player_stint', 'select=player_id,acquired_on,departed_on,jersey_number&order=player_id,acquired_on')).filter(function (x) { return x.acquired_on != null; }).map(function (x) { return [x.player_id, x.acquired_on, x.departed_on, x.jersey_number == null ? null : x.jersey_number]; });
       var S = seasonArg == null ? state.season : seasonArg, w = window_(S), n = 0;
       if (tab === 'mv') { var m = await client.select('roster_move', 'select=id,season,moved_on,player_id,move,injury_return_on,games_missed,waiver_claimed&season=eq.' + S + '&order=moved_on');
         DATA.base.mv = DATA.base.mv.filter(function (r) { return r[0] !== S; }).concat(m.map(function (r) { return [r.season, r.moved_on, r.player_id, r.move, r.injury_return_on, r.games_missed, r.waiver_claimed, r.id]; })); n = m.length; }
@@ -2452,7 +2624,7 @@
     }
     npConv = convertNp();
 
-    return { season: function () { return state.season; }, setSeason: function (y) { state.season = y; }, homoAnswer: homoAnswer, npCands: npCands, plTotal: function () { return (DATA.roster || []).length; }, plRows: plRows, plBodyHTML: plBodyHTML, trModel: trModel, editTrade: editTrade, saveTrade: saveTrade, plOpen: plOpen, plClose: plClose, plSet: plSet, plSave: plSave, plMissing: plMissing, plValidate: plValidate, plPayload: plPayload, plDraft: plDraft, plFirstMissing: plFirstMissing, PLE: PLE, ctItems: ctItems, ctAlerts: ctAlerts, osAlerts: osAlerts, mvItems: mvItems, mvAll: mvAll, newPlayerPayload: newPlayerPayload, mvAlerts: mvAlerts, sync: sync, doLogin: doLogin, doLogout: doLogout, doPull: doPull, doPush: doPush, state: state, entries: function () { return entries; }, view: view, t: t, setCell: setCell, removeRow: removeRow, reset: reset, applyPaste: applyPaste, rowAlerts: rowAlerts, derived: derived,
+    return { plCtx: plCtx, season: function () { return state.season; }, setSeason: function (y) { state.season = y; }, homoAnswer: homoAnswer, npCands: npCands, plTotal: function () { return (DATA.roster || []).length; }, plRows: plRows, plBodyHTML: plBodyHTML, trModel: trModel, editTrade: editTrade, saveTrade: saveTrade, plOpen: plOpen, plClose: plClose, plSet: plSet, plSave: plSave, plMissing: plMissing, plValidate: plValidate, plPayload: plPayload, plDraft: plDraft, plFirstMissing: plFirstMissing, PLE: PLE, ctItems: ctItems, ctAlerts: ctAlerts, osAlerts: osAlerts, mvItems: mvItems, mvAll: mvAll, newPlayerPayload: newPlayerPayload, mvAlerts: mvAlerts, sync: sync, doLogin: doLogin, doLogout: doLogout, doPull: doPull, doPush: doPush, state: state, entries: function () { return entries; }, view: view, t: t, setCell: setCell, removeRow: removeRow, reset: reset, applyPaste: applyPaste, rowAlerts: rowAlerts, derived: derived,
              snapshot: snapshot, restore: restore, refusal: refusal, pasteCols: pasteCols, storageOk: function () { return !storeErr; }, alertCount: function () { return lastAlerts; }, nameOf: nameOf,
              csvRows: csvRows, jsonExport: jsonExport, countEntries: countEntries, alertsText: alertsText, pidFromName: pidFromName, SCHEMA: SCHEMA };
   }
@@ -2491,6 +2663,7 @@
     function cardSlot(c) { var p = String(c || '').split(':'); return p.length === 3 ? p : null; }
     var gi = FTGI.attach({ rootEl: rootEl, host: host, adapter: {
       write: function (r, c, raw) { return app.setCell(r, c, raw) || app.refusal(c, raw); },
+      plCtx: function (el) { return el.dataset && el.dataset.r !== undefined ? app.plCtx(+el.dataset.r, el.dataset.c) : null; },   // case « Joueur » : liste #ft-pl
       redrawEach: true,
       grow: true,   // la dernière ligne de chaque grille est toujours vide : descendre depuis elle vise la ligne qui sera créée
       cols: function () { return app.pasteCols(); },
@@ -2521,7 +2694,7 @@
         if (!card || !el.dataset || el.dataset.c === undefined) return false;
         if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); gi.commit(el); saveCard(+card.dataset.ti); return true; }   // Ctrl+Entrée : enregistre la carte
         if (!el.classList.contains('cell') || el.tagName === 'SELECT' || e.altKey || e.ctrlKey || e.metaKey) return false;
-        if (el.classList.contains('pcombo') && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) return false;
+        if (el.classList.contains('pcombo') && el.getAttribute('role') !== 'combobox' && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) return false;
         var move = e.key === 'Enter' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0; if (!move) return false;
         // carte d'échange : Entrée descend d'un élément, même côté et même colonne (sinon sur le type de l'élément)
         e.preventDefault(); var r = +el.dataset.r, cp = String(el.dataset.c).split(':'); gi.commit(el);
@@ -2548,8 +2721,8 @@
       }
       else if (b.dataset.act === 'pcb-accept') { gi.edit(function () { app.setCell(+b.dataset.r, b.dataset.c, b.dataset.name); }); draw([+b.dataset.r, b.dataset.c]); return; }
       else if (b.dataset.act === 'save-trade') { if (b.getAttribute('aria-disabled') === 'true') return; saveCard(+b.dataset.ti); return; }
-      else if (b.dataset.act === 'csv') { FTP.download('evenements_' + app.state.tab + '.csv', app.csvRows(), 'text/csv'); return; }
-      else if (b.dataset.act === 'json') { FTP.download('evenements.json', app.jsonExport(), 'application/json'); return; }
+      else if (b.dataset.act === 'csv') { FTP.download(TX.fill(app.t('ev.file_csv'), [app.state.tab]), app.csvRows(), 'text/csv'); return; }
+      else if (b.dataset.act === 'json') { FTP.download(app.t('ev.file_json'), app.jsonExport(), 'application/json'); return; }
       else if (b.dataset.act === 'reset') { if (window.confirm(app.t('entry.confirm_reset'))) app.reset(); else return; }
       else return;
       draw();

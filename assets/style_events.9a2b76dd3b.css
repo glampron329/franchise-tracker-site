@@ -276,39 +276,8 @@ table.grid.ev.np td.via0{color:var(--muted);font-weight:600;white-space:nowrap}t
 .plf{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:6px 0 10px}.plf input[type=search]{min-width:260px;padding:6px 10px;border:1px solid var(--field-line);border-radius:var(--r-2);background:var(--panel);color:var(--fg);font:inherit}.plf select{padding:6px 8px;border:1px solid var(--field-line);border-radius:var(--r-2);background:var(--panel);color:var(--fg);font:inherit}.plf .plcount{color:var(--muted);font-size:var(--fs-2)}
 table.grid.ev.pl th{white-space:normal;line-height:1.15;vertical-align:bottom;position:sticky;top:0;background:var(--panel);z-index:2}table.grid.ev.pl td{white-space:nowrap;font-size:var(--fs-2)}table.grid.ev.pl td.num{text-align:right}
 
-/* Menu de joueur (FTPC, connect/player_combo.js) : liste (datalist) + saisie libre, sur le modèle du menu d'équipe (tcombo).
-   Trait plein = le nom est lié à une fiche de la base ; trait pointillé = pas de fiche (texte libre ou joueur à créer).
-   L'icône à droite du champ dit l'état ; son texte complet est lu par aria-describedby et affiché en infobulle. */
-.pcb{display:inline-flex;align-items:center;gap:6px;vertical-align:middle}
-.pcb-f{position:relative;display:inline-block}
-input.cell.pcombo{text-align:left;width:184px;padding-right:26px}
-input.pcombo::-webkit-calendar-picker-indicator{display:none!important}
-.pcb-mk{position:absolute;right:6px;top:50%;width:16px;height:16px;margin-top:-8px;display:block;pointer-events:auto;color:var(--muted)}
-.pcb-mk svg{width:16px;height:16px;display:block}
-.pcb[data-st="linked"] .pcb-mk,.pcb[data-st="hist"] .pcb-mk{color:var(--st-ok)}
-.pcb[data-st="near"] .pcb-mk,.pcb[data-st="group"] .pcb-mk{color:var(--st-warn)}
-.pcb[data-st="new"] .pcb-mk{color:var(--fg)}
-table.grid.ev td.ci .pcb[data-st="free"] input.cell,table.grid.ev td.ci .pcb[data-st="new"] input.cell{border-style:dashed;border-color:color-mix(in srgb,var(--fg) 45%,var(--line))}
-table.grid.ev td.ci.err .pcb input.cell{border-style:solid}
-/* suggestion « Lier à … » : bouton compact dans la cellule, atteint par Tab juste après le champ */
-.pcb-sug{font:inherit;font-size:var(--fs-1);font-weight:600;line-height:1;padding:6px 9px;border-radius:var(--r-2);border:1px solid var(--st-warn);background:var(--panel);color:var(--st-warn-ink);cursor:pointer;white-space:nowrap}
-.pcb-sug:hover{background:color-mix(in srgb,var(--st-warn) 12%,var(--panel))}
-.pcb-sug:focus-visible{outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo)}
-/* jamais plus large que sa cellule : le bouton passe à la ligne et son texte est tronqué (le title donne le nom complet) ; l'ordre de tabulation ne change pas */
-.pcb{flex-wrap:wrap;row-gap:4px;max-width:100%}
-.pcb-sug{max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis}
-/* Étoiles (cases étroites) : champ pleine largeur de la case, bouton « Lier à … » dessous, aligné à gauche */
-.lineup .pcb{display:flex;width:100%}
-.lineup .pcb-f{flex:1 1 100%;min-width:0}
-.lineup .pcb-f input.cell.pcombo{width:100%}
-.lineup .pcb-sug{align-self:flex-start}
-/* légende des états, au-dessus de la grille */
-.pcb-legend{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;font-size:var(--fs-1);color:var(--muted);margin:2px 0 10px}
-.pcb-legend .lg{display:inline-flex;gap:5px;align-items:center;color:var(--fg)}.pcb-legend svg{width:14px;height:14px}
-.pcb-legend .lg.ok{color:var(--st-ok-ink)}.pcb-legend .lg.wn{color:var(--st-warn-ink)}.pcb-legend .lg.fr{color:var(--muted)}
-.pcb-legend .lg span{color:var(--fg)}
-/* message sous la grille pour la cellule active (même texte que l'infobulle, lisible sans souris) */
-.pcb-live{min-height:20px;font-size:var(--fs-2);margin:8px 2px 0;color:var(--muted)}.pcb-live.wn{color:var(--st-warn-ink);font-weight:600}.pcb-live.er{color:var(--st-err-ink);font-weight:600}
+/* Menu de joueur (FTPC : .pcb, .pcb-f, .pcb-mk, input.cell.pcombo, .pcb-sug, .pcb-legend, .pcb-live) : déplacé dans common/style.css le 2026-12-08
+   (la page Statistiques, qui ne charge pas ce fichier, utilise aussi la case « Joueur »). */
 
 /* Échange : nouveau joueur reçu. Une sous-ligne sous l'élément, du côté de l'équipe partenaire, encadrée en pointillé (pas encore en base).
    Sélecteurs stables : [data-c="in:<s>:np_first|np_last|np_pos|np_birth"] */

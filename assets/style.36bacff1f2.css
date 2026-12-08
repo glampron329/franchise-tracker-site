@@ -345,6 +345,7 @@ main:has(.cell:focus) :is(td.ci,.lcell,.gi-host):not(:focus-within):hover>:is(.a
 .layout .lcell.rej :is(input.cell,select.cell){font-style:italic}
 /* champ hors tableau (carte d'échange : équipe, date) : l'étiquette porte la bulle */
 .gi-host{position:relative}.gi-host.rej input.cell{border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 14%,var(--panel));font-style:italic}
+.gi-host.rej input.gi-add{border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 14%,var(--panel));font-style:italic}   /* Statistiques › Ajouter un joueur refusé : même rendu que les autres cases (maquette saisie_nom_joueur, 2026-12-08) */
 @media (prefers-reduced-motion:no-preference){:is(td.ci,.lcell).rej:focus-within>.gi-tip,:is(td.ci,.lcell):focus-within>.al-tip{animation:gi-in .12s ease-out}}
 @keyframes gi-in{from{opacity:0}to{opacity:1}}
 /* ===== Aide en contexte (connect/ft_help.js) =====
@@ -496,7 +497,7 @@ table.grid td.ci.warn :is(input.cell:not([type=checkbox]),select.cell){border-co
    jamais une couleur d'équipe ni de statut. Case sans statut : cadre à l'encre ; case en erreur ou en avertissement : son cadre et sa teinte de statut
    restent sous l'anneau. L'anneau est placé APRÈS les règles .err/.warn (même spécificité) et le cadre d'encre porte :not(.err,.warn,.rej) :
    la case en erreur n'écrase plus le focus (avant : td.ci.err, même spécificité et plus loin, remplaçait le cadre et le fond du focus). */
-table.grid td.ci :is(input.cell:not([type=checkbox]),select.cell):focus,.lcell :is(input.cell,select.cell):focus,.gi-host input.cell:focus{outline:2px solid var(--focus-ink);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo);position:relative;z-index:2}
+table.grid td.ci :is(input.cell:not([type=checkbox]),select.cell):focus,.lcell :is(input.cell,select.cell):focus,.gi-host input.cell:focus,.gi-host.rej input.gi-add:focus{outline:2px solid var(--focus-ink);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo);position:relative;z-index:2}
 table.grid td.ci:not(.err,.warn,.rej) :is(input.cell:not([type=checkbox]),select.cell):focus,.lcell:not(.err,.warn,.rej) :is(input.cell,select.cell):focus,.gi-host:not(.rej) input.cell:focus{border-color:var(--focus-ink);background:var(--panel)}
 table.grid td.ci.rej :is(input.cell:not([type=checkbox]),select.cell){font-style:italic}
 table.grid thead th.num,table.grid td.num,table.grid td.d.num{text-align:right}
@@ -2387,6 +2388,78 @@ header.top .ft-find input:focus-visible{outline:3px solid var(--on-base1);outlin
 .ft-opt[aria-selected=true] .ic{color:var(--nav-on-ink)}
 .ft-sugg .more{display:block;padding:4px 8px;color:var(--muted);font-size:var(--fs-1)}
 .ft-sugg .foot{display:flex;gap:var(--sp-3);flex-wrap:wrap;margin-top:4px;padding:6px 8px 2px;border-top:1px solid var(--line);color:var(--muted);font-size:var(--fs-1)}
+
+/* Menu de joueur (FTPC, connect/player_combo.js ; venu de events/style_events.css le 2026-12-08, rendu inchangé) : liste (datalist) + saisie libre, sur le modèle du menu d'équipe (tcombo).
+   Trait plein = le nom est lié à une fiche de la base ; trait pointillé = pas de fiche (texte libre ou joueur à créer).
+   L'icône à droite du champ dit l'état ; son texte complet est lu par aria-describedby et affiché en infobulle. */
+.pcb{display:inline-flex;align-items:center;gap:6px;vertical-align:middle}
+.pcb-f{position:relative;display:inline-block}
+input.cell.pcombo{text-align:left;width:184px;padding-right:26px}
+input.pcombo::-webkit-calendar-picker-indicator{display:none!important}
+.pcb-mk{position:absolute;right:6px;top:50%;width:16px;height:16px;margin-top:-8px;display:block;pointer-events:auto;color:var(--muted)}
+.pcb-mk svg{width:16px;height:16px;display:block}
+.pcb[data-st="linked"] .pcb-mk,.pcb[data-st="hist"] .pcb-mk{color:var(--st-ok)}
+.pcb[data-st="near"] .pcb-mk,.pcb[data-st="group"] .pcb-mk{color:var(--st-warn)}
+.pcb[data-st="new"] .pcb-mk{color:var(--fg)}
+table.grid.ev td.ci .pcb[data-st="free"] input.cell,table.grid.ev td.ci .pcb[data-st="new"] input.cell{border-style:dashed;border-color:color-mix(in srgb,var(--fg) 45%,var(--line))}
+table.grid.ev td.ci.err .pcb input.cell{border-style:solid}
+/* suggestion « Lier à … » : bouton compact dans la cellule, atteint par Tab juste après le champ */
+.pcb-sug{font:inherit;font-size:var(--fs-1);font-weight:600;line-height:1;padding:6px 9px;border-radius:var(--r-2);border:1px solid var(--st-warn);background:var(--panel);color:var(--st-warn-ink);cursor:pointer;white-space:nowrap}
+.pcb-sug:hover{background:color-mix(in srgb,var(--st-warn) 12%,var(--panel))}
+.pcb-sug:focus-visible{outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo)}
+/* jamais plus large que sa cellule : le bouton passe à la ligne et son texte est tronqué (le title donne le nom complet) ; l'ordre de tabulation ne change pas */
+.pcb{flex-wrap:wrap;row-gap:4px;max-width:100%}
+.pcb-sug{max-width:100%;min-width:0;overflow:hidden;text-overflow:ellipsis}
+/* Étoiles (cases étroites) : champ pleine largeur de la case, bouton « Lier à … » dessous, aligné à gauche */
+.lineup .pcb{display:flex;width:100%}
+.lineup .pcb-f{flex:1 1 100%;min-width:0}
+.lineup .pcb-f input.cell.pcombo{width:100%}
+/* .lineup input.cell et .mrow input.cell (style_events.css, même spécificité, chargé après) écraseraient input.cell.pcombo : on garde le rendu d'avant le déplacement */
+:is(.lineup,.mrow) .pcb-f input.cell.pcombo{text-align:left;padding-right:26px}
+.lineup .pcb-sug{align-self:flex-start}
+/* légende des états, au-dessus de la grille */
+.pcb-legend{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:center;font-size:var(--fs-1);color:var(--muted);margin:2px 0 10px}
+.pcb-legend .lg{display:inline-flex;gap:5px;align-items:center;color:var(--fg)}.pcb-legend svg{width:14px;height:14px}
+.pcb-legend .lg.ok{color:var(--st-ok-ink)}.pcb-legend .lg.wn{color:var(--st-warn-ink)}.pcb-legend .lg.fr{color:var(--muted)}
+.pcb-legend .lg span{color:var(--fg)}
+/* message sous la grille pour la cellule active (même texte que l'infobulle, lisible sans souris) */
+.pcb-live{min-height:20px;font-size:var(--fs-2);margin:8px 2px 0;color:var(--muted)}.pcb-live.wn{color:var(--st-warn-ink);font-weight:600}.pcb-live.er{color:var(--st-err-ink);font-weight:600}
+
+/* Liste des joueurs d'une case « Joueur » (#ft-pl, une seule par page, hors de la grille redessinée ; maquette docs/maquettes/saisie_nom_joueur.html,
+   validée par Gabriel le 2026-12-08). Même vocabulaire que Trouver un joueur (.ft-sugg / .ft-opt). Différences : colonnes Poste et Nº alignées
+   (chiffres tabulaires), en-tête de groupe qui dit la portée, joueurs hors portée grisés avec leur raison (aria-disabled, jamais choisissables),
+   rayon --r-2 (contrôle). Position : --pl-x, --pl-y, --pl-w réglées par le JS. Balisage attendu : voir la maquette (optHTML, listHTML, plCell). */
+.pl-list{position:fixed;z-index:46;left:var(--pl-x,0);top:var(--pl-y,0);width:var(--pl-w,340px);max-width:calc(100vw - 16px);max-height:min(52vh,348px);overflow:auto;
+  padding:4px;background:var(--panel);color:var(--fg);border:1px solid var(--line-strong);border-radius:var(--r-2);box-shadow:var(--sh-2);font-size:var(--fs-2);text-align:left;white-space:normal}
+.pl-list[hidden]{display:none}
+.pl-list .gh,.pl-opt{display:grid;grid-template-columns:minmax(0,1fr) 4.5ch 3.5ch;gap:var(--sp-2);align-items:center}
+.pl-list .gh{padding:5px 8px 3px;font-size:var(--fs-1);font-weight:var(--w-bold);color:var(--muted)}
+.pl-list .gh .c{text-align:left}.pl-list .gh .n{text-align:right}
+.pl-list [role=group]+[role=group]{margin-top:4px;padding-top:2px;border-top:1px solid var(--line)}
+.pl-opt{min-height:30px;padding:2px 8px;border-radius:var(--r-1);cursor:pointer}
+.pl-opt .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pl-opt .meta{margin-left:6px;color:var(--muted);font-size:var(--fs-1);font-variant-numeric:tabular-nums}
+.pl-opt .pp{font-weight:var(--w-semi)}
+.pl-opt .no{text-align:right;font-variant-numeric:tabular-nums;color:var(--muted)}
+.pl-opt mark{background:none;color:inherit;font-weight:var(--w-bold);text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px;text-decoration-color:var(--ink1)}
+.pl-opt:hover{background:var(--panel-2)}
+.pl-opt[aria-selected=true]{background:var(--nav-on-bg);box-shadow:inset 0 0 0 2px var(--focus)}
+.pl-opt[aria-disabled=true]{cursor:default;color:var(--muted)}
+.pl-opt[aria-disabled=true]:hover{background:none}
+.pl-opt[aria-disabled=true] .pp{font-weight:var(--w-reg)}
+.pl-opt[aria-disabled=true] .meta{color:var(--muted);font-style:italic}
+.pl-opt[aria-disabled=true] .nm{white-space:normal}
+.pl-opt.nw{grid-template-columns:auto minmax(0,1fr);gap:6px}.pl-opt.nw svg{width:16px;height:16px}
+.pl-list .more,.pl-list .none{display:block;padding:5px 8px;color:var(--muted);font-size:var(--fs-1)}
+.pl-list .none{color:var(--fg);font-size:var(--fs-2);max-width:44ch}
+.pl-list .stat{display:block;padding:4px 8px 2px;color:var(--fg);font-size:var(--fs-1);font-weight:var(--w-semi)}
+.pl-list .foot{display:flex;gap:4px var(--sp-3);flex-wrap:wrap;margin-top:4px;padding:5px 8px 2px;border-top:1px solid var(--line);color:var(--muted);font-size:var(--fs-1)}
+/* case « Joueur » à liste fermée (.pcb.pl) : mêmes marques que FTPC ; un nom inconnu est refusé (.rej, .gi-tip) */
+td.ci .pcb.pl input.cell.pcombo{width:200px}
+td.ci .pcb.pl input.cell.pcombo[aria-expanded=true]{border-color:var(--field-line)}
+/* une seule chose flotte à la fois : tant que la liste est ouverte, la bulle de la case est cachée */
+td.ci.pl-open>:is(.gi-tip,.al-tip){display:none!important}
+@media (prefers-reduced-motion:no-preference){.pl-list{animation:gi-in .12s ease-out}}
 
 /* bandeau « autre saison que la saison en cours » : icône + texte + action */
 .ft-warn{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);border:1px solid var(--st-warn);border-radius:var(--r-2);background:color-mix(in srgb,var(--st-warn) 10%,var(--panel));color:var(--fg);font-size:var(--fs-2);line-height:1.45;max-width:100ch}

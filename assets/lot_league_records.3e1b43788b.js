@@ -5,7 +5,7 @@
   var SLOTS = ['CAPTAIN', 'A1', 'A2', 'A3', 'L1_LW', 'L1_C', 'L1_RW', 'L2_LW', 'L2_C', 'L2_RW', 'L3_LW', 'L3_C', 'L3_RW', 'L4_LW', 'L4_C', 'L4_RW', 'P1_LD', 'P1_RD', 'P2_LD', 'P2_RD', 'P3_LD', 'P3_RD', 'G_STARTER', 'G_BACKUP', 'X1', 'X2', 'X3'];
   var ALLSTAR = []; [1, 2].forEach(function (l) { ['F', 'F', 'F', 'D', 'D', 'G'].forEach(function (p) { ALLSTAR.push([l, p]); }); });
   function A(c, level, k, p) { return { c: c, level: level, k: k, p: p || [] }; }
-  // ≠ FTSTATS.num : une chaîne de blancs donne 0 ici (gardé tel quel)
+  // ≠ FTSTATS.num : une chaîne de blancs donne 0 dans les saisies du mode franchise ; vide dans l'historique (hist_ui parse) — décision de Gabriel du 2026-12-08
   function num(v) { return v === null || v === undefined || v === '' || isNaN(v) ? null : +v; }
   var isDate = FSTAT.isDate;
   function days(a, b) { return Math.round((Date.parse(b) - Date.parse(a)) / 86400000); }
@@ -131,7 +131,7 @@
       if (!r.first) a.push(A('first', 'err', 'val.required')); if (!r.last) a.push(A('last', 'err', 'val.required'));
       if (!r.pos) { if (!lenient) a.push(A('pos', 'err', 'val.required')); } else if (PICK_POS.indexOf(r.pos) < 0) a.push(A('pos', 'err', 'val.position_unknown'));
       // la date de naissance est facultative à la saisie (elle peut être ajoutée plus tard avec « Modifier joueur »)
-      if (r.birth) { if (!isDate(r.birth)) a.push(A('birth', 'err', 'val.date_format')); else if (yr !== null) { var age = (Date.parse(yr + '-06-27') - Date.parse(r.birth)) / 31557600000; if (age < 17 || age > 22) a.push(A('birth', 'warn', 'val.draft_age', [Math.round(age)])); } }
+      if (r.birth) { if (!isDate(r.birth)) a.push(A('birth', 'err', 'val.date_format')); else if (yr !== null && (ctx.draftYears || []).indexOf(yr) >= 0) { var age = FSTAT.ageOn(r.birth, yr + '-06-27'); if (age === null || age < 17 || age > 22) a.push(A('birth', 'warn', 'val.draft_age', [age === null ? 0 : age])); } }
       if (ht !== null && (ht < 60 || ht > 84)) a.push(A('height', 'warn', 'val.height_range'));   // même plage qu'Événements (5'0" à 7'0", décision du 2026-11-16)
       if (wt !== null && (wt < 120 || wt > 300)) a.push(A('weight', 'warn', 'val.weight_range'));
       if (r.ptype && r.pos && GROUP[r.pos] && PTYPES[GROUP[r.pos]].indexOf(r.ptype) < 0 && Object.keys(PTYPES).some(function (g) { return PTYPES[g].indexOf(r.ptype) >= 0; })) a.push(A('ptype', 'warn', 'val.ptype_pos'));
@@ -1334,6 +1334,8 @@
   }
 
   // =========================== Records de la ligue › Joueurs ===========================
+  // points d'un patineur : buts + passes, une valeur vide compte 0 (ft-formules « P » ; décision de Gabriel du 2026-12-08) ; vide seulement sans buts ni passes
+  function skPts(g, a) { return g == null && a == null ? null : (g || 0) + (a || 0); }
   var CAT_SK = ['gp', 'g', 'a', 'pts', 'pm', 'seasons_gpg050', 'seasons_apg075', 'seasons_ppg100', 'seasons_g20', 'seasons_g30', 'seasons_g50', 'seasons_p50', 'seasons_p75', 'seasons_p100'];
   var CAT_GK = ['gp', 'w', 'so', 'sv_pct', 'gaa', 'seasons_w20', 'seasons_w30', 'streak_w30', 'seasons_w40', 'seasons_winning'];
   // colonnes de la fiche de retraite par catégorie ; colonnes des saisons des joueurs actifs (v_skater_season(_rates), v_goalie_season)
@@ -1358,7 +1360,7 @@
     return P;
   }
   function seasonStat(r, cat, gk) {
-    if (cat === 'pts') return gk || r.g == null || r.a == null ? null : r.g + r.a;
+    if (cat === 'pts') return gk ? null : skPts(r.g, r.a);
     var f = gk ? GK_F[cat] : SK_F[cat]; if (!f) return null; var v = r[f]; return typeof v === 'boolean' ? (v ? 1 : 0) : v == null ? null : +v;
   }
   // carrière d'un joueur actif : Σ des saisons régulières en base ; SV% = Σ arrêts ÷ Σ tirs, MBC = Σ (BC × 60) ÷ Σ minutes, avec le minimum de MJ
@@ -1382,7 +1384,7 @@
     P.snap.forEach(function (r) { if (r.grp !== grp || r.cat !== cat || r.value == null) return; by[norm(r.name)] = { name: r.name, v: +r.value, st: r.status === 'Active' ? 'active' : 'retired', snap: r.status === 'Active', team: null, pid: r.pid || null, src: 'snap' }; });
     P.ret.forEach(function (r) {
       if (grpOfPos(r.pos) !== grp) return;
-      var k = norm(r.name), f = RET_F[cat], v = cat === 'pts' ? (grp === 'G' || r.g == null || r.a == null ? null : r.g + r.a) : cat === 'sv_pct' ? retSv(P, r) : f ? r[f] : null;
+      var k = norm(r.name), f = RET_F[cat], v = cat === 'pts' ? (grp === 'G' ? null : skPts(r.g, r.a)) : cat === 'sv_pct' ? retSv(P, r) : f ? r[f] : null;
       if (RATIO[cat] && !(r.gp >= P.minGp)) v = null;
       delete by[k]; if (v == null) return;   // la fiche remplace la ligne de l'instantané ; une valeur non saisie sort du classement, jamais 0
       by[k] = { name: r.name, v: +v, st: 'retired', team: r.team || null, pid: r.pid || null, src: 'ret' };
@@ -1419,7 +1421,7 @@
       var o = HC.honorsOf(L, tool, r.pos, r.name), h = {}, g = grpOfPos(r.pos), tr = 0;   // règle des Retraites (connect/honors_core.js) ; '' (poste exclu) = 0
       Object.keys(o).forEach(function (c) { if (o[c]) h[c === 'cup' ? 'stanley_cup' : c] = o[c]; });
       TROPHIES.forEach(function (c) { tr += h[c] || 0; });
-      return Object.assign({}, r, { grp: g, pts: g === 'G' || r.g == null || r.a == null ? null : r.g + r.a, hon: h, tr: tr, allstar: h.allstar || 0 });
+      return Object.assign({}, r, { grp: g, pts: g === 'G' ? null : skPts(r.g, r.a), hon: h, tr: tr, allstar: h.allstar || 0 });
     });
   }
   function hofPre(L) { return ((L && L.hof_pre) || []).map(function (x) { return { year: x[0], name: x[1], pid: x[2] == null ? null : x[2] }; }); }

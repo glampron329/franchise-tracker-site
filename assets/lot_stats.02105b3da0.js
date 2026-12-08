@@ -657,7 +657,7 @@
   function result(x) {
     if (x === true || (x && x.ok === true)) return { ok: true };
     if (x === null || x === undefined) return { ok: null };
-    if (x && typeof x === 'object') return { ok: false, k: x.k || 'val.bad_value', p: x.p || [] };
+    if (x && typeof x === 'object') { var o = { ok: false, k: x.k || 'val.bad_value', p: x.p || [] }; if (x.stay) o.stay = true; return o; }   // stay : case « Joueur », plusieurs joueurs possibles (Entrée garde le focus)
     return { ok: false, k: 'val.bad_value', p: [] };
   }
 
@@ -739,6 +739,11 @@
      alerts()              → nombre d'alertes de la vue affichée (barre d'état)
      storageOk()           → false si le navigateur a refusé d'enregistrer les saisies (barre en erreur)
      ctx()                 → clé de la vue affichée (onglet, saison…) : une valeur refusée reste attachée à sa vue
+     plCtx(el)             → facultatif : contexte FTPC de la case « Joueur » el (input.pcombo[role=combobox][aria-controls=ft-pl]) ou null ;
+                             la liste flottante #ft-pl est alors pilotée ici (voir « Case Joueur » plus bas)
+     plCommit(el, how)     → facultatif : validation d'une case « Joueur » hors grille (sans data-r : Statistiques › Ajouter un joueur) ;
+                             how = 'enter' | 'tab' | 'click' | 'blur' ; rend le résultat ({ ok, stay }) ou rien
+     plCancel(el)          → facultatif : Échap sur une case « Joueur » hors grille refusée ; la page efface son refus et rend true
    Barre d'état (maquette docs/maquettes/saisie_moteur_commun.html, variante A) : dernier enfant de <main>, toujours visible ;
    case refusée : le texte tapé reste, td.err.rej, bulle .gi-tip qui dit comment corriger.
    Revue de design du 2026-12-05 (maquette docs/maquettes/revue_design.html, approuvée) :
@@ -751,12 +756,19 @@
    Bulles des cases (maquette docs/maquettes/4j_bulles_suite.html, acceptée le 2026-12-07) :
    - FTTIP (ci-dessous, seule définition) place en position:fixed toute bulle affichée (.al-tip, .gi-tip) de la page ; branché par attach.
    - FTTIP.reveal : la case qui reçoit le focus n'est jamais sous une colonne collante de sa ligne (scroll-padding-inline mesuré + défilement explicite).
+   Case « Joueur » (maquette docs/maquettes/saisie_nom_joueur.html, validée par Gabriel le 2026-12-08) : une seule liste #ft-pl par page, dans
+   document.body (hors de la grille redessinée), même règle de placement que FTTIP ; contenu FTPC.listHTML (connect/player_combo.js).
+   Lettres : ouvre la liste (un seul joueur possible : choisi d'avance) ; ↑/↓ : parcourent la liste ouverte, sinon changent de ligne ;
+   Alt+↓ : toute la liste par groupe de poste (liste fermée seulement) ; Entrée : choisit et descend, plusieurs joueurs possibles (stay) :
+   le focus reste et la liste se rouvre ; Tab : choisit et avance toujours (refus si ambigu ou introuvable) ; Échap : ferme la liste, puis
+   remet la valeur d'avant ; clic : choisit, le focus reste dans la case. La règle Entrée des <select> (2026-11-11) ne s'y applique pas.
    - barre d'état : plus de ligne de correction ; le message de refus de #gbar-live est masqué à l'écran (toujours lu) quand la bulle de la case
      active l'affiche (.gbar-live.tipd) ; --gbar-h suit la hauteur réelle de la barre (ResizeObserver).
 */
 (function (root) {
   var C = root.FTGIC || (typeof require !== 'undefined' ? require('./grid_input_core.js') : null);
   var TX = root.FTTEXT || (typeof require !== 'undefined' ? require('./ft_text.js') : null);
+  var PCX = root.FTPC || (typeof require !== 'undefined' ? require('./player_combo.js') : null);   // case « Joueur » : correspondances et rendu de la liste
 
   function cellSel(r, c) { return '.cell[data-r="' + r + '"][data-c="' + String(c).replace(/"/g, '\\"') + '"]'; }
   // case à cocher de la grille : valeur « 1 » (cochée) ou « » (vide), comparée à son état au dernier dessin (defaultChecked)
@@ -948,20 +960,23 @@
       // avec Tab, le champ suivant n'a pas encore le focus au moment du « change » : on redessine juste après, puis on lui rend le focus
       // si Tab mène hors des cases (dernière case d'une nouvelle ligne : la ligne suivante n'existe qu'après le redessin), on suit l'ordre des cases
       var r0 = el.dataset.r, c0 = el.dataset.c, dir = tabDir;
-      setTimeout(function () {
-        var s = activeSel(), got = redraw(s ? [s] : []), ae = doc.activeElement; if (got || !dir || (ae && ae !== doc.body && rootEl.contains(ae))) return;
-        var cells = [].filter.call(rootEl.querySelectorAll('.cell'), function (x) { return isCell(x) && !x.disabled && x.offsetParent !== null; }), from = rootEl.querySelector(cellSel(r0, c0)), i = cells.indexOf(from), nx = i < 0 ? null : cells[i + dir];
-        if (nx) { nx.focus(); if (nx.select) nx.select(); }
-      }, 0);
+      setTimeout(function () { afterTab(r0, c0, dir); }, 0);
     });
+    // après Tab : redessin, puis focus rendu à la case qui l'a reçu (ou, si elle n'existait qu'après le redessin, à la suivante dans l'ordre des cases)
+    function afterTab(r0, c0, dir) {
+      var s = activeSel(), got = redraw(s ? [s] : []), ae = doc.activeElement; if (got || !dir || (ae && ae !== doc.body && rootEl.contains(ae))) return;
+      var cells = [].filter.call(rootEl.querySelectorAll('.cell'), function (x) { return isCell(x) && !x.disabled && x.offsetParent !== null; }), from = rootEl.querySelector(cellSel(r0, c0)), i = cells.indexOf(from), nx = i < 0 ? null : cells[i + dir];
+      if (nx) { nx.focus(); if (nx.select) nx.select(); }
+    }
     var tabDir = 0;   // sens du dernier Tab (1, −1), 0 pour toute autre touche
     on(rootEl, 'keydown', function (e) { tabDir = e.key === 'Tab' ? (e.shiftKey ? -1 : 1) : 0; }, true);
 
     on(rootEl, 'keydown', function (e) {
       var el = e.target;
+      if (isCombo(el) && plKey(e, el)) return;
       if (ad.onKey && ad.onKey(e, el)) return;
       if (!isCell(el) || el.tagName === 'SELECT') return;                      // liste déroulante : Entrée garde son comportement natif
-      if (el.classList.contains('pcombo') && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) return;   // ↑/↓ parcourent la liste du navigateur
+      if (el.classList.contains('pcombo') && !isCombo(el) && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) return;   // ancien FTPC (datalist) : ↑/↓ parcourent la liste du navigateur
       var move = e.key === 'Enter' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
       if (!move || e.altKey || e.ctrlKey || e.metaKey) return;
       e.preventDefault();
@@ -1136,7 +1151,119 @@
       setTimeout(function () { var x = sel ? rootEl.querySelector(sel) : null; if (x) x.focus(); }, 0);
     }
 
-    function render() { if (!rootEl.querySelector) return; if (app()) applyRefused(); tagNum(); refreshBar(); FTTIP.update(); }   // pas encore de données (page lite avant connexion) : rien à reposer
+    // ---- case « Joueur » : liste flottante #ft-pl (une par page, partagée si la page branche plusieurs grilles) ----
+    var PL = { el: null, ctx: null, act: -1, ids: [], full: false };
+    function isCombo(el) { return !!(ad.plCtx && el && el.tagName === 'INPUT' && el.getAttribute && el.getAttribute('role') === 'combobox' && el.getAttribute('aria-controls') === 'ft-pl'); }
+    function plBox() {
+      if (!doc.createElement || !doc.body) return null;
+      var b = doc.getElementById('ft-pl');
+      if (!b) {
+        b = doc.createElement('div'); b.className = 'pl-list'; b.id = 'ft-pl'; b.setAttribute('role', 'listbox'); b.hidden = true; doc.body.appendChild(b);
+        var lv = doc.createElement('p'); lv.className = 'vh'; lv.id = 'ft-pl-live'; lv.setAttribute('aria-live', 'polite'); doc.body.appendChild(lv);
+        // souris : mousedown garde le focus dans la case ; le clic choisit (une option grisée n'a pas de data-pid : rien)
+        b.addEventListener('mousedown', function (e) { e.preventDefault(); });
+        b.addEventListener('click', function (e) { var o = e.target.closest ? e.target.closest('.pl-opt[data-pid]') : null; if (o && b.plOwner) b.plOwner(+o.dataset.i); });
+      }
+      return b;
+    }
+    function plCtxOf(el) { var c = ad.plCtx(el); if (c && !c.t) c.t = t; return c; }
+    function plOpen(el, full) {
+      var b = plBox(), ctx = b ? plCtxOf(el) : null; if (!ctx) { plClose(); return; }
+      var q = full ? '' : el.value; if (!full && !String(q).trim()) { plClose(); return; }
+      var m = PCX.match(q, ctx, true), act = -1;
+      if (!full) { if (ctx.kind === 'open') { var ex = m.on.filter(function (x) { return x.h.rank === 0; }); if (ex.length === 1) act = m.on.indexOf(ex[0]); } else if (m.on.length === 1) act = 0; }   // un seul joueur possible : choisi d'avance
+      var res = PCX.listHTML(q, ctx, act, full);
+      if (PL.el && PL.el !== el) plClose();
+      PL = { el: el, ctx: ctx, act: act, ids: res.ids, full: !!full };
+      b.innerHTML = res.html; b.hidden = false; b.setAttribute('aria-label', t('ui.pl_listbox')); b.plOwner = plClick;
+      el.setAttribute('aria-expanded', 'true'); var td = el.closest('td,.lcell,.gi-host'); if (td) td.classList.add('pl-open');
+      if (act >= 0) el.setAttribute('aria-activedescendant', 'ft-pl-o' + res.ids[act]); else el.removeAttribute('aria-activedescendant');
+      var lv = doc.getElementById('ft-pl-live'); if (lv) lv.textContent = PCX.countText(res.count, q, ctx);
+      plPlace();
+    }
+    function plClose() {
+      var b = doc.getElementById ? doc.getElementById('ft-pl') : null; if (b) { b.hidden = true; b.innerHTML = ''; }
+      var el = PL.el; PL = { el: null, ctx: null, act: -1, ids: [], full: false }; if (!el) return;
+      el.setAttribute('aria-expanded', 'false'); el.removeAttribute('aria-activedescendant'); var td = el.closest('td,.lcell,.gi-host'); if (td) td.classList.remove('pl-open');
+    }
+    function plIsOpen(el) { var b = doc.getElementById('ft-pl'); return !!b && !b.hidden && PL.el === el; }
+    function plSetAct(i) {
+      var b = doc.getElementById('ft-pl'); if (!b || !PL.el) return; PL.act = i;
+      [].forEach.call(b.querySelectorAll('.pl-opt[data-i]'), function (o) { o.setAttribute('aria-selected', String(+o.dataset.i === i)); });
+      var st = b.querySelector('.stat'); if (st) st.parentNode.removeChild(st);
+      var o = doc.getElementById('ft-pl-o' + PL.ids[i]); if (o) { PL.el.setAttribute('aria-activedescendant', o.id); if (o.scrollIntoView) o.scrollIntoView({ block: 'nearest' }); }
+    }
+    // texte du joueur actif : étiquette d'homonyme ou nom ; « Garder … : nouveau joueur » : le texte tapé
+    function plChosen() {
+      var id = PL.ids[PL.act]; if (id === undefined) return null; if (id === 'new') return PL.el.value.trim();
+      var p = (PL.ctx.players || []).filter(function (x) { return x.id === id; })[0]; return p ? PCX.pickText(p) : null;
+    }
+    function plTake() { var v = PL.act >= 0 ? plChosen() : null; if (v != null) PL.el.value = v; return v != null; }
+    // placement : sous la case, sinon au-dessus ; dans la fenêtre (même règle que les bulles FTTIP)
+    function plPlace() {
+      var b = doc.getElementById('ft-pl'), el = PL.el; if (!b || b.hidden || !el || !el.getBoundingClientRect) return;
+      var rc = el.getBoundingClientRect(), w = Math.max(rc.width, 340), vw = win.innerWidth, vh = win.innerHeight, hgt = b.offsetHeight;
+      var x = Math.min(Math.max(8, rc.left), vw - w - 8), below = vh - rc.bottom - 8, y = below >= hgt + 4 || below >= rc.top ? rc.bottom + 4 : rc.top - hgt - 4;
+      b.style.setProperty('--pl-x', Math.round(x) + 'px'); b.style.setProperty('--pl-y', Math.round(Math.max(8, y)) + 'px'); b.style.setProperty('--pl-w', Math.round(w) + 'px');
+    }
+    // valide la case « Joueur » ; → résultat du moteur ({ ok, k, p, stay }) ou null (rien de modifié). La case est marquée comme traitée.
+    function plCommit(el, how) {
+      if (!isCell(el)) return ad.plCommit ? ad.plCommit(el, how) || null : null;
+      var res = commit(el); if (res) { if (res.ok !== false) markCommitted(el); else el.dataset.giRaw = el.value; }
+      return res;
+    }
+    function plStay(r, c, raw) { var nel = redraw([cellSel(r, c)]); if (nel) { nel.value = raw; nel.dataset.giRaw = raw; var n = raw.length; try { nel.setSelectionRange(n, n); } catch (x) { /* rien */ } plOpen(nel); } }
+    function plClick(i) {
+      var el = PL.el; if (!el || i < 0) return; PL.act = i; plTake(); plClose();
+      if (!isCell(el)) { plCommit(el, 'click'); return; }
+      var r = el.dataset.r, c = el.dataset.c; plCommit(el, 'click'); redraw([cellSel(r, c)]);
+    }
+    function plKey(e, el) {
+      var open = plIsOpen(el), k = e.key;
+      if (k === 'ArrowDown' && e.altKey && !e.ctrlKey && !e.metaKey) { var cx = plCtxOf(el); if (!cx || cx.kind === 'open') return false; e.preventDefault(); plOpen(el, true); return true; }
+      if (open && (k === 'ArrowDown' || k === 'ArrowUp') && !e.altKey) {
+        e.preventDefault(); var n = PL.ids.length; if (n) plSetAct(PL.act < 0 ? (k === 'ArrowDown' ? 0 : n - 1) : (PL.act + (k === 'ArrowDown' ? 1 : n - 1)) % n); return true;
+      }
+      if (k === 'Escape') {
+        if (open) { e.preventDefault(); e.stopPropagation(); plClose(); return true; }
+        if (!isCell(el)) {   // champ hors grille : la page efface d'abord son refus (plCancel → valeur d'avant et bulle retirée), sinon on remet la valeur affichée
+          if (ad.plCancel && ad.plCancel(el)) { e.preventDefault(); e.stopPropagation(); return true; }
+          if (el.value !== el.defaultValue) { e.preventDefault(); el.value = el.defaultValue; return true; } return false;
+        }
+        var key = el.dataset.r + '|' + el.dataset.c, here = refusedHere();
+        if (!dirty(el) && !here[key]) return false;
+        e.preventDefault(); e.stopPropagation(); delete here[key]; delete el.dataset.giRaw; el.value = el.defaultValue; redraw([cellSel(el.dataset.r, el.dataset.c)]); refreshBar(); return true;
+      }
+      if (k === 'Enter' && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        if (open) plTake(); plClose();
+        var r = el.dataset.r, c = el.dataset.c, raw = el.value, res = plCommit(el, 'enter');
+        if (res && res.ok === false && res.stay) { e.preventDefault(); if (isCell(el)) plStay(r, c, raw); else { var ne = el.isConnected ? el : el.id && doc.getElementById(el.id); if (ne) { if (doc.activeElement !== ne) ne.focus(); ne.value = raw; try { ne.setSelectionRange(raw.length, raw.length); } catch (x) { /* rien */ } plOpen(ne); } } return true; }
+        if (!isCell(el)) { e.preventDefault(); return true; }
+        return false;   // la suite d'Entrée (descendre) : moteur ou page
+      }
+      if (k === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        var took = open && plTake(); plClose();
+        if (!isCell(el)) { if (took || el.value !== el.defaultValue) plCommit(el, 'tab'); return true; }   // le navigateur avance
+        if (!dirty(el)) return true;
+        var r1 = el.dataset.r, c1 = el.dataset.c, dir = e.shiftKey ? -1 : 1; plCommit(el, 'tab');
+        setTimeout(function () { afterTab(r1, c1, dir); }, 0);
+        return true;
+      }
+      return false;
+    }
+    on(rootEl, 'input', function (e) { var el = e.target; if (isCombo(el)) plOpen(el); });
+    on(rootEl, 'focusout', function (e) {
+      var el = e.target; if (!isCombo(el)) return;
+      setTimeout(function () {
+        if (doc.activeElement === el) return;
+        if (PL.el === el) plClose();
+        if (!isCell(el) && el.isConnected && el.value !== el.defaultValue && el.value.trim()) plCommit(el, 'blur');   // case hors grille : sortie du champ = validation
+      }, 0);
+    });
+    on(win, 'scroll', function () { if (PL.el) plPlace(); }, true);
+    on(win, 'resize', function () { if (PL.el) plPlace(); });
+
+    function render() { if (!rootEl.querySelector) return; if (PL.el && !PL.el.isConnected) plClose(); if (app()) applyRefused(); tagNum(); refreshBar(); FTTIP.update(); }   // pas encore de données (page lite avant connexion) : rien à reposer
     // après chaque dessin de la page (ou recalcul d'une ligne) : on repose les cases refusées et la barre
     var pendingRender = false;
     if (typeof MutationObserver !== 'undefined') new MutationObserver(function (ms) {
@@ -1172,6 +1299,7 @@
   var FSN = root.FTSEASON || (typeof require !== 'undefined' ? require('../connect/ft_season.js') : null);
   var FH = root.FTHELP || (typeof require !== 'undefined' ? require('../connect/ft_help.js') : null);
   var HO = root.FTHOMO || (typeof require !== 'undefined' ? require('../connect/homonym_ui.js') : null);
+  var PC = root.FTPC || (typeof require !== 'undefined' ? require('../connect/player_combo.js') : null);   // case « Joueur » unique (Ajouter un joueur)
   var esc = TX.esc;
   var STORE_KEY = 'ft_entries_v1';
 
@@ -1304,13 +1432,35 @@
     function plLabel(p) { if (LBLC.lang !== state.lang) LBLC = { lang: state.lang, m: HO.labels(DATA.homo || [], t) }; return LBLC.m[p.id] || p.name; }
     // Joueurs proposés à l'ajout : sous contrat pendant la saison affichée et pas déjà dans la liste
     function addable() { var tab = state.tab; if (tab === 'tm') return []; var shown = pids(); return (tab === 'sk' ? DATA.skaters : DATA.goalies).filter(function (p) { return underContract(p.id) && shown.indexOf(p.id) < 0; }).map(function (p) { return plLabel(p); }).sort(function (a, b) { return a.localeCompare(b, state.lang); }); }
-    function addPlayer(name) {
-      var tab = state.tab, list = tab === 'sk' ? DATA.skaters : DATA.goalies, nm0 = String(name).trim().toLowerCase(), p = list.filter(function (x) { return plLabel(x).toLowerCase() === nm0; })[0] || list.filter(function (x) { return x.name.toLowerCase() === nm0; })[0];
-      if (!p) return false;
-      if (!underContract(p.id)) { say('warn', 'entry.not_under_contract', [p.name, FSN.label(state.season)]); return false; }
+    // ---- Ajouter un joueur : case « Joueur » unique (FTPC, maquette docs/maquettes/saisie_nom_joueur.html validée le 2026-12-08) ----
+    // joueurs proposés : sous contrat pendant la saison affichée (critère gardé, décision 2 de Gabriel), du type de l'onglet ; liste #ft-pl : connect/grid_input.js
+    function plCtx(withShown) {
+      var tab = state.tab; if (tab === 'tm') return null;
+      var list = tab === 'sk' ? DATA.skaters : DATA.goalies, only = {}; list.forEach(function (p) { if (underContract(p.id)) only[p.id] = 1; });
+      if (LBLC.lang !== state.lang) plLabel({ id: null });
+      var players = PC.people(list.map(function (p) { return { id: p.id, name: p.name, g: tab === 'gk' ? 'G' : p.pos || p.grp || null }; }), { homo: DATA.homo, labels: LBLC.m });
+      // proposés et reconnus : pas les joueurs déjà affichés (comme addable) ; withShown : tous les joueurs sous contrat (nom déjà affiché → sa ligne, voir addPick)
+      if (!withShown) { var shown = pids(); Object.keys(only).forEach(function (id) { if (shown.indexOf(+id) >= 0) delete only[id]; }); }
+      return { players: players, only: only, date: null, season: state.season, kind: 'closed', offKey: 'entry.not_under_contract', t: t };
+    }
+    // nom validé (Entrée, Tab, clic, sortie du champ) → résultat du moteur ; un nom inconnu, ambigu ou sans contrat est refusé (bulle sous la case)
+    function addPick(name) {
+      var tab = state.tab, raw = String(name == null ? '' : name).trim(), res = tab === 'tm' ? { ok: false, k: 'val.bad_player_list', p: [raw] } : PC.resolvePick(raw, plCtx());
+      if (tab !== 'tm' && !res.ok && !res.stay) { var r2 = PC.resolvePick(raw, plCtx(true)); if (r2.ok && r2.pid != null && pids().indexOf(r2.pid) >= 0) res = r2; }   // joueur déjà affiché : on va à sa ligne
+      if (!res.ok) { state.addRej = { at: tab + '|' + key(), raw: raw, k: res.k, p: res.p }; if (res.k === 'entry.not_under_contract') say('warn', res.k, res.p); return res; }
+      state.addRej = null; if (res.pid == null) return res;
+      var p = (tab === 'sk' ? skMap : gkMap)[res.pid];
       var rl = (entries.removed[tab] || {})[key()]; if (rl && rl.indexOf(p.id) >= 0) rl.splice(rl.indexOf(p.id), 1);     // un joueur retiré qu'on rajoute redevient visible
       entries.extra[tab][key()] = entries.extra[tab][key()] || []; if (entries.extra[tab][key()].indexOf(p.id) < 0 && pids().indexOf(p.id) < 0) entries.extra[tab][key()].push(p.id);
-      persist(); return true;
+      persist(); return res;
+    }
+    function addPlayer(name) { var r = addPick(name); return !!(r.ok && r.pid != null); }
+    function addRej() { var x = state.addRej; return x && x.at === state.tab + '|' + key() ? x : null; }
+    // champ « Ajouter un joueur » : combobox de la liste #ft-pl ; refus : texte gardé, bulle .gi-tip (comme une case de grille)
+    function addHTML() {
+      var rj = addRej();
+      return '<label class="gi-host' + (rj ? ' err rej' : '') + '">' + esc(t('entry.add_player')) + '<input id="addp" class="gi-add" value="' + esc(rj ? rj.raw : '') + '" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ft-pl" autocomplete="off" spellcheck="false" placeholder="' + esc(t('entry.add_player_ph')) + '"' + (rj ? ' aria-invalid="true" aria-describedby="gi-tip-addp"' : '') + '>' +
+        (rj ? '<span class="gi-tip" id="gi-tip-addp" role="tooltip"><b>' + GIC.tipIc.err + esc(fmt('entry.rejected_title', [rj.raw])) + '</b>' + esc(fmt(rj.k, rj.p)) + '</span>' : '') + '</label>';
     }
     function reset() { entries = { sk: {}, gk: {}, tm: {}, extra: { sk: {}, gk: {} }, removed: { sk: {}, gk: {} }, order: { sk: {}, gk: {} } }; persist(); }
     // Saisies en attente = LIGNES à envoyer (toutes saisons) : joueurs avec au moins une case saisie, statistiques d'équipe saisies, lignes enregistrées retirées
@@ -1445,7 +1595,6 @@
       var g = gridHTML(), seasons = [];
       for (var y = DATA.franchise.first; y <= DATA.franchise.current + 1; y++) seasons.push(y);
       var opts = seasons.map(function (y) { return '<option value="' + y + '"' + (y === state.season ? ' selected' : '') + '>' + esc(seasonLabel(y)) + '</option>'; }).join('');
-      var plist = addable().map(function (n) { return '<option value="' + esc(n) + '"></option>'; }).join('');
       var tabs = ['sk', 'gk', 'tm'].map(function (k) { return '<button data-tab="' + k + '" aria-pressed="' + (state.tab === k) + '">' + esc(t('entry.tab_' + k)) + '</button>'; }).join('');
       var moments = '<button type="button" data-mode="0"' + GI.radio(state.mode === 0) + '>' + esc(t('entry.moment_rs')) + '</button><button type="button" data-mode="1"' + GI.radio(state.mode === 1) + '>' + esc(t('entry.moment_po')) + '</button>';
       return '<header class="top"><div class="brand"><span class="crest"></span><div><div class="fr">' + esc(tn(DATA.franchise.name)) + '</div><div class="sub">' + esc(t('entry.title')) + '</div></div></div>' +
@@ -1454,7 +1603,7 @@
         (typeof window !== 'undefined' && window.FT_PAGE ? '' : '<div class="slicer"><span class="lbl">' + esc(t('entry.type')) + '</span><div class="seg page" role="group" aria-label="' + esc(t('entry.type')) + '">' + tabs + '</div></div>') +   // coquille : onglets dans la rangée commune
         '<div class="slicer"><span class="lbl">' + esc(t('entry.period')) + '</span><div class="seg page" role="radiogroup" aria-label="' + esc(t('entry.period')) + '">' + moments + '</div></div>' +
         '<label>' + esc(t('ui.season')) + '<select id="sn">' + opts + '</select></label>' +
-        (state.tab === 'tm' ? '' : '<label>' + esc(t('entry.add_player')) + '<input id="addp" class="gi-add" list="plist" autocomplete="off" placeholder="' + esc(t('entry.add_player_ph')) + '"></label><datalist id="plist">' + plist + '</datalist>') +
+        (state.tab === 'tm' ? '' : addHTML()) +
         GI.actions(t, esc) + '</section>' +
         '<section class="card wide">' + (prefilledFlag && state.tab !== 'tm' ? '<p class="note">' + esc(t('entry.prefilled')) + '</p>' : '') + helpHTML() + g.html +
         '<div class="foot" id="totals">' + totalsHTML() + '</div>' +   // saisies en attente et alertes : barre d'état du moteur commun (connect/grid_input.js)
@@ -1561,7 +1710,7 @@
     }
     function jsonExport() { return JSON.stringify({ version: 1, exported_season_filter: null, entries: entries }, null, 1); }
 
-    return { season: function () { return state.season; }, setSeason: function (y) { state.season = y; }, doLogin: doLogin, doLogout: doLogout, doPull: doPull, doPush: doPush, sync: sync, pushPayload: pushPayload, state: state, entries: function () { return entries; }, view: view, t: t, setCell: setCell, applyPaste: applyPaste, addPlayer: addPlayer, addable: addable, moveRow: moveRow, resetOrder: resetOrder, hasOrder: hasOrder, reset: reset, rowInfo: rowInfo, totalsHTML: totalsHTML,
+    return { season: function () { return state.season; }, setSeason: function (y) { state.season = y; }, doLogin: doLogin, doLogout: doLogout, doPull: doPull, doPush: doPush, sync: sync, pushPayload: pushPayload, state: state, entries: function () { return entries; }, view: view, t: t, setCell: setCell, applyPaste: applyPaste, addPlayer: addPlayer, addPick: addPick, addRejected: function () { return !!addRej(); }, clearAddRej: function () { state.addRej = null; }, plCtx: plCtx, addable: addable, moveRow: moveRow, resetOrder: resetOrder, hasOrder: hasOrder, reset: reset, rowInfo: rowInfo, totalsHTML: totalsHTML,
              pids: pids, startOa: startOa, alertCount: alertCount, removePlayer: removePlayer, restoreRemoved: restoreRemoved, needsConfirmRemove: needsConfirmRemove, removedCount: removedCount, pidName: pidName, gpCheck: gpCheck, helpHTML: helpHTML, fmt: fmt, csvRows: csvRows, jsonExport: jsonExport, countEntries: countEntries, storageOk: storageOk, refusal: refusal, snapshot: snapshot, restore: restore, value: value, cols: cols, alertsText: alertsText, cellTip: cellTip, cellClass: cellClass };
   }
 
@@ -1575,6 +1724,15 @@
     var host = FTLM.run({ DATA0: DATA, store: ls, cfg: CFG0, rootEl: rootEl, makeApp: function (d, st) { return makeEntryApp(d, st || ls); }, assemble: FTLIVE.assembleEntry });
     var app = new Proxy({}, { get: function (_, k) { var a = host.app(); return a ? a[k] : undefined; } });
     FH.bind(rootEl);   // aide en contexte : ouvrir/fermer sans redessiner la page
+    // sélecteur de l'élément qui a le focus (case, bouton d'action, champ à identifiant), pour le retrouver après un dessin
+    function focusAt() {
+      var a = document.activeElement; if (!a || !rootEl.contains(a)) return null;
+      if (a.id) return '#' + a.id;
+      if (a.dataset && a.dataset.r != null && a.dataset.c != null) return 'input.cell[data-r="' + a.dataset.r + '"][data-c="' + a.dataset.c + '"]';
+      var k = ['data-gi-menu', 'data-act', 'data-mode', 'data-tab'];
+      for (var i = 0; i < k.length; i++) if (a.hasAttribute(k[i])) return '[' + k[i] + '="' + a.getAttribute(k[i]) + '"]';
+      return null;
+    }
     function draw(focus) { host.draw(focus ? 'input.cell[data-r="' + focus[0] + '"][data-c="' + focus[1] + '"]' : null); }
     function patch(r) {
       var tr = rootEl.querySelector('tr[data-row="' + r + '"]'); if (!tr) return;
@@ -1594,11 +1752,22 @@
     rootEl.addEventListener('change', function (e) {
       var el = e.target;
       if (el.id === 'sn') { app.state.season = +el.value; draw(); }
-      else if (el.id === 'addp') { if (gi.edit(function () { return app.addPlayer(el.value); })) draw(); }   // ajout, retrait et ordre : annulables par Ctrl+Z
     });
     // clavier, collage, focus, Ctrl+Z et avertissement avant de quitter : moteur commun (connect/grid_input.js)
     var gi = FTGI.attach({ rootEl: rootEl, host: host, adapter: {
       write: function (r, c, raw) { return c.charAt(0) === '@' ? null : app.setCell(r, c, raw) || app.refusal(c, raw, r); },
+      // Ajouter un joueur : case « Joueur » unique hors grille (liste #ft-pl) ; l'ajout s'annule par Ctrl+Z
+      plCtx: function (el) { return el.id === 'addp' ? app.plCtx() : null; },
+      // Échap sur Ajouter un joueur refusé : valeur d'avant (vide) et refus effacé, comme une case de grille
+      plCancel: function (el) { if (el.id !== 'addp' || !app.addRejected()) return false; app.clearAddRej(); host.draw('#addp'); return true; },
+      plCommit: function (el, how) {
+        var res = null; gi.edit(function () { res = app.addPick(el.value); });
+        if (res.ok === false && res.stay && how !== 'tab' && how !== 'blur') { host.draw('#addp'); return res; }   // plusieurs joueurs possibles : bulle, le focus reste, le moteur rouvre la liste
+        if (how === 'tab' || how === 'blur') { setTimeout(function () { host.draw(focusAt()); }, 0); return res; }   // Tab : le navigateur avance ; on redessine après en gardant le focus où il est arrivé
+        var r = res.ok && res.pid != null ? app.pids().indexOf(res.pid) : -1, c0 = E.layout(app.state.tab, app.state.mode === 1).filter(function (c) { return c.charAt(0) !== '@'; })[0];
+        if (r >= 0) draw([r, c0]); else host.draw('#addp');   // choisi : on descend à sa ligne ; refus : la bulle s'affiche sur le champ
+        return res;
+      },
       t: function (k, sh) { return app.t(k, sh); },
       alerts: function () { return app.alertCount(); },
       storageOk: function () { return app.storageOk(); },
@@ -1627,8 +1796,8 @@
       else if (b.dataset.act === 'restore') { gi.edit(function () { app.restoreRemoved(); }); }
       else if (b.dataset.act === 'order-reset') { gi.edit(function () { app.resetOrder(); }); }
       else if (b.dataset.lang) app.state.lang = b.dataset.lang; else if (b.dataset.mode) app.state.mode = +b.dataset.mode; else if (b.dataset.tab) app.state.tab = b.dataset.tab;
-      else if (b.dataset.act === 'csv') { FTP.download('saisie_' + app.state.tab + '_' + app.state.season + '_' + (app.state.mode ? 'PO' : 'RS') + '.csv', app.csvRows(), 'text/csv'); return; }
-      else if (b.dataset.act === 'json') { FTP.download('saisies.json', app.jsonExport(), 'application/json'); return; }
+      else if (b.dataset.act === 'csv') { FTP.download(TX.fill(app.t('entry.file_csv'), [app.state.tab, app.state.season, app.state.mode ? 'PO' : 'RS']), app.csvRows(), 'text/csv'); return; }
+      else if (b.dataset.act === 'json') { FTP.download(app.t('entry.file_json'), app.jsonExport(), 'application/json'); return; }
       else if (b.dataset.act === 'reset') { if (window.confirm(app.t('entry.confirm_reset'))) app.reset(); else return; }
       else return;
       draw();

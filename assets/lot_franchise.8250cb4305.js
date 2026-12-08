@@ -207,6 +207,18 @@
     function t(key, short) { var e = DATA.labels[key]; if (!e) return key; var v = e[state.lang] || e.en || [key, key]; return short && v[1] ? v[1] : v[0]; }
     function fmt(k, p) { return TX.fill(t(k), p); }
     function say(level, k, p) { sync.level = level; sync.msg = fmt(k, p); }
+    // erreur du serveur : code FT0xx (migration 120, e.details en paramètres) → libellé dans la langue de l'écran ; autre refus : texte du serveur
+    // dans setup.err_refused ; erreur réseau ou de session : sb.failed (2026-12-08)
+    var ERR = { FT005: ['sb.login_needed'], FT006: ['setup.games_invalid'], FT007: ['setup.year_invalid', function (d) { return [d.min, curSeason()]; }],
+      FT008: ['setup.cu_err_code'], FT009: ['setup.cu_err_code_used'], FT010: ['setup.cu_err_name'], FT011: ['setup.cu_err_color'], FT012: ['setup.cu_err_logo'],
+      FT013: ['setup.cu_err_replaces'], FT014: ['setup.cu_err_hist_franchise'], FT015: ['setup.cu_err_division'], FT016: ['setup.cu_err_size'],
+      FT017: ['setup.cu_err_conf', function (d) { return [d.east, d.west]; }], FT018: ['setup.team_dropped', function (d) { return [teamName(d.team), sl(d.season)]; }],
+      FT019: ['setup.err_import_running'], FT020: ['setup.err_no_history'], FT021: ['setup.cu_err_hist_replaced'] };
+    function fail(e) {
+      var m = e && ERR[e.code]; if (m) { say('bad', m[0], m[1] ? m[1](e.details || {}) : []); return; }
+      if (e && e.status >= 400 && e.status < 500 && e.code && e.code !== 'FT_SESSION_EXPIRED') { say('bad', 'setup.err_refused', [String(e.message || '').replace(/[\s.]+$/, '')]); return; }
+      say('bad', 'sb.failed', [e && e.message]);
+    }
     function setField(k, v) {
       if (k === 'team') state.team = String(v).trim().toUpperCase(); else if (k === 'first') { var prevFirst = state.first; state.first = parseInt(v, 10) || state.first; if (state.first !== prevFirst) resetLeague(); state.dropped = null; if (!DATA.hasFranchise && state.team && !inLeague(state.team, state.first)) { state.dropped = teamName(state.team, leagueRows(Math.min(Math.max(state.first, 2014), curSeason())).filter(function (r) { return r.team_code === state.team; })[0] || (DATA.league || []).filter(function (r) { return r.team_code === state.team; })[0]); state.team = ''; } }
       else if (k === 'games') state.games = parseInt(v, 10) || 0;
@@ -218,13 +230,13 @@
       if (!gamesOk()) { say('bad', 'setup.games_invalid'); return false; }
       if (!DATA.hasFranchise || !DATA.franchise || !DATA.franchise.id) return true;
       try { await client.rest('PATCH', 'franchise?id=eq.' + DATA.franchise.id, { headers: { Prefer: 'return=minimal' }, body: { games_per_season: state.games } }); DATA.franchise.games = state.games; say('ok', 'setup.games_saved'); return true; }
-      catch (e) { say('bad', 'sb.failed', [e.message]); return false; }
+      catch (e) { fail(e); return false; }
     }
     // Langue favorite : enregistrée dans la franchise (langue d'ouverture sur un nouvel appareil)
     async function saveLang(client) {
       if (!DATA.hasFranchise || !DATA.franchise || !DATA.franchise.id) return true;      // franchise pas encore créée : enregistrée à la création
       try { await client.rest('PATCH', 'franchise?id=eq.' + DATA.franchise.id, { headers: { Prefer: 'return=minimal' }, body: { ui_locale: state.favLang } }); DATA.franchise.locale = state.favLang; say('ok', 'setup.language_saved'); return true; }
-      catch (e) { say('bad', 'sb.failed', [e.message]); return false; }
+      catch (e) { fail(e); return false; }
     }
     function counts() { var p = (state.job && state.job.pages) || {}, total = 0; Object.keys(p).forEach(function (k) { total += p[k]; }); return { total: total, done: (p.done || 0) + (p.skipped || 0) }; }
     function active() { return !!(state.job && (state.job.status === 'queued' || state.job.status === 'running')); }
@@ -239,7 +251,7 @@
 
     async function poll(client) {
       if (state.creating) return state.job;      // mode création : l'importation affichée serait celle de la franchise précédente
-      try { state.job = await rpc(client, 'hr_status', { p_franchise_id: client.franchiseId() }); } catch (e) { say('bad', 'sb.failed', [e.message]); }
+      try { state.job = await rpc(client, 'hr_status', { p_franchise_id: client.franchiseId() }); } catch (e) { fail(e); }
       return state.job;
     }
     async function loadLeague(client) {
@@ -311,7 +323,9 @@
     function leagueRows(season) { return (DATA.league || []).filter(function (r) { return r.season_from <= season && (r.season_to == null || r.season_to >= season); }); }
     function teamName(code, row) { var tm = (DATA.teams || []).filter(function (x) { return x.code === code; })[0] || {}; return state.lang === 'fr' ? ((row && row.name_fr) || tm.fr || (row && row.name_en) || tm.en || code) : ((row && row.name_en) || tm.en || code); }
     function seasonChoices() { var out = [], y = curSeason(); for (; y >= 2014; y--) out.push(y); return out; }
-    function yearOk() { var y = state.first; if (DATA.hasFranchise && DATA.franchise) return y >= 1917 && y <= DATA.franchise.first; return leagueOn() ? y >= 2014 && y <= curSeason() : y >= 1917 && y <= 2100; }
+    // bornes de l'année de début [min, max] : ligue chargée (format dès 2014-15, db/120 FT007) jusqu'à la saison en cours ; sinon 1917 à 2100 (ou la 1re saison de la franchise)
+    function yearBounds() { if (DATA.hasFranchise && DATA.franchise) return [1917, DATA.franchise.first]; return leagueOn() ? [2014, curSeason()] : [1917, 2100]; }
+    function yearOk() { var y = state.first, b = yearBounds(); return y >= b[0] && y <= b[1]; }
     var sl = FSN.label;
     // ---- ligue personnalisée : équipes ajoutées ou remplacées, historique rattaché, divisions ----
     var CODE_RE = /^[A-Z]{3}$/, HEX_RE = /^#[0-9A-Fa-f]{6}$/;
@@ -438,7 +452,7 @@
         if (!DATA.hasFranchise && !state.team) { say('warn', 'setup.pick_team'); return false; }
         if (!DATA.hasFranchise && leagueOn() && state.team && !inLeague(state.team, state.first)) { say('warn', 'setup.team_dropped', [teamName(state.team), sl(state.first)]); return false; }
         if (!DATA.hasFranchise && !gamesOk()) { say('warn', 'setup.games_invalid'); return false; }
-        if (!yearOk()) { say('warn', 'setup.year_invalid', [DATA.hasFranchise && DATA.franchise ? DATA.franchise.first : 2100]); return false; }
+        if (!yearOk()) { say('warn', 'setup.year_invalid', yearBounds()); return false; }
         var first = state.first; state.noHistory = !DATA.hasFranchise && !hasHistory();
         if (!DATA.hasFranchise) {
           if (!leagueSizeOk()) { var cc = confCounts(); if (leagueOn() && (cc.EAST < 8 || cc.WEST < 8)) say('warn', 'setup.cu_err_conf', [cc.EAST, cc.WEST]); else say('warn', 'setup.cu_err_size'); return false; }
@@ -455,14 +469,14 @@
         if (state.noHistory) hr.p_league_only = true;
         await rpc(client, 'start_hr_import', hr);
         await poll(client); say('ok', 'setup.started'); return true;
-      } catch (e) { say('bad', 'sb.failed', [e.message]); return false; } finally { sync.busy = false; }
+      } catch (e) { fail(e); return false; } finally { sync.busy = false; }
     }
     async function resume(client) {
       sync.busy = true; sync.msg = '';
       try { await rpc(client, 'resume_hr_import', { p_franchise_id: client.franchiseId() }); await poll(client); say('ok', 'setup.started'); return true; }
-      catch (e) { say('bad', 'sb.failed', [e.message]); return false; } finally { sync.busy = false; }
+      catch (e) { fail(e); return false; } finally { sync.busy = false; }
     }
-    async function doLogin(client, email, pw) { try { await client.signIn(email, pw); var u = client.user(); sync.user = u ? (u.email || u.id) : null; await loadLeague(client); await loadQuota(client); say('ok', 'sb.connected'); } catch (e) { say('bad', 'sb.failed', [e.message]); } return !!sync.user; }
+    async function doLogin(client, email, pw) { try { await client.signIn(email, pw); var u = client.user(); sync.user = u ? (u.email || u.id) : null; await loadLeague(client); await loadQuota(client); say('ok', 'sb.connected'); } catch (e) { fail(e); } return !!sync.user; }
 
     function statusHTML() {
       var j = state.job, c = counts(), pct = c.total ? Math.round(100 * c.done / c.total) : 0, h = '';
