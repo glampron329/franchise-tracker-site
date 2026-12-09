@@ -549,7 +549,10 @@
     if (!f) return null;
     var S = current({ current: f.current_season_start_year, first: f.first_season_start_year }), nx = {};
     ['preseason.cap', 'preseason.lineup', 'preseason.ratings', 'preseason.schedule'].forEach(function (k) { var n = SENT[k](R, S + 1); if (n) nx[k] = n; });
-    return { season: S, first: f.first_season_start_year == null ? null : +f.first_season_start_year, sent: sentCounts(R, S), next: nx, at: now == null ? Date.now() : now };
+    // dates de naissance manquantes des joueurs du mode franchise (pastille de Liste des joueurs et ligne de l'accueil ; décision de Gabriel du 2026-12-09) :
+    // seulement si la colonne a été lue (sinon null : pas de pastille plutôt qu'un faux compte)
+    var mine = (R.player || []).filter(function (p) { return p.origin === 'franchise'; }), nb = mine.length && mine.every(function (p) { return 'birth_date' in p; }) ? mine.filter(function (p) { return p.birth_date == null || p.birth_date === ''; }).length : null;
+    return { season: S, first: f.first_season_start_year == null ? null : +f.first_season_start_year, sent: sentCounts(R, S), next: nx, nobirth: nb, at: now == null ? Date.now() : now };
   }
   function key(name, fid) { return 'ft_' + name + '_v1_f' + fid; }
   function save(store, fid, R, now) {
@@ -768,6 +771,15 @@
   // texte masqué d'un onglet : « Blessures, onglet de saisie » (ponctuation dans le libellé, revue 4g) ; pastille : « 2 saisies en attente dans cet onglet »
   function tabSr(L, x, full) { return esc(fill(lbl(L, x.kind === 'view' ? 'nav.tab_view' : 'nav.tab_enter'), [full])); }
   // nombre de saisies en attente d'un onglet : pastille, et texte lu « {0} en attente » (clé existante nav.pending_tab ; les clés _one/_other n'existent pas)
+  // pastille « dates de naissance à compléter » sur l'onglet Liste des joueurs (décision de Gabriel du 2026-12-09) : nombre écrit, texte pour les lecteurs
+  // d'écran, neutre (ni couleur d'équipe ni erreur). Lue dans le résumé de la franchise active (ft_sum_v1_f<id>, connect/ft_season.js).
+  function birthBdg(L, gid, tid, n) {
+    if (gid !== 'roster' || tid !== 'players') return '';
+    if (n === undefined) { try { var s = sumNow(); n = s && s.nobirth; } catch (e) { n = 0; } }
+    if (!(n > 0)) return '';
+    var tx = esc(fill(lbl(L, n === 1 ? 'nav.badge_birth' : 'nav.badge_birth_many'), [n]));
+    return '<span class="ft-bdg" title="' + tx + '">' + icon('cal') + '<span aria-hidden="true">' + n + '</span><span class="vh">' + tx + '</span></span>';
+  }
   function cntHTML(L, c, k) { return c ? '<span class="ft-cnt" aria-hidden="true">' + c + '</span><span class="vh">' + esc(fill(lbl(L, k), [c])) + '</span>' : ''; }
   // onglet de consultation dans un groupe de saisie (Repêchage › Choix détenus, Ordre, Analyse) : œil « Lecture seule » (revue 4g)
   function isRo(g, x) { return g.sec === 'enter' && x.kind === 'view'; }
@@ -792,7 +804,7 @@
         g.tabs.map(function (x) {
           var name = esc(lbl(L, 'nav.t.' + g.id + '.' + x.id, true)), full = lbl(L, 'nav.t.' + g.id + '.' + x.id), c = counts[x.id] || 0, ro = isRo(g, x);
           var nav = here ? ' data-navtab="' + x.id + '" data-kind="' + x.kind + '"' + (!x.soon && x.app && x.pane === pane ? ' data-' + attr + '="' + x.app + '"' : '') : '';
-          var inner = icon(TAB_IC[g.id + '.' + x.id]) + '<span class="nm" aria-hidden="true">' + name + '</span>' + (ro ? roMark(L) : '') + cntHTML(L, c, 'nav.pending_tab') + (x.soon ? '<span class="ft-soon">' + esc(lbl(L, 'nav.soon')) + '</span>' : '');
+          var inner = icon(TAB_IC[g.id + '.' + x.id]) + '<span class="nm" aria-hidden="true">' + name + '</span>' + (ro ? roMark(L) : '') + cntHTML(L, c, 'nav.pending_tab') + birthBdg(L, g.id, x.id) + (x.soon ? '<span class="ft-soon">' + esc(lbl(L, 'nav.soon')) + '</span>' : '');
           if (x.soon) return '<li><span class="ft-side-t" data-g="' + g.id + '" data-t="' + x.id + '"' + nav + ' aria-disabled="true" role="link" tabindex="0"' + (here && x.id === cur ? ' aria-current="page"' : '') + ' title="' + esc(full + ' : ' + lbl(L, 'nav.soon_hint')) + '"><span class="vh">' + esc(full) + ', ' + esc(lbl(L, 'nav.soon_hint')) + '</span>' + inner + '</span></li>';
           return '<li><a class="ft-side-t" data-g="' + g.id + '" data-t="' + x.id + '"' + nav + ' href="' + NAV.href(g.id) + (q || '') + '#' + x.id + '"' + (here && x.id === cur ? ' aria-current="page"' : '') + ((full !== name || ro) ? ' title="' + esc(full + (ro ? ' : ' + lbl(L, 'nav.ro') : '')) + '"' : '') + '>' +
             '<span class="vh">' + tabSr(L, x, full) + '</span>' + inner + '</a></li>';
@@ -813,7 +825,7 @@
     return '<nav class="ft-tabs" aria-label="' + esc(fill(lbl(L, 'nav.tabs'), [lbl(L, 'nav.g.' + gid)])) + '"><ul>' + g.tabs.map(function (x) {
       var name = esc(lbl(L, 'nav.t.' + gid + '.' + x.id, true)), full = lbl(L, 'nav.t.' + gid + '.' + x.id), on = x.id === cur, ro = isRo(g, x);
       var a = ' data-g="' + gid + '" data-t="' + x.id + '" data-navtab="' + x.id + '" data-kind="' + x.kind + '"' + (!x.soon && x.app && x.pane === pane ? ' data-' + attr + '="' + x.app + '"' : '') + ' tabindex="' + (on ? 0 : -1) + '"' + (on ? ' aria-current="page"' : '');
-      var inner = icon(TAB_IC[gid + '.' + x.id]) + '<span aria-hidden="true">' + name + '</span>' + (ro ? roMark(L) : '') + cntHTML(L, counts[x.id] || 0, 'nav.pending_tab');
+      var inner = icon(TAB_IC[gid + '.' + x.id]) + '<span aria-hidden="true">' + name + '</span>' + (ro ? roMark(L) : '') + cntHTML(L, counts[x.id] || 0, 'nav.pending_tab') + birthBdg(L, gid, x.id);
       if (x.soon) return '<li><span class="ft-tab" role="link" aria-disabled="true"' + a + ' title="' + esc(full + ' : ' + lbl(L, 'nav.soon_hint')) + '"><span class="vh">' + esc(full) + ', ' + esc(lbl(L, 'nav.soon_hint')) + '</span>' + inner + '</span></li>';
       return '<li><a class="ft-tab" href="' + NAV.href(gid) + (q || '') + '#' + x.id + '"' + a + ((full !== name || ro) ? ' title="' + esc(full + (ro ? ' : ' + lbl(L, 'nav.ro') : '')) + '"' : '') + '><span class="vh">' + tabSr(L, x, full) + '</span>' + inner + '</a></li>';
     }).join('') + '</ul></nav>';
@@ -1207,7 +1219,7 @@
     on(root, 'storage', function (e) { if (e.key && /^ft_(entries|events|pre|results|honors|draft)_v1/.test(e.key)) redraw(); });
   }
 
-  var api = { barExtra: barExtra, setPlayers: setPlayers, cardHref: cardHref, seasonPop: seasonPop, findBox: findBox, warnSeason: warnSeason, seasonNow: seasonNow, afterDraw: afterDraw, pop: pop, tabRow: tabRow, skipLink: skipLink, skipGrid: skipGrid, panel: panel, popAttrs: popAttrs, search: search, init: init, mount: mount, mountPane: mountPane, addHost: addHost, applyTo: applyTo, decorate: decorate, go: go, state: function () { return S; }, page: P,
+  var api = { barExtra: barExtra, birthBdg: birthBdg, setPlayers: setPlayers, cardHref: cardHref, seasonPop: seasonPop, findBox: findBox, warnSeason: warnSeason, seasonNow: seasonNow, afterDraw: afterDraw, pop: pop, tabRow: tabRow, skipLink: skipLink, skipGrid: skipGrid, panel: panel, popAttrs: popAttrs, search: search, init: init, mount: mount, mountPane: mountPane, addHost: addHost, applyTo: applyTo, decorate: decorate, go: go, state: function () { return S; }, page: P,
               side: side, secGroups: secGroups, isRo: isRo, roMark: roMark, foldState: foldState, pageTitle: pageTitle, wireMenu: wireMenu, menuButton: menuButton, menuApply: menuApply, TAB_IC: TAB_IC, icon: icon, CHEV: CHEV, soonMain: soonMain, pendBadge: pendBadge, footer: footer, IC: IC,
               pageHeader: pageHeader, seg: seg, sel: sel, segKey: segKey, pidParam: pidParam, readChoices: readChoices, saveChoices: saveChoices, keepChoices: keepChoices };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTSHELL = api;
@@ -1744,6 +1756,12 @@
     enterTabs(gr).forEach(function (x) { n += src[gr.id + '.' + x.id] || 0; });
     return [FS.stepState(p, n), p || n];
   }
+  // dates de naissance manquantes (décision de Gabriel du 2026-12-09) : une ligne sous « Pendant la saison », lien vers Liste des joueurs ; rien si 0 ou inconnu
+  // sélecteur stable : p.ft-bline > a[data-g="roster"][data-t="players"]
+  function birthLine(sum) {
+    var n = sum && sum.nobirth; if (!(n > 0)) return '';
+    return '<p class="ft-bline"><a href="' + NAV.href('roster', 'players') + '" data-g="roster" data-t="players">' + SH.icon('cal') + '<span>' + esc(fill(L(n === 1 ? 'nav.badge_birth' : 'nav.badge_birth_many'), [n])) + '</span></a></p>';
+  }
   function now(pend, fid) {
     var sum = FS.read(g, 'sum', fid); if (!sum || sum.season == null) return '';
     var S = sum.season, sl = FS.label, last = FS.read(g, 'last_entry', fid), rg = NAV.group(DURING_G);
@@ -1767,7 +1785,7 @@
     }
     var when = sum.at ? '<p class="hint ft-when">' + esc(fill(L('nav.sum_old'), [new Date(sum.at).toLocaleString(lang === 'en' ? 'en-CA' : 'fr-CA', { dateStyle: 'medium', timeStyle: 'short' })])) + '</p>' : '';
     return '<section class="ft-now" aria-labelledby="ft-now-h"><div class="ft-now-head"><h2 id="ft-now-h">' + esc(fill(L('nav.season_cur'), [sl(S)])) + '</h2>' + resume + '</div><div class="ft-cols">' +
-      '<section class="ft-col" aria-labelledby="ft-h-during"><h3 id="ft-h-during">' + esc(L('nav.during')) + ' <small>' + esc(L('nav.g.' + DURING_G)) + '</small></h3><ul class="ft-steps">' + rows.map(function (r) { return r.html; }).join('') + '</ul></section>' +
+      '<section class="ft-col" aria-labelledby="ft-h-during"><h3 id="ft-h-during">' + esc(L('nav.during')) + ' <small>' + esc(L('nav.g.' + DURING_G)) + '</small></h3><ul class="ft-steps">' + rows.map(function (r) { return r.html; }).join('') + '</ul>' + birthLine(sum) + '</section>' +
       '<section class="ft-col" aria-labelledby="ft-h-end"><h3 id="ft-h-end">' + esc(L('nav.end')) + ' <small>' + esc(L('nav.end_order')) + '</small></h3><ol class="ft-steps">' + steps.map(function (r) { return r.html; }).join('') + '</ol></section></div>' + when + '</section>';
   }
   // ---- « Pour commencer » (revue de design, suite, 4-A, 2026-12-06) : à la place de « où j'en suis » tant que celui-ci n'existe pas (aucun ft_sum_v1_f<id>).

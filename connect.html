@@ -1183,14 +1183,114 @@ table.ft-stats.suc td.pct .pw{display:flex;align-items:center;gap:8px;justify-co
 table.ft-stats.suc td.pct .v{min-width:4.2ch;text-align:right;font-variant-numeric:tabular-nums}
 table.ft-stats.suc tfoot td{font-weight:var(--w-bold)}
 
-/* ---------- 11. Bloc « nouveau joueur » (.npx) ---------- */
-.npx label.err>:is(input,select){border-color:var(--st-err)!important;background:color-mix(in srgb,var(--st-err) 12%,var(--panel))!important}
-.npx input.cell.gp{width:72px;text-align:right}
-.npx label:has(input.gp){max-width:150px}
-.npx select.cell[data-c$="pos2"]{width:70px}
-.npx select.cell[data-c$="np_st"]{width:104px}
-.npx-na{display:flex;flex-direction:column;gap:3px;font-size:var(--fs-1);color:var(--muted);max-width:150px}
-.npx-na .box{display:block;width:72px;height:30px;border:1px solid var(--line);border-radius:var(--r-1);background:repeating-linear-gradient(135deg,transparent 0 5px,var(--hatch) 5px 6px)}
+/* ---------- 11. Fiche d'arrivée d'un nouveau joueur (.npf) et dates de naissance à compléter (.bt-*) ----------
+   Maquette docs/maquettes/nouveau_joueur.html, variante A, approuvée par Gabriel le 2026-12-09 (remplace le bloc .npx).
+   Même famille visuelle que le panneau « Compléter » de la Liste des joueurs (.ple) : filet gauche --ink1 (couleur de l'équipe lisible, 4,5:1 et plus),
+   volets <fieldset> nommés comme les groupes de l'Effectif de départ. Aucune nouvelle couleur : neutres du thème, --ink1, statuts (toujours avec icône et texte).
+   Une case FACULTATIVE vide n'est jamais rouge ; une valeur refusée par le moteur : span.nf-in.lcell.rej (coin et bulle communs). */
+/* largeur : celle de la carte qui contient la grille (requête de conteneur), pour que la fiche collée à gauche reste visible sans défilement */
+main.entry>.card.wide:has(.npf){container-type:inline-size}
+.npf{position:sticky;left:0;box-sizing:border-box;max-width:min(1360px,calc(100cqi - 16px));padding:10px 14px;border:1px solid var(--line);border-left:4px solid var(--ink1);border-top:0;border-radius:0 0 var(--r-2) var(--r-2);background:var(--panel);font-size:var(--fs-2);color:var(--fg);white-space:normal}
+.npf-head{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:0 0 8px}
+.npf-head h4{margin:0;font-size:var(--fs-3);display:inline-flex;align-items:center;gap:6px}
+.npf-head h4 svg{width:16px;height:16px;color:var(--ink1);flex:none}
+.npf-head .arr{color:var(--muted)}
+.npf-near{display:inline-flex;gap:5px;align-items:center;font-weight:var(--w-semi);color:var(--st-warn-ink);flex-basis:100%}.npf-near svg{width:14px;height:14px;color:var(--st-warn);flex:none}
+/* jauge des renseignements : une coche par case, remplie = --ink1 ; le nombre est écrit à côté (la couleur seule ne suffit pas) */
+.npf-gauge{margin-left:auto;display:inline-flex;align-items:center;gap:8px;font-size:var(--fs-1);color:var(--muted);font-variant-numeric:tabular-nums}
+.npf-gauge .tk{display:inline-flex;gap:2px}
+.npf-gauge .tk i{display:block;width:5px;height:12px;border-radius:1px;background:var(--line-strong)}
+.npf-gauge .tk i.on{background:var(--ink1)}
+.npf-gauge .tk i.rq{height:16px}
+.npf-grid{display:flex;flex-direction:column;gap:10px}
+.npf-r{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:stretch}   /* 2 rangées : Identité + Profil, puis Repêchage + Nationalité et arrivée */
+.npf-fs{flex:1 1 auto;border:1px solid var(--line);border-radius:var(--r-2);margin:0;padding:4px 10px 10px;min-width:0;display:flex;flex-wrap:wrap;gap:8px 10px;align-items:flex-start}
+.npf-fs.id{flex:0 1 auto}.npf-fs.pr{flex:1 1 520px}.npf-fs.dr{flex:1 1 470px}.npf-fs.ar{flex:1 1 360px}
+.npf-fs legend{font-size:var(--fs-2);font-weight:var(--w-bold);padding:0 5px;color:var(--fg)}
+.nf{display:flex;flex-direction:column;gap:3px;font-size:var(--fs-1);color:var(--muted);min-width:0}
+.nf>label{white-space:nowrap}
+.nf.rq>label{color:var(--fg);font-weight:var(--w-semi)}
+.nf.rq>label::after{content:"";display:inline-block;width:5px;height:5px;margin:0 0 2px 4px;border-radius:50%;background:currentColor;vertical-align:middle}
+.npf :is(input,select).cell{width:auto;height:30px;box-sizing:border-box;font:inherit;font-size:var(--fs-2);padding:0 7px;color:var(--fg);border:1px solid var(--field-line);border-radius:var(--r-1);background:var(--panel);text-align:left}
+.npf :is(input,select).cell:hover{border-color:var(--fg)}
+.npf :is(input,select).cell:focus{border-color:var(--focus);background:var(--panel)}
+.npf input.cell::placeholder{color:var(--muted);opacity:1}
+.npf .nf-in [data-c$="np_first"]{width:124px}.npf .nf-in [data-c$="np_last"]{width:140px}
+.npf .nf-in [data-c$="np_pos"],.npf .nf-in [data-c$="np_pos2"]{width:72px}.npf .nf-in [data-c$="np_num"]{width:52px;text-align:center}
+.npf .nf-in [data-c$="np_height"],.npf .nf-in [data-c$="np_weight"]{width:62px;text-align:center}.npf .nf-in [data-c$="np_birth"]{width:112px;font-variant-numeric:tabular-nums}
+.npf .nf-in [data-c$="np_hand"]{width:92px}.npf .nf-in [data-c$="np_ptype"]{width:178px}.npf .nf-in [data-c$="np_status"]{width:104px}
+.npf .nf-in [data-c$="np_dy"]{width:64px;text-align:center}.npf .nf-in [data-c$="np_dr"]{width:52px;text-align:center}.npf .nf-in [data-c$="np_dp"]{width:56px;text-align:center}
+.npf .nf-in [data-c$="np_gp1"],.npf .nf-in [data-c$="np_gp2"]{width:60px;text-align:right;font-variant-numeric:tabular-nums}
+.npf .nf-in [data-c$="np_country"]{width:156px}.npf .nf-in [data-c$="np_dteam"]{width:176px}
+.nf.chk{flex-direction:row;align-items:center;gap:7px;font-size:var(--fs-2);color:var(--fg);align-self:flex-start;height:30px;margin-top:19px}
+.nf.chk input{width:16px;height:16px;margin:0;accent-color:var(--ink1)}
+/* case sans objet : hachurée, jamais ouverte à la saisie (CONVENTIONS, Interface) */
+.nf.na .na-box{display:block;height:30px;min-width:52px;border:1px solid var(--line);border-radius:var(--r-1);background:repeating-linear-gradient(135deg,transparent 0 5px,var(--hatch) 5px 6px)}
+.nf.na>span:first-child{white-space:nowrap}
+/* états : erreur (rouge, icône, texte), avertissement (orange) ; valeur refusée (moteur) : même rendu que les autres grilles */
+.nf.err :is(input,select).cell,.npf .lcell.rej :is(input,select).cell{border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 12%,var(--panel))}
+.npf .lcell.rej input.cell{font-style:italic}
+.nf.wn :is(input,select).cell{border-color:var(--st-warn)}
+.nf-in{display:flex;align-items:center;gap:8px;min-width:0}
+/* messages d'un volet : sous ses cases, une ligne par case, le nom de la case en gras */
+.fs-m{flex-basis:100%;list-style:none;margin:2px 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
+.fs-m:empty{display:none}
+.fs-m li{display:flex;gap:5px;align-items:flex-start;font-size:var(--fs-1);line-height:1.35;font-weight:var(--w-semi)}.fs-m li svg{width:13px;height:13px;flex:none;margin-top:1px}
+.fs-m li.er{color:var(--st-err-ink)}.fs-m li.wn{color:var(--st-warn-ink)}.fs-m b{font-weight:var(--w-bold)}
+/* valeurs calculées (lecture seule, comme cellRO) : âge à l'arrivée, clé, arrivée */
+.npf-ro{display:flex;flex-wrap:wrap;gap:3px 18px;margin:10px 0 0;padding:6px 10px;border-radius:var(--r-2);background:var(--panel-2);font-size:var(--fs-2);color:var(--muted)}
+.npf-ro b{color:var(--fg);font-weight:var(--w-semi);font-variant-numeric:tabular-nums}
+/* pied : ce qui bloque, ce qui manquera, touches */
+.npf-foot{display:flex;flex-wrap:wrap;gap:6px 18px;align-items:flex-start;margin:8px 0 0}
+.npf-msgs{list-style:none;margin:0;padding:0;flex:1 1 420px;display:flex;flex-direction:column;gap:3px}
+.npf-msgs li{display:flex;gap:6px;align-items:flex-start;font-size:var(--fs-2);line-height:1.35;max-width:96ch}
+.npf-msgs li svg{width:15px;height:15px;flex:none;margin-top:2px}
+.npf-msgs li.er{color:var(--st-err-ink);font-weight:var(--w-semi)}.npf-msgs li.wn{color:var(--st-warn-ink);font-weight:var(--w-semi)}
+.npf-msgs li.in{color:var(--fg)}.npf-msgs li.in svg{color:var(--muted)}
+.npf-msgs .game{font-weight:var(--w-semi)}
+.npf-keys{flex:0 1 auto;display:flex;flex-wrap:wrap;gap:4px 12px;font-size:var(--fs-1);color:var(--muted)}
+.npf-keys kbd{font:inherit;font-weight:var(--w-semi);color:var(--fg)}
+/* séquence « date de naissance inconnue » : message après l'envoi (sous la barre d'état) */
+.bt-sent{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0 0 var(--sp-3);padding:8px 12px;border:1px solid var(--line);border-left:4px solid var(--st-ok);border-radius:var(--r-2);background:var(--panel);font-size:var(--fs-2)}
+.bt-sent svg{width:15px;height:15px;flex:none}
+.bt-sent .todo{display:inline-flex;gap:6px;align-items:center;color:var(--fg)}.bt-sent .todo svg{color:var(--muted)}
+.bt-sent .btn svg{width:14px;height:14px}
+/* pastille de l'onglet Liste des joueurs (barre de navigation, rangée d'onglets) : nombre écrit + texte pour les lecteurs d'écran ; neutre */
+.ft-bdg{display:inline-flex;align-items:center;gap:3px;min-width:20px;height:18px;margin-left:auto;padding:0 6px;box-sizing:border-box;border-radius:var(--r-pill);border:1px solid var(--st-warn);color:var(--st-warn-ink);font-size:var(--fs-1);font-weight:var(--w-bold);font-variant-numeric:tabular-nums;line-height:1}
+.ft-bdg svg.ic{width:11px;height:11px}
+.ft-tab .ft-bdg{margin-left:4px}
+/* accueil : ligne sous « Pendant la saison » */
+.ft-bline{margin:8px 0 0;font-size:var(--fs-2)}
+.ft-bline a{display:inline-flex;gap:6px;align-items:center;color:var(--st-warn-ink);font-weight:var(--w-semi)}
+.ft-bline svg.ic{width:15px;height:15px}
+/* encadré « Dates de naissance à compléter » en tête de la Liste des joueurs */
+.bt-todo{margin:0 0 var(--sp-3);border:1px solid var(--line);border-left:4px solid var(--st-warn);border-radius:var(--r-2);background:var(--panel);padding:10px 12px}
+.bt-todo h4{margin:0;font-size:var(--fs-3);display:flex;gap:8px;align-items:center}.bt-todo h4 svg{width:16px;height:16px;color:var(--st-warn-ink);flex:none}
+.bt-todo .lead{margin:2px 0 8px;font-size:var(--fs-2);color:var(--muted);max-width:96ch}
+.bt-todo .lead .game{color:var(--fg);font-weight:var(--w-semi)}
+.bt-todo .scroll{overflow-x:auto;max-height:none}
+.bt-todo table{border-collapse:collapse;width:auto;font-size:var(--fs-2)}
+.bt-todo thead th{font-size:var(--fs-1);color:var(--muted);font-weight:var(--w-semi);padding:4px 10px;border-bottom:1px solid var(--line);text-align:left;background:var(--panel-2);white-space:nowrap}
+.bt-todo tbody th{font-weight:var(--w-semi);color:var(--fg);text-align:left;padding:3px 10px;border-bottom:1px solid var(--line);white-space:nowrap}
+.bt-todo td{padding:3px 10px;height:var(--row-h-in);border-bottom:1px solid var(--line);white-space:nowrap}
+.bt-todo td.num{text-align:right;font-variant-numeric:tabular-nums}
+.bt-todo td.ro{background:var(--panel-2);color:var(--muted)}
+.bt-todo td.bt-c{white-space:normal}
+.bt-todo input.cell{height:28px;width:112px;box-sizing:border-box;font:inherit;font-size:var(--fs-2);padding:0 7px;border:1px solid var(--field-line);border-radius:var(--r-1);background:var(--panel);color:var(--fg);font-variant-numeric:tabular-nums;text-align:left}
+.bt-todo input.cell:focus{border-color:var(--focus)}
+.bt-todo tr.err input.cell{border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 12%,var(--panel))}
+.bt-todo tr.wn input.cell{border-color:var(--st-warn)}
+.bt-m{display:flex;gap:5px;align-items:flex-start;font-size:var(--fs-1);font-weight:var(--w-semi);max-width:42ch}.bt-m:empty{display:none}.bt-m svg{width:13px;height:13px;flex:none;margin-top:1px}
+.bt-todo tr.err .bt-m{color:var(--st-err-ink)}.bt-todo tr.wn .bt-m{color:var(--st-warn-ink)}
+.bt-todo tr.done :is(th,td){color:var(--muted)}.bt-todo .okm{display:inline-flex;gap:4px;align-items:center;color:var(--st-ok-ink);font-weight:var(--w-semi)}.bt-todo .okm svg{width:13px;height:13px}
+.bt-todo .why{margin:8px 0 0;font-size:var(--fs-1);color:var(--muted);max-width:90ch}
+.bt-todo .acts{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin-top:10px}
+.bt-live{margin:0;font-size:var(--fs-2)}.bt-live:empty{display:none}.bt-live span{display:inline-flex;gap:6px;align-items:center}.bt-live svg{width:14px;height:14px;flex:none}
+.bt-live .ok{color:var(--st-ok-ink);font-weight:var(--w-semi)}.bt-live .bad{color:var(--st-err-ink);font-weight:var(--w-semi)}
+@media (max-width:900px){
+  .npf-fs.pr,.npf-fs.dr,.npf-fs.ar{flex-basis:100%}
+  .npf-gauge{margin-left:0}
+}
 
 .ft-filters.opts{gap:4px 18px}.ft-filters .chk{display:inline-flex;gap:6px;align-items:center}
 .ft-stats th.tl,.ft-stats td.tl{text-align:left}
@@ -2579,6 +2679,36 @@ td.ci .pcb.pl input.cell.pcombo[aria-expanded=true]{border-color:var(--field-lin
 /* une seule chose flotte à la fois : tant que la liste est ouverte, la bulle de la case est cachée */
 td.ci.pl-open>:is(.gi-tip,.al-tip){display:none!important}
 @media (prefers-reduced-motion:no-preference){.pl-list{animation:gi-in .12s ease-out}}
+/* Case à liste (maquette docs/maquettes/listes_longues.html, variante B approuvée par Gabriel le 2026-12-09) : nationalité, équipe, clause.
+   .vcb > [img.flag | .noflag] input.cell.vcombo[role=combobox][aria-controls=ft-vl][data-vd][data-v] button.vc-btn ; un champ texte qui a l'air
+   d'une liste (flèche à droite, même contour et même focus que select.cell). Le drapeau d'une nationalité est DANS la case, à gauche : la largeur
+   de la colonne ne change plus avec la valeur. Liste #ft-vl : même composant que #ft-pl (.pl-list.vl) ; colonnes repère (drapeau ou code
+   d'équipe) | nom | précision (autre langue, texte long d'une clause). Aucune nouvelle couleur : neutres du thème, --ink1 et --focus. */
+.vcb{position:relative;display:inline-flex;align-items:center;min-width:0;max-width:100%;vertical-align:middle}
+td.ci .vcb{display:flex}.lcell .vcb,.pf-in .vcb{display:flex;flex:1 1 auto;width:100%}
+input.cell.vcombo{padding-right:22px;text-align:left;text-overflow:ellipsis}
+.lcell .vcb input.cell.vcombo,.pf-in .vcb input.cell.vcombo{width:100%;min-width:0}
+.vcb.fl input.cell.vcombo{padding-left:31px}
+.vcb>img.flag,.vcb>.noflag{position:absolute;left:6px;top:50%;transform:translateY(-50%);width:19px;height:13px;margin:0;pointer-events:none;border-radius:2px;object-fit:cover}
+.vcb>.noflag{border:1px dashed var(--field-line)}
+.vcb>:is(img.flag,.noflag,.vc-btn){z-index:3}   /* au-dessus du champ qui a le focus (position:relative ; z-index:2) */
+.vcb>.vc-btn{position:absolute;right:1px;top:1px;bottom:1px;width:20px;padding:0;border:0;background:none;color:var(--muted);cursor:pointer;display:grid;place-items:center}
+.vcb>.vc-btn svg{width:10px;height:10px}
+.vcb>.vc-btn:hover{color:var(--fg)}
+input.cell.vcombo[aria-expanded=true]{border-color:var(--field-line)}
+input.cell.vcombo:disabled+.vc-btn{display:none}
+input.cell.vcombo[data-vd="country"]{min-width:150px}input.cell.vcombo[data-vd="clause"]{min-width:126px}input.cell.vcombo[data-vd="dteam"]{min-width:178px}
+.pl-list.vl .vl-opt{display:grid;grid-template-columns:24px minmax(0,1fr) auto;gap:var(--sp-2);align-items:center}
+.pl-list.vl.nolead .vl-opt{grid-template-columns:minmax(0,1fr) auto}
+.pl-list.vl.nolead .alt{text-align:left;white-space:normal;max-width:none}
+.pl-list.vl.code .vl-opt{grid-template-columns:3.6ch minmax(0,1fr) auto}
+.vl-opt .ld img{display:block;width:20px;height:14px;object-fit:cover;border-radius:2px;box-shadow:0 0 0 1px var(--line)}
+.vl-opt .ld .cd{font-size:var(--fs-1);font-weight:var(--w-bold);color:var(--muted);font-variant-numeric:tabular-nums;letter-spacing:.02em}
+.vl-opt .alt{color:var(--muted);font-size:var(--fs-1);text-align:right;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:26ch}
+.vl-opt .alt mark{color:var(--fg)}
+.vl-opt .cur{display:inline-flex;align-items:center;gap:3px;margin-left:6px;color:var(--ink1);font-size:var(--fs-1);font-weight:var(--w-semi)}
+.vl-opt .cur svg{width:12px;height:12px}
+@media (max-width:900px){.pl-list.vl .alt{max-width:16ch}}
 
 /* bandeau « autre saison que la saison en cours » : icône + texte + action */
 .ft-warn{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);margin:0 0 var(--sp-3);padding:var(--sp-2) var(--sp-3);border:1px solid var(--st-warn);border-radius:var(--r-2);background:color-mix(in srgb,var(--st-warn) 10%,var(--panel));color:var(--fg);font-size:var(--fs-2);line-height:1.45;max-width:100ch}
@@ -2903,7 +3033,7 @@ table.grid.ev.trs2 thead th.num{text-align:right}
 table.grid.ev.trs2 thead th.grp{border-bottom:2px solid var(--line);text-align:center}
 table.grid.ev.trs2 tbody th.el{color:var(--muted);font-weight:var(--w-semi);font-size:var(--fs-1);text-align:right;padding-right:8px;font-variant-numeric:tabular-nums}
 table.grid.ev.trs2 td,table.grid.ev.trs2 th{padding-left:3px;padding-right:3px}
-table.trs2 td.ci :is(select.cell,input.cell){width:100%;min-width:0;box-sizing:border-box;font-size:var(--fs-2)}   /* cases de l'élément seulement : le bloc « nouveau joueur » garde ses largeurs (.npx) */
+table.trs2 td.ci :is(select.cell,input.cell){width:100%;min-width:0;box-sizing:border-box;font-size:var(--fs-2)}   /* cases de l'élément seulement : la fiche d'arrivée garde ses largeurs (.npf) */
 table.trs2 td.ci .pcb.pl input.cell.pcombo,table.trs2 td.ci .pcb input.cell.pcombo{width:100%;min-width:0;padding-right:24px}
 table.trs2 .pcb,table.trs2 .pcb-f{display:flex;width:100%;min-width:0}table.trs2 .pcb-f{flex:1 1 auto}
 table.trs2 td.ci :is(input.cell.money,input.cell.int){text-align:right;font-variant-numeric:tabular-nums}
@@ -2918,7 +3048,7 @@ table.trs2 .lcell.warn :is(input.cell,select.cell){border-color:var(--st-warn);b
 table.trs2 .lcell.rej :is(input.cell,select.cell){font-style:italic}
 /* bloc « nouveau joueur » et « Même joueur ? » : sous l'élément, dans son volet, aligné sur la colonne Type */
 table.trs2 tr.npx-row>td{height:auto;padding:2px 3px 8px 37px;border-bottom:1px solid var(--line);white-space:normal}
-table.trs2 .npx{position:static;max-width:none}
+table.trs2 .npf{position:static;max-width:none}
 .trlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px;margin-top:8px}.trc{border:1px solid var(--line);border-radius:var(--r-3);padding:10px 12px;background:var(--panel)}.trc.editing{border-color:var(--st-warn);opacity:.85}
 .trc header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}.trc header .d{font-weight:700;font-variant-numeric:tabular-nums}.trc header .tt{display:inline-flex;align-items:center;gap:5px}.trc header .arr{color:var(--muted)}.trc header .btn{margin-left:auto}
 .trc .cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}.trc h5{margin:0 0 4px;font-size:var(--fs-1);font-weight:700;color:var(--muted)}.trc ul{list-style:none;margin:0;padding:0;font-size:var(--fs-2)}.trc li{padding:3px 0;border-top:1px dashed var(--line)}.trc li:first-child{border-top:0}
@@ -2944,15 +3074,6 @@ table.grid.ev.pl th{white-space:normal;line-height:1.15;vertical-align:bottom;po
 
 /* Échange : nouveau joueur reçu. Une sous-ligne sous l'élément, du côté de l'équipe partenaire, encadrée en pointillé (pas encore en base).
    Sélecteurs stables : [data-c="in:<s>:np_first|np_last|np_pos|np_birth"] */
-.npx{position:sticky;left:0;max-width:min(760px,calc(100vw - 150px));white-space:normal;display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px 10px;padding:8px 10px;border:1px dashed color-mix(in srgb,var(--fg) 40%,var(--line));border-radius:var(--r-2);background:color-mix(in srgb,var(--fg) 3%,var(--panel))}
-.npx-tag{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:var(--fs-1);font-weight:700;color:var(--fg);align-self:center;margin-right:4px}.npx-tag svg{width:16px;height:16px}
-.npx-tag .pcb-sug{margin-left:6px}.npx-near{display:inline-flex;gap:5px;align-items:center;font-weight:600;color:var(--st-warn-ink);flex-basis:100%;margin-top:4px}.npx-near svg{color:var(--st-warn)}
-.npx label{display:flex;flex-direction:column;gap:3px;font-size:var(--fs-1);color:var(--muted)}
-.npx label.err>:is(input,select){border-color:var(--st-err)!important;background:color-mix(in srgb,var(--st-err) 12%,var(--panel))!important}
-.npx label.wn>:is(input,select){border-color:var(--st-warn)!important}
-.npx-na{align-self:flex-end;padding:6px 8px;border:1px dashed var(--field-line);border-radius:var(--r-1);font-size:var(--fs-1);color:var(--muted);background:repeating-linear-gradient(135deg,transparent 0 4px,var(--hatch) 4px 5px)}
-.npx input.cell,.npx select.cell{height:30px;box-sizing:border-box;border:1px solid var(--field-line);border-radius:var(--r-1);background:var(--panel)}.npx :is(input,select).cell:focus{border-color:var(--focus);background:var(--panel)}.npx input.cell{width:120px;text-align:left}.npx input.cell.date{width:104px}.npx select.cell{min-width:64px;width:70px}
-.npx-msg{flex-basis:100%;display:flex;gap:6px;align-items:flex-start;margin:2px 0 0;font-size:var(--fs-1);color:var(--muted)}.npx-msg svg{width:14px;height:14px;flex:none;margin-top:2px}.npx-msg.er{color:var(--st-err-ink);font-weight:600}.npx-msg.wn{color:var(--st-warn-ink);font-weight:600}
 
 /* Bouton « Enregistrer » de la carte d'échange, à gauche du « × ». Couleur d'équipe en texte (--ink1), jamais en fond de carte.
    Sélecteurs stables : button.tsave[data-act="save-trade"][data-ti], #tsave-msg-<ti> */
@@ -3123,7 +3244,7 @@ table.grid.ev td.lg.d,table.grid.ev td.lg.ro{text-align:center}
 table.grid.ev.ct input.cell.money{width:100px}
 .fld{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);margin:10px 0;max-width:520px}.fld input{font:inherit;font-size:15px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg)}.ok{color:#1e8449;font-weight:600}.bad{color:#c0392b;font-weight:600}tr.badrow td{background:color-mix(in srgb,#c0392b 12%,transparent)}main.entry{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}</style></head>
 <body><div id="app"></div>
-<script id="cfg" type="application/json">{"home": "index.html", "url": "https://zbvpzklmbvvodnrlhumi.supabase.co", "key": "sb_publishable_7fo7NGJa5V5Tq9jc5ABsPQ_RNzdhCt5", "expected": {"award": 13, "franchise": 1, "historical_award_counts": 14, "label": 6164, "league_season_hist": 0, "nhl_career_record_ref": 0, "player": 1257, "player_rating": 1554, "player_stint": 348, "position_change": 10, "record_threshold": 7, "retirement": 384, "role_assignment": 648, "roster_move": 672, "salary_cap_season": 25, "schedule_game": 2050, "skater_season_stats": 5459, "stanley_cup_member": 575, "team": 39, "team_rating_param": 3, "team_rating_weight": 9, "team_season_stats": 50, "trade": 174, "trade_asset": 782, "all_star_selection": 300, "award_win": 334, "contract": 713, "contract_year": 1444, "cup_final_hist": 0, "data_issue": 604, "data_version": 0, "draft_lottery": 384, "draft_pick": 181, "draft_pick_initial": 182, "draft_pick_value": 224, "draft_success_rate": 11, "draft_top3": 72, "goalie_season_stats": 494, "hall_of_fame": 0, "historical_award_player": 471, "nhl_career_record": 357, "offer_sheet": 0, "offer_sheet_pick": 0, "playoff_series": 375, "standing": 800, "stanley_cup_result": 25}, "views": ["v_contract_year_level", "v_radar_thresholds_skater", "v_skater_season", "v_goalie_season", "v_team_season", "v_skater_career", "v_goalie_career", "v_team_career", "v_radar_goalie", "v_radar_thresholds_goalie"]}</script>
+<script id="cfg" type="application/json">{"home": "index.html", "url": "https://zbvpzklmbvvodnrlhumi.supabase.co", "key": "sb_publishable_7fo7NGJa5V5Tq9jc5ABsPQ_RNzdhCt5", "expected": {"award": 13, "franchise": 1, "historical_award_counts": 14, "label": 6238, "league_season_hist": 0, "nhl_career_record_ref": 0, "player": 1257, "player_rating": 1554, "player_stint": 348, "position_change": 10, "record_threshold": 7, "retirement": 384, "role_assignment": 648, "roster_move": 672, "salary_cap_season": 25, "schedule_game": 2050, "skater_season_stats": 5459, "stanley_cup_member": 575, "team": 39, "team_rating_param": 3, "team_rating_weight": 9, "team_season_stats": 50, "trade": 174, "trade_asset": 782, "all_star_selection": 300, "award_win": 334, "contract": 713, "contract_year": 1444, "cup_final_hist": 0, "data_issue": 604, "data_version": 0, "draft_lottery": 384, "draft_pick": 181, "draft_pick_initial": 182, "draft_pick_value": 224, "draft_success_rate": 11, "draft_top3": 72, "goalie_season_stats": 494, "hall_of_fame": 0, "historical_award_player": 471, "nhl_career_record": 357, "offer_sheet": 0, "offer_sheet_pick": 0, "playoff_series": 375, "standing": 800, "stanley_cup_result": 25}, "views": ["v_contract_year_level", "v_radar_thresholds_skater", "v_skater_season", "v_goalie_season", "v_team_season", "v_skater_career", "v_goalie_career", "v_team_career", "v_radar_goalie", "v_radar_thresholds_goalie"]}</script>
 <script>/* Petit client Supabase sans dépendance : connexion par courriel, lecture, écriture, comptage. Utilise seulement fetch. */
 (function (root) {
   // Tables propres à une franchise : chaque lecture et chaque modification est filtrée sur la franchise active (franchise_id).

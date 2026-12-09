@@ -604,8 +604,9 @@
       case 'FT039': return L('err.FT039', [W(), pos(d.position, t), group(d.group, t)]);
       case 'FT040': case 'FT062': return L('err.' + c, [W(), d.value]);
       case 'FT043': return L('err.FT043', [W(), FIELD[d.field] ? t('err.field.' + FIELD[d.field]) : (d.field || ''), d.value, d.min, d.max]);
-      case 'FT050': return L('err.FT050', [W(), t('err.kind.' + (d.kind === 'roster_move' ? 'roster_move' : 'contract'))]);
-      case 'FT051': return L('err.FT051.' + (d.kind === 'roster_move' ? 'roster_move' : 'contract'), [W()]);
+      // offre hostile (migration 125, 2026-12-09) : clé à part, le gabarit « un nouveau {1} » ne s'accorde pas
+      case 'FT050': return d.kind === 'offer_sheet' ? L('err.FT050.offer_sheet', [W()]) : L('err.FT050', [W(), t('err.kind.' + (d.kind === 'roster_move' ? 'roster_move' : 'contract'))]);
+      case 'FT051': return L('err.FT051.' + ({ roster_move: 1, offer_sheet: 1 }[d.kind] ? d.kind : 'contract'), [W()]);
       case 'FT058': case 'FT063': return L('err.' + c, [W(), d.date, d.from, d.to]);
       case 'FT064': case 'FT065': return L('err.' + c, [W(), d.date, d.from]);
       case 'FT068': return L('err.FT068', [(Array.isArray(d.blockers) ? d.blockers : String(d.blockers || '').split(',')).filter(Boolean)
@@ -1721,6 +1722,169 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTPC = api;
 })(typeof window !== 'undefined' ? window : this);
 
+;/* Case à liste (FTVC) : choix d'une valeur dans une longue liste (nationalité, équipe, clause de contrat) par saisie libre.
+   Maquette docs/maquettes/listes_longues.html, approuvée par Gabriel le 2026-12-09 en variante B (docs/DECISIONS.md, « Listes longues et Nouveau joueur ») :
+   une seule liste flottante #ft-vl par page (pilotée par connect/grid_input.js, à côté de #ft-pl), mêmes touches que la case « Joueur »
+   (validée le 2026-12-08), drapeau dans la case ; les listes de 12 choix ou moins restent des <select> natifs ; collage : noms complets
+   (français ou anglais), sans codes de pays.
+   Logique pure (testable sous Node, connect/test_value_combo.js) + balisage de la case et de la liste. Aucun texte en dur : t(key).
+
+   Une « sorte » (kind) = { id, lb (nom de la liste), bad (clé du refus), lead: 'flag' | 'code' | '', items, hidden, other(v) } :
+     items  : choix proposés [{ v, name, keys, alt?, iso?, code?, old? }]
+              v    : valeur stockée (nom anglais, code d'équipe, code de clause), jamais traduite
+              name : texte affiché dans la langue de l'écran ; keys : textes reconnus (nom FR, nom EN, code d'équipe)
+              alt  : précision toujours affichée à droite (texte long d'une clause) ; old : équipe retirée (départage d'un nom porté par deux codes)
+     hidden : choix acceptés sur texte exact seulement, jamais proposés (équipe retirée de la ligue, déjà enregistrée ailleurs)
+     other  : texte affiché pour une valeur hors des listes (pays d'époque : « URSS ») ; sinon la valeur elle-même.
+   Correspondance : début du texte ou d'un mot, sans accents ni majuscules (FTNAMES.fold), en français ou en anglais. */
+(function (root) {
+  var NM = root.FTNAMES || (typeof require !== 'undefined' ? require('./ft_names.js') : null);
+  var TX = root.FTTEXT || (typeof require !== 'undefined' ? require('./ft_text.js') : null);
+  var fold = NM.fold, fill = TX.fill, escH = TX.esc;
+
+  // texte replié, mots séparés par une espace et précédé d'une espace (début de mot = ' ' + début)
+  function nk(s) { return ' ' + fold(s).replace(/[^a-z0-9]+/g, ' ').trim(); }
+  // rang d'un choix pour un texte replié nq : 0 texte exact, 1 début du texte, 2 début d'un mot, 9 rien → { r, k } (k : indice de la clé trouvée)
+  function score(it, nq) {
+    var best = { r: 9, k: -1 }; if (nq === ' ') return best;
+    for (var ki = 0; ki < it.keys.length; ki++) {
+      var s = it._k ? it._k[ki] : nk(it.keys[ki]), i = s.indexOf(nq), r = s === nq ? 0 : i === 0 ? 1 : i > 0 ? 2 : 9;
+      if (r < best.r) best = { r: r, k: ki };
+    }
+    return best;
+  }
+  function prep(kind) { if (kind._prep) return kind; (kind.items || []).concat(kind.hidden || []).forEach(function (it) { it._k = it.keys.map(nk); }); kind._prep = true; return kind; }
+  function byName(lang) { return function (a, b) { return a.it.name.localeCompare(b.it.name, lang || 'fr'); }; }
+  // choix proposés pour un texte, triés (exact, début du texte, début d'un mot ; puis alphabétique)
+  function match(q, kind) {
+    prep(kind); var nq = nk(q), out = [];
+    (kind.items || []).forEach(function (it) { var s = score(it, nq); if (s.r < 9) out.push({ it: it, r: s.r, k: s.k }); });
+    return out.sort(function (a, b) { return (a.r - b.r) || byName(kind.lang)(a, b); });
+  }
+  function find(kind, v) { var L = (kind.items || []).concat(kind.hidden || []); for (var i = 0; i < L.length; i++) if (L[i].v === v) return L[i]; return null; }
+  // texte affiché pour une valeur stockée
+  function display(kind, v) { if (v === '' || v == null) return ''; var it = find(kind, v); return it ? it.name : kind.other ? kind.other(v) : String(v); }
+  // texte validé (Entrée, Tab, sortie du champ, collage) → { ok: true, v } ('' : case vidée) | { ok: false, k, p, stay }
+  // stay : plusieurs choix possibles (Entrée garde le focus et rouvre la liste) ; cur : valeur déjà enregistrée, acceptée telle quelle
+  // même hors des listes (pays d'époque, équipe retirée).
+  function resolve(text, kind, cur) {
+    var raw = String(text == null ? '' : text).trim(); if (!raw) return { ok: true, v: '' };
+    prep(kind); var nq = nk(raw);
+    if (cur != null && cur !== '' && (nk(display(kind, cur)) === nq || nk(cur) === nq)) return { ok: true, v: cur };
+    var m = match(raw, kind), ex = m.filter(function (x) { return x.r === 0; });
+    if (ex.length > 1) { var act = ex.filter(function (x) { return !x.it.old; }); if (act.length === 1) ex = act; }   // nom porté par deux codes (ANA / MDA) : l'équipe active
+    if (ex.length === 1) return { ok: true, v: ex[0].it.v };
+    if (!ex.length && m.length === 1) return { ok: true, v: m[0].it.v };   // début unique : complété
+    if (!ex.length && !m.length) {   // texte exact d'un choix accepté mais non proposé (équipe retirée de la ligue)
+      var hx = (kind.hidden || []).filter(function (it) { return score(it, nq).r === 0; });
+      if (hx.length > 1) { var ha = hx.filter(function (it) { return !it.old; }); if (ha.length === 1) hx = ha; }
+      if (hx.length === 1) return { ok: true, v: hx[0].v };
+    }
+    if (ex.length > 1 || m.length > 1) return { ok: false, k: 'val.vl_ambiguous', p: [raw], stay: true };
+    return { ok: false, k: kind.bad || 'val.bad_value', p: [raw] };
+  }
+  // texte à écrire dans la case pour un choix : son nom, ou sa valeur si le nom désigne aussi un autre choix (deux codes, même nom)
+  function pickText(kind, it) { var r = resolve(it.name, kind, null); return r.ok && r.v === it.v ? it.name : it.v; }
+
+  // ---- balisage ----
+  var CHEV = '<svg viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.6" d="M1.5 3.5 5 7l3.5-3.5"/></svg>';
+  var OK = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" d="m3 8.5 3.2 3L13 4.5"/></svg>';
+  function flagURL(iso) { return iso ? 'https://flagcdn.com/w40/' + iso + '.png' : ''; }
+  function flagHTML(iso) { return iso ? '<img class="flag" src="' + flagURL(iso) + '" alt="" onerror="this.style.visibility=\'hidden\'">' : '<span class="noflag" aria-hidden="true"></span>'; }
+  // souligne le début de mot trouvé (même règle que score) ; texte sans correspondance simple : tel quel
+  function hl(text, q) {
+    var s = String(text), nq = nk(q).slice(1); if (!nq) return escH(s);
+    var f = ' ' + fold(s).replace(/[^a-z0-9]/g, ' '); if (f.length - 1 !== s.length) return escH(s);
+    var i = f.indexOf(' ' + nq); if (i < 0) return escH(s);
+    return escH(s.slice(0, i)) + '<mark>' + escH(s.slice(i, i + nq.length)) + '</mark>' + escH(s.slice(i + nq.length));
+  }
+  var PRE = 'ft-vl';
+  function optHTML(kind, m, i, act, q, cur, t) {
+    var it = m.it, key = m.k >= 0 ? it.keys[m.k] : null, nameHit = !key || nk(key) === nk(it.name) || (it.code && nk(key) === nk(it.code));
+    var alt = it.alt || (!nameHit && q ? key : '');
+    var lead = kind.lead === 'flag' ? '<span class="ld">' + (it.iso ? '<img src="' + flagURL(it.iso) + '" alt="" onerror="this.style.visibility=\'hidden\'">' : '') + '</span>'
+      : kind.lead === 'code' ? '<span class="ld"><span class="cd">' + escH(it.code || it.v) + '</span></span>' : '';
+    return '<div class="pl-opt vl-opt" role="option" id="' + PRE + '-o' + i + '" data-i="' + i + '" aria-selected="' + (i === act) + '">' + lead +
+      '<span class="nm">' + (nameHit ? hl(it.name, q) : escH(it.name)) + (cur != null && cur !== '' && it.v === cur ? '<span class="cur">' + OK + escH(t('ui.vl_current')) + '</span>' : '') + '</span>' +
+      (alt ? '<span class="alt">' + (it.alt ? escH(alt) : hl(alt, q)) + '</span>' : '<span></span>') + '</div>';
+  }
+  // o = { q, full (Alt+↓ : toute la liste), cur (valeur enregistrée), msg (message en tête, ex. ui.vl_many), t }
+  // → { html, vals (valeurs dans l'ordre des options), items, act (option choisie d'avance, −1 : aucune), count, cls }
+  function listHTML(kind, o) {
+    var t = o.t || function (k) { return k; }, q = o.full ? '' : String(o.q == null ? '' : o.q), cur = o.cur;
+    var m = o.full ? (prep(kind).items || []).map(function (it) { return { it: it, r: 9, k: -1 }; }).sort(byName(kind.lang)) : match(q, kind), act = -1;
+    if (o.full) act = m.map(function (x) { return x.it.v; }).indexOf(cur);
+    else if (m.length === 1 || (m[0] && m[0].r === 0 && !(m[1] && m[1].r === 0))) act = 0;   // un seul choix possible, ou texte exact : choisi d'avance
+    var h = o.msg ? '<span class="stat" role="status">' + escH(o.msg) + '</span>' : '';
+    h += m.length ? m.map(function (x, i) { return optHTML(kind, x, i, act, q, cur, t); }).join('') : '<p class="none" role="status">' + escH(fill(t('ui.vl_none'), [q.trim()])) + '</p>';
+    h += '<p class="foot" aria-hidden="true"><span>' + escH(t('nav.find_keys')) + '</span><span>' + escH(t('ui.pl_keys_enter')) + '</span><span>' + escH(t('ui.pl_keys_tab')) + '</span><span>' + escH(t('nav.find_esc')) + '</span><span>' + escH(t('ui.pl_keys_all')) + '</span></p>';
+    return { html: h, vals: m.map(function (x) { return x.it.v; }), items: m.map(function (x) { return x.it; }), act: act, count: m.length,
+      cls: 'pl-list vl' + (kind.lead === 'code' ? ' code' : kind.lead ? '' : ' nolead') };
+  }
+  // annonce du nombre de choix (lecteurs d'écran)
+  function countText(n, q, t) { t = t || function (k) { return k; }; return n === 1 ? t('ui.vl_count_one') : n > 1 ? fill(t('ui.vl_count'), [n]) : fill(t('ui.vl_none'), [String(q || '').trim()]); }
+
+  // Sortes enregistrées par la page au dessin de ses cases (cellHTML) : la liste flottante retrouve la sorte d'une case par son data-vd.
+  var REG = {};
+  function use(kind) { if (kind && kind.id) REG[kind.id] = prep(kind); return kind; }
+  function get(id) { return REG[id] || null; }
+
+  // Case à liste : <span class="vcb[ fl]">[drapeau]<input class="cell vcombo …" role="combobox" aria-controls="ft-vl" data-vd data-v …><button.vc-btn></span>
+  // o = { kind, r, c (grille : data-r, data-c), v (valeur enregistrée), raw (texte à afficher à la place, ex. valeur refusée), label (aria-label),
+  //       cls (classes ajoutées au champ, ex. 'tcombo'), attrs (attributs ajoutés : id, data-pid, data-f…), ph (texte indicatif), disabled }
+  // Sélecteur stable : input.vcombo[data-r][data-c] dans une grille, sinon l'id ou les data-* fournis par la page.
+  function cellHTML(o, esc, t) {
+    esc = esc || escH; t = t || function (k) { return k; };
+    var kind = use(o.kind), v = o.v == null ? '' : String(o.v), txt = o.raw != null ? o.raw : display(kind, v), it = v ? find(kind, v) : null;
+    var lead = kind.lead === 'flag' ? flagHTML(o.raw == null && it ? it.iso : '') : '';
+    return '<span class="vcb' + (kind.lead === 'flag' ? ' fl' : '') + '">' + lead + '<input class="cell vcombo' + (o.cls ? ' ' + o.cls : '') + '"' +
+      (o.r != null ? ' data-r="' + esc(o.r) + '" data-c="' + esc(o.c) + '"' : '') + ' data-vd="' + esc(kind.id) + '" data-v="' + esc(v) + '" value="' + esc(txt) + '"' +
+      ' role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="' + PRE + '" autocomplete="off" spellcheck="false"' +
+      (o.label ? ' aria-label="' + esc(o.label) + '"' : '') + (o.ph ? ' placeholder="' + esc(o.ph) + '"' : '') + (o.disabled ? ' disabled' : '') + (o.attrs || '') + '>' +
+      (o.disabled ? '' : '<button type="button" class="vc-btn" tabindex="-1" aria-hidden="true" data-vc-open title="' + esc(t('ui.vl_open')) + '">' + CHEV + '</button>') + '</span>';
+  }
+
+  // ---- sortes ----
+  // Nationalités (season/countries.js, FTC) : valeur = nom anglais ; pays d'époque affichés (other), acceptés s'ils sont déjà enregistrés, jamais proposés
+  var CK = {};
+  function countries(lang, C) {
+    C = C || root.FTC || (typeof require !== 'undefined' ? require('../season/countries.js') : null); lang = lang === 'en' ? 'en' : 'fr';
+    if (CK[lang] && CK[lang].C === C) return CK[lang];
+    var k = { id: 'country', lang: lang, lb: 'ui.vl_lb_country', bad: 'val.bad_country_text', lead: 'flag', C: C,
+      items: C.LIST.map(function (c) { return { v: c.en, name: lang === 'fr' ? c.fr : c.en, keys: lang === 'fr' ? [c.fr, c.en] : [c.en, c.fr], iso: c.iso }; }),
+      other: function (v) { return C.name(v, lang); } };
+    return (CK[lang] = prep(k));
+  }
+  // Équipes : list = équipes proposées [{ code, fr, en, active }] ; all = équipes acceptées sur texte exact (code ou nom) sans être proposées.
+  // id : nom de la sorte dans la page (une sorte par liste : « team », « opp »…) ; valeur = code (o.value = 'en' : nom anglais).
+  function teamItem(x, lang, byEn) { var fr = x.fr || x.en || x.code, en = x.en || x.fr || x.code; return { v: byEn ? en : x.code, name: lang === 'fr' ? fr : en, keys: lang === 'fr' ? [fr, en, x.code] : [en, fr, x.code], code: x.code, old: x.active === 0 }; }
+  function teams(id, list, lang, o) {
+    o = o || {}; lang = lang === 'en' ? 'en' : 'fr';
+    var seen = {}, items = (list || []).map(function (x) { seen[x.code] = 1; return teamItem(x, lang, o.value === 'en'); });
+    var hidden = (o.all || []).filter(function (x) { return !seen[x.code]; }).map(function (x) { return teamItem(x, lang, o.value === 'en'); });
+    return prep({ id: id, lang: lang, lb: 'ui.vl_lb_team', bad: o.bad || 'val.bad_team', lead: 'code', items: items, hidden: hidden });
+  }
+  // Clauses de contrat (events/events_core.js:CLAUSES) : valeur = code anglais (NMC, M-NTC-8, NMC | M-NTC-8) ; affichage CNM, CNÉ, CNÉ-M en français ;
+  // le texte long (t : ct.clause_*) est toujours affiché à droite ; le code anglais est accepté en français (frappe et collage).
+  function clauseText(c, lang) { c = String(c || ''); return lang === 'fr' ? c.replace(/M-NTC/g, 'CNÉ-M').replace(/NMC/g, 'CNM').replace(/\bNTC\b/g, 'CNÉ') : c; }
+  function clauseLong(c, t) { return String(c).split(' | ').map(function (p) { var m = /^M-NTC-(\d+)$/.exec(p); return m ? fill(t('ct.clause_mntc'), [m[1]]) : t(p === 'NMC' ? 'ct.clause_nmc' : 'ct.clause_ntc'); }).join(' + '); }
+  function clauses(list, lang, t) {
+    lang = lang === 'en' ? 'en' : 'fr'; t = t || function (k) { return k; };
+    return prep({ id: 'clause', lang: lang, lb: 'ui.vl_lb_clause', bad: 'val.bad_clause', lead: '',
+      items: (list || []).map(function (c) { return { v: c, name: clauseText(c, lang), alt: clauseLong(c, t), keys: [clauseText(c, 'fr'), c] }; }) });
+  }
+  // Choix simples [[valeur, texte]] (Configuration : équipe remplacée, histoire) ; texte = nom déjà traduit
+  function simple(id, pairs, lang, o) {
+    o = o || {};
+    return prep({ id: id, lang: lang === 'en' ? 'en' : 'fr', lb: o.lb || 'ui.vl_lb_team', bad: o.bad || 'val.bad_value', lead: o.lead || '',
+      items: (pairs || []).map(function (p) { return { v: String(p[0]), name: String(p[1]), keys: [String(p[1]), String(p[0])], code: o.lead === 'code' ? String(p[0]) : undefined }; }) });
+  }
+
+  var api = { nk: nk, match: match, resolve: resolve, display: display, find: find, pickText: pickText, listHTML: listHTML, countText: countText, cellHTML: cellHTML,
+    use: use, get: get, countries: countries, teams: teams, clauses: clauses, simple: simple, clauseText: clauseText, clauseLong: clauseLong, flagURL: flagURL, CHEV: CHEV };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTVC = api;
+})(typeof window !== 'undefined' ? window : this);
+
 ;/* Saison en cours commune, résumé de la saison pour l'accueil et index de recherche des joueurs (revue 4g, 2026-12-05).
  * Conception : db-architect (docs/CONVENTIONS.md, « Saison en cours »). Testable avec Node (connect/test_season.js).
  * Saison en cours S = franchise.current_season_start_year (cycle du jeu du 1er juillet S au 30 juin S+1) ; elle ne change
@@ -1806,7 +1970,10 @@
     if (!f) return null;
     var S = current({ current: f.current_season_start_year, first: f.first_season_start_year }), nx = {};
     ['preseason.cap', 'preseason.lineup', 'preseason.ratings', 'preseason.schedule'].forEach(function (k) { var n = SENT[k](R, S + 1); if (n) nx[k] = n; });
-    return { season: S, first: f.first_season_start_year == null ? null : +f.first_season_start_year, sent: sentCounts(R, S), next: nx, at: now == null ? Date.now() : now };
+    // dates de naissance manquantes des joueurs du mode franchise (pastille de Liste des joueurs et ligne de l'accueil ; décision de Gabriel du 2026-12-09) :
+    // seulement si la colonne a été lue (sinon null : pas de pastille plutôt qu'un faux compte)
+    var mine = (R.player || []).filter(function (p) { return p.origin === 'franchise'; }), nb = mine.length && mine.every(function (p) { return 'birth_date' in p; }) ? mine.filter(function (p) { return p.birth_date == null || p.birth_date === ''; }).length : null;
+    return { season: S, first: f.first_season_start_year == null ? null : +f.first_season_start_year, sent: sentCounts(R, S), next: nx, nobirth: nb, at: now == null ? Date.now() : now };
   }
   function key(name, fid) { return 'ft_' + name + '_v1_f' + fid; }
   function save(store, fid, R, now) {
@@ -2025,6 +2192,15 @@
   // texte masqué d'un onglet : « Blessures, onglet de saisie » (ponctuation dans le libellé, revue 4g) ; pastille : « 2 saisies en attente dans cet onglet »
   function tabSr(L, x, full) { return esc(fill(lbl(L, x.kind === 'view' ? 'nav.tab_view' : 'nav.tab_enter'), [full])); }
   // nombre de saisies en attente d'un onglet : pastille, et texte lu « {0} en attente » (clé existante nav.pending_tab ; les clés _one/_other n'existent pas)
+  // pastille « dates de naissance à compléter » sur l'onglet Liste des joueurs (décision de Gabriel du 2026-12-09) : nombre écrit, texte pour les lecteurs
+  // d'écran, neutre (ni couleur d'équipe ni erreur). Lue dans le résumé de la franchise active (ft_sum_v1_f<id>, connect/ft_season.js).
+  function birthBdg(L, gid, tid, n) {
+    if (gid !== 'roster' || tid !== 'players') return '';
+    if (n === undefined) { try { var s = sumNow(); n = s && s.nobirth; } catch (e) { n = 0; } }
+    if (!(n > 0)) return '';
+    var tx = esc(fill(lbl(L, n === 1 ? 'nav.badge_birth' : 'nav.badge_birth_many'), [n]));
+    return '<span class="ft-bdg" title="' + tx + '">' + icon('cal') + '<span aria-hidden="true">' + n + '</span><span class="vh">' + tx + '</span></span>';
+  }
   function cntHTML(L, c, k) { return c ? '<span class="ft-cnt" aria-hidden="true">' + c + '</span><span class="vh">' + esc(fill(lbl(L, k), [c])) + '</span>' : ''; }
   // onglet de consultation dans un groupe de saisie (Repêchage › Choix détenus, Ordre, Analyse) : œil « Lecture seule » (revue 4g)
   function isRo(g, x) { return g.sec === 'enter' && x.kind === 'view'; }
@@ -2049,7 +2225,7 @@
         g.tabs.map(function (x) {
           var name = esc(lbl(L, 'nav.t.' + g.id + '.' + x.id, true)), full = lbl(L, 'nav.t.' + g.id + '.' + x.id), c = counts[x.id] || 0, ro = isRo(g, x);
           var nav = here ? ' data-navtab="' + x.id + '" data-kind="' + x.kind + '"' + (!x.soon && x.app && x.pane === pane ? ' data-' + attr + '="' + x.app + '"' : '') : '';
-          var inner = icon(TAB_IC[g.id + '.' + x.id]) + '<span class="nm" aria-hidden="true">' + name + '</span>' + (ro ? roMark(L) : '') + cntHTML(L, c, 'nav.pending_tab') + (x.soon ? '<span class="ft-soon">' + esc(lbl(L, 'nav.soon')) + '</span>' : '');
+          var inner = icon(TAB_IC[g.id + '.' + x.id]) + '<span class="nm" aria-hidden="true">' + name + '</span>' + (ro ? roMark(L) : '') + cntHTML(L, c, 'nav.pending_tab') + birthBdg(L, g.id, x.id) + (x.soon ? '<span class="ft-soon">' + esc(lbl(L, 'nav.soon')) + '</span>' : '');
           if (x.soon) return '<li><span class="ft-side-t" data-g="' + g.id + '" data-t="' + x.id + '"' + nav + ' aria-disabled="true" role="link" tabindex="0"' + (here && x.id === cur ? ' aria-current="page"' : '') + ' title="' + esc(full + ' : ' + lbl(L, 'nav.soon_hint')) + '"><span class="vh">' + esc(full) + ', ' + esc(lbl(L, 'nav.soon_hint')) + '</span>' + inner + '</span></li>';
           return '<li><a class="ft-side-t" data-g="' + g.id + '" data-t="' + x.id + '"' + nav + ' href="' + NAV.href(g.id) + (q || '') + '#' + x.id + '"' + (here && x.id === cur ? ' aria-current="page"' : '') + ((full !== name || ro) ? ' title="' + esc(full + (ro ? ' : ' + lbl(L, 'nav.ro') : '')) + '"' : '') + '>' +
             '<span class="vh">' + tabSr(L, x, full) + '</span>' + inner + '</a></li>';
@@ -2070,7 +2246,7 @@
     return '<nav class="ft-tabs" aria-label="' + esc(fill(lbl(L, 'nav.tabs'), [lbl(L, 'nav.g.' + gid)])) + '"><ul>' + g.tabs.map(function (x) {
       var name = esc(lbl(L, 'nav.t.' + gid + '.' + x.id, true)), full = lbl(L, 'nav.t.' + gid + '.' + x.id), on = x.id === cur, ro = isRo(g, x);
       var a = ' data-g="' + gid + '" data-t="' + x.id + '" data-navtab="' + x.id + '" data-kind="' + x.kind + '"' + (!x.soon && x.app && x.pane === pane ? ' data-' + attr + '="' + x.app + '"' : '') + ' tabindex="' + (on ? 0 : -1) + '"' + (on ? ' aria-current="page"' : '');
-      var inner = icon(TAB_IC[gid + '.' + x.id]) + '<span aria-hidden="true">' + name + '</span>' + (ro ? roMark(L) : '') + cntHTML(L, counts[x.id] || 0, 'nav.pending_tab');
+      var inner = icon(TAB_IC[gid + '.' + x.id]) + '<span aria-hidden="true">' + name + '</span>' + (ro ? roMark(L) : '') + cntHTML(L, counts[x.id] || 0, 'nav.pending_tab') + birthBdg(L, gid, x.id);
       if (x.soon) return '<li><span class="ft-tab" role="link" aria-disabled="true"' + a + ' title="' + esc(full + ' : ' + lbl(L, 'nav.soon_hint')) + '"><span class="vh">' + esc(full) + ', ' + esc(lbl(L, 'nav.soon_hint')) + '</span>' + inner + '</span></li>';
       return '<li><a class="ft-tab" href="' + NAV.href(gid) + (q || '') + '#' + x.id + '"' + a + ((full !== name || ro) ? ' title="' + esc(full + (ro ? ' : ' + lbl(L, 'nav.ro') : '')) + '"' : '') + '><span class="vh">' + tabSr(L, x, full) + '</span>' + inner + '</a></li>';
     }).join('') + '</ul></nav>';
@@ -2464,7 +2640,7 @@
     on(root, 'storage', function (e) { if (e.key && /^ft_(entries|events|pre|results|honors|draft)_v1/.test(e.key)) redraw(); });
   }
 
-  var api = { barExtra: barExtra, setPlayers: setPlayers, cardHref: cardHref, seasonPop: seasonPop, findBox: findBox, warnSeason: warnSeason, seasonNow: seasonNow, afterDraw: afterDraw, pop: pop, tabRow: tabRow, skipLink: skipLink, skipGrid: skipGrid, panel: panel, popAttrs: popAttrs, search: search, init: init, mount: mount, mountPane: mountPane, addHost: addHost, applyTo: applyTo, decorate: decorate, go: go, state: function () { return S; }, page: P,
+  var api = { barExtra: barExtra, birthBdg: birthBdg, setPlayers: setPlayers, cardHref: cardHref, seasonPop: seasonPop, findBox: findBox, warnSeason: warnSeason, seasonNow: seasonNow, afterDraw: afterDraw, pop: pop, tabRow: tabRow, skipLink: skipLink, skipGrid: skipGrid, panel: panel, popAttrs: popAttrs, search: search, init: init, mount: mount, mountPane: mountPane, addHost: addHost, applyTo: applyTo, decorate: decorate, go: go, state: function () { return S; }, page: P,
               side: side, secGroups: secGroups, isRo: isRo, roMark: roMark, foldState: foldState, pageTitle: pageTitle, wireMenu: wireMenu, menuButton: menuButton, menuApply: menuApply, TAB_IC: TAB_IC, icon: icon, CHEV: CHEV, soonMain: soonMain, pendBadge: pendBadge, footer: footer, IC: IC,
               pageHeader: pageHeader, seg: seg, sel: sel, segKey: segKey, pidParam: pidParam, readChoices: readChoices, saveChoices: saveChoices, keepChoices: keepChoices };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTSHELL = api;

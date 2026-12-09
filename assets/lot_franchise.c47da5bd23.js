@@ -182,10 +182,749 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTEXPORT = api;
 })(typeof window !== 'undefined' ? window : this);
 
+;/* Moteur commun des grilles de saisie : logique pure (sans DOM), testable sous Node.
+   Collage d'un bloc copié d'un tableur, déplacement vertical, pile d'annulation (Ctrl+Z), résultat d'une écriture. */
+(function (root) {
+  // Un collage est traité comme un bloc dès qu'il contient une tabulation ou un saut de ligne (sinon : collage natif dans la case)
+  function isBlock(text) { return /[\t\n\r]/.test(String(text == null ? '' : text)); }
+
+  // Bloc → matrice de lignes et de cellules. Seule la DERNIÈRE ligne vide (saut de ligne final ajouté par le tableur) est ignorée :
+  // une ligne vide au milieu du bloc reste une ligne (elle vide les cases correspondantes), sinon les lignes suivantes seraient décalées.
+  function parsePaste(text) {
+    var lines = String(text == null ? '' : text).replace(/\r\n?/g, '\n').split('\n');
+    if (lines.length > 1 && lines[lines.length - 1] === '') lines.pop();
+    return lines.map(function (l) { return l.split('\t'); });
+  }
+
+  // Ligne d'arrivée après Entrée (move = 1) ou ↑ (move = -1), dans l'ordre des lignes visibles.
+  // grow : la grille ajoute une ligne vide en bas (journal) ; descendre depuis la dernière ligne vise la ligne suivante, qui existera après l'écriture.
+  function nextRow(list, r, move, grow) {
+    var pos = list.indexOf(r); if (pos < 0) return r;
+    var p = pos + move;
+    if (p < 0) return list[0];
+    if (p >= list.length) return grow && move > 0 ? r + 1 : list[list.length - 1];
+    return list[p];
+  }
+
+  // Cases visées par un collage commençant en (r, c).
+  // rows : lignes visibles dans l'ordre ; cols : colonnes dans l'ordre de l'écran (une colonne non modifiable consomme sa valeur sans l'écrire).
+  // grow : les lignes manquantes sont créées à la suite (journal) ; sinon le bloc s'arrête à la dernière ligne.
+  function pasteTargets(rows, cols, r, c, matrix, grow) {
+    var out = [], pos = rows.indexOf(r), c0 = cols.indexOf(c);
+    if (c0 < 0) return out;
+    if (pos < 0) { if (!grow) return out; rows = [r]; pos = 0; }
+    matrix.forEach(function (line, i) {
+      var p = pos + i, row = p < rows.length ? rows[p] : grow ? rows[rows.length - 1] + (p - rows.length + 1) : undefined;
+      if (row === undefined) return;
+      line.forEach(function (val, j) { var col = cols[c0 + j]; if (col !== undefined) out.push({ r: row, c: col, v: val }); });
+    });
+    return out;
+  }
+
+  // Résultat d'une écriture, quelle que soit la forme rendue par la page :
+  // true → écrite ; null / undefined → case non modifiable (ignorée sans être comptée comme refusée) ;
+  // false → refusée (message générique) ; { ok: false, k, p } → refusée avec un message qui dit comment corriger.
+  function result(x) {
+    if (x === true || (x && x.ok === true)) return { ok: true };
+    if (x === null || x === undefined) return { ok: null };
+    if (x && typeof x === 'object') { var o = { ok: false, k: x.k || 'val.bad_value', p: x.p || [] }; if (x.stay) o.stay = true; return o; }   // stay : case « Joueur », plusieurs joueurs possibles (Entrée garde le focus)
+    return { ok: false, k: 'val.bad_value', p: [] };
+  }
+
+  // Valeur inchangée : Entrée sans rien modifier ne doit pas créer de saisie
+  function same(a, b) { return String(a == null ? '' : a).trim() === String(b == null ? '' : b).trim(); }
+
+  // Pile d'annulation : on y garde l'état des saisies AVANT chaque modification (copie sérialisée)
+  function makeUndo(limit) {
+    var st = [], max = limit || 50;
+    return {
+      push: function (s) { if (s == null || st[st.length - 1] === s) return; st.push(s); if (st.length > max) st.shift(); },
+      pop: function () { return st.length ? st.pop() : null; },
+      clear: function () { st = []; },
+      size: function () { return st.length; }
+    };
+  }
+
+  // Nombre tapé ou collé, selon la langue de l'écran (décision du 2026-11-15) : $ et espaces acceptés partout.
+  // Anglais : la virgule sépare les milliers (8,500,000 ; 1,450), le point est décimal ; une virgule hors groupes de 3 chiffres est refusée.
+  // Français : l'espace sépare les milliers (8 500 000), la virgule est décimale (2,45) ; le point décimal est aussi accepté.
+  // Rend '' (vide), un nombre, ou NaN (refusé).
+  function num(raw, lang) {
+    var s = String(raw == null ? '' : raw).trim().replace(/[\s\u00a0\u202f$]/g, '');
+    if (s === '') return '';
+    if (lang === 'en') { if (s.indexOf(',') >= 0) { if (!/^[-+]?\d{1,3}(,\d{3})+(\.\d+)?$/.test(s)) return NaN; s = s.replace(/,/g, ''); } }
+    else { if ((s.match(/,/g) || []).length > 1 || (s.indexOf(',') >= 0 && s.indexOf('.') >= 0)) return NaN; s = s.replace(',', '.'); }
+    return /^[-+]?(\d+\.?\d*|\.\d+)$/.test(s) ? +s : NaN;
+  }
+  // Icônes des bulles de case (erreur ⊗, avertissement triangle) : seule définition, pour cellTip ci-dessous (.al-tip),
+  // connect/grid_input.js (.gi-tip, valeur refusée) et season/draft_views.js (Choix de départ). Maquette 4i, 2026-12-07.
+  var TIP_IC = {
+    err: '<svg class="tip-ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>',
+    warn: '<svg class="tip-ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.9 14.7 13.8H1.3Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M8 6.2v3.7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="8" cy="11.8" r="1" fill="currentColor"/></svg>'
+  };
+
+  // Bulle du message d'une case en erreur ou en avertissement (maquettes 4i et 4j, acceptées le 2026-12-07) : SEULE définition, pour
+  // season/grid_engine.js (grilles et mises en page libres), entry/entry_ui.js (Statistiques, et patch après un recalcul) et events/events_ui.js (Effectif).
+  // m : alertes de la case [{ level: 'err'|'warn', k, p }] ; id : identifiant stable de la bulle (tipId) ; text(a) : message traduit ; esc : échappement HTML.
+  // Rend { attrs, tip } : attrs à poser sur le champ (aria-describedby, aria-invalid si erreur) ; tip : <span class="al-tip" role="tooltip">.
+  // La bulle est ouverte par le CSS (focus, survol) et placée par FTTIP (connect/grid_input.js).
+  function tipId(r, c) { return 'al-' + r + '-' + String(c).replace(/[^\w-]/g, '_'); }   // sélecteur stable #al-<ligne>-<colonne>
+  function cellTip(m, id, text, esc) {
+    if (!m || !m.length) return { attrs: '', tip: '' };
+    var err = m.some(function (a) { return a.level === 'err'; });
+    return { attrs: ' aria-describedby="' + id + '"' + (err ? ' aria-invalid="true"' : ''),
+      tip: '<span class="al-tip' + (err ? '' : ' wn') + '" id="' + id + '" role="tooltip">' + (err ? TIP_IC.err : TIP_IC.warn) + esc(m.map(text).join(' ')) + '</span>' };
+  }
+  // attributs posés sur le premier champ (input ou select) d'un fragment HTML
+  function withAttrs(html, attrs) { return attrs ? String(html).replace(/<(input|select)\b/, '<$1' + attrs) : html; }
+  // case <td class="ci…">champ</td> déjà écrite : ajoute la bulle et les attributs ; l'identifiant vient des data-r et data-c du champ
+  function withTip(html, m, text, esc) {
+    if (!m || !m.length) return html;
+    var r = /data-r="([^"]*)"/.exec(html), c = /data-c="([^"]*)"/.exec(html), tp = cellTip(m, tipId(r ? r[1] : '', c ? c[1] : ''), text, esc);
+    return withAttrs(html, tp.attrs).replace(/<\/td>$/, tp.tip + '</td>');
+  }
+
+  var api = { tipIc: TIP_IC, cellTip: cellTip, tipId: tipId, withTip: withTip, num: num, isBlock: isBlock, parsePaste: parsePaste, nextRow: nextRow, pasteTargets: pasteTargets, result: result, same: same, makeUndo: makeUndo };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTGIC = api;
+})(typeof window !== 'undefined' ? window : this);
+
+;/* Moteur commun des grilles de saisie : clavier, collage, focus après redessin, annulation (Ctrl+Z), avertissement avant de quitter.
+   Branché une fois par page : FTGI.attach({ rootEl, host, adapter }). La logique pure est dans grid_input_core.js (FTGIC).
+
+   adapter (seul write est obligatoire) :
+     write(r, c, raw, el)  → true (écrite) | false ou { ok: false, k, p } (refusée) | null (case non modifiable, ignorée)
+     rows(c, el)           → lignes visibles dans l'ordre (Entrée, ↑/↓, collage) ; par défaut : l'ordre des cases de la colonne à l'écran
+     grow                  → true si la grille ajoute des lignes en bas (journal : une ligne vide attend la saisie suivante)
+     cols(c, el)           → colonnes dans l'ordre de l'écran, pour le collage (une colonne non modifiable prend sa valeur sans l'écrire)
+     na(r, c)              → true si la case ne s'applique pas (hachurée) : le collage la saute
+     snapshot() / restore(s) → copie sérialisée des saisies en attente (Ctrl+Z)
+     pending()             → nombre de lignes en attente d'envoi (avertissement avant de quitter)
+     patch(r, el)          → facultatif : recalculer la ligne sans tout redessiner après une modification (le focus reste en place)
+     redrawEach            → facultatif : redessiner après chaque case collée (cases qui dépendent d'autres cases de la ligne)
+     targets(el, matrix)   → facultatif : cases visées par un collage [{ r, c, v }] quand la grille n'est pas un simple tableau (null : calcul habituel)
+     onKey(e, el)          → facultatif : raccourcis propres à la page ; rend true s'il a traité la touche
+     barKeys()             → facultatif : raccourcis propres à la page, HTML ajouté avant Ctrl+Z dans la barre d'état (<span class="gbar-key">…)
+     isCell(el)            → facultatif : élément de la grille géré par le moteur (par défaut : .cell avec data-r et data-c)
+     t(k, short)           → libellé (barre d'état et bulles)
+     alerts()              → nombre d'alertes de la vue affichée (barre d'état)
+     storageOk()           → false si le navigateur a refusé d'enregistrer les saisies (barre en erreur)
+     ctx()                 → clé de la vue affichée (onglet, saison…) : une valeur refusée reste attachée à sa vue
+     plCtx(el)             → facultatif : contexte FTPC de la case « Joueur » el (input.pcombo[role=combobox][aria-controls=ft-pl]) ou null ;
+                             la liste flottante #ft-pl est alors pilotée ici (voir « Case Joueur » plus bas)
+     plCommit(el, how)     → facultatif : validation d'une case « Joueur » hors grille (sans data-r : Statistiques › Ajouter un joueur) ;
+                             how = 'enter' | 'tab' | 'click' | 'blur' ; rend le résultat ({ ok, stay }) ou rien
+     plCancel(el)          → facultatif : Échap sur une case « Joueur » hors grille refusée ; la page efface son refus et rend true
+   Barre d'état (maquette docs/maquettes/saisie_moteur_commun.html, variante A) : dernier enfant de <main>, toujours visible ;
+   case refusée : le texte tapé reste, td.err.rej, bulle .gi-tip qui dit comment corriger.
+   Revue de design du 2026-12-05 (maquette docs/maquettes/revue_design.html, approuvée) :
+   - actions(t, esc, o) : barre d'actions commune des pages de saisie : bouton-menu « Exporter » (menu à divulgation : flèches, Début, Fin, Échap ;
+     entrées CSV et sauvegarde avec leur ligne d'explication), séparateur, « Effacer mes saisies » en .btn.danger.
+     Sélecteurs stables : .gi-pop > button[data-gi-menu="export"][aria-expanded][aria-controls="gi-export"] ; #gi-export > button.gi-mi[data-act="csv|json"] ;
+     button.btn.danger[data-act="reset"].
+   - sélecteur segmenté .seg[role=radiogroup] > button[role=radio][aria-checked] : un seul arrêt de Tab, ← → ↑ ↓ Début Fin choisissent ; le focus reste dessus après le redessin.
+   - grilles : th.num posé sur l'en-tête des colonnes de chiffres (chiffres à droite) ; repère de lecture th.gi-cur sur l'en-tête de la colonne qui a le focus.
+   Bulles des cases (maquette docs/maquettes/4j_bulles_suite.html, acceptée le 2026-12-07) :
+   - FTTIP (ci-dessous, seule définition) place en position:fixed toute bulle affichée (.al-tip, .gi-tip) de la page ; branché par attach.
+   - FTTIP.reveal : la case qui reçoit le focus n'est jamais sous une colonne collante de sa ligne (scroll-padding-inline mesuré + défilement explicite).
+   Case « Joueur » (maquette docs/maquettes/saisie_nom_joueur.html, validée par Gabriel le 2026-12-08) : une seule liste #ft-pl par page, dans
+   document.body (hors de la grille redessinée), même règle de placement que FTTIP ; contenu FTPC.listHTML (connect/player_combo.js).
+   Lettres : ouvre la liste (un seul joueur possible : choisi d'avance) ; ↑/↓ : parcourent la liste ouverte, sinon changent de ligne ;
+   Alt+↓ : toute la liste par groupe de poste (liste fermée seulement) ; Entrée : choisit et descend, plusieurs joueurs possibles (stay) :
+   le focus reste et la liste se rouvre ; Tab : choisit et avance toujours (refus si ambigu ou introuvable) ; Échap : ferme la liste, puis
+   remet la valeur d'avant ; clic : choisit, le focus reste dans la case. La règle Entrée des <select> (2026-11-11) ne s'y applique pas.
+   Case à liste (maquette docs/maquettes/listes_longues.html, variante B approuvée par Gabriel le 2026-12-09) : nationalité, équipe, clause ;
+   input.vcombo[role=combobox][aria-controls=ft-vl], liste #ft-vl (contenu FTVC.listHTML, connect/value_combo.js), mêmes touches que la case « Joueur »
+   (function combos) ; adapter.vcKind(el) facultatif (sinon la sorte enregistrée par la page au dessin, FTVC.get(data-vd)). FTGI.combos(rootEl, adapter) :
+   les mêmes cases dans une page sans grille (Configuration).
+   - barre d'état : plus de ligne de correction ; le message de refus de #gbar-live est masqué à l'écran (toujours lu) quand la bulle de la case
+     active l'affiche (.gbar-live.tipd) ; --gbar-h suit la hauteur réelle de la barre (ResizeObserver).
+*/
+(function (root) {
+  var C = root.FTGIC || (typeof require !== 'undefined' ? require('./grid_input_core.js') : null);
+  var TX = root.FTTEXT || (typeof require !== 'undefined' ? require('./ft_text.js') : null);
+  var PCX = root.FTPC || (typeof require !== 'undefined' ? require('./player_combo.js') : null);   // case « Joueur » : correspondances et rendu de la liste
+
+  function cellSel(r, c) { return '.cell[data-r="' + r + '"][data-c="' + String(c).replace(/"/g, '\\"') + '"]'; }
+  // case à cocher de la grille : valeur « 1 » (cochée) ou « » (vide), comparée à son état au dernier dessin (defaultChecked)
+  function isChk(el) { return el.tagName === 'INPUT' && el.type === 'checkbox'; }
+  function valueOf(el) { return isChk(el) ? (el.checked ? '1' : '') : el.value; }
+  // valeur affichée au dernier dessin : sert à savoir si la case a vraiment été modifiée
+  function committed(el) {
+    if (isChk(el)) return el.defaultChecked ? '1' : '';
+    if (el.tagName === 'SELECT') { for (var i = 0; i < el.options.length; i++) if (el.options[i].defaultSelected) return el.options[i].value; return el.options.length ? el.options[0].value : ''; }
+    if (el.dataset && el.dataset.giRaw !== undefined) return el.dataset.giRaw;   // texte refusé remis dans la case : déjà traité, pas « en cours de frappe »
+    return el.defaultValue;
+  }
+  function dirty(el) { return !C.same(valueOf(el), committed(el)); }
+  function markCommitted(el) { if (isChk(el)) { el.defaultChecked = el.checked; return; } if (el.tagName === 'SELECT') { for (var i = 0; i < el.options.length; i++) el.options[i].defaultSelected = el.options[i].selected; } else el.defaultValue = el.value; }
+
+  var IC = {
+    warn: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 1.5 15.2 14H.8L8 1.5Zm-.8 4.3v4.4h1.6V5.8H7.2Zm0 5.6v1.6h1.6v-1.6H7.2Z"/></svg>',
+    ok: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="m3 8.5 3.2 3L13 4.5"/></svg>',
+    undo: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.8" d="M5.5 3 2.5 6l3 3M3 6h6.5a4 4 0 0 1 0 8H6"/></svg>',
+    dl: '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v7.5M4.8 7 8 10.2 11.2 7M3 13.5h10"/></g></svg>',
+    trash: '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5l.7 8.5h5.6l.7-8.5"/></g></svg>',
+    disk: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.6" d="M2.5 2.5h9l2 2v9h-11zM5 2.5v4h6v-4M5 13.5v-4h6v4"/><path stroke="currentColor" stroke-width="2" d="M3 13 13 3"/></svg>'
+  };
+  var esc = TX.esc;
+  // chevron du bouton « Exporter » : celui de la coquille (connect/ft_shell.js), lu à l'appel (chargée avant sur chaque page)
+  function chev() { return (root.FTSHELL || require('./ft_shell.js')).CHEV; }
+
+  // ---- barre d'actions commune (Statistiques, Effectif, Début de saison, Résultats, Honneurs, Repêchage…) ----
+  // o.csvSub : clé de la ligne d'explication de l'export CSV (null : pas de ligne) ; o.before : HTML placé avant le menu (ex. bouton Importer)
+  function actions(t, e, o) {
+    o = o || {}; e = e || esc;
+    var sub = function (k) { return k ? '<small>' + e(t(k)) + '</small>' : ''; };
+    return '<div class="acts gi-acts">' + (o.before || '') + '<div class="gi-pop"><button type="button" class="btn" data-gi-menu="export" aria-expanded="false" aria-controls="gi-export">' + IC.dl + '<span>' + e(t('entry.export')) + '</span>' + chev() + '</button>' +
+      '<div class="gi-pop-list" id="gi-export" role="group" aria-label="' + e(t('entry.export')) + '" hidden>' +
+      '<button type="button" class="gi-mi" data-act="csv"><span>' + e(t('entry.export_csv')) + '</span>' + sub(o.csvSub === undefined ? 'entry.export_csv_sub' : o.csvSub) + '</button>' +
+      '<button type="button" class="gi-mi" data-act="json"><span>' + e(t('entry.export_json')) + '</span>' + sub('entry.export_json_sub') + '</button></div></div>' +
+      '<span class="gi-sep" aria-hidden="true"></span><button type="button" class="btn danger" data-act="reset">' + IC.trash + '<span>' + e(t('entry.reset')) + '</span></button></div>';
+  }
+  // sélecteur segmenté à un seul arrêt de Tab : attributs d'une option (tabindex roulant)
+  function radio(on) { return ' role="radio" aria-checked="' + !!on + '" tabindex="' + (on ? 0 : -1) + '"'; }
+
+  // ---- FTTIP : placement des bulles de case (.al-tip : message de la case ; .gi-tip : valeur refusée), maquette 4j ----
+  // À chaque focus, survol, défilement (fenêtre ET cadres .scroll, en capture) ou redimensionnement, chaque bulle affichée passe en position:fixed (.fx) :
+  // - zone permise : du bas de l'en-tête collant (header.top) au haut de la barre d'état (.gbar), 4 px de marge ;
+  // - SOUS la case si la bulle y tient, sinon AU-DESSUS si elle y tient, sinon du côté le plus grand (data-side="down|up") ;
+  // - à l'horizontale : centrée sur la case et gardée dans la fenêtre (8 px) ; la pointe vise le centre de la case (--tip-ax) ;
+  // - case cachée par son cadre qui défile (en-tête collant et colonnes collantes compris : moins de la moitié visible) : bulle cachée (data-out).
+  // Le CSS décide seul QUAND une bulle est affichée (focus, survol, une seule à la fois) ; FTTIP décide seulement OÙ.
+  var FTTIP = (function () {
+    var win = typeof window !== 'undefined' ? window : null, hosts = [], raf = 0, bound = false, GAP = 8, EDGE = 8;
+    function css(el) { return win.getComputedStyle(el); }
+    function band(doc) {
+      var h = doc.querySelector('header.top'), g = doc.querySelector('.gbar'), top = 0, bot = win.innerHeight;
+      if (h) top = Math.max(0, h.getBoundingClientRect().bottom);
+      if (g) { var r = g.getBoundingClientRect(); if (r.height && r.top < bot && r.bottom > 0) bot = r.top; }
+      return { top: top + 4, bot: bot - 4 };
+    }
+    // partie visible de la case : cadres qui défilent, en-tête collant du tableau, colonnes collantes de la ligne (noms à gauche, pastille à droite)
+    function visible(cell, doc) {
+      var r = cell.getBoundingClientRect(), t = r.top, b = r.bottom, l = r.left, ri = r.right, p = cell.parentElement;
+      for (; p && p !== doc.body; p = p.parentElement) {
+        var s = css(p); if (!/(auto|scroll|hidden|clip)/.test(s.overflowY + s.overflowX)) continue;
+        var q = p.getBoundingClientRect(), th = p.scrollHeight > p.clientHeight && p.querySelector('thead');
+        t = Math.max(t, q.top + (th ? th.getBoundingClientRect().height : 0)); b = Math.min(b, q.bottom); l = Math.max(l, q.left); ri = Math.min(ri, q.right);
+      }
+      if (cell.tagName === 'TD') { var e = edges(cell); l = Math.max(l, e.l); ri = Math.min(ri, e.r); }
+      return (b - t) >= r.height / 2 && (ri - l) >= Math.min(r.width / 2, 24);
+    }
+    // bords des colonnes collantes de la ligne autour de la case (à l'écran) : l = bord droit des collantes à sa gauche, r = bord gauche des collantes à sa droite
+    function edges(td) {
+      var l = -Infinity, r = Infinity, mine = false;
+      if (td.parentElement) [].forEach.call(td.parentElement.children, function (x) {
+        if (x === td) { mine = true; return; }
+        if (css(x).position !== 'sticky') return;
+        var xr = x.getBoundingClientRect(); if (!xr.width) return;
+        if (!mine) l = Math.max(l, xr.right); else r = Math.min(r, xr.left);
+      });
+      return { l: l, r: r };
+    }
+    // Case active jamais sous une colonne collante (Prénom et Nom à gauche, pastille d'alertes à droite), à toutes les largeurs :
+    // scroll-padding-inline du cadre qui défile = largeur RÉELLE des colonnes collantes de la ligne (mesurée à chaque focus et au redimensionnement),
+    // puis correction explicite du défilement si la case dépasse encore (défilement du navigateur déjà fait, ou case plus large que la place).
+    var MARGIN = 4;   // place de l'anneau de focus
+    function scroller(el) {
+      for (var p = el.parentElement; p && p !== el.ownerDocument.body; p = p.parentElement) {
+        if (/(auto|scroll)/.test(css(p).overflowX) && p.scrollWidth > p.clientWidth + 1) return p;
+      }
+      return null;
+    }
+    function reveal(el) {
+      if (!win || !win.getComputedStyle || !el || !el.closest) return;
+      var td = el.closest('td'); if (!td || css(td).position === 'sticky') return;   // case elle-même collante : toujours visible à l'horizontale
+      var sc = scroller(td); if (!sc) return;
+      var q = sc.getBoundingClientRect(), x0 = q.left + sc.clientLeft, x1 = x0 + sc.clientWidth, e = edges(td);
+      var padL = e.l > x0 ? Math.ceil(e.l - x0) : 0, padR = e.r < x1 ? Math.ceil(x1 - e.r) : 0;
+      if (padL) sc.style.scrollPaddingInlineStart = (padL + MARGIN) + 'px'; else sc.style.removeProperty('scroll-padding-inline-start');   // sans colonne collante : la règle CSS s'applique
+      if (padR) sc.style.scrollPaddingInlineEnd = (padR + MARGIN) + 'px'; else sc.style.removeProperty('scroll-padding-inline-end');
+      var r = td.getBoundingClientRect(), lo = x0 + padL + (padL ? MARGIN : 0), hi = x1 - padR - (padR ? MARGIN : 0), dx = 0;
+      if (r.left < lo) dx = r.left - lo;
+      else if (r.right > hi) dx = Math.min(r.right - hi, r.left - lo);   // case plus large que la place : son début reste visible
+      if (Math.abs(dx) >= 1) sc.scrollLeft += dx;
+    }
+    function place(tip) {
+      var doc = tip.ownerDocument, cell = tip.parentElement; if (!cell) return;
+      tip.classList.add('fx');
+      var r = cell.getBoundingClientRect(), z = band(doc);
+      if (!visible(cell, doc) || r.bottom < z.top || r.top > z.bot) { tip.setAttribute('data-out', ''); return; }
+      tip.removeAttribute('data-out');
+      var w = tip.offsetWidth, h = tip.offsetHeight, vw = doc.documentElement.clientWidth || win.innerWidth;
+      var below = z.bot - r.bottom - GAP, above = r.top - z.top - GAP, down = below >= h || (above < h && below >= above);
+      var y = Math.max(z.top, Math.min(down ? r.bottom + GAP : r.top - GAP - h, z.bot - h));
+      var cx = r.left + r.width / 2, x = Math.max(EDGE, Math.min(cx - w / 2, vw - EDGE - w));
+      tip.style.setProperty('--tip-x', Math.round(x) + 'px'); tip.style.setProperty('--tip-y', Math.round(y) + 'px');
+      tip.style.setProperty('--tip-ax', Math.round(Math.max(14, Math.min(cx - x, w - 14))) + 'px');
+      tip.setAttribute('data-side', down ? 'down' : 'up');
+    }
+    function update() {
+      raf = 0;
+      hosts.forEach(function (h) { [].forEach.call(h.querySelectorAll('.al-tip,.gi-tip'), function (tip) { if (css(tip).display !== 'none') place(tip); }); });
+    }
+    function later() { if (!raf) raf = win.requestAnimationFrame(update); }
+    function attach(el) {
+      if (!win || !win.getComputedStyle || !win.requestAnimationFrame || !el || typeof el.addEventListener !== 'function' || hosts.indexOf(el) >= 0) return;   // DOM simulé des tests : rien
+      hosts.push(el);
+      ['focusin', 'focusout', 'mouseover', 'mouseout'].forEach(function (k) { el.addEventListener(k, update); });   // placée avant d'être peinte : pas de saut
+      if (!bound) { bound = true; win.addEventListener('scroll', later, { capture: true, passive: true }); win.addEventListener('resize', later); }
+    }
+    return { attach: attach, reveal: reveal, update: function () { if (hosts.length) update(); } };
+  })();
+
+  // ---- Cases à liste flottante (une liste par sorte et par page, dans document.body, hors de la grille redessinée) ----
+  // « Joueur » : #ft-pl, contenu FTPC.listHTML (maquette saisie_nom_joueur, validée le 2026-12-08) ; adapter.plCtx(el) → contexte FTPC.
+  // Case à liste : #ft-vl, contenu FTVC.listHTML (maquette listes_longues, variante B approuvée le 2026-12-09) : nationalité, équipe, clause ;
+  //   sorte de la case : adapter.vcKind(el), sinon celle que la page a enregistrée en dessinant la case (FTVC.get(data-vd)) ; valeur enregistrée : data-v.
+  // Mêmes touches pour les deux : lettres (un seul choix possible : choisi d'avance), ↑/↓ (liste ouverte), Alt+↓ (toute la liste), Entrée (choisit et
+  // descend ; plusieurs choix : on reste), Tab (choisit et avance toujours), Échap (ferme, puis remet la valeur d'avant), clic (choisit, focus gardé).
+  // Les deux listes ne sont jamais ouvertes ensemble. g : services du moteur de grille (attach) ; sans g (page sans grille, Configuration) :
+  // seulement des champs hors grille, validés par adapter.plCommit(el, how) et annulés par adapter.plCancel(el).
+  function combos(rootEl, ad, g) {
+    ad = ad || {};
+    var doc = rootEl.ownerDocument || document, win = doc.defaultView || root;
+    g = g || {};
+    var isCell = g.isCell || function () { return false; }, t = g.t || function (k, sh) { return ad.t ? ad.t(k, sh) : k; };
+    var VCX = root.FTVC || (typeof require !== 'undefined' ? require('./value_combo.js') : null);
+    function on(x, type, fn, cap) { if (x && typeof x.addEventListener === 'function') x.addEventListener(type, fn, cap); }
+    var BOX = { pl: 'ft-pl', vl: 'ft-vl' };
+    var PL = { el: null, w: null, ctx: null, act: -1, ids: [], items: [], full: false };
+    // sorte de liste d'un champ : 'pl' (« Joueur »), 'vl' (case à liste) ou null
+    function which(el) {
+      if (!el || el.tagName !== 'INPUT' || !el.getAttribute || el.getAttribute('role') !== 'combobox') return null;
+      var a = el.getAttribute('aria-controls');
+      return a === 'ft-pl' && ad.plCtx ? 'pl' : a === 'ft-vl' && VCX ? 'vl' : null;
+    }
+    function isCombo(el) { return !!which(el); }
+    function box(w) {
+      if (!doc.createElement || !doc.body) return null;
+      var id = BOX[w], b = doc.getElementById(id);
+      if (!b) {
+        b = doc.createElement('div'); b.className = 'pl-list'; b.id = id; b.setAttribute('role', 'listbox'); b.hidden = true; doc.body.appendChild(b);
+        var lv = doc.createElement('p'); lv.className = 'vh'; lv.id = id + '-live'; lv.setAttribute('aria-live', 'polite'); doc.body.appendChild(lv);
+        // souris : mousedown garde le focus dans la case ; le clic choisit (une option grisée n'a pas de data-i : rien)
+        b.addEventListener('mousedown', function (e) { e.preventDefault(); });
+        b.addEventListener('click', function (e) { var o = e.target.closest ? e.target.closest('.pl-opt[data-i]') : null; if (o && b.plOwner) b.plOwner(+o.dataset.i); });
+      }
+      return b;
+    }
+    function plCtxOf(el) { var c = ad.plCtx(el); if (c && !c.t) c.t = t; return c; }
+    function kindOf(el) { return (ad.vcKind && ad.vcKind(el)) || (VCX && el.dataset ? VCX.get(el.dataset.vd) : null); }
+    function optId(i) { return PL.w === 'vl' ? 'ft-vl-o' + i : 'ft-pl-o' + PL.ids[i]; }
+    // ouvre (ou met à jour) la liste du champ ; full : toute la liste (Alt+↓) ; msg : message en tête (case à liste : plusieurs choix après Entrée)
+    function open(el, full, msg) {
+      var w = which(el), b = w ? box(w) : null; if (!b) { close(); return; }
+      var q = full ? '' : el.value; if (!full && !String(q).trim()) { close(); return; }
+      var res, ctx, act = -1, label, live;
+      if (w === 'pl') {
+        ctx = plCtxOf(el); if (!ctx) { close(); return; }
+        var m = PCX.match(q, ctx, true);
+        if (!full) { if (ctx.kind === 'open') { var ex = m.on.filter(function (x) { return x.h.rank === 0; }); if (ex.length === 1) act = m.on.indexOf(ex[0]); } else if (m.on.length === 1) act = 0; }   // un seul joueur possible : choisi d'avance
+        res = PCX.listHTML(q, ctx, act, full); res.cls = 'pl-list'; label = t('ui.pl_listbox'); live = PCX.countText(res.count, q, ctx);
+      } else {
+        ctx = kindOf(el); if (!ctx) { close(); return; }
+        res = VCX.listHTML(ctx, { q: q, full: full, cur: el.dataset.v, msg: msg, t: t }); res.ids = res.vals; act = res.act; label = t(ctx.lb); live = VCX.countText(res.count, q, t);
+      }
+      if (PL.el && (PL.el !== el || PL.w !== w)) close();
+      PL = { el: el, w: w, ctx: ctx, act: act, ids: res.ids, items: res.items || [], full: !!full };
+      b.className = res.cls; b.innerHTML = res.html; b.hidden = false; b.setAttribute('aria-label', label); b.plOwner = click;
+      el.setAttribute('aria-expanded', 'true'); var td = el.closest('td,.lcell,.gi-host'); if (td) td.classList.add('pl-open');
+      if (act >= 0) el.setAttribute('aria-activedescendant', optId(act)); else el.removeAttribute('aria-activedescendant');
+      var lv = doc.getElementById(BOX[w] + '-live'); if (lv) lv.textContent = live;
+      place();
+      if (act >= 0) { var o = doc.getElementById(optId(act)); if (o && o.scrollIntoView) o.scrollIntoView({ block: 'nearest' }); }
+    }
+    function close() {
+      var w = PL.w, b = w && doc.getElementById ? doc.getElementById(BOX[w]) : null; if (b) { b.hidden = true; b.innerHTML = ''; }
+      var el = PL.el; PL = { el: null, w: null, ctx: null, act: -1, ids: [], items: [], full: false }; if (!el) return;
+      el.setAttribute('aria-expanded', 'false'); el.removeAttribute('aria-activedescendant'); var td = el.closest('td,.lcell,.gi-host'); if (td) td.classList.remove('pl-open');
+    }
+    function isOpen(el) { var b = PL.w ? doc.getElementById(BOX[PL.w]) : null; return !!b && !b.hidden && PL.el === el; }
+    function setAct(i) {
+      var b = PL.w ? doc.getElementById(BOX[PL.w]) : null; if (!b || !PL.el) return; PL.act = i;
+      [].forEach.call(b.querySelectorAll('.pl-opt[data-i]'), function (o) { o.setAttribute('aria-selected', String(+o.dataset.i === i)); });
+      var st = b.querySelector('.stat'); if (st) st.parentNode.removeChild(st);
+      var o = doc.getElementById(optId(i)); if (o) { PL.el.setAttribute('aria-activedescendant', o.id); if (o.scrollIntoView) o.scrollIntoView({ block: 'nearest' }); }
+    }
+    // texte du choix actif : joueur (étiquette d'homonyme ou nom ; « nouveau joueur » : le texte tapé) ou valeur (son nom, ou son code si le nom est porté deux fois)
+    function chosen() {
+      if (PL.w === 'vl') { var it = PL.items[PL.act]; return it ? VCX.pickText(PL.ctx, it) : null; }
+      var id = PL.ids[PL.act]; if (id === undefined) return null; if (id === 'new') return PL.el.value.trim();
+      var p = (PL.ctx.players || []).filter(function (x) { return x.id === id; })[0]; return p ? PCX.pickText(p) : null;
+    }
+    function take() { var v = PL.act >= 0 ? chosen() : null; if (v != null) PL.el.value = v; return v != null; }
+    // placement : sous la case, sinon au-dessus ; dans la fenêtre (même règle que les bulles FTTIP)
+    function place() {
+      var b = PL.w ? doc.getElementById(BOX[PL.w]) : null, el = PL.el; if (!b || b.hidden || !el || !el.getBoundingClientRect) return;
+      var rc = el.getBoundingClientRect(), w = Math.max(rc.width, PL.w === 'vl' ? 300 : 340), vw = win.innerWidth, vh = win.innerHeight, hgt = b.offsetHeight;
+      var x = Math.min(Math.max(8, rc.left), vw - w - 8), below = vh - rc.bottom - 8, y = below >= hgt + 4 || below >= rc.top ? rc.bottom + 4 : rc.top - hgt - 4;
+      b.style.setProperty('--pl-x', Math.round(x) + 'px'); b.style.setProperty('--pl-y', Math.round(Math.max(8, y)) + 'px'); b.style.setProperty('--pl-w', Math.round(w) + 'px');
+    }
+    // valide la case ; → résultat du moteur ({ ok, k, p, stay }) ou null (rien de modifié). La case est marquée comme traitée.
+    function commitOf(el, how) {
+      if (!isCell(el)) return ad.plCommit ? ad.plCommit(el, how) || null : null;
+      var res = g.commit(el); if (res) { if (res.ok !== false) g.markCommitted(el); else el.dataset.giRaw = el.value; }
+      return res;
+    }
+    function stayMsg(w, raw) { return w === 'vl' ? TX.fill(t('ui.vl_many'), [String(raw).trim()]) : undefined; }
+    function stay(r, c, raw, w) { var nel = g.redraw([cellSel(r, c)]); if (nel) { nel.value = raw; nel.dataset.giRaw = raw; var n = raw.length; try { nel.setSelectionRange(n, n); } catch (x) { /* rien */ } open(nel, false, stayMsg(w, raw)); } }
+    function click(i) {
+      var el = PL.el; if (!el || i < 0) return; PL.act = i; take(); close();
+      if (!isCell(el)) { commitOf(el, 'click'); return; }
+      var r = el.dataset.r, c = el.dataset.c; commitOf(el, 'click'); g.redraw([cellSel(r, c)]);
+    }
+    function key(e, el) {
+      var opened = isOpen(el), k = e.key, w = which(el);
+      if (k === 'ArrowDown' && e.altKey && !e.ctrlKey && !e.metaKey) { if (w === 'pl') { var cx = plCtxOf(el); if (!cx || cx.kind === 'open') return false; } e.preventDefault(); open(el, true); return true; }
+      if (opened && (k === 'ArrowDown' || k === 'ArrowUp') && !e.altKey) {
+        e.preventDefault(); var n = PL.ids.length; if (n) setAct(PL.act < 0 ? (k === 'ArrowDown' ? 0 : n - 1) : (PL.act + (k === 'ArrowDown' ? 1 : n - 1)) % n); return true;
+      }
+      if (k === 'Escape') {
+        if (opened) { e.preventDefault(); e.stopPropagation(); close(); return true; }
+        if (!isCell(el)) {   // champ hors grille : la page efface d'abord son refus (plCancel → valeur d'avant et bulle retirée), sinon on remet la valeur affichée
+          if (ad.plCancel && ad.plCancel(el)) { e.preventDefault(); e.stopPropagation(); return true; }
+          if (el.value !== el.defaultValue) { e.preventDefault(); el.value = el.defaultValue; return true; } return false;
+        }
+        var ky = el.dataset.r + '|' + el.dataset.c, here = g.refusedHere();
+        if (!g.dirty(el) && !here[ky]) return false;
+        e.preventDefault(); e.stopPropagation(); delete here[ky]; delete el.dataset.giRaw; el.value = el.defaultValue; g.redraw([cellSel(el.dataset.r, el.dataset.c)]); g.refreshBar(); return true;
+      }
+      if (k === 'Enter' && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        if (opened) take(); close();
+        var r = el.dataset.r, c = el.dataset.c, raw = el.value, res = commitOf(el, 'enter');
+        if (res && res.ok === false && res.stay) { e.preventDefault(); if (isCell(el)) stay(r, c, raw, w); else { var ne = el.isConnected ? el : el.id && doc.getElementById(el.id); if (ne) { if (doc.activeElement !== ne) ne.focus(); ne.value = raw; try { ne.setSelectionRange(raw.length, raw.length); } catch (x) { /* rien */ } open(ne, false, stayMsg(w, raw)); } } return true; }
+        if (!isCell(el)) { e.preventDefault(); return true; }
+        return false;   // la suite d'Entrée (descendre) : moteur ou page
+      }
+      if (k === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        var took = opened && take(); close();
+        if (!isCell(el)) { if (took || el.value !== el.defaultValue) commitOf(el, 'tab'); return true; }   // le navigateur avance
+        if (!g.dirty(el)) return true;
+        var r1 = el.dataset.r, c1 = el.dataset.c, dir = e.shiftKey ? -1 : 1; commitOf(el, 'tab');
+        setTimeout(function () { g.afterTab(r1, c1, dir); }, 0);
+        return true;
+      }
+      return false;
+    }
+    on(rootEl, 'input', function (e) { var el = e.target; if (isCombo(el)) open(el); });
+    on(rootEl, 'focusout', function (e) {
+      var el = e.target; if (!isCombo(el)) return;
+      setTimeout(function () {
+        if (doc.activeElement === el) return;
+        if (PL.el === el) close();
+        if (!isCell(el) && el.isConnected && el.value !== el.defaultValue && (el.value.trim() || which(el) === 'vl')) commitOf(el, 'blur');   // case hors grille : sortie du champ = validation (case à liste vidée : valeur effacée)
+      }, 0);
+    });
+    // flèche de la case à liste (souris) : focus dans la case, toute la liste ouverte ou fermée
+    on(rootEl, 'mousedown', function (e) {
+      var bt = e.target && e.target.closest ? e.target.closest('[data-vc-open]') : null; if (!bt) return;
+      var inp = bt.parentNode && bt.parentNode.querySelector('input.vcombo'); if (!inp || inp.disabled) return;
+      e.preventDefault(); if (doc.activeElement !== inp) inp.focus();
+      if (isOpen(inp)) close(); else open(inp, true);
+    });
+    on(win, 'scroll', function () { if (PL.el) place(); }, true);
+    on(win, 'resize', function () { if (PL.el) place(); });
+    // touches des champs hors grille (page sans moteur de grille : Configuration)
+    if (g.standalone) on(rootEl, 'keydown', function (e) { if (isCombo(e.target)) key(e, e.target); });
+    return { isCombo: isCombo, key: key, close: close, open: open, el: function () { return PL.el; }, gone: function () { if (PL.el && !PL.el.isConnected) close(); } };
+  }
+
+  function attach(o) {
+    var rootEl = o.rootEl, host = o.host, ad = o.adapter, doc = rootEl.ownerDocument || document, win = doc.defaultView || root;
+    var undo = C.makeUndo(50), undoApp = null, leaving = false;
+    var refused = {}, live = { text: '', bad: false, ic: '' }, bar = null, liveEl = null;
+    function on(t, type, fn, cap) { if (t && typeof t.addEventListener === 'function') t.addEventListener(type, fn, cap); }   // DOM simulé des tests : écouteurs absents
+    function app() { return host && host.app ? host.app() : null; }
+    function isCell(el) { return !!el && (ad.isCell ? ad.isCell(el) : !!(el.classList && el.classList.contains('cell') && el.dataset && el.dataset.r !== undefined && el.dataset.c !== undefined)); }
+    function t(k, sh) { return ad.t ? ad.t(k, sh) : k; }
+    function fmt(k, p) { return TX.fill(t(k), p); }
+    function ctx() { return ad.ctx ? String(ad.ctx()) : ''; }
+    function refusedHere() { return refused[ctx()] || (refused[ctx()] = {}); }
+    function announce(kind, info) {
+      info = info || {};
+      if (kind === 'paste') live = info.bad ? { text: fmt('entry.pasted_rejected', [info.ok, info.bad]), bad: true, ic: 'warn' } : { text: fmt('entry.pasted', [info.ok]), bad: false, ic: 'ok' };
+      else if (kind === 'undo') live = { text: t(info.none ? 'entry.undo_empty' : 'entry.undone'), bad: false, ic: info.none ? '' : 'undo' };
+      else if (kind === 'refused') live = { text: fmt('entry.rejected_title', [info.raw]) + ' ' + fmt(info.k, info.p), bad: true, ic: 'warn', key: info.r + '|' + info.c };
+      if (ad.announce) ad.announce(kind, info);
+      refreshBar();
+    }
+    // une nouvelle application (nouvelles données reçues, autre franchise) : l'ancienne pile ne s'applique plus
+    function checkApp() { var a = app(); if (a !== undoApp) { undo.clear(); undoApp = a; } }
+    function grows() { return typeof ad.grow === 'function' ? !!ad.grow() : !!ad.grow; }
+    // modification faite hors des cases (bouton ×, « Lier à … ») : elle s'annule aussi par Ctrl+Z
+    function edit(fn) { checkApp(); var before = snap(), x = fn(); if (before !== null && snap() !== before) undo.push(before); return x; }
+    function snap() { return ad.snapshot ? ad.snapshot() : null; }
+
+    // redessine puis donne le focus à la première case trouvée parmi les sélecteurs
+    function redraw(sels) {
+      host.draw(null);
+      for (var i = 0; i < (sels || []).length; i++) { var el = sels[i] && rootEl.querySelector(sels[i]); if (el) { el.focus(); if (el.select) el.select(); return el; } }
+      return null;
+    }
+    // sélecteur de l'élément qui a le focus, pour le retrouver après un redessin
+    function activeSel() {
+      var ae = doc.activeElement; if (!ae || !rootEl.contains(ae)) return null;
+      if (isCell(ae)) return cellSel(ae.dataset.r, ae.dataset.c);
+      if (ae.id) return '#' + ae.id;
+      return null;
+    }
+
+    // écrit une case ; la copie d'avant va dans la pile d'annulation seulement si les saisies ont changé
+    function write(el, r, c, raw, before) {
+      var res = C.result(ad.write(r, c, raw, el)), key = r + '|' + c;
+      if (before !== undefined && before !== null && snap() !== before) undo.push(before);
+      if (res.ok === false) { refusedHere()[key] = { raw: String(raw), k: res.k, p: res.p }; announce('refused', { k: res.k, p: res.p, el: el, r: r, c: c, raw: String(raw) }); }
+      else delete refusedHere()[key];
+      return res;
+    }
+    function commit(el) {
+      if (!dirty(el)) return null;
+      checkApp(); var before = snap();
+      return write(el, +el.dataset.r, el.dataset.c, valueOf(el), before);
+    }
+
+    on(rootEl, 'change', function (e) {
+      var el = e.target; if (!isCell(el)) return;
+      var res = commit(el); if (!res) return;
+      if (ad.patch && el.tagName !== 'SELECT') { ad.patch(+el.dataset.r, el); if (res.ok) markCommitted(el); return; }
+      // avec Tab, le champ suivant n'a pas encore le focus au moment du « change » : on redessine juste après, puis on lui rend le focus
+      // si Tab mène hors des cases (dernière case d'une nouvelle ligne : la ligne suivante n'existe qu'après le redessin), on suit l'ordre des cases
+      var r0 = el.dataset.r, c0 = el.dataset.c, dir = tabDir;
+      setTimeout(function () { afterTab(r0, c0, dir); }, 0);
+    });
+    // après Tab : redessin, puis focus rendu à la case qui l'a reçu (ou, si elle n'existait qu'après le redessin, à la suivante dans l'ordre des cases)
+    function afterTab(r0, c0, dir) {
+      var s = activeSel(), got = redraw(s ? [s] : []), ae = doc.activeElement; if (got || !dir || (ae && ae !== doc.body && rootEl.contains(ae))) return;
+      var cells = [].filter.call(rootEl.querySelectorAll('.cell'), function (x) { return isCell(x) && !x.disabled && x.offsetParent !== null; }), from = rootEl.querySelector(cellSel(r0, c0)), i = cells.indexOf(from), nx = i < 0 ? null : cells[i + dir];
+      if (nx) { nx.focus(); if (nx.select) nx.select(); }
+    }
+    var tabDir = 0;   // sens du dernier Tab (1, −1), 0 pour toute autre touche
+    on(rootEl, 'keydown', function (e) { tabDir = e.key === 'Tab' ? (e.shiftKey ? -1 : 1) : 0; }, true);
+
+    on(rootEl, 'keydown', function (e) {
+      var el = e.target;
+      if (isCombo(el) && plKey(e, el)) return;
+      if (ad.onKey && ad.onKey(e, el)) return;
+      if (!isCell(el) || el.tagName === 'SELECT') return;                      // liste déroulante : Entrée garde son comportement natif
+      if (el.classList.contains('pcombo') && !isCombo(el) && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) return;   // ancien FTPC (datalist) : ↑/↓ parcourent la liste du navigateur
+      var move = e.key === 'Enter' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+      if (!move || e.altKey || e.ctrlKey || e.metaKey) return;
+      e.preventDefault();
+      var r = +el.dataset.r, c = el.dataset.c; commit(el);
+      var list = ad.rows ? ad.rows(c, el) : domRows(c), nx = C.nextRow(list, r, move, grows());
+      redraw([cellSel(nx, c), cellSel(r, c)]);
+    });
+    function domRows(c) {
+      var seen = {}, out = [];
+      [].forEach.call(rootEl.querySelectorAll('.cell[data-c="' + String(c).replace(/"/g, '\\"') + '"]'), function (x) { var r = +x.dataset.r; if (!seen[r]) { seen[r] = 1; out.push(r); } });
+      return out;
+    }
+
+    on(rootEl, 'paste', function (e) {
+      var el = e.target; if (!isCell(el)) return;
+      var text = (e.clipboardData || win.clipboardData).getData('text');
+      if (!C.isBlock(text)) return;                                             // une seule valeur : collage natif dans la case
+      var r = +el.dataset.r, c = el.dataset.c, cols = ad.cols ? ad.cols(c, el) : domCols(el);
+      var matrix = C.parsePaste(text), targets = ad.targets ? ad.targets(el, matrix) : null;   // la page peut placer elle-même le bloc (cartes d'échange)
+      if (!targets) targets = C.pasteTargets(ad.rows ? ad.rows(c, el) : domRows(c), cols, r, c, matrix, grows());
+      if (!targets.length) return;
+      e.preventDefault(); checkApp();
+      var before = snap(), ok = 0, bad = 0, firstBad = null;
+      targets.forEach(function (x) {
+        if (ad.na && ad.na(x.r, x.c)) return;
+        var res = C.result(ad.write(x.r, x.c, x.v, null)), key = x.r + '|' + x.c;
+        if (res.ok && ad.redrawEach) host.draw(null);   // une case peut en ouvrir ou en hacher d'autres (blessure → retour) : na() lit l'écran à jour
+        if (res.ok) { ok++; delete refusedHere()[key]; } else if (res.ok === false) { bad++; refusedHere()[key] = { raw: String(x.v), k: res.k, p: res.p }; if (!firstBad) firstBad = { r: x.r, c: x.c, k: res.k, p: res.p }; }
+      });
+      if (before !== null && snap() !== before) undo.push(before);             // tout le bloc s'annule d'un seul Ctrl+Z
+      redraw([cellSel(r, c)]);
+      announce('paste', { ok: ok, bad: bad, first: firstBad });
+    });
+    // colonnes par défaut : l'ordre des cases de la ligne à l'écran
+    function domCols(el) { var tr = el.closest ? el.closest('tr') : null; return tr ? [].map.call(tr.querySelectorAll('.cell[data-c]'), function (x) { return x.dataset.c; }) : [el.dataset.c]; }
+
+    // Ctrl+Z : annule la dernière modification de la grille. Dans une case dont le texte n'est pas encore validé, l'annulation du champ garde la main.
+    on(doc, 'keydown', function (e) {
+      if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || String(e.key).toLowerCase() !== 'z') return;
+      var el = doc.activeElement;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA') && el.type !== 'checkbox' && (!isCell(el) || dirty(el))) return;
+      if (el && el !== doc.body && !rootEl.contains(el)) return;
+      checkApp(); var s = undo.pop();
+      e.preventDefault();
+      if (s === null) { announce('undo', { none: true }); return; }
+      var keep = activeSel(); refused[ctx()] = {}; ad.restore(s); redraw(keep ? [keep] : []);
+      announce('undo', {});
+    });
+
+    // un envoi, une lecture de la base, une déconnexion ou « Tout effacer » : les saisies d'avant ne doivent pas revenir par Ctrl+Z
+    on(rootEl, 'click', function (e) {
+      var b = e.target && e.target.closest ? e.target.closest('[data-sb],[data-act="reset"]') : null; if (b) { undo.clear(); refused = {}; }
+    }, true);
+
+    // Avertissement avant de quitter le site ou de fermer l'onglet avec des saisies non envoyées.
+    // Les liens entre les pages du site ne déclenchent rien : les saisies restent enregistrées sur cet ordinateur.
+    on(doc, 'click', function (e) {
+      var a = e.target && e.target.closest ? e.target.closest('a[href]') : null; if (!a || a.target === '_blank') return;
+      try { var u = new URL(a.getAttribute('href'), win.location.href); if (u.origin === win.location.origin || (u.protocol === 'file:' && win.location.protocol === 'file:')) { leaving = true; setTimeout(function () { leaving = false; }, 2000); } } catch (x) { /* adresse invalide : rien */ }
+    }, true);
+    on(win, 'beforeunload', function (e) {
+      if (leaving || !ad.pending || !(ad.pending() > 0)) return;
+      e.preventDefault(); e.returnValue = ''; return '';
+    });
+
+    // ---- cases refusées : texte tapé conservé, case en erreur, bulle qui dit comment corriger ----
+    function applyRefused() {
+      var m = refused[ctx()] || {};
+      Object.keys(m).forEach(function (key) {
+        var i = key.indexOf('|'), r = key.slice(0, i), c = key.slice(i + 1), el = rootEl.querySelector(cellSel(r, c)), x = m[key]; if (!el) return;
+        var td = el.closest ? (el.closest('td,.lcell') || el.parentNode) : null,   // case de tableau, ou étiquette d'un champ (carte d'échange)
+           id = 'gi-tip-' + r + '-' + String(c).replace(/[^\w-]/g, '_');
+        if (el.tagName !== 'SELECT' && !isChk(el) && el.dataset.giRaw === undefined && el.value !== x.raw && el.value === el.defaultValue) el.value = x.raw;   // case fraîchement dessinée : on remet le texte tapé
+        if (el.tagName !== 'SELECT' && !isChk(el) && el.value === x.raw) el.dataset.giRaw = x.raw;
+        el.setAttribute('aria-invalid', 'true'); el.setAttribute('aria-describedby', id);
+        if (!td || td.querySelector('.gi-tip')) return;
+        td.classList.add('err', 'rej'); if (td.tagName !== 'TD' && !td.classList.contains('lcell')) td.classList.add('gi-host');
+        var tip = doc.createElement('span'); tip.className = 'gi-tip'; tip.id = id; tip.setAttribute('role', 'tooltip');   // placée par FTTIP
+        tip.innerHTML = '<b>' + C.tipIc.err + esc(fmt('entry.rejected_title', [x.raw])) + '</b>' + esc(fmt(x.k, x.p));   // ⊗ : même icône d'erreur que les bulles .al-tip (maquette 4i)
+        td.appendChild(tip);
+      });
+    }
+    // ---- barre d'état : toujours visible, dernier enfant de <main> ; la zone d'annonce (aria-live) n'est jamais recréée ----
+    function SHX() { return typeof window !== 'undefined' && window.FT_PAGE ? window.FTSHELL : null; }   // coquille : saisies ailleurs et étape suivante (revue 4g)
+    function refreshBar() {
+      if (!doc.createElement || !rootEl.querySelector) return;
+      var a = app(), main = rootEl.querySelector('main');
+      if (!a || !main || main.hasAttribute('data-nobar')) { if (bar && bar.parentNode) bar.parentNode.removeChild(bar); return; }   // data-nobar : vue de consultation d'un onglet de saisie (Classement › Historique)
+      if (!bar) { bar = doc.createElement('div'); bar.className = 'gbar'; bar.id = 'gbar'; bar.setAttribute('role', 'region'); bar.setAttribute('data-tip', '1');
+        liveEl = doc.createElement('span'); liveEl.id = 'gbar-live'; liveEl.setAttribute('role', 'status'); liveEl.setAttribute('aria-live', 'polite'); liveEl.setAttribute('aria-atomic', 'true');
+        // --gbar-h suit la hauteur réelle de la barre (retour à la ligne, état d'erreur, petit écran) : scroll-padding-bottom garde la case active au-dessus
+        if (win && typeof win.ResizeObserver === 'function') new win.ResizeObserver(function () { var hh = bar.getBoundingClientRect().height; if (hh > 0) doc.documentElement.style.setProperty('--gbar-h', Math.ceil(hh) + 'px'); }).observe(bar); }
+      var n = ad.pending ? ad.pending() : 0, here = refused[ctx()] || {}, nRef = Object.keys(here).length, al = (ad.alerts ? ad.alerts() : 0) + nRef, ok = !ad.storageOk || ad.storageOk() !== false;
+      var pend = n ? esc(fmt(n === 1 ? 'entry.pending_one' : 'entry.pending_other', [n])).replace(String(n), '<b>' + n + '</b>') : esc(t('entry.pending_none'));
+      // la case active est refusée et l'annonce est son refus : sa bulle l'affiche déjà ; l'annonce reste lue (#gbar-live) mais n'est plus montrée dans la barre
+      var ae = doc.activeElement, tipd = !!(live.bad && live.key && ae && isCell(ae) && live.key === ae.dataset.r + '|' + ae.dataset.c && here[live.key]);
+      var html = (ok ? '' : '<p class="gbar-err" role="alert">' + IC.disk + '<span><b>' + esc(t('ui.storage_error')) + '</b></span><button type="button" class="btn" data-act="json">' + esc(t('entry.export_json')) + '</button></p>') +
+        '<span class="gbar-pend" data-n="' + n + '">' + pend + '</span>' + (n && ok ? '<span class="gbar-saved">' + esc(t('entry.saved')) + '</span>' : '') +
+        '<span class="gbar-al' + (al ? ' bad' : '') + '">' + (al ? IC.warn + al + ' ' + esc(t(al === 1 ? 'entry.alerts_one' : 'entry.alerts')) : IC.ok + esc(t('entry.no_alerts'))) + '</span>' +
+        (SHX() && SHX().barExtra ? SHX().barExtra() : '') + '<span id="gbar-live-slot"></span>' + (ad.barKeys ? ad.barKeys() : '') + '<span class="gbar-key"><kbd>Ctrl</kbd>+<kbd>Z</kbd> ' + esc(t('entry.undo_short')) + '</span>';
+      bar.setAttribute('data-state', ok ? 'ok' : 'err'); bar.setAttribute('aria-label', t('entry.status_region'));
+      if (bar.dataset.html !== html) { bar.innerHTML = html; bar.dataset.html = html; var slot = bar.querySelector('#gbar-live-slot'); slot.parentNode.replaceChild(liveEl, slot); }
+      liveEl.className = 'gbar-live' + (live.bad ? ' bad' : '') + (tipd ? ' tipd' : '');
+      var lh = live.text ? (live.ic ? IC[live.ic] : '') + '<span>' + esc(live.text) + '</span>' : '';
+      if (liveEl.dataset.html !== lh) { liveEl.innerHTML = lh; liveEl.dataset.html = lh; }
+      if (bar.parentNode !== main || main.lastElementChild !== bar) main.appendChild(bar);
+    }
+    // ---- en-têtes des colonnes de chiffres (th.num : à droite, comme leurs valeurs) et repère de lecture (th.gi-cur) ----
+    // true : colonne de chiffres ; false : non ; null : case texte dont seul le style calculé dit si elle est à droite (ex. taille)
+    function numCell(c) {
+      if (!c || !c.classList) return false;
+      if (c.classList.contains('num') || c.classList.contains('calc')) return true;
+      var el = c.querySelector && c.querySelector('input.cell'); if (!el || el.type === 'checkbox') return false;
+      if (/(^|\s)(int|money|num|weight|dec\d*)(\s|$)/.test(el.className) || /^(decimal|numeric)$/.test(el.getAttribute('inputmode') || '')) return true;
+      return doc.defaultView && doc.defaultView.getComputedStyle ? null : false;
+    }
+    function rightAligned(c) { var el = c.querySelector('input.cell'); return !!el && doc.defaultView.getComputedStyle(el).textAlign === 'right'; }
+    function headRow(tb) { var h = tb.tHead; return h && h.rows.length ? h.rows[h.rows.length - 1] : null; }
+    // Dette n° 30 (2026-12-08) : lire le style calculé juste après un dessin forçait un recalcul des styles de toute la page
+    // (Honneurs › Retraites : 13 s à la première ouverture). Les cas sûrs sont posés tout de suite ; les cases texte à vérifier
+    // le sont après l'affichage, quand les styles sont déjà calculés (lecture sans recalcul), écritures groupées après les lectures.
+    var lateQ = [], lateOn = false;
+    function lateTag() {
+      lateOn = false; var q = lateQ, put = []; lateQ = [];
+      q.forEach(function (x) { if (x[0].isConnected && x[1].isConnected && !x[0].classList.contains('num') && rightAligned(x[1])) put.push(x[0]); });
+      put.forEach(function (th) { th.classList.add('num'); });
+    }
+    function tagNum() {
+      var put = [];
+      [].forEach.call(rootEl.querySelectorAll('table.grid'), function (tb) {
+        var hr = headRow(tb), body = tb.tBodies && tb.tBodies[0]; if (!hr || !body) return;
+        var row = [].find.call(body.rows, function (r) { return r.cells.length === hr.cells.length && r.querySelector('.cell'); }); if (!row) return;
+        [].forEach.call(hr.cells, function (th, i) { if (th.classList.contains('num')) return; var k = numCell(row.cells[i]); if (k) put.push(th); else if (k === null) lateQ.push([th, row.cells[i]]); });
+      });
+      put.forEach(function (th) { th.classList.add('num'); });
+      if (lateQ.length && !lateOn) { lateOn = true; (win.requestAnimationFrame || setTimeout)(function () { setTimeout(lateTag, 0); }); }
+    }
+    function markCol(el) {
+      [].forEach.call(rootEl.querySelectorAll('th.gi-cur'), function (x) { x.classList.remove('gi-cur'); });
+      var td = el && el.closest ? el.closest('td') : null, tb = td ? td.closest('table.grid') : null, hr = tb ? headRow(tb) : null;
+      if (hr && hr.cells.length === td.parentNode.cells.length && hr.cells[td.cellIndex]) hr.cells[td.cellIndex].classList.add('gi-cur');
+    }
+    on(rootEl, 'focusin', function (e) { if (isCell(e.target)) markCol(e.target); });
+    // case active entièrement visible à droite des colonnes collantes (et à gauche de la pastille collée à droite) : tout de suite, puis après le défilement du navigateur
+    on(rootEl, 'focusin', function (e) { var el = e.target; if (!isCell(el)) return; FTTIP.reveal(el); if (win && win.requestAnimationFrame) win.requestAnimationFrame(function () { if (doc.activeElement === el) FTTIP.reveal(el); }); });
+    on(win, 'resize', function () { var ae = doc.activeElement; if (isCell(ae) && rootEl.contains(ae)) FTTIP.reveal(ae); });
+    on(rootEl, 'focusout', function () { setTimeout(function () { if (!isCell(doc.activeElement) || !rootEl.contains(doc.activeElement)) markCol(null); }, 0); });
+
+    // ---- menu « Exporter » (bouton à divulgation, non modal) ----
+    function menuParts() { var b = rootEl.querySelector('[data-gi-menu]'), l = b ? doc.getElementById(b.getAttribute('aria-controls')) : null; return { b: b, l: l }; }
+    function menuSet(open, focus) {
+      var m = menuParts(); if (!m.b || !m.l) return;
+      m.b.setAttribute('aria-expanded', String(!!open)); m.l.hidden = !open;
+      if (open && focus) { var f = m.l.querySelector('.gi-mi'); if (f) f.focus(); } else if (!open && focus) m.b.focus();
+    }
+    on(rootEl, 'click', function (e) {
+      var t0 = e.target && e.target.closest ? e.target : null; if (!t0) return;
+      var mb = t0.closest('[data-gi-menu]'); if (mb && mb.dataset && mb.dataset.giMenu) { var m0 = menuParts(); menuSet(!!(m0.l && m0.l.hidden), true); return; }
+      if (t0.closest('.gi-mi')) { setTimeout(function () { menuSet(false, true); }, 0); return; }
+      // sélecteur segmenté : le focus reste sur l'option choisie après le redessin de la page
+      var rb = t0.closest('.seg[role=radiogroup] [role=radio]'); if (rb) refocus(rb);
+    });
+    on(doc, 'click', function (e) { var m = menuParts(); if (m.l && !m.l.hidden && !(e.target.closest && e.target.closest('.gi-pop'))) menuSet(false, false); });
+    on(rootEl, 'focusout', function (e) { var pop = e.target.closest && e.target.closest('.gi-pop'); if (!pop) return; setTimeout(function () { var m = menuParts(); if (m.l && !m.l.hidden && !(doc.activeElement && doc.activeElement.closest && doc.activeElement.closest('.gi-pop'))) menuSet(false, false); }, 0); });
+    on(rootEl, 'keydown', function (e) {
+      var el = e.target; if (!el || !el.closest) return;
+      var pop = el.closest('.gi-pop');
+      if (pop) {
+        var m = menuParts(), items = m.l ? [].slice.call(m.l.querySelectorAll('.gi-mi')) : [], i = items.indexOf(el), open = m.l && !m.l.hidden;
+        if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); menuSet(false, true); return; }
+        if (el === m.b && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); menuSet(true, false); (e.key === 'ArrowDown' ? items[0] : items[items.length - 1]).focus(); return; }
+        if (i >= 0) {
+          var j = e.key === 'ArrowDown' ? (i + 1) % items.length : e.key === 'ArrowUp' ? (i - 1 + items.length) % items.length : e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : -1;
+          if (j >= 0) { e.preventDefault(); items[j].focus(); }
+        }
+        return;
+      }
+      var rb = el.closest('.seg[role=radiogroup] [role=radio]'); if (!rb) return;
+      var all = [].slice.call(rb.parentNode.querySelectorAll('[role=radio]')), k = all.indexOf(rb);
+      var n = { ArrowRight: k + 1, ArrowDown: k + 1, ArrowLeft: k - 1, ArrowUp: k - 1, Home: 0, End: all.length - 1 }[e.key];
+      if (n == null) return; e.preventDefault(); n = (n + all.length) % all.length;
+      if (all[n] !== rb) all[n].click(); else all[n].focus();
+    });
+    function refocus(rb) {
+      var k = Object.keys(rb.dataset || {})[0], sel = k ? '.seg[role=radiogroup] [role=radio][data-' + k.replace(/[A-Z]/g, function (x) { return '-' + x.toLowerCase(); }) + '="' + String(rb.dataset[k]).replace(/"/g, '\\"') + '"]' : null;
+      setTimeout(function () { var x = sel ? rootEl.querySelector(sel) : null; if (x) x.focus(); }, 0);
+    }
+
+    // ---- cases à liste flottante : « Joueur » (#ft-pl) et case à liste (#ft-vl) : function combos, plus bas ----
+    var CB = combos(rootEl, ad, { isCell: isCell, t: t, commit: commit, dirty: dirty, markCommitted: markCommitted, refusedHere: refusedHere, redraw: redraw, afterTab: afterTab, refreshBar: refreshBar });
+    var isCombo = CB.isCombo, plKey = CB.key;
+
+    function render() { if (!rootEl.querySelector) return; CB.gone(); if (app()) applyRefused(); tagNum(); refreshBar(); FTTIP.update(); }   // pas encore de données (page lite avant connexion) : rien à reposer
+    // après chaque dessin de la page (ou recalcul d'une ligne) : on repose les cases refusées et la barre
+    var pendingRender = false;
+    if (typeof MutationObserver !== 'undefined') new MutationObserver(function (ms) {
+      if (pendingRender || ms.every(function (m) { return bar && (m.target === bar || bar.contains(m.target)) || (m.target.classList && m.target.classList.contains('gi-tip')) || [].every.call(m.addedNodes, function (x) { return x.classList && x.classList.contains('gi-tip'); }) && m.addedNodes.length && !m.removedNodes.length; })) return;
+      pendingRender = true; Promise.resolve().then(function () { pendingRender = false; render(); });
+    }).observe(rootEl, { childList: true, subtree: true });
+    on(rootEl, 'focusin', function () { refreshBar(); });
+    on(rootEl, 'focusout', function () { setTimeout(refreshBar, 0); });
+    FTTIP.attach(rootEl);
+
+    return { refresh: render, clearUndo: function () { undo.clear(); }, undoSize: function () { return undo.size(); }, commit: commit, edit: edit };
+  }
+
+  if (typeof window !== 'undefined') window.FTTIP = FTTIP;
+  // page sans grille (Configuration) : seulement les cases à liste ; adapter = { t, plCommit(el, how), plCancel(el), vcKind(el) }
+  function attachCombos(rootEl, adapter) { return combos(rootEl, adapter, { standalone: true }); }
+  var api = { attach: attach, combos: attachCombos, tip: FTTIP, cellSel: cellSel, dirty: dirty, esc: esc, actions: actions, radio: radio, IC: IC };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTGI = api;
+})(typeof window !== 'undefined' ? window : this);
+
 ;/* Page « Franchise et historique » : choix de l'équipe et de la première saison, lancement de l'importation automatique de l'historique
    (Hockey-Reference, faite par la base Supabase elle-même) et suivi de l'avancement. */
 (function (root) {
-  var TC = root.FTTC || (typeof require !== 'undefined' ? require('../connect/team_combo.js') : null);
+  var VC = root.FTVC || (typeof require !== 'undefined' ? require('../connect/value_combo.js') : null);   // case à liste #ft-vl (variante B, Gabriel 2026-12-09 : Configuration comprise)
   var FTP = root.FTP || (typeof require !== 'undefined' ? require('../connect/sync_panel.js') : null);
   var LOGO = root.FTLOGO || (typeof require !== 'undefined' ? require('../connect/ft_logo.js') : null);
   var TX = root.FTTEXT || (typeof require !== 'undefined' ? require('../connect/ft_text.js') : null);
@@ -326,6 +1065,15 @@
     function leagueOn() { return !!(DATA.league && DATA.league.length); }
     function leagueRows(season) { return (DATA.league || []).filter(function (r) { return r.season_from <= season && (r.season_to == null || r.season_to >= season); }); }
     function teamName(code, row) { var tm = (DATA.teams || []).filter(function (x) { return x.code === code; })[0] || {}; return state.lang === 'fr' ? ((row && row.name_fr) || tm.fr || (row && row.name_en) || tm.en || code) : ((row && row.name_en) || tm.en || code); }
+    // Case à liste d'équipes (maquette listes_longues, variante B ; Configuration comprise dans le lot, Gabriel 2026-12-09) : list = [{ code, name }] ;
+    // noms français et anglais (équipe de la base ou équipe personnalisée) reconnus, code à 3 lettres aussi ; id : nom de la sorte dans la page
+    function teamKind(id, list) {
+      return VC.teams(id, (list || []).map(function (x) {
+        var tm = (DATA.teams || []).filter(function (y) { return y.code === x.code; })[0], c = customByCode(x.code);
+        var fr = (c && c.name_fr) || (tm && tm.fr) || x.name, en = (c && c.name_en) || (tm && tm.en) || x.name;   // nom de la ligue de l'année (Utah 2024 / 2025) dans la langue de l'écran
+        return { code: x.code, fr: state.lang === 'fr' ? x.name : fr, en: state.lang === 'en' ? x.name : en, active: 1 };
+      }), state.lang);
+    }
     function seasonChoices() { var out = [], y = curSeason(); for (; y >= 2014; y--) out.push(y); return out; }
     // bornes de l'année de début [min, max] : ligue chargée (format dès 2014-15, db/120 FT007) jusqu'à la saison en cours ; sinon 1917 à 2100 (ou la 1re saison de la franchise)
     function yearBounds() { if (DATA.hasFranchise && DATA.franchise) return [1917, DATA.franchise.first]; return leagueOn() ? [2014, curSeason()] : [1917, 2100]; }
@@ -418,11 +1166,11 @@
       var prev = '<div class="cu-prev"><span class="lbl">' + esc(t('setup.cu_preview')) + '</span><span class="cu-bar" style="background:' + esc(HEX_RE.test(f.color_1 || '') ? f.color_1 : '#777777') + ';color:' + fg + ';box-shadow:inset 0 -4px 0 ' + esc(HEX_RE.test(f.color_2 || '') ? f.color_2 : 'transparent') + '"><b>' + esc((state.lang === 'en' ? f.name_en : f.name_fr) || t('setup.cu_title')) + '</b><span>' + esc(f.code || '') + '</span></span></div>';
       var h = '<div class="cust-form"><h4>' + esc(t('setup.cu_title')) + '</h4>';
       h += '<fieldset><legend>' + esc(t('setup.cu_q1')) + '</legend><label><input type="radio" name="cf-mode" data-cf="mode" value="add"' + (f.mode === 'add' ? ' checked' : '') + '> ' + esc(t('setup.cu_mode_add')) + '</label> <label><input type="radio" name="cf-mode" data-cf="mode" value="replace"' + (f.mode === 'replace' ? ' checked' : '') + '> ' + esc(t('setup.cu_mode_replace')) + '</label>';
-      if (f.mode === 'replace') h += '<label class="fld">' + esc(t('setup.cu_replaces')) + '<select data-cf="replaces"><option value="">' + esc(t('setup.team_ph')) + '</option>' + std.map(function (x) { return '<option value="' + esc(x.code) + '"' + (f.replaces === x.code ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></label>';
+      if (f.mode === 'replace') h += '<label class="fld">' + esc(t('setup.cu_replaces')) + VC.cellHTML({ kind: teamKind('cf-replaces', std), v: f.replaces || '', ph: t('setup.team_ph'), attrs: ' data-cf="replaces"' }, esc, t) + '</label>';
       h += '</fieldset><fieldset><legend>' + esc(t('setup.cu_q2')) + '</legend><label><input type="radio" name="cf-hist" data-cf="history" value="none"' + (f.history === 'none' ? ' checked' : '') + '> ' + esc(t('setup.cu_hist_none')) + '</label>' +
         (f.mode === 'replace' ? ' <label><input type="radio" name="cf-hist" data-cf="history" value="replaced"' + (f.history === 'replaced' ? ' checked' : '') + '> ' + esc(f.replaces ? fmt('setup.cu_hist_replaced', [teamName(f.replaces)]) : t('setup.cu_hist_replaced_any')) + '</label>' : '') +
         (def.length ? ' <label><input type="radio" name="cf-hist" data-cf="history" value="franchise"' + (f.history === 'franchise' ? ' checked' : '') + '> ' + esc(t('setup.cu_hist_franchise')) + '</label>' : '<p class="note muted">' + esc(t('setup.cu_hist_no_defunct')) + '</p>');
-      if (f.history === 'franchise') h += '<label class="fld">' + esc(t('setup.cu_franchise')) + '<select data-cf="franchise"><option value="">' + esc(t('setup.team_ph')) + '</option>' + def.map(function (x) { return '<option value="' + esc(x.code) + '"' + (f.franchise === x.code ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select></label>';
+      if (f.history === 'franchise') h += '<label class="fld">' + esc(t('setup.cu_franchise')) + VC.cellHTML({ kind: teamKind('cf-franchise', def), v: f.franchise || '', ph: t('setup.team_ph'), attrs: ' data-cf="franchise"' }, esc, t) + '</label>';
       h += '<p class="note muted">' + esc(t('setup.cu_hist_note')) + '</p></fieldset>';
       h += '<div class="cust-grid">' + inp('name_fr', 'setup.cu_name_fr') + inp('name_en', 'setup.cu_name_en') + inp('city_fr', 'setup.cu_city_fr') + inp('city_en', 'setup.cu_city_en') + inp('code', 'setup.cu_code', ' maxlength="3" style="text-transform:uppercase"') + col('color_1', 'setup.cu_color1') + col('color_2', 'setup.cu_color2') + col('color_3', 'setup.cu_color3', true) + '</div>';
       h += '<p class="cu-c3hint note muted" id="cu-c3-hint">' + esc(t('setup.cu_color3_hint')) + '</p>' + prev;
@@ -562,9 +1310,8 @@
       h += '<div class="setup-grid' + (!DATA.hasFranchise && leagueOn() ? '' : ' no-league') + '"><div class="ar a-fr"><section class="card"><h3>' + esc(t('setup.franchise')) + '</h3>' + activeHTML(franchiseList(), f && f.id) + '<p class="muted">' + esc(t('setup.intro')) + '</p>';
       var lt = !locked && leagueOn() ? leagueTeams(state.first) : null, firstSel = '<label class="fld">' + esc(t(locked ? 'setup.load_before' : 'setup.first')) + (locked || !leagueOn() ? '<input id="setup-first" type="number" min="1917"' + (locked ? ' max="' + f.first + '"' : '') + ' value="' + state.first + '">' : '<select id="setup-first">' + seasonChoices().map(function (y) { return '<option value="' + y + '"' + (y === state.first ? ' selected' : '') + '>' + esc(sl(y)) + '</option>'; }).join('') + '</select>') + '</label>';
       var teamList = lt ? lt.map(function (x) { return { code: x.code, name: x.name }; }) : list.map(function (x) { return { code: x.code, name: state.lang === 'fr' ? x.fr : x.en }; }), curTeam = teamList.filter(function (x) { return x.code === cur; })[0];
-      var teamOpts = TC.datalist('setup-teams', teamList.slice().sort(function (a, b) { return a.name.localeCompare(b.name, state.lang); }), function (x) { return x.name; }, esc);
       h += (locked ? '' : firstSel + (lt ? '<p class="note muted">' + esc(fmt('setup.league_info', [lt.length, sl(state.first)])) + '</p>' : '')) +
-        '<label class="fld">' + esc(t('setup.team')) + '<input id="setup-team" class="tcombo" list="setup-teams" autocomplete="off"' + (locked ? ' disabled' : '') + ' value="' + esc(curTeam ? curTeam.name : '') + '" placeholder="' + esc(t('setup.team_ph')) + '">' + teamOpts + '</label>' +
+        '<label class="fld">' + esc(t('setup.team')) + VC.cellHTML({ kind: teamKind('setup-team', teamList), v: curTeam ? curTeam.code : '', raw: curTeam || !cur ? null : '', cls: 'tcombo', ph: t('setup.team_ph'), disabled: locked, attrs: ' id="setup-team"' }, esc, t) + '</label>' +
         (state.dropped ? '<p class="note bad">' + esc(fmt('setup.team_dropped', [state.dropped, sl(state.first)])) + '</p>' : '') +
         (locked ? '<p class="note muted">' + esc(t('setup.team_locked')) + '</p>' : '') +
         (locked ? firstSel : '') +
@@ -594,13 +1341,27 @@
     FH.bind(rootEl);   // aide en contexte : ouvrir/fermer sans redessiner la page
     rootEl.addEventListener('change', function (e) {
       var el = e.target, a = host.app(); if (!a) return;
+      if (el.classList && el.classList.contains('vcombo')) return;   // case à liste : validée par FTGI.combos (plus bas)
       if (el.dataset && el.dataset.cf) { var cf = el.dataset.cf, text = el.tagName === 'INPUT' && el.type !== 'checkbox' && el.type !== 'radio' && el.type !== 'color'; a.setForm(cf, el.type === 'checkbox' ? el.checked : el.value); if (!text) host.draw(); return; }   // champs de texte : pas de redessin (il ferait perdre le curseur)
       if (el.dataset && el.dataset.div) { a.setDivision(el.dataset.div, el.value); host.draw(); return; }
       if (el.id === 'cust-logo') { readLogo(el.files && el.files[0], a); return; }
       if (el.name === 'ft-active') { var fid = +el.value; if (a.chooseActive(host.client, fid)) { focusAfter = 'fra-' + fid; host.reload().then(focusPending); } return; }   // les tuiles reviennent avec la liste relue : le focus suit (focusPending)
-      if (el.id === 'setup-team') { var tl = a.teamChoices(), code = TC.resolve(el.value, tl); a.setField('team', code === null ? (a.state.team || '') : code); host.draw(); } else if (el.id === 'setup-first') { a.setField('first', el.value); host.draw(); }   // l'année change les équipes proposées : on redessine
+      if (el.id === 'setup-first') { a.setField('first', el.value); host.draw(); }   // l'année change les équipes proposées : on redessine
       else if (el.id === 'setup-games') { a.setField('games', el.value); a.saveGames(host.client).then(function () { redraw(); }); }
       else if (el.id === 'setup-lang') { a.setField('lang', el.value); host.draw(); a.saveLang(host.client).then(function () { redraw(); }); }
+    });
+    // Cases à liste (équipe de la franchise, équipe remplacée, histoire) : liste #ft-vl et mêmes touches que les grilles (connect/grid_input.js, FTGI.combos) ;
+    // texte résolu en code (nom FR ou EN, code, début non ambigu) ; plusieurs équipes possibles : on reste, liste rouverte ; inconnue : valeur d'avant remise
+    FTGI.combos(rootEl, {
+      t: function (k, sh) { var a = host.app(); return a ? a.t(k, sh) : k; },
+      plCommit: function (el, how) {
+        var a = host.app(), k = FTVC.get(el.dataset.vd); if (!a || !k) return null;
+        var res = FTVC.resolve(el.value, k, el.dataset.v); if (!res.ok && res.stay) return res;
+        var v = res.ok ? res.v : el.dataset.v || '';
+        if (el.id === 'setup-team') a.setField('team', v); else if (el.dataset.cf) a.setForm(el.dataset.cf, v);
+        if (how === 'tab' || how === 'blur') setTimeout(function () { host.draw(focusSel()); }, 0); else host.draw(el.id ? '#' + el.id : '[data-cf="' + el.dataset.cf + '"]');   // Tab : redessiner APRÈS le déplacement du focus
+        return res.ok ? { ok: true } : res;
+      }
     });
     // logo : image réduite à 256 px au plus (PNG), stockée avec l'équipe
     function readLogo(file, a) {
@@ -609,7 +1370,7 @@
         img.onerror = function () { a.setFormLogo('data:text/plain;base64,'); host.draw(); }; img.src = fr.result; };
       fr.readAsDataURL(file);
     }
-    rootEl.addEventListener('input', function (e) { var el = e.target, a = host.app(); if (a && el.dataset && el.dataset.cf && el.type !== 'checkbox' && el.type !== 'radio' && el.tagName !== 'SELECT' && el.type !== 'color') a.setForm(el.dataset.cf, el.value); });
+    rootEl.addEventListener('input', function (e) { var el = e.target, a = host.app(); if (a && el.dataset && el.dataset.cf && !el.classList.contains('vcombo') && el.type !== 'checkbox' && el.type !== 'radio' && el.tagName !== 'SELECT' && el.type !== 'color') a.setForm(el.dataset.cf, el.value); });
     rootEl.addEventListener('click', function (e) {
       var b = e.target.closest ? e.target.closest('button') : null, a = host.app(); if (!b || !a) return;
       if (b.dataset.lang) { a.state.lang = b.dataset.lang; host.draw(); }

@@ -824,6 +824,10 @@
    Alt+↓ : toute la liste par groupe de poste (liste fermée seulement) ; Entrée : choisit et descend, plusieurs joueurs possibles (stay) :
    le focus reste et la liste se rouvre ; Tab : choisit et avance toujours (refus si ambigu ou introuvable) ; Échap : ferme la liste, puis
    remet la valeur d'avant ; clic : choisit, le focus reste dans la case. La règle Entrée des <select> (2026-11-11) ne s'y applique pas.
+   Case à liste (maquette docs/maquettes/listes_longues.html, variante B approuvée par Gabriel le 2026-12-09) : nationalité, équipe, clause ;
+   input.vcombo[role=combobox][aria-controls=ft-vl], liste #ft-vl (contenu FTVC.listHTML, connect/value_combo.js), mêmes touches que la case « Joueur »
+   (function combos) ; adapter.vcKind(el) facultatif (sinon la sorte enregistrée par la page au dessin, FTVC.get(data-vd)). FTGI.combos(rootEl, adapter) :
+   les mêmes cases dans une page sans grille (Configuration).
    - barre d'état : plus de ligne de correction ; le message de refus de #gbar-live est masqué à l'écran (toujours lu) quand la bulle de la case
      active l'affiche (.gbar-live.tipd) ; --gbar-h suit la hauteur réelle de la barre (ResizeObserver).
 */
@@ -960,6 +964,163 @@
     }
     return { attach: attach, reveal: reveal, update: function () { if (hosts.length) update(); } };
   })();
+
+  // ---- Cases à liste flottante (une liste par sorte et par page, dans document.body, hors de la grille redessinée) ----
+  // « Joueur » : #ft-pl, contenu FTPC.listHTML (maquette saisie_nom_joueur, validée le 2026-12-08) ; adapter.plCtx(el) → contexte FTPC.
+  // Case à liste : #ft-vl, contenu FTVC.listHTML (maquette listes_longues, variante B approuvée le 2026-12-09) : nationalité, équipe, clause ;
+  //   sorte de la case : adapter.vcKind(el), sinon celle que la page a enregistrée en dessinant la case (FTVC.get(data-vd)) ; valeur enregistrée : data-v.
+  // Mêmes touches pour les deux : lettres (un seul choix possible : choisi d'avance), ↑/↓ (liste ouverte), Alt+↓ (toute la liste), Entrée (choisit et
+  // descend ; plusieurs choix : on reste), Tab (choisit et avance toujours), Échap (ferme, puis remet la valeur d'avant), clic (choisit, focus gardé).
+  // Les deux listes ne sont jamais ouvertes ensemble. g : services du moteur de grille (attach) ; sans g (page sans grille, Configuration) :
+  // seulement des champs hors grille, validés par adapter.plCommit(el, how) et annulés par adapter.plCancel(el).
+  function combos(rootEl, ad, g) {
+    ad = ad || {};
+    var doc = rootEl.ownerDocument || document, win = doc.defaultView || root;
+    g = g || {};
+    var isCell = g.isCell || function () { return false; }, t = g.t || function (k, sh) { return ad.t ? ad.t(k, sh) : k; };
+    var VCX = root.FTVC || (typeof require !== 'undefined' ? require('./value_combo.js') : null);
+    function on(x, type, fn, cap) { if (x && typeof x.addEventListener === 'function') x.addEventListener(type, fn, cap); }
+    var BOX = { pl: 'ft-pl', vl: 'ft-vl' };
+    var PL = { el: null, w: null, ctx: null, act: -1, ids: [], items: [], full: false };
+    // sorte de liste d'un champ : 'pl' (« Joueur »), 'vl' (case à liste) ou null
+    function which(el) {
+      if (!el || el.tagName !== 'INPUT' || !el.getAttribute || el.getAttribute('role') !== 'combobox') return null;
+      var a = el.getAttribute('aria-controls');
+      return a === 'ft-pl' && ad.plCtx ? 'pl' : a === 'ft-vl' && VCX ? 'vl' : null;
+    }
+    function isCombo(el) { return !!which(el); }
+    function box(w) {
+      if (!doc.createElement || !doc.body) return null;
+      var id = BOX[w], b = doc.getElementById(id);
+      if (!b) {
+        b = doc.createElement('div'); b.className = 'pl-list'; b.id = id; b.setAttribute('role', 'listbox'); b.hidden = true; doc.body.appendChild(b);
+        var lv = doc.createElement('p'); lv.className = 'vh'; lv.id = id + '-live'; lv.setAttribute('aria-live', 'polite'); doc.body.appendChild(lv);
+        // souris : mousedown garde le focus dans la case ; le clic choisit (une option grisée n'a pas de data-i : rien)
+        b.addEventListener('mousedown', function (e) { e.preventDefault(); });
+        b.addEventListener('click', function (e) { var o = e.target.closest ? e.target.closest('.pl-opt[data-i]') : null; if (o && b.plOwner) b.plOwner(+o.dataset.i); });
+      }
+      return b;
+    }
+    function plCtxOf(el) { var c = ad.plCtx(el); if (c && !c.t) c.t = t; return c; }
+    function kindOf(el) { return (ad.vcKind && ad.vcKind(el)) || (VCX && el.dataset ? VCX.get(el.dataset.vd) : null); }
+    function optId(i) { return PL.w === 'vl' ? 'ft-vl-o' + i : 'ft-pl-o' + PL.ids[i]; }
+    // ouvre (ou met à jour) la liste du champ ; full : toute la liste (Alt+↓) ; msg : message en tête (case à liste : plusieurs choix après Entrée)
+    function open(el, full, msg) {
+      var w = which(el), b = w ? box(w) : null; if (!b) { close(); return; }
+      var q = full ? '' : el.value; if (!full && !String(q).trim()) { close(); return; }
+      var res, ctx, act = -1, label, live;
+      if (w === 'pl') {
+        ctx = plCtxOf(el); if (!ctx) { close(); return; }
+        var m = PCX.match(q, ctx, true);
+        if (!full) { if (ctx.kind === 'open') { var ex = m.on.filter(function (x) { return x.h.rank === 0; }); if (ex.length === 1) act = m.on.indexOf(ex[0]); } else if (m.on.length === 1) act = 0; }   // un seul joueur possible : choisi d'avance
+        res = PCX.listHTML(q, ctx, act, full); res.cls = 'pl-list'; label = t('ui.pl_listbox'); live = PCX.countText(res.count, q, ctx);
+      } else {
+        ctx = kindOf(el); if (!ctx) { close(); return; }
+        res = VCX.listHTML(ctx, { q: q, full: full, cur: el.dataset.v, msg: msg, t: t }); res.ids = res.vals; act = res.act; label = t(ctx.lb); live = VCX.countText(res.count, q, t);
+      }
+      if (PL.el && (PL.el !== el || PL.w !== w)) close();
+      PL = { el: el, w: w, ctx: ctx, act: act, ids: res.ids, items: res.items || [], full: !!full };
+      b.className = res.cls; b.innerHTML = res.html; b.hidden = false; b.setAttribute('aria-label', label); b.plOwner = click;
+      el.setAttribute('aria-expanded', 'true'); var td = el.closest('td,.lcell,.gi-host'); if (td) td.classList.add('pl-open');
+      if (act >= 0) el.setAttribute('aria-activedescendant', optId(act)); else el.removeAttribute('aria-activedescendant');
+      var lv = doc.getElementById(BOX[w] + '-live'); if (lv) lv.textContent = live;
+      place();
+      if (act >= 0) { var o = doc.getElementById(optId(act)); if (o && o.scrollIntoView) o.scrollIntoView({ block: 'nearest' }); }
+    }
+    function close() {
+      var w = PL.w, b = w && doc.getElementById ? doc.getElementById(BOX[w]) : null; if (b) { b.hidden = true; b.innerHTML = ''; }
+      var el = PL.el; PL = { el: null, w: null, ctx: null, act: -1, ids: [], items: [], full: false }; if (!el) return;
+      el.setAttribute('aria-expanded', 'false'); el.removeAttribute('aria-activedescendant'); var td = el.closest('td,.lcell,.gi-host'); if (td) td.classList.remove('pl-open');
+    }
+    function isOpen(el) { var b = PL.w ? doc.getElementById(BOX[PL.w]) : null; return !!b && !b.hidden && PL.el === el; }
+    function setAct(i) {
+      var b = PL.w ? doc.getElementById(BOX[PL.w]) : null; if (!b || !PL.el) return; PL.act = i;
+      [].forEach.call(b.querySelectorAll('.pl-opt[data-i]'), function (o) { o.setAttribute('aria-selected', String(+o.dataset.i === i)); });
+      var st = b.querySelector('.stat'); if (st) st.parentNode.removeChild(st);
+      var o = doc.getElementById(optId(i)); if (o) { PL.el.setAttribute('aria-activedescendant', o.id); if (o.scrollIntoView) o.scrollIntoView({ block: 'nearest' }); }
+    }
+    // texte du choix actif : joueur (étiquette d'homonyme ou nom ; « nouveau joueur » : le texte tapé) ou valeur (son nom, ou son code si le nom est porté deux fois)
+    function chosen() {
+      if (PL.w === 'vl') { var it = PL.items[PL.act]; return it ? VCX.pickText(PL.ctx, it) : null; }
+      var id = PL.ids[PL.act]; if (id === undefined) return null; if (id === 'new') return PL.el.value.trim();
+      var p = (PL.ctx.players || []).filter(function (x) { return x.id === id; })[0]; return p ? PCX.pickText(p) : null;
+    }
+    function take() { var v = PL.act >= 0 ? chosen() : null; if (v != null) PL.el.value = v; return v != null; }
+    // placement : sous la case, sinon au-dessus ; dans la fenêtre (même règle que les bulles FTTIP)
+    function place() {
+      var b = PL.w ? doc.getElementById(BOX[PL.w]) : null, el = PL.el; if (!b || b.hidden || !el || !el.getBoundingClientRect) return;
+      var rc = el.getBoundingClientRect(), w = Math.max(rc.width, PL.w === 'vl' ? 300 : 340), vw = win.innerWidth, vh = win.innerHeight, hgt = b.offsetHeight;
+      var x = Math.min(Math.max(8, rc.left), vw - w - 8), below = vh - rc.bottom - 8, y = below >= hgt + 4 || below >= rc.top ? rc.bottom + 4 : rc.top - hgt - 4;
+      b.style.setProperty('--pl-x', Math.round(x) + 'px'); b.style.setProperty('--pl-y', Math.round(Math.max(8, y)) + 'px'); b.style.setProperty('--pl-w', Math.round(w) + 'px');
+    }
+    // valide la case ; → résultat du moteur ({ ok, k, p, stay }) ou null (rien de modifié). La case est marquée comme traitée.
+    function commitOf(el, how) {
+      if (!isCell(el)) return ad.plCommit ? ad.plCommit(el, how) || null : null;
+      var res = g.commit(el); if (res) { if (res.ok !== false) g.markCommitted(el); else el.dataset.giRaw = el.value; }
+      return res;
+    }
+    function stayMsg(w, raw) { return w === 'vl' ? TX.fill(t('ui.vl_many'), [String(raw).trim()]) : undefined; }
+    function stay(r, c, raw, w) { var nel = g.redraw([cellSel(r, c)]); if (nel) { nel.value = raw; nel.dataset.giRaw = raw; var n = raw.length; try { nel.setSelectionRange(n, n); } catch (x) { /* rien */ } open(nel, false, stayMsg(w, raw)); } }
+    function click(i) {
+      var el = PL.el; if (!el || i < 0) return; PL.act = i; take(); close();
+      if (!isCell(el)) { commitOf(el, 'click'); return; }
+      var r = el.dataset.r, c = el.dataset.c; commitOf(el, 'click'); g.redraw([cellSel(r, c)]);
+    }
+    function key(e, el) {
+      var opened = isOpen(el), k = e.key, w = which(el);
+      if (k === 'ArrowDown' && e.altKey && !e.ctrlKey && !e.metaKey) { if (w === 'pl') { var cx = plCtxOf(el); if (!cx || cx.kind === 'open') return false; } e.preventDefault(); open(el, true); return true; }
+      if (opened && (k === 'ArrowDown' || k === 'ArrowUp') && !e.altKey) {
+        e.preventDefault(); var n = PL.ids.length; if (n) setAct(PL.act < 0 ? (k === 'ArrowDown' ? 0 : n - 1) : (PL.act + (k === 'ArrowDown' ? 1 : n - 1)) % n); return true;
+      }
+      if (k === 'Escape') {
+        if (opened) { e.preventDefault(); e.stopPropagation(); close(); return true; }
+        if (!isCell(el)) {   // champ hors grille : la page efface d'abord son refus (plCancel → valeur d'avant et bulle retirée), sinon on remet la valeur affichée
+          if (ad.plCancel && ad.plCancel(el)) { e.preventDefault(); e.stopPropagation(); return true; }
+          if (el.value !== el.defaultValue) { e.preventDefault(); el.value = el.defaultValue; return true; } return false;
+        }
+        var ky = el.dataset.r + '|' + el.dataset.c, here = g.refusedHere();
+        if (!g.dirty(el) && !here[ky]) return false;
+        e.preventDefault(); e.stopPropagation(); delete here[ky]; delete el.dataset.giRaw; el.value = el.defaultValue; g.redraw([cellSel(el.dataset.r, el.dataset.c)]); g.refreshBar(); return true;
+      }
+      if (k === 'Enter' && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+        if (opened) take(); close();
+        var r = el.dataset.r, c = el.dataset.c, raw = el.value, res = commitOf(el, 'enter');
+        if (res && res.ok === false && res.stay) { e.preventDefault(); if (isCell(el)) stay(r, c, raw, w); else { var ne = el.isConnected ? el : el.id && doc.getElementById(el.id); if (ne) { if (doc.activeElement !== ne) ne.focus(); ne.value = raw; try { ne.setSelectionRange(raw.length, raw.length); } catch (x) { /* rien */ } open(ne, false, stayMsg(w, raw)); } } return true; }
+        if (!isCell(el)) { e.preventDefault(); return true; }
+        return false;   // la suite d'Entrée (descendre) : moteur ou page
+      }
+      if (k === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        var took = opened && take(); close();
+        if (!isCell(el)) { if (took || el.value !== el.defaultValue) commitOf(el, 'tab'); return true; }   // le navigateur avance
+        if (!g.dirty(el)) return true;
+        var r1 = el.dataset.r, c1 = el.dataset.c, dir = e.shiftKey ? -1 : 1; commitOf(el, 'tab');
+        setTimeout(function () { g.afterTab(r1, c1, dir); }, 0);
+        return true;
+      }
+      return false;
+    }
+    on(rootEl, 'input', function (e) { var el = e.target; if (isCombo(el)) open(el); });
+    on(rootEl, 'focusout', function (e) {
+      var el = e.target; if (!isCombo(el)) return;
+      setTimeout(function () {
+        if (doc.activeElement === el) return;
+        if (PL.el === el) close();
+        if (!isCell(el) && el.isConnected && el.value !== el.defaultValue && (el.value.trim() || which(el) === 'vl')) commitOf(el, 'blur');   // case hors grille : sortie du champ = validation (case à liste vidée : valeur effacée)
+      }, 0);
+    });
+    // flèche de la case à liste (souris) : focus dans la case, toute la liste ouverte ou fermée
+    on(rootEl, 'mousedown', function (e) {
+      var bt = e.target && e.target.closest ? e.target.closest('[data-vc-open]') : null; if (!bt) return;
+      var inp = bt.parentNode && bt.parentNode.querySelector('input.vcombo'); if (!inp || inp.disabled) return;
+      e.preventDefault(); if (doc.activeElement !== inp) inp.focus();
+      if (isOpen(inp)) close(); else open(inp, true);
+    });
+    on(win, 'scroll', function () { if (PL.el) place(); }, true);
+    on(win, 'resize', function () { if (PL.el) place(); });
+    // touches des champs hors grille (page sans moteur de grille : Configuration)
+    if (g.standalone) on(rootEl, 'keydown', function (e) { if (isCombo(e.target)) key(e, e.target); });
+    return { isCombo: isCombo, key: key, close: close, open: open, el: function () { return PL.el; }, gone: function () { if (PL.el && !PL.el.isConnected) close(); } };
+  }
 
   function attach(o) {
     var rootEl = o.rootEl, host = o.host, ad = o.adapter, doc = rootEl.ownerDocument || document, win = doc.defaultView || root;
@@ -1227,119 +1388,11 @@
       setTimeout(function () { var x = sel ? rootEl.querySelector(sel) : null; if (x) x.focus(); }, 0);
     }
 
-    // ---- case « Joueur » : liste flottante #ft-pl (une par page, partagée si la page branche plusieurs grilles) ----
-    var PL = { el: null, ctx: null, act: -1, ids: [], full: false };
-    function isCombo(el) { return !!(ad.plCtx && el && el.tagName === 'INPUT' && el.getAttribute && el.getAttribute('role') === 'combobox' && el.getAttribute('aria-controls') === 'ft-pl'); }
-    function plBox() {
-      if (!doc.createElement || !doc.body) return null;
-      var b = doc.getElementById('ft-pl');
-      if (!b) {
-        b = doc.createElement('div'); b.className = 'pl-list'; b.id = 'ft-pl'; b.setAttribute('role', 'listbox'); b.hidden = true; doc.body.appendChild(b);
-        var lv = doc.createElement('p'); lv.className = 'vh'; lv.id = 'ft-pl-live'; lv.setAttribute('aria-live', 'polite'); doc.body.appendChild(lv);
-        // souris : mousedown garde le focus dans la case ; le clic choisit (une option grisée n'a pas de data-pid : rien)
-        b.addEventListener('mousedown', function (e) { e.preventDefault(); });
-        b.addEventListener('click', function (e) { var o = e.target.closest ? e.target.closest('.pl-opt[data-pid]') : null; if (o && b.plOwner) b.plOwner(+o.dataset.i); });
-      }
-      return b;
-    }
-    function plCtxOf(el) { var c = ad.plCtx(el); if (c && !c.t) c.t = t; return c; }
-    function plOpen(el, full) {
-      var b = plBox(), ctx = b ? plCtxOf(el) : null; if (!ctx) { plClose(); return; }
-      var q = full ? '' : el.value; if (!full && !String(q).trim()) { plClose(); return; }
-      var m = PCX.match(q, ctx, true), act = -1;
-      if (!full) { if (ctx.kind === 'open') { var ex = m.on.filter(function (x) { return x.h.rank === 0; }); if (ex.length === 1) act = m.on.indexOf(ex[0]); } else if (m.on.length === 1) act = 0; }   // un seul joueur possible : choisi d'avance
-      var res = PCX.listHTML(q, ctx, act, full);
-      if (PL.el && PL.el !== el) plClose();
-      PL = { el: el, ctx: ctx, act: act, ids: res.ids, full: !!full };
-      b.innerHTML = res.html; b.hidden = false; b.setAttribute('aria-label', t('ui.pl_listbox')); b.plOwner = plClick;
-      el.setAttribute('aria-expanded', 'true'); var td = el.closest('td,.lcell,.gi-host'); if (td) td.classList.add('pl-open');
-      if (act >= 0) el.setAttribute('aria-activedescendant', 'ft-pl-o' + res.ids[act]); else el.removeAttribute('aria-activedescendant');
-      var lv = doc.getElementById('ft-pl-live'); if (lv) lv.textContent = PCX.countText(res.count, q, ctx);
-      plPlace();
-    }
-    function plClose() {
-      var b = doc.getElementById ? doc.getElementById('ft-pl') : null; if (b) { b.hidden = true; b.innerHTML = ''; }
-      var el = PL.el; PL = { el: null, ctx: null, act: -1, ids: [], full: false }; if (!el) return;
-      el.setAttribute('aria-expanded', 'false'); el.removeAttribute('aria-activedescendant'); var td = el.closest('td,.lcell,.gi-host'); if (td) td.classList.remove('pl-open');
-    }
-    function plIsOpen(el) { var b = doc.getElementById('ft-pl'); return !!b && !b.hidden && PL.el === el; }
-    function plSetAct(i) {
-      var b = doc.getElementById('ft-pl'); if (!b || !PL.el) return; PL.act = i;
-      [].forEach.call(b.querySelectorAll('.pl-opt[data-i]'), function (o) { o.setAttribute('aria-selected', String(+o.dataset.i === i)); });
-      var st = b.querySelector('.stat'); if (st) st.parentNode.removeChild(st);
-      var o = doc.getElementById('ft-pl-o' + PL.ids[i]); if (o) { PL.el.setAttribute('aria-activedescendant', o.id); if (o.scrollIntoView) o.scrollIntoView({ block: 'nearest' }); }
-    }
-    // texte du joueur actif : étiquette d'homonyme ou nom ; « Garder … : nouveau joueur » : le texte tapé
-    function plChosen() {
-      var id = PL.ids[PL.act]; if (id === undefined) return null; if (id === 'new') return PL.el.value.trim();
-      var p = (PL.ctx.players || []).filter(function (x) { return x.id === id; })[0]; return p ? PCX.pickText(p) : null;
-    }
-    function plTake() { var v = PL.act >= 0 ? plChosen() : null; if (v != null) PL.el.value = v; return v != null; }
-    // placement : sous la case, sinon au-dessus ; dans la fenêtre (même règle que les bulles FTTIP)
-    function plPlace() {
-      var b = doc.getElementById('ft-pl'), el = PL.el; if (!b || b.hidden || !el || !el.getBoundingClientRect) return;
-      var rc = el.getBoundingClientRect(), w = Math.max(rc.width, 340), vw = win.innerWidth, vh = win.innerHeight, hgt = b.offsetHeight;
-      var x = Math.min(Math.max(8, rc.left), vw - w - 8), below = vh - rc.bottom - 8, y = below >= hgt + 4 || below >= rc.top ? rc.bottom + 4 : rc.top - hgt - 4;
-      b.style.setProperty('--pl-x', Math.round(x) + 'px'); b.style.setProperty('--pl-y', Math.round(Math.max(8, y)) + 'px'); b.style.setProperty('--pl-w', Math.round(w) + 'px');
-    }
-    // valide la case « Joueur » ; → résultat du moteur ({ ok, k, p, stay }) ou null (rien de modifié). La case est marquée comme traitée.
-    function plCommit(el, how) {
-      if (!isCell(el)) return ad.plCommit ? ad.plCommit(el, how) || null : null;
-      var res = commit(el); if (res) { if (res.ok !== false) markCommitted(el); else el.dataset.giRaw = el.value; }
-      return res;
-    }
-    function plStay(r, c, raw) { var nel = redraw([cellSel(r, c)]); if (nel) { nel.value = raw; nel.dataset.giRaw = raw; var n = raw.length; try { nel.setSelectionRange(n, n); } catch (x) { /* rien */ } plOpen(nel); } }
-    function plClick(i) {
-      var el = PL.el; if (!el || i < 0) return; PL.act = i; plTake(); plClose();
-      if (!isCell(el)) { plCommit(el, 'click'); return; }
-      var r = el.dataset.r, c = el.dataset.c; plCommit(el, 'click'); redraw([cellSel(r, c)]);
-    }
-    function plKey(e, el) {
-      var open = plIsOpen(el), k = e.key;
-      if (k === 'ArrowDown' && e.altKey && !e.ctrlKey && !e.metaKey) { var cx = plCtxOf(el); if (!cx || cx.kind === 'open') return false; e.preventDefault(); plOpen(el, true); return true; }
-      if (open && (k === 'ArrowDown' || k === 'ArrowUp') && !e.altKey) {
-        e.preventDefault(); var n = PL.ids.length; if (n) plSetAct(PL.act < 0 ? (k === 'ArrowDown' ? 0 : n - 1) : (PL.act + (k === 'ArrowDown' ? 1 : n - 1)) % n); return true;
-      }
-      if (k === 'Escape') {
-        if (open) { e.preventDefault(); e.stopPropagation(); plClose(); return true; }
-        if (!isCell(el)) {   // champ hors grille : la page efface d'abord son refus (plCancel → valeur d'avant et bulle retirée), sinon on remet la valeur affichée
-          if (ad.plCancel && ad.plCancel(el)) { e.preventDefault(); e.stopPropagation(); return true; }
-          if (el.value !== el.defaultValue) { e.preventDefault(); el.value = el.defaultValue; return true; } return false;
-        }
-        var key = el.dataset.r + '|' + el.dataset.c, here = refusedHere();
-        if (!dirty(el) && !here[key]) return false;
-        e.preventDefault(); e.stopPropagation(); delete here[key]; delete el.dataset.giRaw; el.value = el.defaultValue; redraw([cellSel(el.dataset.r, el.dataset.c)]); refreshBar(); return true;
-      }
-      if (k === 'Enter' && !e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-        if (open) plTake(); plClose();
-        var r = el.dataset.r, c = el.dataset.c, raw = el.value, res = plCommit(el, 'enter');
-        if (res && res.ok === false && res.stay) { e.preventDefault(); if (isCell(el)) plStay(r, c, raw); else { var ne = el.isConnected ? el : el.id && doc.getElementById(el.id); if (ne) { if (doc.activeElement !== ne) ne.focus(); ne.value = raw; try { ne.setSelectionRange(raw.length, raw.length); } catch (x) { /* rien */ } plOpen(ne); } } return true; }
-        if (!isCell(el)) { e.preventDefault(); return true; }
-        return false;   // la suite d'Entrée (descendre) : moteur ou page
-      }
-      if (k === 'Tab' && !e.altKey && !e.ctrlKey && !e.metaKey) {
-        var took = open && plTake(); plClose();
-        if (!isCell(el)) { if (took || el.value !== el.defaultValue) plCommit(el, 'tab'); return true; }   // le navigateur avance
-        if (!dirty(el)) return true;
-        var r1 = el.dataset.r, c1 = el.dataset.c, dir = e.shiftKey ? -1 : 1; plCommit(el, 'tab');
-        setTimeout(function () { afterTab(r1, c1, dir); }, 0);
-        return true;
-      }
-      return false;
-    }
-    on(rootEl, 'input', function (e) { var el = e.target; if (isCombo(el)) plOpen(el); });
-    on(rootEl, 'focusout', function (e) {
-      var el = e.target; if (!isCombo(el)) return;
-      setTimeout(function () {
-        if (doc.activeElement === el) return;
-        if (PL.el === el) plClose();
-        if (!isCell(el) && el.isConnected && el.value !== el.defaultValue && el.value.trim()) plCommit(el, 'blur');   // case hors grille : sortie du champ = validation
-      }, 0);
-    });
-    on(win, 'scroll', function () { if (PL.el) plPlace(); }, true);
-    on(win, 'resize', function () { if (PL.el) plPlace(); });
+    // ---- cases à liste flottante : « Joueur » (#ft-pl) et case à liste (#ft-vl) : function combos, plus bas ----
+    var CB = combos(rootEl, ad, { isCell: isCell, t: t, commit: commit, dirty: dirty, markCommitted: markCommitted, refusedHere: refusedHere, redraw: redraw, afterTab: afterTab, refreshBar: refreshBar });
+    var isCombo = CB.isCombo, plKey = CB.key;
 
-    function render() { if (!rootEl.querySelector) return; if (PL.el && !PL.el.isConnected) plClose(); if (app()) applyRefused(); tagNum(); refreshBar(); FTTIP.update(); }   // pas encore de données (page lite avant connexion) : rien à reposer
+    function render() { if (!rootEl.querySelector) return; CB.gone(); if (app()) applyRefused(); tagNum(); refreshBar(); FTTIP.update(); }   // pas encore de données (page lite avant connexion) : rien à reposer
     // après chaque dessin de la page (ou recalcul d'une ligne) : on repose les cases refusées et la barre
     var pendingRender = false;
     if (typeof MutationObserver !== 'undefined') new MutationObserver(function (ms) {
@@ -1354,7 +1407,9 @@
   }
 
   if (typeof window !== 'undefined') window.FTTIP = FTTIP;
-  var api = { attach: attach, tip: FTTIP, cellSel: cellSel, dirty: dirty, esc: esc, actions: actions, radio: radio, IC: IC };
+  // page sans grille (Configuration) : seulement les cases à liste ; adapter = { t, plCommit(el, how), plCancel(el), vcKind(el) }
+  function attachCombos(rootEl, adapter) { return combos(rootEl, adapter, { standalone: true }); }
+  var api = { attach: attach, combos: attachCombos, tip: FTTIP, cellSel: cellSel, dirty: dirty, esc: esc, actions: actions, radio: radio, IC: IC };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTGI = api;
 })(typeof window !== 'undefined' ? window : this);
 

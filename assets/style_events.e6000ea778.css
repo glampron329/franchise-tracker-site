@@ -264,7 +264,7 @@ table.grid.ev.trs2 thead th.num{text-align:right}
 table.grid.ev.trs2 thead th.grp{border-bottom:2px solid var(--line);text-align:center}
 table.grid.ev.trs2 tbody th.el{color:var(--muted);font-weight:var(--w-semi);font-size:var(--fs-1);text-align:right;padding-right:8px;font-variant-numeric:tabular-nums}
 table.grid.ev.trs2 td,table.grid.ev.trs2 th{padding-left:3px;padding-right:3px}
-table.trs2 td.ci :is(select.cell,input.cell){width:100%;min-width:0;box-sizing:border-box;font-size:var(--fs-2)}   /* cases de l'élément seulement : le bloc « nouveau joueur » garde ses largeurs (.npx) */
+table.trs2 td.ci :is(select.cell,input.cell){width:100%;min-width:0;box-sizing:border-box;font-size:var(--fs-2)}   /* cases de l'élément seulement : la fiche d'arrivée garde ses largeurs (.npf) */
 table.trs2 td.ci .pcb.pl input.cell.pcombo,table.trs2 td.ci .pcb input.cell.pcombo{width:100%;min-width:0;padding-right:24px}
 table.trs2 .pcb,table.trs2 .pcb-f{display:flex;width:100%;min-width:0}table.trs2 .pcb-f{flex:1 1 auto}
 table.trs2 td.ci :is(input.cell.money,input.cell.int){text-align:right;font-variant-numeric:tabular-nums}
@@ -279,7 +279,7 @@ table.trs2 .lcell.warn :is(input.cell,select.cell){border-color:var(--st-warn);b
 table.trs2 .lcell.rej :is(input.cell,select.cell){font-style:italic}
 /* bloc « nouveau joueur » et « Même joueur ? » : sous l'élément, dans son volet, aligné sur la colonne Type */
 table.trs2 tr.npx-row>td{height:auto;padding:2px 3px 8px 37px;border-bottom:1px solid var(--line);white-space:normal}
-table.trs2 .npx{position:static;max-width:none}
+table.trs2 .npf{position:static;max-width:none}
 .trlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px;margin-top:8px}.trc{border:1px solid var(--line);border-radius:var(--r-3);padding:10px 12px;background:var(--panel)}.trc.editing{border-color:var(--st-warn);opacity:.85}
 .trc header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}.trc header .d{font-weight:700;font-variant-numeric:tabular-nums}.trc header .tt{display:inline-flex;align-items:center;gap:5px}.trc header .arr{color:var(--muted)}.trc header .btn{margin-left:auto}
 .trc .cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}.trc h5{margin:0 0 4px;font-size:var(--fs-1);font-weight:700;color:var(--muted)}.trc ul{list-style:none;margin:0;padding:0;font-size:var(--fs-2)}.trc li{padding:3px 0;border-top:1px dashed var(--line)}.trc li:first-child{border-top:0}
@@ -305,15 +305,6 @@ table.grid.ev.pl th{white-space:normal;line-height:1.15;vertical-align:bottom;po
 
 /* Échange : nouveau joueur reçu. Une sous-ligne sous l'élément, du côté de l'équipe partenaire, encadrée en pointillé (pas encore en base).
    Sélecteurs stables : [data-c="in:<s>:np_first|np_last|np_pos|np_birth"] */
-.npx{position:sticky;left:0;max-width:min(760px,calc(100vw - 150px));white-space:normal;display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px 10px;padding:8px 10px;border:1px dashed color-mix(in srgb,var(--fg) 40%,var(--line));border-radius:var(--r-2);background:color-mix(in srgb,var(--fg) 3%,var(--panel))}
-.npx-tag{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:var(--fs-1);font-weight:700;color:var(--fg);align-self:center;margin-right:4px}.npx-tag svg{width:16px;height:16px}
-.npx-tag .pcb-sug{margin-left:6px}.npx-near{display:inline-flex;gap:5px;align-items:center;font-weight:600;color:var(--st-warn-ink);flex-basis:100%;margin-top:4px}.npx-near svg{color:var(--st-warn)}
-.npx label{display:flex;flex-direction:column;gap:3px;font-size:var(--fs-1);color:var(--muted)}
-.npx label.err>:is(input,select){border-color:var(--st-err)!important;background:color-mix(in srgb,var(--st-err) 12%,var(--panel))!important}
-.npx label.wn>:is(input,select){border-color:var(--st-warn)!important}
-.npx-na{align-self:flex-end;padding:6px 8px;border:1px dashed var(--field-line);border-radius:var(--r-1);font-size:var(--fs-1);color:var(--muted);background:repeating-linear-gradient(135deg,transparent 0 4px,var(--hatch) 4px 5px)}
-.npx input.cell,.npx select.cell{height:30px;box-sizing:border-box;border:1px solid var(--field-line);border-radius:var(--r-1);background:var(--panel)}.npx :is(input,select).cell:focus{border-color:var(--focus);background:var(--panel)}.npx input.cell{width:120px;text-align:left}.npx input.cell.date{width:104px}.npx select.cell{min-width:64px;width:70px}
-.npx-msg{flex-basis:100%;display:flex;gap:6px;align-items:flex-start;margin:2px 0 0;font-size:var(--fs-1);color:var(--muted)}.npx-msg svg{width:14px;height:14px;flex:none;margin-top:2px}.npx-msg.er{color:var(--st-err-ink);font-weight:600}.npx-msg.wn{color:var(--st-warn-ink);font-weight:600}
 
 /* Bouton « Enregistrer » de la carte d'échange, à gauche du « × ». Couleur d'équipe en texte (--ink1), jamais en fond de carte.
    Sélecteurs stables : button.tsave[data-act="save-trade"][data-ti], #tsave-msg-<ti> */
