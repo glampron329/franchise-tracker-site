@@ -75,21 +75,37 @@
     M.scopeSeasons = {}; Object.keys(M.hist).forEach(function (k) { var p = k.split('|'), g = p[0] + '|' + p[1]; (M.scopeSeasons[g] = M.scopeSeasons[g] || {})[p[2]] = 1; });
     // records d'équipe du tableau détaillé (v_team_season_peak, migration 87) : une ligne par (type, portée, statistique, saison du record)
     M.teamPeak = {}; table(V.v_team_season_peak).forEach(function (r) { M.teamPeak[r.game_type + '|' + r.scope + '|' + r.stat + '|' + r.season] = 1; });
+    // fiche par fiche (page en ligne, décision du 2026-12-09) : DATA.parts = fiches lues (« p:<id> », « team ») et en échec ; DATA.lists = joueurs
+    // de chaque liste avec leurs PJ (v_skater_career / v_goalie_career, portée « all ») et minimum de SV% des sommets (live_data.js:CARD_LISTS).
+    // Sans DATA.parts (version intégrée) : toutes les fiches sont présentes, les listes se lisent dans les vues complètes.
+    M.partial = !!DATA.parts; M.loaded = {}; M.failed = {};
+    if (M.partial) {
+      (DATA.parts.keys || []).forEach(function (k) { M.loaded[k] = 1; }); (DATA.parts.failed || []).forEach(function (k) { M.failed[k] = 1; });
+      var L = DATA.lists || {}, known = function (r) { return M.byId[r.player_id]; };
+      M.list = { S: by(table(L.sk).filter(known), function (r) { return r.player_id; }), G: by(table(L.g).filter(known), function (r) { return r.player_id; }) };
+      M.pmin = table(L.pmin);
+    }
     // listes de choix : joueurs qui ont au moins une saison (patineurs, gardiens), par nom
     var name = function (a, b) { return String(a.name).localeCompare(String(b.name)); };
-    M.skaters = Object.keys(M.P.v_skater_season).map(function (id) { return M.byId[id]; }).sort(name);
-    M.goalies = Object.keys(M.P.v_goalie_season).map(function (id) { return M.byId[id]; }).sort(name);
-    // erreur de lecture : des joueurs, mais aucune ligne de v_player_draft_result (une ligne par joueur) → vues des fiches absentes (migration 85)
-    M.missing = !!(!DATA.v || ((DATA.players || []).length && !(V.v_player_draft_result && V.v_player_draft_result.r.length)));
+    M.skaters = Object.keys(M.partial ? M.list.S : M.P.v_skater_season).map(function (id) { return M.byId[id]; }).sort(name);
+    M.goalies = Object.keys(M.partial ? M.list.G : M.P.v_goalie_season).map(function (id) { return M.byId[id]; }).sort(name);
+    // erreur de lecture : des joueurs, mais aucune ligne de v_player_draft_result (une ligne par joueur) → vues des fiches absentes (migration 85) ;
+    // fiche par fiche : listes de joueurs illisibles (une fiche illisible est signalée par failed)
+    M.missing = M.partial ? !!DATA.parts.list_err : !!(!DATA.v || ((DATA.players || []).length && !(V.v_player_draft_result && V.v_player_draft_result.r.length)));
     return M;
   }
+  // fiche lue (toujours vrai dans la version intégrée) ; fiche en échec de lecture
+  function ready(M, key) { return !M.partial || !!M.loaded[key]; }
+  function failed(M, key) { return !!(M.partial && M.failed[key]); }
+  function isGoalie(M, id) { return !!(M.partial ? M.list.G[id] : M.P.v_goalie_season && M.P.v_goalie_season[id]); }
   function rows(M, view, pid) { return (M.P[view] && M.P[view][pid]) || []; }
   function one(M, view, pid, f) { var r = rows(M, view, pid); for (var i = 0; i < r.length; i++) if (!f || f(r[i])) return r[i]; return null; }
   function inScope(scope) { return function (r) { return scope !== 'franchise' || r.origin === 'franchise'; }; }
   // joueur affiché au départ : le plus de matchs de saison régulière
   function defaultPlayer(M, kind) {
     var view = kind === 'G' ? 'v_goalie_career' : 'v_skater_career', list = kind === 'G' ? M.goalies : M.skaters, best = null, bgp = -1;
-    list.forEach(function (p) { var c = one(M, view, p.id, function (r) { return r.game_type === 'RS' && r.scope === 'all' && (kind === 'G' || r.position_group === 'all'); }); var gp = c ? c.gp : 0; if (gp > bgp) { bgp = gp; best = p; } });
+    var rs = function (r) { return r.game_type === 'RS'; };   // ligne de carrière RS, portée « all » (et position_group « all ») : vue complète, ou liste (mêmes filtres en SQL)
+    list.forEach(function (p) { var c = M.partial ? (M.list[kind === 'G' ? 'G' : 'S'][p.id] || []).filter(rs)[0] : one(M, view, p.id, function (r) { return rs(r) && r.scope === 'all' && (kind === 'G' || r.position_group === 'all'); }); var gp = c ? c.gp : 0; if (gp > bgp) { bgp = gp; best = p; } });
     return best ? best.id : null;
   }
   // saisons d'un patineur : ligne de v_skater_season + ratios (v_skater_season_rates) + âge et cote (v_player_season_profile)
@@ -159,13 +175,14 @@
   }
   // minimum d'une statistique (record_threshold, porté par v_player_season_peak) pour un type de match : premier sommet qui le donne
   function peakMin(M, kind, gt, stat) {
+    if (M.partial && kind === 'G' && stat === 'sv_pct') { var x = M.pmin.filter(function (r) { return r.game_type === gt && r.min_value != null; })[0]; return x ? x.min_value : null; }   // liste lue pour toute la franchise
     var P = M.P.v_player_season_peak, ids = Object.keys(P);
     for (var i = 0; i < ids.length; i++) { var r = P[ids[i]].filter(function (x) { return x.kind === kind && x.game_type === gt && x.stat === stat && x.min_value != null; })[0]; if (r) return r.min_value; }
     return null;
   }
   function radarMinGp(M, gt) { var r = M.thrG.filter(function (x) { return x.game_type === gt; })[0]; return r ? r.min_gp : null; }
 
-  var api = { table: table, index: index, rows: rows, one: one, defaultPlayer: defaultPlayer, skaterSeasons: skaterSeasons, goalieSeasons: goalieSeasons, skaterCareer: skaterCareer, goalieCareer: goalieCareer,
+  var api = { PLAYER_VIEWS: PLAYER_VIEWS, ready: ready, failed: failed, isGoalie: isGoalie, table: table, index: index, rows: rows, one: one, defaultPlayer: defaultPlayer, skaterSeasons: skaterSeasons, goalieSeasons: goalieSeasons, skaterCareer: skaterCareer, goalieCareer: goalieCareer,
     record: record, peaks: peaks, peakMin: peakMin, radarMinGp: radarMinGp, skaterRadars: skaterRadars, goalieRadar: goalieRadar, showcase: showcase, team: team, teamPeak: teamPeak, histOf: histOf, histSeries: histSeries };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTCC = api;
 })(typeof window !== 'undefined' ? window : this);
@@ -256,7 +273,7 @@
     (function () {
       var q = root.location && root.location.search || ''; if (!q) return;
       var m = /[?&]pid=(\d+)(&|$)/.exec(q), id = m ? +m[1] : null;
-      if (id != null && M.byId[id]) { if (M.P.v_goalie_season && M.P.v_goalie_season[id]) state.gid = id; else state.pid = id; }
+      if (id != null && M.byId[id]) { if (CC.isGoalie(M, id)) state.gid = id; else state.pid = id; }
       var s = /[?&]season=(\d{4})(&|$)/.exec(q), g = /[?&]gt=(RS|PO)(&|$)/.exec(q);
       if (s) { state.season = +s[1]; state.scope = 'all'; } if (g) state.gt = g[1];
     })();
@@ -550,7 +567,11 @@
     // ---------- fiche Joueur ----------
     function playerView() {
       if (!M.skaters.length) return emptyView('sk');
-      var p = M.byId[state.pid] || M.skaters[0], c = state.cmp && state.cmp !== p.id ? M.byId[state.cmp] : null, rows = CC.skaterSeasons(M, p.id, state.gt, PS), cr = CC.skaterCareer(M, p.id, state.gt, PS);
+      var p = M.byId[state.pid] || M.skaters[0], c = state.cmp && state.cmp !== p.id ? M.byId[state.cmp] : null;
+      var skTools = function (nav) { return '<div class="fc-tools"><div class="fc-row">' + sel('pid', t('nav.t.cards.player'), pickOpts(M.skaters), p.id) + sel('cmp', t('ui.compare_with'), [['', t('card.compare_none')]].concat(pickOpts(M.skaters.filter(function (x) { return x.id !== p.id; }))), c ? c.id : '') +
+        commonSegs() + (nav ? secNav(nav) : '') + '</div></div>'; };   // index des sections sur la même rangée (revue de design du 2026-12-05)
+      var wait = partState(p, c); if (wait.html) return skTools(null) + wait.html; c = wait.c;
+      var rows = CC.skaterSeasons(M, p.id, state.gt, PS), cr = CC.skaterCareer(M, p.id, state.gt, PS);
       var line = cr ? careerLine(careerLead(cr), [['stat.gp', nf(cr.gp)], ['stat.g', nf(cr.g)], ['stat.a', nf(cr.a)], ['stat.pts', nf(cr.pts)], ['stat.plus_minus', sg(cr.plus_minus)], ['stat.pim', nf(cr.pim)]]) : '';
       var h = '<h2 class="fc-h" id="sec-overview" tabindex="-1">' + esc(t('card.sec.overview')) + '</h2>' + identity(p, 'S', line) + xlinks(p, false);
       if (!rows.length) h += '<div class="ft-empty" role="status">' + IC.empty + '<p class="lead">' + esc(t('card.nogp_lead', [p.name])) + '</p><p>' + esc(t('card.nogp_body')) + '</p><button type="button" class="btn" data-act="focus-pick">' + esc(t('card.nogp_pick')) + '</button></div>';
@@ -605,15 +626,17 @@
       if (rows.length) h += '<h2 class="fc-h" id="sec-stats" tabindex="-1">' + esc(t('card.sec.stats')) + '</h2><section class="card" data-card="stats"><div class="fc-tblbar"><h3 style="margin:0">' + esc(t('card.det_title')) + '</h3>' +
         seg('mode', t('card.mode'), [['abs', t('card.mode_abs')], ['gp', t('card.mode_gp')], ['60', t('card.mode_60')]], state.mode) + '</div>' + detKey(state.mode !== 'abs' ? t('card.det_rate_note') : null) +
         detTable(rows, skCols(), state.mode === 'abs' ? cr : CC.one(M, 'v_skater_career_rates', p.id, function (r) { return r.game_type === state.gt && r.scope === PS && r.position_group === 'all'; }), CC.peaks(M, p.id, 'S', state.gt, PS)) + '</section>';
-      var tools = '<div class="fc-tools"><div class="fc-row">' + sel('pid', t('nav.t.cards.player'), pickOpts(M.skaters), p.id) + sel('cmp', t('ui.compare_with'), [['', t('card.compare_none')]].concat(pickOpts(M.skaters.filter(function (x) { return x.id !== p.id; }))), c ? c.id : '') +
-        commonSegs() + secNav(sx.nav) + '</div></div>';   // index des sections sur la même rangée (revue de design du 2026-12-05)
-      return tools + h;
+      return skTools(sx.nav) + wait.note + h;
     }
 
     // ---------- fiche Gardien ----------
     function goalieView() {
       if (!M.goalies.length) return emptyView('g');
-      var p = M.byId[state.gid] || M.goalies[0], c = state.gcmp && state.gcmp !== p.id ? M.byId[state.gcmp] : null, rows = CC.goalieSeasons(M, p.id, state.gt, PS), cr = CC.goalieCareer(M, p.id, state.gt, PS);
+      var p = M.byId[state.gid] || M.goalies[0], c = state.gcmp && state.gcmp !== p.id ? M.byId[state.gcmp] : null;
+      var gTools = function (nav) { return '<div class="fc-tools"><div class="fc-row">' + sel('gid', t('nav.t.cards.goalie'), pickOpts(M.goalies), p.id) + sel('gcmp', t('ui.compare_with'), [['', t('card.compare_none')]].concat(pickOpts(M.goalies.filter(function (x) { return x.id !== p.id; }))), c ? c.id : '') +
+        commonSegs() + (nav ? secNav(nav) : '') + '</div></div>'; };
+      var wait = partState(p, c); if (wait.html) return gTools(null) + wait.html; c = wait.c;
+      var rows = CC.goalieSeasons(M, p.id, state.gt, PS), cr = CC.goalieCareer(M, p.id, state.gt, PS);
       var line = cr ? careerLine(careerLead(cr), [['stat.gp', nf(cr.gp)], ['stat.w', nf(cr.w)], ['stat.l', nf(cr.l)], ['stat.otl', nf(cr.otl)], ['stat.so', nf(cr.so)], ['stat.sv_pct', pf(cr.sv_pct, 1)], ['stat.gaa', nf(cr.gaa, 2)]]) : '';
       var h = '<h2 class="fc-h" id="sec-overview" tabindex="-1">' + esc(t('card.sec.overview')) + '</h2>' + identity(p, 'G', line) + xlinks(p, true);
       if (!rows.length) h += '<div class="ft-empty" role="status">' + IC.empty + '<p class="lead">' + esc(t('card.nogp_lead', [p.name])) + '</p><p>' + esc(t('card.nogp_body')) + '</p><button type="button" class="btn" data-act="focus-pick">' + esc(t('card.nogp_pick')) + '</button></div>';
@@ -657,9 +680,7 @@
       h += sx.html;
       if (rows.length) h += '<h2 class="fc-h" id="sec-stats" tabindex="-1">' + esc(t('card.sec.stats')) + '</h2><section class="card" data-card="stats"><div class="fc-tblbar"><h3 style="margin:0">' + esc(t('card.det_title')) + '</h3></div>' +
         detKey(t('card.col_gaa_min', [nf(CC.peakMin(M, 'G', state.gt, 'sv_pct'))])) + detTable(rows, gkCols(), cr, CC.peaks(M, p.id, 'G', state.gt, PS)) + '</section>';
-      var tools = '<div class="fc-tools"><div class="fc-row">' + sel('gid', t('nav.t.cards.goalie'), pickOpts(M.goalies), p.id) + sel('gcmp', t('ui.compare_with'), [['', t('card.compare_none')]].concat(pickOpts(M.goalies.filter(function (x) { return x.id !== p.id; }))), c ? c.id : '') +
-        commonSegs() + secNav(sx.nav) + '</div></div>';
-      return tools + h;
+      return gTools(sx.nav) + wait.note + h;
     }
 
     // ---------- fiche Équipe ----------
@@ -694,6 +715,8 @@
       return l.slice(0, 3).map(sl).join(', ') + (l.length > 3 ? ' +' + (l.length - 3) : '');
     }
     function teamView() {
+      if (CC.failed(M, 'team')) return errorView();
+      if (!CC.ready(M, 'team')) return loadingView();
       var gt = state.gt, T = CC.team(M, gt, state.scope), rows = T.seasons; if (!(M.teamSeason.RS || []).length) return emptyView('tm');
       var seasons = rows.map(function (r) { return r.season; });
       var scopeSel = sel('scope', t('card.scope'), TEAM_SCOPES.map(function (x) { return [x[0], t(x[1])]; }), state.scope, 'era'), isEra = state.scope !== 'all' && state.scope !== 'franchise';
@@ -783,6 +806,26 @@
     function errorView() {
       return '<div class="ft-msg" data-kind="err" data-state="error" role="alert">' + IC.err + '<div><b>' + esc(t('card.err_lead')) + '</b><br>' + esc(t('card.err_body')) + '</div><div class="acts"><button type="button" class="btn" data-sb="pull">' + esc(t('card.retry')) + '</button></div></div>';
     }
+    // fiche pas encore lue (page en ligne, fiche par fiche : décision du 2026-12-09) : court message pendant la lecture (live_mount.js:wantParts)
+    function loadingView() { return '<p class="ft-msg fc-loading" role="status" data-state="loading">' + IC.info + '<span>' + esc(t('card.loading')) + '</span></p>'; }
+    // joueur affiché p et joueur comparé c : fiche de p en échec → erreur ; pas encore lue → chargement ; c pas encore lu → la fiche de p
+    // s'affiche sans comparaison, avec le message de chargement (note), jusqu'à l'arrivée de c
+    function partState(p, c) {
+      var kp = 'p:' + p.id, kc = c ? 'p:' + c.id : null;
+      if (CC.failed(M, kp) || (kc && CC.failed(M, kc))) return { html: errorView() };
+      if (!CC.ready(M, kp)) return { html: loadingView() };
+      if (kc && !CC.ready(M, kc)) return { c: null, note: loadingView() };
+      return { c: c, note: '' };
+    }
+    // fiches à lire pour l'onglet affiché (live_mount.js les lit si elles manquent) : joueur et joueur comparé, ou l'équipe
+    function needs() {
+      if (!M.partial || M.missing) return [];
+      if (state.view === 'team') return ['team'];
+      var g = state.view === 'goalie', list = g ? M.goalies : M.skaters; if (!list.length) return [];
+      var p = M.byId[g ? state.gid : state.pid] || list[0], c = g ? state.gcmp : state.cmp, out = ['p:' + p.id];
+      if (c != null && c !== p.id && M.byId[c]) out.push('p:' + c);
+      return out;
+    }
 
     function header() {
       var f = DATA.franchise || {}, tm = TEAMS[f.code], name = tm ? (state.lang === 'en' ? tm.en : tm.fr || tm.en) : (f.name || '');
@@ -809,7 +852,7 @@
     function choose(ctl, value) {
       if (ctl === 'scope') { if (SCOPES.indexOf(value) < 0) return null; state.scope = value; saveChoices(); return 'select[data-ctl="scope"]'; }   // menu des ères de la fiche Équipe
       if (['pid', 'cmp', 'gid', 'gcmp', 'season'].indexOf(ctl) < 0) return null; state[ctl] = value === '' || value == null ? null : +value; if (ctl !== 'season') saveChoices(); return 'select[data-ctl="' + ctl + '"]'; }
-    return { sync: sync, state: state, view: view, act: act, choose: choose, t: t, charts: function () { return CH; }, M: M, allStarSVG: allStarSVG };
+    return { sync: sync, state: state, view: view, act: act, choose: choose, needs: needs, t: t, charts: function () { return CH; }, M: M, allStarSVG: allStarSVG };
   }
 
   // =====================================================================================================

@@ -1704,6 +1704,52 @@ table.ae-ct.sum tbody tr.part>td{color:var(--ink2);font-weight:var(--w-semi)}
 @container (max-width:860px){.ae-sep{display:none}}
 
 table.ae-ct td.ae-none{color:var(--muted)}
+
+/* ---------- 1.7 Contrats › Saison suivante (dette 22, variante 2 de docs/maquettes/dettes_26_22.html, approuvée le 2026-12-09) ----------
+   Pont de la masse LNH : totaux en couleur d'équipe (--c1, contour --ink1), baisses en pointillé sur le panneau, hausses en teinte d'équipe,
+   montants prévus en couleur 2 ; plafond et plancher en gris. Le signe du montant au-dessus de chaque barre dit aussi le sens (pas la couleur seule). */
+.ae-pj{margin-top:var(--sp-5)}
+.ae-bridge{display:block;width:100%;margin:0 0 var(--sp-2)}
+.ae-bridge .tot{fill:var(--c1);stroke:var(--ink1);stroke-width:1}
+.ae-bridge .up{fill:var(--c1-soft);stroke:var(--ink1);stroke-width:1}
+.ae-bridge .dn{fill:var(--panel);stroke:var(--ink1);stroke-width:1.2;stroke-dasharray:4 3}
+.ae-bridge .pl{fill:color-mix(in srgb,var(--c2) 45%,var(--panel));stroke:var(--ink2);stroke-width:1}
+.ae-bridge .cap{stroke:var(--fg);stroke-width:1.5}
+.ae-bridge .flr{stroke:var(--muted);stroke-width:1.5;stroke-dasharray:2 3}
+.ae-bridge .lnk{stroke:var(--line-strong);stroke-width:1}
+.ae-bridge .gl{stroke:var(--line)}
+.ae-bridge .ax{stroke:var(--line-strong)}
+.ae-bridge text{fill:var(--muted);font-size:11px;font-family:var(--font);font-variant-numeric:tabular-nums}   /* hors échelle : texte SVG à 11 px, comme .ae-chart */
+.ae-bridge text.v{fill:var(--fg);font-weight:var(--w-semi)}
+.ae-bridge text.lg{fill:var(--fg)}
+.ae-bridge text.lt{fill:var(--fg);font-weight:var(--w-semi)}
+.ae-pj-sum{display:flex;flex-wrap:wrap;gap:var(--sp-2) var(--sp-5);margin:0 0 var(--sp-3);font-size:var(--fs-2)}
+.ae-pj-sum>span{white-space:nowrap}
+.ae-pj-sum b{font-variant-numeric:tabular-nums}
+.ae-pj-sum svg{display:inline-block;width:12px;height:12px;vertical-align:-1px}
+.ae-h4{margin:var(--sp-4) 0 var(--sp-2);font-size:var(--fs-2);font-weight:var(--w-bold)}
+.ft-scroll.ae-pj-wrap{max-height:none;width:fit-content;max-width:100%}
+table.ae-pj-t{border-collapse:separate;border-spacing:0;font-size:var(--fs-2)}
+table.ae-pj-t :is(th,td){height:var(--row-h);padding:0 10px;border-bottom:1px solid var(--line);white-space:nowrap;text-align:right;font-variant-numeric:tabular-nums}
+table.ae-pj-t thead th{position:sticky;top:0;z-index:2;background:var(--panel-2);font-size:var(--fs-1);font-weight:var(--w-semi);white-space:normal;max-width:96px;line-height:1.2;padding-top:4px;padding-bottom:4px;vertical-align:bottom}
+table.ae-pj-t :is(th,td).tx{text-align:left}
+table.ae-pj-t tbody th.pl{position:sticky;left:0;z-index:1;text-align:left;font-weight:var(--w-reg);background:var(--panel);box-shadow:inset -1px 0 0 var(--line-strong)}
+table.ae-pj-t thead th:first-child{position:sticky;left:0;z-index:3;text-align:left}
+table.ae-pj-t tbody th.pl .nm{display:block;max-width:170px;overflow:hidden;text-overflow:ellipsis}
+table.ae-pj-t thead th:first-child{max-width:none}
+table.ae-pj-t tbody td:not(.ci){background:var(--panel-2)}   /* valeurs lues de la grille : lecture seule, comme le Bilan */
+table.ae-pj-t tr.planned>th.pl{font-weight:var(--w-semi)}
+table.ae-pj-t .mu{color:var(--muted)}
+table.ae-pj-t td.ci{padding:2px 4px;background:var(--panel)}
+.ae-pjp{width:132px;display:block;height:26px;box-sizing:border-box;font:inherit;font-size:var(--fs-2);text-align:right;font-variant-numeric:tabular-nums;padding:0 7px;border:1px solid var(--field-line);border-radius:var(--r-1);background:var(--panel);color:var(--fg)}
+.ae-pjp:focus{outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo)}
+td.ci.err .ae-pjp{border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 14%,var(--panel));font-style:italic}
+table.ae-pj-t td.ci{position:relative}   /* coin rouge commun des cases en erreur (td.ci.err::after) */
+table.ae-pj-t tr.ae-pj-err>td{height:auto;padding:0 10px 6px;background:var(--panel);white-space:normal}
+table.ae-pj-t tr:has(+tr.ae-pj-err)>*{border-bottom:0}
+table.ae-pj-t .ae-derr{justify-content:flex-end;text-align:right;line-height:1.3}
+table.ae-pj-t .ae-derr svg{width:12px;height:12px;flex:none}
+.ae-stt{display:inline-block;font-size:var(--fs-1);font-weight:var(--w-semi);line-height:18px;border:1px solid var(--field-line);border-radius:var(--r-pill);padding:0 7px;color:var(--fg);background:var(--panel);cursor:help}
 /* ===== fin de l'Analyse de l'effectif ===== */
 /* Analyse de l'effectif : compte de la limite de 50 contrats sous la Hiérarchie (2026-11-30) */
 .ae-limit { margin: .4rem 0 0; font-size: .9em; color: var(--muted); }
@@ -2769,25 +2815,49 @@ table.grid.ev.ct select.cell[data-c="years"],table.grid.ev.ct select.cell[data-c
 /* transactions : formulaire à deux équipes et liste en cartes */
 .tcard{border:1px solid var(--line);border-radius:var(--r-3);padding:10px 12px;margin:0 0 14px;background:var(--panel)}.tcard.editing{border-color:var(--st-warn);box-shadow:0 0 0 2px color-mix(in srgb,var(--st-warn) 25%,transparent)}
 .tch{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:8px}.tch label{display:flex;flex-direction:column;font-size:var(--fs-1);gap:3px;color:var(--muted)}.tch .tedit{color:var(--st-warn-ink);font-weight:700;font-size:var(--fs-2)}.tch .x{margin-left:auto}.tch>.ft-team .tl{width:28px;height:28px}   /* logo de l'équipe partenaire (FTLOGO), après le champ Équipe */
-table.trg{border-collapse:separate;border-spacing:0}table.trg th.side{background:color-mix(in srgb,var(--fg) 6%,transparent);text-align:left;padding:6px 10px;font-size:var(--fs-3)}table.trg th.side .ft-team{vertical-align:middle;margin-right:8px}table.trg th.side .ft-team .tl{width:26px;height:26px}
-table.trg th.grp{border-bottom:2px solid var(--line);font-size:var(--fs-1)}table.trg th.el{text-align:left;font-weight:600;white-space:nowrap;padding-right:10px;color:var(--muted)}table.trg td.gap,table.trg th.gap{width:18px;min-width:18px;padding:0;background:transparent;border:0}
-table.trg select.cell,table.trg input.cell{min-width:0;font-size:var(--fs-2)}table.trg select.cell[data-c$=":pid"]{min-width:170px}table.trg select.cell[data-c$=":type"]{min-width:84px}table.trg input.cell.tcombo{min-width:130px}table.trg input.cell.int{width:84px}table.trg select.cell[data-c$=":round"]{min-width:56px}
+/* Carte d'échange en deux volets, « Cédé » puis « Reçu », une ligne par élément (dette n° 26 ; maquette docs/maquettes/dettes_26_22.html,
+   variante A approuvée par Gabriel le 2026-12-09). Volets l'un sous l'autre tant que la carte fait moins de 1 340 px (900 et 1 536 px de fenêtre),
+   côte à côte au-delà : requête de conteneur sur la carte, pas sur la fenêtre. Aucune couleur d'équipe ici (logo : FTLOGO). La carte ne défile jamais en largeur. */
+.tcard{container-type:inline-size}
+.tcard .tsides{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-4)}
+@container (min-width:1340px){.tcard .tsides{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--sp-5)}}   /* 2 × 660 px : les trois champs d'un choix tiennent avec leurs étiquettes */
+.tside{min-width:0}
+.tside h4.side{display:flex;align-items:center;gap:var(--sp-2);margin:0 0 2px;padding:0 0 6px;border-bottom:1px solid var(--line-strong);font-size:var(--fs-3)}
+.tside h4.side .k{display:block;font-size:var(--fs-1);font-weight:var(--w-semi);color:var(--muted);line-height:1.2}
+.tside h4.side .nm{display:block;line-height:1.2}
+.tside h4.side .ft-team .tl{width:26px;height:26px}
+table.grid.ev.trs2{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0}
+table.trs2 col.c-n{width:34px}table.trs2 col.c-t{width:150px}table.trs2 col.c-ry{width:70px}table.trs2 col.c-ra{width:118px}
+table.grid.ev.trs2 thead th{font-size:var(--fs-1);color:var(--muted);font-weight:var(--w-semi);text-align:left;padding:6px 4px 4px;vertical-align:bottom;white-space:normal}
+table.grid.ev.trs2 thead th.num{text-align:right}
+table.grid.ev.trs2 thead th.grp{border-bottom:2px solid var(--line);text-align:center}
+table.grid.ev.trs2 tbody th.el{color:var(--muted);font-weight:var(--w-semi);font-size:var(--fs-1);text-align:right;padding-right:8px;font-variant-numeric:tabular-nums}
+table.grid.ev.trs2 td,table.grid.ev.trs2 th{padding-left:3px;padding-right:3px}
+table.trs2 td.ci :is(select.cell,input.cell){width:100%;min-width:0;box-sizing:border-box;font-size:var(--fs-2)}   /* cases de l'élément seulement : le bloc « nouveau joueur » garde ses largeurs (.npx) */
+table.trs2 td.ci .pcb.pl input.cell.pcombo,table.trs2 td.ci .pcb input.cell.pcombo{width:100%;min-width:0;padding-right:24px}
+table.trs2 .pcb,table.trs2 .pcb-f{display:flex;width:100%;min-width:0}table.trs2 .pcb-f{flex:1 1 auto}
+table.trs2 td.ci :is(input.cell.money,input.cell.int){text-align:right;font-variant-numeric:tabular-nums}
+/* choix de repêchage : trois champs dans la même colonne ; chacun garde sa case d'erreur (span.lcell, coin et bulle comme td.ci) */
+table.trs2 .pk{display:flex;align-items:center;gap:6px;min-width:0}
+table.trs2 .pk label{display:flex;align-items:center;gap:4px;font-size:var(--fs-1);color:var(--muted);min-width:0}
+table.trs2 .pk label.t{flex:1 1 auto}table.trs2 .pk label.t .lcell{flex:1 1 auto;min-width:0;display:flex}
+table.trs2 .pk label.y,table.trs2 .pk label.r{flex:none;margin-left:6px}
+table.trs2 .pk label.y input.cell{width:62px}table.trs2 .pk label.r select.cell{width:58px}
+table.trs2 .lcell.err :is(input.cell,select.cell){border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 14%,var(--panel))}
+table.trs2 .lcell.warn :is(input.cell,select.cell){border-color:var(--st-warn);background:color-mix(in srgb,var(--st-warn) 14%,var(--panel))}
+table.trs2 .lcell.rej :is(input.cell,select.cell){font-style:italic}
+/* bloc « nouveau joueur » et « Même joueur ? » : sous l'élément, dans son volet, aligné sur la colonne Type */
+table.trs2 tr.npx-row>td{height:auto;padding:2px 3px 8px 37px;border-bottom:1px solid var(--line);white-space:normal}
+table.trs2 .npx{position:static;max-width:none}
 .trlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px;margin-top:8px}.trc{border:1px solid var(--line);border-radius:var(--r-3);padding:10px 12px;background:var(--panel)}.trc.editing{border-color:var(--st-warn);opacity:.85}
 .trc header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}.trc header .d{font-weight:700;font-variant-numeric:tabular-nums}.trc header .tt{display:inline-flex;align-items:center;gap:5px}.trc header .arr{color:var(--muted)}.trc header .btn{margin-left:auto}
 .trc .cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}.trc h5{margin:0 0 4px;font-size:var(--fs-1);font-weight:700;color:var(--muted)}.trc ul{list-style:none;margin:0;padding:0;font-size:var(--fs-2)}.trc li{padding:3px 0;border-top:1px dashed var(--line)}.trc li:first-child{border-top:0}
 table.grid.ev td.pos0{color:var(--muted);font-weight:600;text-align:center}
 
-/* formulaire d'échange : largeur compacte (les deux séries tiennent dans la page) */
-table.trg select.cell[data-c$=":pid"]{min-width:140px;max-width:150px}table.trg select.cell[data-c$=":type"]{min-width:74px;width:74px}table.trg input.cell.int{width:66px}table.trg input.cell.tcombo{min-width:104px;width:108px;font-size:var(--fs-1)}table.trg select.cell[data-c$=":round"]{min-width:50px;width:52px}table.trg th.el{font-size:var(--fs-1)}
-table.trg td,table.trg th{padding-left:3px;padding-right:3px}.tcard .scroll{overflow-x:auto}
-table.trg select.cell[data-c$=":pid"]{min-width:124px;max-width:128px}table.trg select.cell[data-c$=":type"]{min-width:68px;width:68px}table.trg input.cell.int{width:58px}table.trg input.cell.tcombo{min-width:92px;width:96px}table.trg select.cell[data-c$=":round"]{min-width:46px;width:48px}table.trg th.el{white-space:nowrap;padding-right:4px}table.trg td.gap,table.trg th.gap{width:12px;min-width:12px}
-table.trg select.cell,table.trg input.cell{font-size:var(--fs-1);padding-left:5px;padding-right:2px}table.trg td,table.trg th{padding-left:2px;padding-right:2px}table.trg select.cell[data-c$=":pid"]{min-width:118px;max-width:120px}table.trg input.cell.tcombo{min-width:88px;width:90px}
 
 /* échanges : liste sur deux colonnes, équipe au-dessus de ses éléments, titres alignés */
 .trlist{grid-template-columns:repeat(2,minmax(0,1fr))}@media (max-width:900px){.trlist{grid-template-columns:1fr}}
 .trc .cols{grid-template-columns:1fr 1fr}.trc .trcol h5.who{display:flex;align-items:center;gap:7px;margin:0 0 2px;font-size:var(--fs-3);text-transform:none;letter-spacing:0;color:var(--fg)}.trc .trcol h5.who .ft-team .tl{width:26px;height:26px}.trc .trcol .sub{font-size:var(--fs-1);color:var(--muted);margin-bottom:4px}.trc .plg .ft-team{vertical-align:middle}.trc .plg .ft-team .tl{width:20px;height:20px;padding:1px}
-table.trg thead th{vertical-align:bottom}table.trg thead th[rowspan]{vertical-align:bottom;padding-bottom:6px}
-table.trg select.cell[data-c$=":type"]{min-width:132px;width:134px}table.trg select.cell[data-c$=":pid"]{min-width:112px;max-width:116px}
 
 /* nouveaux joueurs : largeurs de saisie ; liste des joueurs */
 table.grid.ev.np input.cell[data-c="first"],table.grid.ev.np input.cell[data-c="last"]{min-width:150px;width:150px}
@@ -2804,9 +2874,6 @@ table.grid.ev.pl th{white-space:normal;line-height:1.15;vertical-align:bottom;po
 
 /* Échange : nouveau joueur reçu. Une sous-ligne sous l'élément, du côté de l'équipe partenaire, encadrée en pointillé (pas encore en base).
    Sélecteurs stables : [data-c="in:<s>:np_first|np_last|np_pos|np_birth"] */
-table.trg input.cell.pcombo{width:178px;min-width:178px;font-size:var(--fs-1);padding-right:24px}
-table.trg tr.npx-row>td{height:auto;padding:2px 3px 8px 52px;border-bottom:1px solid var(--line)}
-table.trg tr.has-np>td,table.trg tr.has-np>th{border-bottom:0}
 .npx{position:sticky;left:0;max-width:min(760px,calc(100vw - 150px));white-space:normal;display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px 10px;padding:8px 10px;border:1px dashed color-mix(in srgb,var(--fg) 40%,var(--line));border-radius:var(--r-2);background:color-mix(in srgb,var(--fg) 3%,var(--panel))}
 .npx-tag{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:var(--fs-1);font-weight:700;color:var(--fg);align-self:center;margin-right:4px}.npx-tag svg{width:16px;height:16px}
 .npx-tag .pcb-sug{margin-left:6px}.npx-near{display:inline-flex;gap:5px;align-items:center;font-weight:600;color:var(--st-warn-ink);flex-basis:100%;margin-top:4px}.npx-near svg{color:var(--st-warn)}
@@ -2983,10 +3050,10 @@ table.grid.ev td.ro.buyout{text-align:left;padding:0 10px;white-space:nowrap;col
 table.grid.ev td.lg.d,table.grid.ev td.lg.ro{text-align:center}
 
 /* montants au format monétaire (2026-12-06) : « 12 500 000 $ » / « $12,500,000 » entiers dans la case (AAV des Contrats, salaire retenu des Transactions) */
-table.grid.ev.ct input.cell.money{width:100px}table.trg input.cell.money{width:80px}
+table.grid.ev.ct input.cell.money{width:100px}
 .fld{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);margin:10px 0;max-width:520px}.fld input{font:inherit;font-size:15px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg)}.ok{color:#1e8449;font-weight:600}.bad{color:#c0392b;font-weight:600}tr.badrow td{background:color-mix(in srgb,#c0392b 12%,transparent)}main.entry{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}</style></head>
 <body><div id="app"></div>
-<script id="cfg" type="application/json">{"home": "index.html", "url": "https://zbvpzklmbvvodnrlhumi.supabase.co", "key": "sb_publishable_7fo7NGJa5V5Tq9jc5ABsPQ_RNzdhCt5", "expected": {"award": 13, "franchise": 1, "historical_award_counts": 14, "label": 6022, "league_season_hist": 0, "nhl_career_record_ref": 0, "player": 1257, "player_rating": 1554, "player_stint": 348, "position_change": 10, "record_threshold": 7, "retirement": 384, "role_assignment": 648, "roster_move": 672, "salary_cap_season": 25, "schedule_game": 2050, "skater_season_stats": 5459, "stanley_cup_member": 575, "team": 39, "team_rating_param": 3, "team_rating_weight": 9, "team_season_stats": 50, "trade": 174, "trade_asset": 782, "all_star_selection": 300, "award_win": 334, "contract": 713, "contract_year": 1444, "cup_final_hist": 0, "data_issue": 604, "data_version": 0, "draft_lottery": 384, "draft_pick": 181, "draft_pick_initial": 182, "draft_pick_value": 224, "draft_success_rate": 11, "draft_top3": 72, "goalie_season_stats": 494, "hall_of_fame": 0, "historical_award_player": 471, "nhl_career_record": 357, "offer_sheet": 0, "offer_sheet_pick": 0, "playoff_series": 375, "standing": 800, "stanley_cup_result": 25}, "views": ["v_contract_year_level", "v_radar_thresholds_skater", "v_skater_season", "v_goalie_season", "v_team_season", "v_skater_career", "v_goalie_career", "v_team_career", "v_radar_goalie", "v_radar_thresholds_goalie"]}</script>
+<script id="cfg" type="application/json">{"home": "index.html", "url": "https://zbvpzklmbvvodnrlhumi.supabase.co", "key": "sb_publishable_7fo7NGJa5V5Tq9jc5ABsPQ_RNzdhCt5", "expected": {"award": 13, "franchise": 1, "historical_award_counts": 14, "label": 6082, "league_season_hist": 0, "nhl_career_record_ref": 0, "player": 1257, "player_rating": 1554, "player_stint": 348, "position_change": 10, "record_threshold": 7, "retirement": 384, "role_assignment": 648, "roster_move": 672, "salary_cap_season": 25, "schedule_game": 2050, "skater_season_stats": 5459, "stanley_cup_member": 575, "team": 39, "team_rating_param": 3, "team_rating_weight": 9, "team_season_stats": 50, "trade": 174, "trade_asset": 782, "all_star_selection": 300, "award_win": 334, "contract": 713, "contract_year": 1444, "cup_final_hist": 0, "data_issue": 604, "data_version": 0, "draft_lottery": 384, "draft_pick": 181, "draft_pick_initial": 182, "draft_pick_value": 224, "draft_success_rate": 11, "draft_top3": 72, "goalie_season_stats": 494, "hall_of_fame": 0, "historical_award_player": 471, "nhl_career_record": 357, "offer_sheet": 0, "offer_sheet_pick": 0, "playoff_series": 375, "standing": 800, "stanley_cup_result": 25}, "views": ["v_contract_year_level", "v_radar_thresholds_skater", "v_skater_season", "v_goalie_season", "v_team_season", "v_skater_career", "v_goalie_career", "v_team_career", "v_radar_goalie", "v_radar_thresholds_goalie"]}</script>
 <script>/* Petit client Supabase sans dépendance : connexion par courriel, lecture, écriture, comptage. Utilise seulement fetch. */
 (function (root) {
   // Tables propres à une franchise : chaque lecture et chaque modification est filtrée sur la franchise active (franchise_id).

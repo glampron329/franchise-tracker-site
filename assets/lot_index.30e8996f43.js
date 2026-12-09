@@ -1450,6 +1450,7 @@
       persistLang(); document.documentElement.lang = lang(); rootEl.innerHTML = decorate(app ? app.view() : loginHTML());
       if (sel) { var el = rootEl.querySelector(sel); if (el && document.activeElement !== el) { el.focus(); if (!auto && el.select) el.select(); } }
       if (SH) SH.afterDraw();
+      wantParts();
     }
     // ---- franchise active (ft_franchise) : choisie dans la page Franchise, mémorisée ; aucune lecture sans elle ----
     // saisies en attente : une clé par franchise (ft_entries_v1_f12…). Les anciennes clés sans franchise vont à Montréal.
@@ -1498,7 +1499,7 @@
     function pageName() { try { return document.body.dataset.page || ''; } catch (e) { return ''; } }
     function userId() { var u = client.user(); return u ? (saved.url || o.cfg.url) + '|' + (u.id || u.email) : null; }     // clé du cache : projet + utilisateur (+ franchise)
     function apply(R, msgKey, params, level) {
-      var dA = pspan('assemblage'); var data = o.assemble(R); dA(); var dB = pspan('construction'); build(data); dB();
+      var dA = pspan('assemblage'); var data = o.assemble(withFailed(R)); dA(); var dB = pspan('construction'); build(data); dB();
       app.sync.msg = fmt(msgKey, params); app.sync.level = level || 'ok'; app.sync.busy = false;
       var fav = (FTLIVE.activeFranchise(R) || {}).ui_locale;
       if (!hasStoredLang && LANGS.indexOf(fav) >= 0) { ui.lang = fav; app.state.lang = fav; ui.last = fav; }
@@ -1509,8 +1510,76 @@
     function fmt(key, params) { return TX.fill(app.t(key), params); }
     function report(label) { var P = perfApi(); if (P) P.report(label, ui.t0); }
     function perfNow() { var P = perfApi(); return P && P.now ? P.now() : Date.now(); }
-    function merge(base, fresh) { var R = Object.assign({}, base || {}); Object.keys(fresh).forEach(function (k) { R[k] = fresh[k]; }); return R; }
-    function save(fid) { if (cache && RAW) { var d = pspan('cache:écriture'); var t = {}; Object.keys(RAW).forEach(function (k) { if (k !== '__franchise_id') t[k] = RAW[k]; }); cache.write(userId(), fid, t, VERS).then(function () { d(); }); } }
+    function merge(base, fresh) {
+      var R = Object.assign({}, base || {}); Object.keys(fresh).forEach(function (k) { R[k] = fresh[k]; });
+      if (fresh.__optional_errors) Object.defineProperty(R, '__optional_errors', { value: fresh.__optional_errors, enumerable: false });   // erreurs de la dernière lecture (Fiches : listes illisibles)
+      return R;
+    }
+    // vues qu'aucune page ne lit plus en entier (vues des fiches, lues fiche par fiche depuis le 2026-12-09) : retirées du cache des tables
+    var UNREAD = {}; (root.FTLIVE ? root.FTLIVE.tableDefs() : []).forEach(function (d) { if (d.pages && !d.pages.length) UNREAD[d.name] = 1; });
+    function save(fid) { if (cache && RAW) { var d = pspan('cache:écriture'); var t = {}; Object.keys(RAW).forEach(function (k) { if (k !== '__franchise_id' && k !== '__parts' && !UNREAD[k]) t[k] = RAW[k]; }); cache.write(userId(), fid, t, VERS).then(function () { d(); }); } }
+    // fiches lues à la demande : entrée de cache à part (« <franchise>/parts »), écrite seule ; l'entrée des tables n'est jamais réécrite par une
+    // fiche (une autre page a pu l'écrire entre-temps avec des versions plus récentes). Chaque fiche porte sa version : une fiche périmée est ignorée.
+    var saveT = null;
+    function partsKey(fid) { return fid + '/parts'; }
+    function saveSoon(fid) { clearTimeout(saveT); saveT = setTimeout(function () { if (cache && RAW && RAW.__parts && client.franchiseId() === fid) cache.write(userId(), partsKey(fid), RAW.__parts, null); }, 800); }   // une écriture pour plusieurs fiches rapprochées
+
+    // ---- parties lues à la demande (Fiches : une fiche à la fois, décision de Gabriel du 2026-12-09, dette n° 30) ----
+    // app.needs() : clés des parties que l'onglet affiché demande ; RAW.__parts[page] = { v: version (data_version, « __part:<page> »), k: { clé: { vue: lignes } } },
+    // gardé dans le cache local avec les tables (une fiche déjà vue s'affiche sans lecture) ; version changée : toutes les fiches sont relues à la demande.
+    var PEND = {}, PFAIL = {}, PGEN = 0, SESSION = '';
+    function partStore(page) {
+      RAW.__parts = RAW.__parts || {};
+      var want = VERS && VERS['__part:' + page] != null ? VERS['__part:' + page] : null, P = RAW.__parts[page];
+      // version inconnue (data_version absente) : fiches gardées le temps du chargement de la page (SESSION), relues au suivant
+      var ok = P && (want != null ? P.v === want : P.v == null && P.s === SESSION);
+      if (!ok) { if (P && Object.keys(P.k || {}).length) PGEN++; P = RAW.__parts[page] = { v: want, s: SESSION, k: {} }; }
+      if (PSTASH && PSTASH.gen === PGEN && PSTASH.page === page) { Object.keys(PSTASH.k).forEach(function (k) { P.k[k] = PSTASH.k[k]; }); PSTASH = null; saveSoon(client.franchiseId()); }   // fiches lues pendant le chargement des tables
+      return P;
+    }
+    // fiches en échec : non énumérables (ni dans le cache ni dans les exports), lues par l'assembleur
+    // avant l'assemblage : parties de la page présentes (même vides : l'assembleur sait alors que les fiches se lisent une à une)
+    function withFailed(R) {
+      var pg = pageName(), LV = root.FTLIVE; if (R === RAW && LV && LV.PARTS && LV.PARTS[pg]) partStore(pg);
+      Object.defineProperty(R, '__parts_failed', { value: Object.assign({}, PFAIL), enumerable: false, configurable: true }); return R;
+    }
+    function applyParts() { var dA = pspan('assemblage (fiche)'); var data = o.assemble(withFailed(RAW)); dA(); build(data); draw(); }
+    function wantParts() {
+      if (!app || typeof app.needs !== 'function' || !RAW || ui.busy || !client.signedIn()) return;
+      var page = pageName(), P = partStore(page), need = (app.needs() || []).filter(function (k) { return !P.k[k] && !PEND[k] && !PFAIL[k]; });
+      if (need.length) fetchParts(page, need);
+    }
+    // lecture de fiches ; arrivées avant la fin du chargement des tables (lecture anticipée) : gardées dans PSTASH, reprises par partStore
+    var PSTASH = null, EARLY = null;
+    function fetchParts(page, need) {
+      var fid = client.franchiseId(), gen = PGEN, t0 = ui.t0 != null ? ui.t0 : perfNow(); need.forEach(function (k) { PEND[k] = 1; });
+      var later = function () { return !RAW || ui.busy; };
+      FTLIVE.loadParts(client, page, need).then(function (got) {
+        need.forEach(function (k) { delete PEND[k]; });
+        if (client.franchiseId() !== fid) return;
+        if (gen !== PGEN) { wantParts(); return; }     // versions changées ou rechargement pendant la lecture : fiche relue
+        if (later()) { if (!PSTASH || PSTASH.gen !== gen) PSTASH = { gen: gen, page: page, k: {} }; Object.keys(got).forEach(function (k) { PSTASH.k[k] = got[k]; }); return; }
+        var Q = partStore(page); Object.keys(got).forEach(function (k) { Q.k[k] = got[k]; });
+        applyParts(); var Pf = perfApi(); if (Pf && Pf.report) Pf.report(page + ' (fiche)', t0); saveSoon(fid);
+      }, function (e) {
+        need.forEach(function (k) { delete PEND[k]; }); if (gen !== PGEN) { wantParts(); return; }
+        need.forEach(function (k) { PFAIL[k] = 1; });
+        if (typeof console !== 'undefined' && console.warn) console.warn('[ft] fiche illisible : ' + need.join(',') + ' — ' + (e && e.message ? e.message : e));
+        if (!later() && client.franchiseId() === fid) applyParts();
+      });
+    }
+    // lecture anticipée (chargement sans cache) : dès que les tables de FTLIVE.PARTS[page].early sont lues, une application provisoire (mêmes règles
+    // de choix du joueur : choix gardés, lien ?pid=, joueur par défaut, onglet de la coquille) donne les fiches à lire, en parallèle des autres tables
+    function early(Rp, page) {
+      var LV = root.FTLIVE, E = LV && LV.PARTS && LV.PARTS[page]; if (!E || !E.early || EARLY === PGEN || !E.early.every(function (n) { return Array.isArray(Rp[n]); })) return;
+      EARLY = PGEN;
+      try {
+        var fid = client.franchiseId(), R0 = Object.assign({}, Rp, { label: Rp.label || [], __franchise_id: fid, __parts: {} }); R0.__parts[page] = { v: null, k: {} };
+        var a = o.makeApp(o.assemble(R0), scopedStore(fid)); if (app) Object.assign(a.state, app.state); else if (SH) SH.applyTo(a, PANE);   // comme build()
+        if (typeof a.needs !== 'function') return;
+        var need = (a.needs() || []).filter(function (k) { return !PEND[k]; }); if (need.length) fetchParts(page, need);
+      } catch (e) { /* lecture ordinaire après le chargement (wantParts) */ }
+    }
     async function versions(fid) { var d = pspan('versions'); try { var v = await FTLIVE.loadVersions(client, fid); d(v ? Object.keys(v).length + ' tables' : 'absent'); return v; } catch (e) { d('erreur'); return null; } }
     // lecture facultative en échec (délai dépassé, droit manquant) : sa version n'est pas gardée, donc le cache ne garde pas la liste vide
     // et la table est relue au prochain chargement (révision 4e, 2026-11-27 : sommets personnels restés vides après un échec)
@@ -1520,7 +1589,7 @@
       // tables de CETTE page seulement (les vues des fiches ne sont lues que par la page Fiches) ; les versions des autres tables restent
       // celles du cache, pour que la page qui les lit les relise si elles ont changé entre-temps
       var pg = pageName(), names = FTLIVE.tableDefs().filter(function (x) { return !x.pages || x.pages.indexOf(pg) >= 0; }).map(function (x) { return x.name; }), need = CACHE ? CACHE.changed(VERS, fresh, names) : names;
-      if (fresh) { var next = Object.assign({}, VERS || {}); names.forEach(function (n) { if (n in fresh) next[n] = fresh[n]; else delete next[n]; }); VERS = next; } else VERS = fresh;
+      if (fresh) { var next = Object.assign({}, VERS || {}); names.concat(['__part:' + pg]).forEach(function (n) { if (n in fresh) next[n] = fresh[n]; else delete next[n]; }); VERS = next; } else VERS = fresh;
       if (need.length) { var R2 = await FTLIVE.loadAll(client, null, { page: pageName(), only: need }); RAW = merge(RAW, R2); RAW.__franchise_id = fid; forgetFailed(R2); apply(RAW, 'sb.cache_updated', [need.length]); report(label); }
       else { if (app) { app.sync.msg = fmt('sb.cache_fresh'); app.sync.level = 'ok'; app.sync.busy = false; } draw(); }
       save(fid); return need.length;
@@ -1530,13 +1599,15 @@
       try { return await loadLive0(force); } finally { ui.t0 = null; }
     }
     async function loadLive0(force) {
+      PFAIL = {}; PGEN++; SESSION = Date.now().toString(36) + Math.random().toString(36).slice(2);      // « Réessayer » / « Recharger » : les fiches en échec sont relues ; une lecture de fiche en cours est ignorée
       ui.busy = true; ui.error = ''; if (app) { app.sync.busy = true; app.sync.msg = ''; } draw();
       var page = pageName();
       try {
         var stored = client.storedFranchise(), shown = false, cached = null;
         // 1. cache de la franchise mémorisée : affichage immédiat, vérifié ensuite
         if (!force && cache && cache.enabled && stored != null) {
-          var dc = pspan('cache:lecture'); cached = await cache.read(userId(), stored); dc(cached ? 'trouvé' : 'absent');
+          var dc = pspan('cache:lecture'), cp = await Promise.all([cache.read(userId(), stored), cache.read(userId(), partsKey(stored))]); cached = cp[0]; dc(cached ? 'trouvé' : 'absent');
+          if (cached && cp[1]) cached.tables.__parts = cp[1].tables;     // fiches déjà vues (validées par leur version : partStore)
           // cache sans toutes les tables de CETTE page (ex. vues des fiches, jamais lues par une autre page) : pas d'affichage d'une page incomplète,
           // qui conclurait « vues absentes » (Fiches : « Impossible de lire les fiches ») ; écran de chargement, puis refresh lit les tables manquantes
           if (cached) {
@@ -1553,8 +1624,8 @@
         if (shown) await refresh(fid, await vp, page);
         else {
           vp = fid == null ? Promise.resolve(null) : versions(fid);
-          var R = await FTLIVE.loadAll(client, function (i, n) { ui.progress = i + '/' + n; if (!app) draw(); }, { page: page });
-          RAW = R; VERS = await vp; if (VERS) { var vk = {}; Object.keys(VERS).forEach(function (n) { if (n in R) vk[n] = VERS[n]; }); VERS = vk; } forgetFailed(R);   apply(R, 'sb.connected'); report(page); save(fid);   // versions gardées : celles des tables lues seulement (une autre page lira les siennes)
+          var R = await FTLIVE.loadAll(client, function (i, n, name, Rp) { ui.progress = i + '/' + n; if (!app) draw(); if (Rp) early(Rp, page); }, { page: page });
+          RAW = R; VERS = await vp; if (VERS) { var vk = {}; Object.keys(VERS).forEach(function (n) { if (n in R || n === '__part:' + page) vk[n] = VERS[n]; }); VERS = vk; } forgetFailed(R);   apply(R, 'sb.connected'); report(page); save(fid);   // versions gardées : celles des tables lues seulement (une autre page lira les siennes)
         }
       } catch (e) {
         if (e.code === 'FT_SESSION_EXPIRED') { e.ftKey = 'sb.session_expired'; e.message = T('sb.session_expired'); }   // dette n° 16 : message clair, saisies gardées

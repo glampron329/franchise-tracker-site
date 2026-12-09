@@ -723,7 +723,21 @@
   var LEAGUE_VIEWS = ['v_skater_season', 'v_skater_season_rates', 'v_goalie_season'];
   // Repêchage › Analyse (phase 4h, 2026-12-06) : niveaux de la fiche (seule définition) et honneurs
   var DRAFT_VIEWS = ['v_player_draft_result', 'v_player_awards'];
-  CARD_VIEWS.forEach(function (v) { OPTIONAL.push([v[0], 'select=*' + (v[3] ? '&' + v[3] : '') + '&order=' + v[1], v[2], ['cards'].concat(RECORD_VIEWS.indexOf(v[0]) >= 0 ? ['team_records'] : [], ANALYSIS_VIEWS.indexOf(v[0]) >= 0 ? ['analysis'] : [], LEAGUE_VIEWS.indexOf(v[0]) >= 0 ? ['league_records'] : [], DRAFT_VIEWS.indexOf(v[0]) >= 0 ? ['draft'] : [])]); });
+  // Fiches chargées fiche par fiche (décision de Gabriel du 2026-12-09, dette n° 30) : la page lit d'abord les seuils des radars (toute la ligue,
+  // CARD_GLOBAL) et les listes de joueurs (CARD_LISTS) ; les vues d'un joueur (player_id) ne sont lues que pour le joueur affiché et celui
+  // qu'on lui compare, les vues de l'équipe (CARD_TEAM) à la première ouverture de la fiche Équipe (loadParts). Toute autre vue de CARD_VIEWS
+  // a une colonne player_id (cards_core.js:PLAYER_VIEWS, test_cards_core.js le vérifie).
+  var CARD_GLOBAL = ['v_radar_thresholds_skater', 'v_radar_thresholds_goalie'];
+  var CARD_TEAM = ['v_team_season', 'v_team_career', 'v_team_league_compare', 'v_team_season_hist', 'v_team_season_peak'];
+  function cardKind(name) { return CARD_GLOBAL.indexOf(name) >= 0 ? 'g' : CARD_TEAM.indexOf(name) >= 0 ? 't' : 'p'; }
+  // listes de la page Fiches, lues sous un autre nom (5e élément : vue lue) : joueurs qui ont au moins une saison (même ensemble que les joueurs
+  // de v_skater_season / v_goalie_season : une ligne de carrière « all » par type de match joué) et leurs PJ (joueur affiché au départ) ;
+  // minimum de SV% des sommets des gardiens (record_threshold porté par v_player_season_peak : cards_core.js:peakMin)
+  var CARD_LISTS = [['cards_skater_list', 'select=player_id,game_type,gp&scope=eq.all&position_group=eq.all&order=player_id,game_type', 1, ['cards'], 'v_skater_career'],
+    ['cards_goalie_list', 'select=player_id,game_type,gp&scope=eq.all&order=player_id,game_type', 0, ['cards'], 'v_goalie_career'],
+    ['cards_peak_min', 'select=player_id,game_type,min_value&kind=eq.G&stat=eq.sv_pct&scope=eq.all&min_value=not.is.null&order=player_id,game_type', 0, ['cards'], 'v_player_season_peak']];
+  CARD_LISTS.forEach(function (d) { OPTIONAL.push(d); });
+  CARD_VIEWS.forEach(function (v) { OPTIONAL.push([v[0], 'select=*' + (v[3] ? '&' + v[3] : '') + '&order=' + v[1], v[2], (cardKind(v[0]) === 'g' ? ['cards'] : []).concat(RECORD_VIEWS.indexOf(v[0]) >= 0 ? ['team_records'] : [], ANALYSIS_VIEWS.indexOf(v[0]) >= 0 ? ['analysis'] : [], LEAGUE_VIEWS.indexOf(v[0]) >= 0 ? ['league_records'] : [], DRAFT_VIEWS.indexOf(v[0]) >= 0 ? ['draft'] : [])]); });
   OPTIONAL.push(['draft_success_rate', 'select=band,pick_from,pick_to,regular,impact,star&order=band', 0, ['draft']]);   // taux attendus par tranche (clé de la valeur réalisée)
   OPTIONAL.push(['v_player_status', 'select=player_id,status&order=player_id', 1, ['team_records', 'league_records']]);   // 91 : actif ou retraité (seule définition)
   OPTIONAL.push(['v_player_draft_team', 'select=player_id,draft_team_code,drafted_by_team&order=player_id', 1, ['team_records', 'draft']]);   // 94 : équipe de repêchage → code actuel ; 115 : repêché par l'équipe (seule définition)
@@ -742,7 +756,7 @@
   function pspan(n) { var P = typeof FTPERF !== 'undefined' ? FTPERF : root.FTPERF; return P ? P.span(n) : function () {}; }
   // tables lues en premier selon la page (les autres suivent, pour le cache commun à toutes les pages)
   var PAGE_TABLES = {
-    cards: ['player', 'skater_season_stats', 'contract_year', 'award', 'standing', 'draft_top3', 'draft_lottery', 'draft_pick', 'award_win', 'all_star_selection', 'roster_move', 'salary_cap_season', 'team_season_stats'],
+    cards: ['cards_skater_list', 'cards_goalie_list', 'cards_peak_min', 'v_radar_thresholds_skater', 'v_radar_thresholds_goalie', 'player', 'player_stint', 'skater_season_stats', 'contract_year', 'award', 'standing', 'draft_top3', 'draft_lottery', 'draft_pick', 'award_win', 'all_star_selection', 'roster_move', 'salary_cap_season', 'team_season_stats'],
     stats: ['player', 'skater_season_stats', 'goalie_season_stats', 'team_season_stats', 'v_contract_year_level', 'player_rating', 'player_stint', 'role_assignment', 'roster_move', 'contract', 'schedule_game'],   // préremplissage : FTROSTER.seasonLevels (clé t, LV_TABLES)
     roster: ['player', 'v_player_career', 'contract_year', 'trade_asset', 'salary_cap_season', 'player_stint', 'position_change', 'schedule_game', 'roster_move', 'contract', 'offer_sheet', 'offer_sheet_pick', 'trade', 'role_assignment', 'v_contract_year_level', 'player_rating', 'skater_season_stats', 'goalie_season_stats'],   // niveau LCH : FTROSTER.levelMap (clé t, LV_TABLES)
     franchise: ['player', 'v_player_career', 'skater_season_stats', 'goalie_season_stats']
@@ -760,7 +774,7 @@
     'trade', 'trade_asset', 'draft_pick', 'draft_lottery', 'skater_season_stats', 'goalie_season_stats', 'schedule_game', 'team_rating_param', 'team_rating_weight',
     'v_player_season_profile', 'v_team_season', 'draft_pick_initial', 'draft_pick_value', 'standing', 'playoff_series'];   // Évolution, Composition, Transactions (2026-12-01)
   var COMMON = ['franchise', 'team', 'label', 'franchise_league_team'];
-  function tableDefs() { return TABLES.map(function (t) { return { name: t[0], query: t[1], big: !!t[2], optional: false }; }).concat(OPTIONAL.map(function (t) { return { name: t[0], query: t[1], big: !!t[2], optional: true, pages: t[3] || null }; })); }
+  function tableDefs() { return TABLES.map(function (t) { return { name: t[0], query: t[1], big: !!t[2], optional: false }; }).concat(OPTIONAL.map(function (t) { return { name: t[0], query: t[1], big: !!t[2], optional: true, pages: t[3] || null, from: t[4] || null }; })); }
   // ordre de lecture : tables communes, tables de la page, puis le reste
   function ordered(page, defs) {
     var first = COMMON.concat(PAGE_TABLES[page] || []), rank = function (n) { var i = first.indexOf(n); return i < 0 ? 1000 : i; };
@@ -768,13 +782,14 @@
   }
   // lecture d'une table filtrée sur la franchise active (sb.js ajoute franchise_id) ; la table franchise : seulement la franchise active
   async function readTable(client, def, fid) {
+    var src = def.from || def.name;                         // def.from : vue lue sous un autre nom (listes des Fiches)
     if (def.name === 'franchise' && fid == null) return [];
-    if (fid == null && SCOPED[def.name]) return [];        // aucune franchise : rien à lire dans les tables de franchise
+    if (fid == null && SCOPED[src]) return [];        // aucune franchise : rien à lire dans les tables de franchise
     // colonne absente de la base (migration facultative non exécutée, ex. player.nhl_id de la migration 25) : relire toutes les colonnes, comme avant ;
     // team.owner_franchise_id absente (migration 38) : aucune équipe personnalisée, lecture sans ce filtre
     var query = def.name === 'franchise' ? def.query + '&id=eq.' + fid : def.query, allTeams = false;
     for (var attempt = 0; ; attempt++) {
-      try { return await client.selectAll(def.name, query, { count: def.big, allTeams: allTeams }); }
+      try { return await client.selectAll(src, query, { count: def.big, allTeams: allTeams }); }
       catch (e) {
         if (!missingColumn(e) || attempt >= 2) throw e;
         if (/owner_franchise_id/.test(e.message || '')) allTeams = true; else query = query.replace(/(^|&)select=[^&]*/, '$1select=*');
@@ -790,7 +805,7 @@
   var CARD_DEPS = ['player', 'skater_season_stats', 'goalie_season_stats', 'team_season_stats', 'standing', 'roster_move', 'player_stint', 'schedule_game', 'contract', 'contract_year',
     'salary_cap_season', 'role_assignment', 'player_rating', 'award_win', 'all_star_selection', 'stanley_cup_member', 'retirement', 'historical_award_counts', 'historical_award_player',
     'hall_of_fame', 'draft_pick', 'draft_success_rate', 'record_threshold', 'franchise', 'card_cache'];   // card_cache (87) : montée à chaque recalcul du cache des fiches
-  CARD_VIEWS.forEach(function (v) { VERSION_DEPS[v[0]] = CARD_DEPS; });
+  CARD_VIEWS.forEach(function (v) { VERSION_DEPS[v[0]] = CARD_DEPS; }); CARD_LISTS.forEach(function (d) { VERSION_DEPS[d[0]] = CARD_DEPS; });
   VERSION_DEPS.v_player_status = ['player', 'retirement', 'skater_season_stats', 'goalie_season_stats', 'team_season_stats'];   // v_season_scope : sans version (7 lignes, relue à chaque chargement)
   VERSION_DEPS.v_player_draft_team = ['player', 'team', 'franchise', 'draft_pick'];   // 94 ; 115 : lignée de la franchise et choix de draft_pick
   VERSION_DEPS.v_player_draft_result = CARD_DEPS.concat(['team']);   // 115 : lit v_player_draft_team (équipes)
@@ -808,6 +823,8 @@
     // table sans ligne : version inconnue, donc absente du résultat → relue à chaque chargement (ex. nouvelle franchise avant sa première écriture)
     // la liste des colonnes lues fait partie de la version : une colonne ajoutée à la lecture (ex. skater_season_stats.position, migration 66) relit la table au lieu de servir le cache, qui n'a pas cette colonne
     var out = {}; tableDefs().forEach(function (d) { var deps = VERSION_DEPS[d.name] || [d.name]; if (deps.every(function (t) { return m[t] != null; })) out[d.name] = deps.map(function (t) { return String(m[t]); }).join('.') + '#' + qhash(d.query); });
+    // parties chargées à la demande (« __part:<page> », loadParts) : une version pour toutes les fiches d'une page (vues de mêmes dépendances)
+    Object.keys(PARTS).forEach(function (pg) { var deps = PARTS[pg].deps; if (deps.every(function (t) { return m[t] != null; })) out['__part:' + pg] = deps.map(function (t) { return String(m[t]); }).join('.') + '#' + qhash(JSON.stringify(CARD_VIEWS)); });
     return out;
   }
   // Lit les tables en parallèle (sb.js limite le nombre de requêtes simultanées). opts.page : page courante (ses tables d'abord) ; opts.only : liste de tables à lire.
@@ -831,7 +848,7 @@
         }
       }
       else R[d.name] = await readTable(client, d, fid);
-      sp(R[d.name].length + ' lignes'); done++; if (progress) progress(done, defs.length, d.name);
+      sp(R[d.name].length + ' lignes'); done++; if (progress) progress(done, defs.length, d.name, R);   // R : tables déjà lues (lecture anticipée des Fiches)
     }));
     // Saisons réelles de l'équipe (origin = 'historical', migration 81) : mises à part, pour que les pages existantes ne lisent
     // que les saisons du mode franchise ; les vues de records les liront dans team_season_stats_hist. Avant 81 : pas d'origin, tout reste.
@@ -841,6 +858,31 @@
     }
     all(defs.length + ' tables');
     return R;
+  }
+  // ---------- parties d'une page lues à la demande (Fiches : une fiche à la fois, décision du 2026-12-09) ----------
+  // clés : « p:<id du joueur> » (vues de joueur filtrées par player_id, et par franchise_id comme toute lecture : sb.js) ; « team » (vues de l'équipe).
+  // Retour : { clé: { vue: [lignes] } } ; une seule requête par vue pour toutes les clés de joueur demandées (player_id=in.(…)).
+  // Erreur (réseau, délai, vue absente) : rejetée, la page affiche l'erreur de la fiche et « Réessayer ».
+  // deps : tables dont dépend la version des fiches (team : v_player_draft_result lit v_player_draft_team, 115) ; early : tables qui suffisent
+  // à choisir la fiche affichée (live_mount.js la lit alors en parallèle des autres tables)
+  var PARTS = { cards: { deps: CARD_DEPS.concat(['team']), early: ['franchise', 'team', 'player', 'player_stint', 'cards_skater_list', 'cards_goalie_list'] } };
+  async function loadParts(client, page, keys) {
+    if (page !== 'cards') throw new Error('loadParts: page sans parties : ' + page);
+    if (client.ensureFranchise) await client.ensureFranchise();
+    var fid = client.franchiseId ? client.franchiseId() : null, out = {}, pids = [], team = false;
+    keys.forEach(function (k) { out[k] = {}; var m = /^p:(\d+)$/.exec(k); if (m) pids.push(+m[1]); else if (k === 'team') team = true; else throw new Error('loadParts: clé inconnue : ' + k); });
+    var all = pspan('fiche:' + keys.join(',')), jobs = [];
+    CARD_VIEWS.forEach(function (v) {
+      var kind = cardKind(v[0]), base = 'select=*' + (v[3] ? '&' + v[3] : '');
+      if (kind === 'p' && pids.length) jobs.push(readTable(client, { name: v[0], query: base + '&player_id=' + (pids.length === 1 ? 'eq.' + pids[0] : 'in.(' + pids.join(',') + ')') + '&order=' + v[1], big: false }, fid).then(function (rows) {
+        pids.forEach(function (id) { out['p:' + id][v[0]] = []; });
+        rows.forEach(function (r) { var o = out['p:' + r.player_id]; if (o) o[v[0]].push(r); });
+      }));
+      if (kind === 't' && team) jobs.push(readTable(client, { name: v[0], query: base + '&order=' + v[1], big: !!v[2] }, fid).then(function (rows) { out.team[v[0]] = rows; }));
+    });
+    await Promise.all(jobs);
+    all(jobs.length + ' vues');
+    return out;
   }
 
   // ---------- utilitaires ----------
@@ -952,19 +994,27 @@
   function assembleCards(R) {
     var f = franchise(R), num = {};
     sortBy((R.player_stint || []).filter(function (s) { return s.jersey_number != null; }), function (s) { return [s.player_id, s.acquired_on || '']; }).forEach(function (s) { num[s.player_id] = s.jersey_number; });   // dernier séjour
+    // fiche par fiche (page en ligne, 2026-12-09) : R.__parts.cards.k = { « p:<id> » | « team » : { vue: lignes } } (loadParts) ; les vues de
+    // joueur et d'équipe viennent des fiches déjà lues, les seuils des radars de R. Sans R.__parts (version intégrée, tests) : tout est dans R.
+    var PT = R.__parts && R.__parts.cards ? R.__parts.cards.k || {} : null, pk = PT ? Object.keys(PT).sort() : [];
+    function src(name) { if (!PT || cardKind(name) === 'g') return R[name] || []; var out = []; pk.forEach(function (k) { if (PT[k][name]) out = out.concat(PT[k][name]); }); return out; }
     // format compact : { c: colonnes triées, r: lignes en tableaux } (cards_core.js:table les relit en objets)
-    var v = {}; CARD_VIEWS.forEach(function (d) {
-      var key = d[1].split(','), rs = sortBy((R[d[0]] || []).map(cardRow), function (r) { return key.map(function (k) { return r[k]; }); }), c = rs.length ? Object.keys(rs[0]) : [];
-      v[d[0]] = { c: c, r: rs.map(function (r) { return c.map(function (k) { return r[k]; }); }) };
-    });
-    return {
+    function compact(rows, key) { var rs = sortBy(rows.map(cardRow), function (r) { return key.map(function (k) { return r[k]; }); }), c = rs.length ? Object.keys(rs[0]) : []; return { c: c, r: rs.map(function (r) { return c.map(function (k) { return r[k]; }); }) }; }
+    var v = {}; CARD_VIEWS.forEach(function (d) { v[d[0]] = compact(src(d[0]), d[1].split(',')); });
+    var extra = {};
+    if (PT) {
+      var errs = (R.__optional_errors || []).map(function (e) { return e.name; });
+      extra.parts = { keys: pk, failed: Object.keys(R.__parts_failed || {}).sort(), list_err: errs.indexOf('cards_skater_list') >= 0 || errs.indexOf('cards_goalie_list') >= 0 };
+      extra.lists = { sk: compact(R.cards_skater_list || [], ['player_id', 'game_type']), g: compact(R.cards_goalie_list || [], ['player_id', 'game_type']), pmin: compact(R.cards_peak_min || [], ['player_id', 'game_type']) };
+    }
+    return Object.assign({
       franchise: franchiseInfo(f, { games: f.games_per_season == null ? 82 : f.games_per_season }),
       teams: teams(R).map(function (x) { var t = R.team.filter(function (r) { return r.code === x.code; })[0] || {}; x.c1 = t.color_1 || null; x.c2 = t.color_2 || null; return x; }), labels: labels(R),   // c1, c2 : disque de repli du logo (FTLOGO), comme cards/build_cards_data.py
       players: sortBy(R.player, function (p) { return [p.id]; }).map(function (p) {
         return { id: p.id, name: p.full_name, first: p.first_name, last: p.last_name, grp: p.position_group, pos: p.position_current || null, origin: p.origin, birth: p.birth_date, h: p.height_in, w: p.weight_lb,
                  hand: p.handedness, country: p.country, draft: { year: p.draft_year, round: p.draft_round, pick: p.draft_pick, team: p.draft_team }, num: num[p.id] == null ? null : num[p.id] }; }),
       v: v
-    };
+    }, extra);
   }
   // ---------- Records de l'équipe (team_records.html, phase 4f) : lignes de saison des vues (migration 91), format compact ----------
   // Même structure que records/build_records_data.py (records/records_data.json ; connect/test_live.js compare les deux). Aucune formule :
@@ -1284,7 +1334,7 @@
       })(), labels: labels(R) };
   }
 
-  var api = { startRoster: startRoster, startCopy: startCopy, homoPlayers: homoPlayers, loadVersions: loadVersions, VERSION_DEPS: VERSION_DEPS, activeFranchise: activeFranchise, tableDefs: tableDefs, OPTIONAL: OPTIONAL, leagueInfo: leagueInfo, leagueTeams: leagueTeams, assembleSetup: assembleSetup, assembleHistory: assembleHistory, HSK: HSK, HGK: HGK, TABLES: TABLES, loadAll: loadAll, assembleCards: assembleCards, CARD_VIEWS: CARD_VIEWS, assembleRecords: assembleRecords, assembleLeagueRecords: assembleLeagueRecords, assembleAnalysis: assembleAnalysis, AN_TABLES: AN_TABLES, LV_TABLES: LV_TABLES, rawTables: rawTables, assembleEntry: assembleEntry, assembleEvents: assembleEvents, assembleSeason: assembleSeason };
+  var api = { loadParts: loadParts, PARTS: PARTS, CARD_GLOBAL: CARD_GLOBAL, CARD_TEAM: CARD_TEAM, CARD_LISTS: CARD_LISTS, cardKind: cardKind, startRoster: startRoster, startCopy: startCopy, homoPlayers: homoPlayers, loadVersions: loadVersions, VERSION_DEPS: VERSION_DEPS, activeFranchise: activeFranchise, tableDefs: tableDefs, OPTIONAL: OPTIONAL, leagueInfo: leagueInfo, leagueTeams: leagueTeams, assembleSetup: assembleSetup, assembleHistory: assembleHistory, HSK: HSK, HGK: HGK, TABLES: TABLES, loadAll: loadAll, assembleCards: assembleCards, CARD_VIEWS: CARD_VIEWS, assembleRecords: assembleRecords, assembleLeagueRecords: assembleLeagueRecords, assembleAnalysis: assembleAnalysis, AN_TABLES: AN_TABLES, LV_TABLES: LV_TABLES, rawTables: rawTables, assembleEntry: assembleEntry, assembleEvents: assembleEvents, assembleSeason: assembleSeason };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTLIVE = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -2597,6 +2647,7 @@
       persistLang(); document.documentElement.lang = lang(); rootEl.innerHTML = decorate(app ? app.view() : loginHTML());
       if (sel) { var el = rootEl.querySelector(sel); if (el && document.activeElement !== el) { el.focus(); if (!auto && el.select) el.select(); } }
       if (SH) SH.afterDraw();
+      wantParts();
     }
     // ---- franchise active (ft_franchise) : choisie dans la page Franchise, mémorisée ; aucune lecture sans elle ----
     // saisies en attente : une clé par franchise (ft_entries_v1_f12…). Les anciennes clés sans franchise vont à Montréal.
@@ -2645,7 +2696,7 @@
     function pageName() { try { return document.body.dataset.page || ''; } catch (e) { return ''; } }
     function userId() { var u = client.user(); return u ? (saved.url || o.cfg.url) + '|' + (u.id || u.email) : null; }     // clé du cache : projet + utilisateur (+ franchise)
     function apply(R, msgKey, params, level) {
-      var dA = pspan('assemblage'); var data = o.assemble(R); dA(); var dB = pspan('construction'); build(data); dB();
+      var dA = pspan('assemblage'); var data = o.assemble(withFailed(R)); dA(); var dB = pspan('construction'); build(data); dB();
       app.sync.msg = fmt(msgKey, params); app.sync.level = level || 'ok'; app.sync.busy = false;
       var fav = (FTLIVE.activeFranchise(R) || {}).ui_locale;
       if (!hasStoredLang && LANGS.indexOf(fav) >= 0) { ui.lang = fav; app.state.lang = fav; ui.last = fav; }
@@ -2656,8 +2707,76 @@
     function fmt(key, params) { return TX.fill(app.t(key), params); }
     function report(label) { var P = perfApi(); if (P) P.report(label, ui.t0); }
     function perfNow() { var P = perfApi(); return P && P.now ? P.now() : Date.now(); }
-    function merge(base, fresh) { var R = Object.assign({}, base || {}); Object.keys(fresh).forEach(function (k) { R[k] = fresh[k]; }); return R; }
-    function save(fid) { if (cache && RAW) { var d = pspan('cache:écriture'); var t = {}; Object.keys(RAW).forEach(function (k) { if (k !== '__franchise_id') t[k] = RAW[k]; }); cache.write(userId(), fid, t, VERS).then(function () { d(); }); } }
+    function merge(base, fresh) {
+      var R = Object.assign({}, base || {}); Object.keys(fresh).forEach(function (k) { R[k] = fresh[k]; });
+      if (fresh.__optional_errors) Object.defineProperty(R, '__optional_errors', { value: fresh.__optional_errors, enumerable: false });   // erreurs de la dernière lecture (Fiches : listes illisibles)
+      return R;
+    }
+    // vues qu'aucune page ne lit plus en entier (vues des fiches, lues fiche par fiche depuis le 2026-12-09) : retirées du cache des tables
+    var UNREAD = {}; (root.FTLIVE ? root.FTLIVE.tableDefs() : []).forEach(function (d) { if (d.pages && !d.pages.length) UNREAD[d.name] = 1; });
+    function save(fid) { if (cache && RAW) { var d = pspan('cache:écriture'); var t = {}; Object.keys(RAW).forEach(function (k) { if (k !== '__franchise_id' && k !== '__parts' && !UNREAD[k]) t[k] = RAW[k]; }); cache.write(userId(), fid, t, VERS).then(function () { d(); }); } }
+    // fiches lues à la demande : entrée de cache à part (« <franchise>/parts »), écrite seule ; l'entrée des tables n'est jamais réécrite par une
+    // fiche (une autre page a pu l'écrire entre-temps avec des versions plus récentes). Chaque fiche porte sa version : une fiche périmée est ignorée.
+    var saveT = null;
+    function partsKey(fid) { return fid + '/parts'; }
+    function saveSoon(fid) { clearTimeout(saveT); saveT = setTimeout(function () { if (cache && RAW && RAW.__parts && client.franchiseId() === fid) cache.write(userId(), partsKey(fid), RAW.__parts, null); }, 800); }   // une écriture pour plusieurs fiches rapprochées
+
+    // ---- parties lues à la demande (Fiches : une fiche à la fois, décision de Gabriel du 2026-12-09, dette n° 30) ----
+    // app.needs() : clés des parties que l'onglet affiché demande ; RAW.__parts[page] = { v: version (data_version, « __part:<page> »), k: { clé: { vue: lignes } } },
+    // gardé dans le cache local avec les tables (une fiche déjà vue s'affiche sans lecture) ; version changée : toutes les fiches sont relues à la demande.
+    var PEND = {}, PFAIL = {}, PGEN = 0, SESSION = '';
+    function partStore(page) {
+      RAW.__parts = RAW.__parts || {};
+      var want = VERS && VERS['__part:' + page] != null ? VERS['__part:' + page] : null, P = RAW.__parts[page];
+      // version inconnue (data_version absente) : fiches gardées le temps du chargement de la page (SESSION), relues au suivant
+      var ok = P && (want != null ? P.v === want : P.v == null && P.s === SESSION);
+      if (!ok) { if (P && Object.keys(P.k || {}).length) PGEN++; P = RAW.__parts[page] = { v: want, s: SESSION, k: {} }; }
+      if (PSTASH && PSTASH.gen === PGEN && PSTASH.page === page) { Object.keys(PSTASH.k).forEach(function (k) { P.k[k] = PSTASH.k[k]; }); PSTASH = null; saveSoon(client.franchiseId()); }   // fiches lues pendant le chargement des tables
+      return P;
+    }
+    // fiches en échec : non énumérables (ni dans le cache ni dans les exports), lues par l'assembleur
+    // avant l'assemblage : parties de la page présentes (même vides : l'assembleur sait alors que les fiches se lisent une à une)
+    function withFailed(R) {
+      var pg = pageName(), LV = root.FTLIVE; if (R === RAW && LV && LV.PARTS && LV.PARTS[pg]) partStore(pg);
+      Object.defineProperty(R, '__parts_failed', { value: Object.assign({}, PFAIL), enumerable: false, configurable: true }); return R;
+    }
+    function applyParts() { var dA = pspan('assemblage (fiche)'); var data = o.assemble(withFailed(RAW)); dA(); build(data); draw(); }
+    function wantParts() {
+      if (!app || typeof app.needs !== 'function' || !RAW || ui.busy || !client.signedIn()) return;
+      var page = pageName(), P = partStore(page), need = (app.needs() || []).filter(function (k) { return !P.k[k] && !PEND[k] && !PFAIL[k]; });
+      if (need.length) fetchParts(page, need);
+    }
+    // lecture de fiches ; arrivées avant la fin du chargement des tables (lecture anticipée) : gardées dans PSTASH, reprises par partStore
+    var PSTASH = null, EARLY = null;
+    function fetchParts(page, need) {
+      var fid = client.franchiseId(), gen = PGEN, t0 = ui.t0 != null ? ui.t0 : perfNow(); need.forEach(function (k) { PEND[k] = 1; });
+      var later = function () { return !RAW || ui.busy; };
+      FTLIVE.loadParts(client, page, need).then(function (got) {
+        need.forEach(function (k) { delete PEND[k]; });
+        if (client.franchiseId() !== fid) return;
+        if (gen !== PGEN) { wantParts(); return; }     // versions changées ou rechargement pendant la lecture : fiche relue
+        if (later()) { if (!PSTASH || PSTASH.gen !== gen) PSTASH = { gen: gen, page: page, k: {} }; Object.keys(got).forEach(function (k) { PSTASH.k[k] = got[k]; }); return; }
+        var Q = partStore(page); Object.keys(got).forEach(function (k) { Q.k[k] = got[k]; });
+        applyParts(); var Pf = perfApi(); if (Pf && Pf.report) Pf.report(page + ' (fiche)', t0); saveSoon(fid);
+      }, function (e) {
+        need.forEach(function (k) { delete PEND[k]; }); if (gen !== PGEN) { wantParts(); return; }
+        need.forEach(function (k) { PFAIL[k] = 1; });
+        if (typeof console !== 'undefined' && console.warn) console.warn('[ft] fiche illisible : ' + need.join(',') + ' — ' + (e && e.message ? e.message : e));
+        if (!later() && client.franchiseId() === fid) applyParts();
+      });
+    }
+    // lecture anticipée (chargement sans cache) : dès que les tables de FTLIVE.PARTS[page].early sont lues, une application provisoire (mêmes règles
+    // de choix du joueur : choix gardés, lien ?pid=, joueur par défaut, onglet de la coquille) donne les fiches à lire, en parallèle des autres tables
+    function early(Rp, page) {
+      var LV = root.FTLIVE, E = LV && LV.PARTS && LV.PARTS[page]; if (!E || !E.early || EARLY === PGEN || !E.early.every(function (n) { return Array.isArray(Rp[n]); })) return;
+      EARLY = PGEN;
+      try {
+        var fid = client.franchiseId(), R0 = Object.assign({}, Rp, { label: Rp.label || [], __franchise_id: fid, __parts: {} }); R0.__parts[page] = { v: null, k: {} };
+        var a = o.makeApp(o.assemble(R0), scopedStore(fid)); if (app) Object.assign(a.state, app.state); else if (SH) SH.applyTo(a, PANE);   // comme build()
+        if (typeof a.needs !== 'function') return;
+        var need = (a.needs() || []).filter(function (k) { return !PEND[k]; }); if (need.length) fetchParts(page, need);
+      } catch (e) { /* lecture ordinaire après le chargement (wantParts) */ }
+    }
     async function versions(fid) { var d = pspan('versions'); try { var v = await FTLIVE.loadVersions(client, fid); d(v ? Object.keys(v).length + ' tables' : 'absent'); return v; } catch (e) { d('erreur'); return null; } }
     // lecture facultative en échec (délai dépassé, droit manquant) : sa version n'est pas gardée, donc le cache ne garde pas la liste vide
     // et la table est relue au prochain chargement (révision 4e, 2026-11-27 : sommets personnels restés vides après un échec)
@@ -2667,7 +2786,7 @@
       // tables de CETTE page seulement (les vues des fiches ne sont lues que par la page Fiches) ; les versions des autres tables restent
       // celles du cache, pour que la page qui les lit les relise si elles ont changé entre-temps
       var pg = pageName(), names = FTLIVE.tableDefs().filter(function (x) { return !x.pages || x.pages.indexOf(pg) >= 0; }).map(function (x) { return x.name; }), need = CACHE ? CACHE.changed(VERS, fresh, names) : names;
-      if (fresh) { var next = Object.assign({}, VERS || {}); names.forEach(function (n) { if (n in fresh) next[n] = fresh[n]; else delete next[n]; }); VERS = next; } else VERS = fresh;
+      if (fresh) { var next = Object.assign({}, VERS || {}); names.concat(['__part:' + pg]).forEach(function (n) { if (n in fresh) next[n] = fresh[n]; else delete next[n]; }); VERS = next; } else VERS = fresh;
       if (need.length) { var R2 = await FTLIVE.loadAll(client, null, { page: pageName(), only: need }); RAW = merge(RAW, R2); RAW.__franchise_id = fid; forgetFailed(R2); apply(RAW, 'sb.cache_updated', [need.length]); report(label); }
       else { if (app) { app.sync.msg = fmt('sb.cache_fresh'); app.sync.level = 'ok'; app.sync.busy = false; } draw(); }
       save(fid); return need.length;
@@ -2677,13 +2796,15 @@
       try { return await loadLive0(force); } finally { ui.t0 = null; }
     }
     async function loadLive0(force) {
+      PFAIL = {}; PGEN++; SESSION = Date.now().toString(36) + Math.random().toString(36).slice(2);      // « Réessayer » / « Recharger » : les fiches en échec sont relues ; une lecture de fiche en cours est ignorée
       ui.busy = true; ui.error = ''; if (app) { app.sync.busy = true; app.sync.msg = ''; } draw();
       var page = pageName();
       try {
         var stored = client.storedFranchise(), shown = false, cached = null;
         // 1. cache de la franchise mémorisée : affichage immédiat, vérifié ensuite
         if (!force && cache && cache.enabled && stored != null) {
-          var dc = pspan('cache:lecture'); cached = await cache.read(userId(), stored); dc(cached ? 'trouvé' : 'absent');
+          var dc = pspan('cache:lecture'), cp = await Promise.all([cache.read(userId(), stored), cache.read(userId(), partsKey(stored))]); cached = cp[0]; dc(cached ? 'trouvé' : 'absent');
+          if (cached && cp[1]) cached.tables.__parts = cp[1].tables;     // fiches déjà vues (validées par leur version : partStore)
           // cache sans toutes les tables de CETTE page (ex. vues des fiches, jamais lues par une autre page) : pas d'affichage d'une page incomplète,
           // qui conclurait « vues absentes » (Fiches : « Impossible de lire les fiches ») ; écran de chargement, puis refresh lit les tables manquantes
           if (cached) {
@@ -2700,8 +2821,8 @@
         if (shown) await refresh(fid, await vp, page);
         else {
           vp = fid == null ? Promise.resolve(null) : versions(fid);
-          var R = await FTLIVE.loadAll(client, function (i, n) { ui.progress = i + '/' + n; if (!app) draw(); }, { page: page });
-          RAW = R; VERS = await vp; if (VERS) { var vk = {}; Object.keys(VERS).forEach(function (n) { if (n in R) vk[n] = VERS[n]; }); VERS = vk; } forgetFailed(R);   apply(R, 'sb.connected'); report(page); save(fid);   // versions gardées : celles des tables lues seulement (une autre page lira les siennes)
+          var R = await FTLIVE.loadAll(client, function (i, n, name, Rp) { ui.progress = i + '/' + n; if (!app) draw(); if (Rp) early(Rp, page); }, { page: page });
+          RAW = R; VERS = await vp; if (VERS) { var vk = {}; Object.keys(VERS).forEach(function (n) { if (n in R || n === '__part:' + page) vk[n] = VERS[n]; }); VERS = vk; } forgetFailed(R);   apply(R, 'sb.connected'); report(page); save(fid);   // versions gardées : celles des tables lues seulement (une autre page lira les siennes)
         }
       } catch (e) {
         if (e.code === 'FT_SESSION_EXPIRED') { e.ftKey = 'sb.session_expired'; e.message = T('sb.session_expired'); }   // dette n° 16 : message clair, saisies gardées

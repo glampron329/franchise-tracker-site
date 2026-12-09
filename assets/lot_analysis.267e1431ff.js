@@ -510,8 +510,7 @@
     rows.forEach(function (r) {
       if (r.level === 'RIGHTS' || !r.ctype) return;
       var k = r.grp === 'G' ? 'G' : 'S'; cnt[r.level][k]++;
-      if (r.level === 'NHL') pay[k] += r.aav || 0;
-      else if (r.ctype === 'one_way') pay[k] += Math.max(0, (r.aav || 0) - ex);   // enfoui : AAV − exemption LAH ; deux volets : 0
+      pay[k] += payImpact(r, 'aav', ex);   // LNH : AAV ; enfoui (un volet) : AAV − exemption LAH ; deux volets : 0 (seule règle : payImpact)
     });
     var dd = deadFor(S, s, d), dead = dd.total;
     var n50 = cnt.NHL.S + cnt.NHL.G + cnt.AHL.S + cnt.AHL.G;   // limite de 50 : LCH et Droits exclus
@@ -622,7 +621,7 @@
         rights: base.level === 'RIGHTS' ? base.rights : null, oa: base.oa == null ? null : base.oa,
         years: seasons.map(function (y) {
           var e = CI.bySeason[pid + '|' + y]; if (!e) return null;
-          return { aav: e.c.aav, cap_hit: e.v.cap_hit, ctype: e.c.contract_type, clause: CI.clause[e.c.id + '|' + y] || null, level: L[pid + '|' + y], proj: y > S0 };
+          return { aav: e.c.aav, cap_hit: e.v.cap_hit, ctype: e.c.contract_type, clause: CI.clause[e.c.id + '|' + y] || null, level: L[pid + '|' + y], proj: y > S0, last: contractEnd(e.c) };
         }) };
     });
     var caps = seasons.map(function (y) { var c = capRow(S, y); return c && { season: y, cap: c.cap, floor: c.floor, ahl_exemption: c.ahl_exemption, from: c.season }; });
@@ -647,7 +646,70 @@
     return { start: start, s0: S0, seasons: seasons, grid: grid, caps: caps, dead: dd.map(function (x) { return x.total; }), deadDetail: dd, nFirst: nFirst };
   }
 
+  // ---------- Analyse › Contrats : impact d'une saison de contrat sur la masse LNH (Bilan et saison suivante, une seule règle) ----------
+  // y : case de contractGrid ; el : 'aav' (salaire annuel) ou 'cap' (impact sur le plafond, cap_hit) ; ex : exemption LAH de la saison (capRow).
+  // LNH = montant ; un volet en LAH ou LCH = max(0, montant − exemption) ; deux volets hors LNH = 0 ; aucune case = 0.
+  function payImpact(y, el, ex) {
+    if (!y) return 0; var v = (el === 'cap' ? y.cap_hit : y.aav) || 0;
+    if (y.level === 'NHL') return v;
+    return y.ctype === 'one_way' ? Math.max(0, v - (ex || 0)) : 0;
+  }
+
+  // ---------- Analyse › Contrats : saison suivante (dette 22, variante 2 de docs/maquettes/dettes_26_22.html, approuvée par Gabriel le 2026-12-09) ----------
+  // Pont de la masse LNH de la saison S0 (saison de la date de référence, C.s0) à S0+1, à partir d'une grille contractGrid qui contient S0 et S0+1.
+  // Masse d'une saison = Σ payImpact des cases + cap mort (C.dead), exactement comme le Bilan. Décomposition, joueur par joueur (case S0 = a, case S0+1 = b) :
+  //   expiring : a sans b (contrat qui se termine le 30 juin S0+1, sans contrat déjà signé pour S0+1)   → − impact(a)
+//   left     : a sans b, contrat qui continue après S0 (joueur parti après la date de référence)          → − impact(a)
+  //   up       : a et b, niveau hors LNH en S0, LNH en S0+1 (projection)                                  → impact(b) − impact(a)
+  //   down     : a et b, LNH en S0, hors LNH en S0+1                                                      → impact(b) − impact(a)
+  //   change   : a et b, autre écart (montant d'un nouveau contrat déjà signé, exemption LAH)             → impact(b) − impact(a)
+  //   new      : b sans a (contrat déjà signé qui commence en S0+1)                                      → + impact(b)
+  //   dead     : cap mort(S0+1) − cap mort(S0)
+  //   plan     : montants prévus (opts.plan, { pid: dollars }) des joueurs dont le contrat se termine ; comptés en entier dans la masse LNH
+  // start + Σ étapes = engaged + plan = end (au dollar près). Plafond et plancher : ceux de S0+1 (capRow : dernière saison saisie reconduite, Gabriel, 2026-12-09).
+  // Statut à l'échéance estimé par l'âge (Gabriel, 2026-12-09) : UFA si l'âge au 30 juin S0+1 est d'au moins opts.ufaAge (27), sinon RFA ;
+  // naissance inconnue : null. Âge affiché : au 1er juillet S0+1.
+  // Retour : null si la grille ne contient pas S0 et S0+1 ; sinon { season, next, start, engaged, plan, nPlan, end, cap, floor, capFrom, space, vsFloor, steps, expiring }.
+  function nextSeason(S, C, opts) {
+    opts = opts || {}; var el = opts.el === 'cap' ? 'cap' : 'aav', plan = opts.plan || {}, ufa = opts.ufaAge == null ? 27 : opts.ufaAge;
+    var i = C.seasons.indexOf(C.s0); if (i < 0 || i + 1 >= C.seasons.length) return null;
+    var s0 = C.seasons[i], s1 = s0 + 1, c0 = C.caps[i], c1 = C.caps[i + 1];
+    var ex0 = c0 && c0.ahl_exemption != null ? +c0.ahl_exemption : 0, ex1 = c1 && c1.ahl_exemption != null ? +c1.ahl_exemption : 0;
+    var pay0 = C.dead[i] || 0, pay1 = C.dead[i + 1] || 0, exp = [], B = { left: [0, 0], up: [0, 0], down: [0, 0], change: [0, 0], 'new': [0, 0] };
+    C.grid.forEach(function (g) {
+      var a = g.years[i], b = g.years[i + 1], ia = payImpact(a, el, ex0), ib = payImpact(b, el, ex1);
+      pay0 += ia; pay1 += ib;
+      // contrat qui continue après S0 mais joueur parti (transaction, libération datées après la date de référence) : départ, pas une fin de contrat
+      // (stats-validator, 2026-12-09) ; − impact(a), hors de la liste des contrats qui se terminent
+      if (a && !b && a.last != null && a.last > s0) { B.left[0] -= ia; B.left[1]++; return; }
+      if (a && !b) {
+        var birth = (S.P[g.pid] || {}).birth_date, age = stats().ageOn(birth, iso(s1, 7, 1)), a30 = stats().ageOn(birth, iso(s1, 6, 30)), pv = +plan[g.pid];
+        exp.push({ pid: g.pid, name: g.name, first: g.first, last: g.last, pos: g.pos, level: a.level, ctype: a.ctype, amount: (el === 'cap' ? a.cap_hit : a.aav), aav: a.aav,
+          impact: ia, age: age, status: a30 == null ? null : a30 >= ufa ? 'ufa' : 'rfa', plan: pv > 0 ? Math.round(pv) : null });
+        return;
+      }
+      var k = !a && b ? 'new' : !a || !b ? null : a.level !== 'NHL' && b.level === 'NHL' ? 'up' : a.level === 'NHL' && b.level !== 'NHL' ? 'down' : ib !== ia ? 'change' : null;
+      if (k) { B[k][0] += ib - ia; B[k][1]++; }
+    });
+    var LO = { NHL: 0, AHL: 1, CHL: 2 };
+    exp.sort(function (x, y) { return (LO[x.level] == null ? 3 : LO[x.level]) - (LO[y.level] == null ? 3 : LO[y.level]) || (y.amount || 0) - (x.amount || 0) || String(x.last || x.name || '').localeCompare(String(y.last || y.name || '')) || x.pid - y.pid; });
+    var planned = exp.filter(function (e) { return e.plan; }), pTot = planned.reduce(function (s, e) { return s + e.plan; }, 0), dDead = (C.dead[i + 1] || 0) - (C.dead[i] || 0);
+    var steps = [{ k: 'start', v: pay0 }, { k: 'expiring', v: -exp.reduce(function (s, e) { return s + e.impact; }, 0), n: exp.length }, ];
+    if (B.left[1]) steps.push({ k: 'left', v: B.left[0], n: B.left[1] });
+    steps.push({ k: 'up', v: B.up[0], n: B.up[1] });
+    if (B.down[1]) steps.push({ k: 'down', v: B.down[0], n: B.down[1] });
+    if (B.change[1]) steps.push({ k: 'change', v: B.change[0], n: B.change[1] });
+    steps.push({ k: 'new', v: B['new'][0], n: B['new'][1] });
+    if (dDead) steps.push({ k: 'dead', v: dDead });
+    if (planned.length) steps.push({ k: 'plan', v: pTot, n: planned.length });
+    var end = pay1 + pTot; steps.push({ k: 'end', v: end });
+    var cap = c1 ? c1.cap : null, floor = c1 ? c1.floor : null;
+    return { season: s0, next: s1, start: pay0, engaged: pay1, plan: pTot, nPlan: planned.length, end: end, cap: cap, floor: floor, capFrom: c1 ? c1.from : null,
+      space: cap == null ? null : cap - end, vsFloor: floor == null ? null : end - floor, steps: steps, expiring: exp };
+  }
+
   var api = { draftDay: draftDay, signed: signed, isZeroTxt: isZeroTxt, CONTRACT_MAX: CONTRACT_MAX, seasonOf: seasonOf, scope: scope, defaultDate: defaultDate,
+              payImpact: payImpact, nextSeason: nextSeason,
               ratingsIndex: ratingsIndex, contractIndex: contractIndex, rightsYears: rightsYears,
               autoMode: autoMode, levelsAt: levelsAt, projection: projection, projectionChain: projectionChain, summary: summary, opening: opening, ratingParams: ratingParams,
               contractEnd: contractEnd, tradeSeason: tradeSeason, retainedFor: retainedFor, buyoutOf: buyoutOf, buyoutFor: buyoutFor, deadFor: deadFor, contractGrid: contractGrid, seasonLevels: seasonLevels, seasonBounds: seasonBounds, levelMap: levelMap, expand: expand, referenceDate: referenceDate };
@@ -1991,7 +2053,9 @@
    Onglets = state.tab, synchronisé avec la coquille (connect/ft_shell.js, attribut « tab »).
    Sélecteurs stables (le rendu remplace innerHTML ; le focus revient par sélecteur) :
      [data-ctl][data-v] (boutons), select[data-ctl], input[data-ctl=date], button[data-sec-pid], div.ae-slot[data-slot], li.ae-dp[data-pid], tr[data-pid], svg[data-chart]
-   Navigateur : clés localStorage ft_depth_sec_v1_f<franchise> (postes secondaires affichés) et ft_analysis_v1_f<franchise> (choix des Contrats). */
+     input[data-ctl=plan][data-pid] et tr[data-exp] (Contrats › Saison suivante : montant prévu, joueur), svg[data-bridge]
+   Navigateur : clés localStorage ft_depth_sec_v1_f<franchise> (postes secondaires affichés), ft_analysis_v1_f<franchise> (choix des Contrats)
+   et ft_pj_plan_v1_f<franchise> (montants prévus de la saison suivante, jamais envoyés à la base). */
 (function (root) {
   'use strict';
   var FR = root.FTROSTER || (typeof require !== 'undefined' ? require('./roster_core.js') : null);
@@ -2021,9 +2085,12 @@
     var D0 = FR.referenceDate(S, F.first, F.current);
     var OP_SEASONS = Array.from(new Set(S.role_assignment.map(function (r) { return r.season; }))).sort(function (a, b) { return b - a; });
     var OP_DEF = OP_SEASONS.indexOf(F.current) >= 0 ? F.current : OP_SEASONS[0];
-    var SECKEY = 'ft_depth_sec_v1_f' + FID, CHOKEY = 'ft_analysis_v1_f' + FID;
+    var SECKEY = 'ft_depth_sec_v1_f' + FID, CHOKEY = 'ft_analysis_v1_f' + FID, PJKEY = 'ft_pj_plan_v1_f' + FID;
     var sec = {}, o = SH.readChoices(store, SECKEY); if (o && !Array.isArray(o)) Object.keys(o).forEach(function (k) { if (/^\d+$/.test(k) && o[k]) sec[k] = 1; });
-    var state = { lang: 'fr', tab: 'opening', season: OP_DEF, date: D0, dateTxt: D0, dateErr: false, mode: null, cs: null, el: 'aav', fp: '', fa: '', so: 'sal', sec: sec };
+    // montants prévus de la saison suivante (dette 22, Gabriel, 2026-12-09) : { "<saison S0+1>": { "<joueur>": dollars } }, dans ce navigateur seulement
+    var plans = {}, p0 = SH.readChoices(store, PJKEY);
+    if (p0 && !Array.isArray(p0)) Object.keys(p0).forEach(function (y) { var m = p0[y]; if (!/^\d{4}$/.test(y) || !m || typeof m !== 'object') return; Object.keys(m).forEach(function (k) { var v = +m[k]; if (/^\d+$/.test(k) && v > 0 && isFinite(v)) (plans[y] = plans[y] || {})[k] = Math.round(v); }); });
+    var state = { lang: 'fr', tab: 'opening', season: OP_DEF, date: D0, dateTxt: D0, dateErr: false, mode: null, cs: null, el: 'aav', fp: '', fa: '', so: 'sal', sec: sec, plans: plans, planErr: {} };
     // Évolution, Composition, Transactions : état propre (analysis/history_ui.js) ; ?tr=<id> (lien « Transaction » de Repêchage › Choix détenus)
     var AS = { lang: 'fr', ev: 'chart', m: 'oaa', tg: 'T', mg: 'T', ms: null, tr: null, fp: '', fk: '', ft: '', fd1: '', fd2: '', fn: '', open: {}, tm: 'list', root: null, gen: 2 };
     var q0 = root.location && /[?&]tr=(\d+)/.exec(root.location.search || ''); if (q0) AS.tr = +q0[1];
@@ -2202,8 +2269,8 @@
     function rowLevel(g) { if (g.rights) return 'RIGHTS'; var y = firstY(g); return y ? y.level : 'RIGHTS'; }
     function passF(g) { return (!state.fp || g.pos === state.fp) && (!state.fa || rowLevel(g) === state.fa); }
     function filterName() { return [state.fp ? pc(state.fp) : null, state.fa ? lvName(state.fa) : null].filter(Boolean).join(', '); }
-    // impact d'une saison de contrat sur la masse LNH : LNH = montant ; un volet en LAH ou LCH = max(0, montant − exemption) ; deux volets hors LNH = 0
-    function impact(y, ex) { if (!y) return 0; if (y.level === 'NHL') return val(y) || 0; return y.ctype === 'one_way' ? Math.max(0, (val(y) || 0) - ex) : 0; }
+    // impact d'une saison de contrat sur la masse LNH : règle unique FTROSTER.payImpact (Bilan et saison suivante)
+    function impact(y, ex) { return FR.payImpact(y, state.el, ex); }
     function bilan(C) {
       var filt = !!(state.fp || state.fa);
       return C.seasons.map(function (s, i) {
@@ -2301,11 +2368,103 @@
         '<div class="ft-scroll ae-hsync" style="max-height:none" tabindex="0" role="region" aria-labelledby="h-bilan"><table class="ft-stats ae-ct sum">' + col + '<thead><tr><th scope="col"><span class="vh">' + esc(t('an.ct.sum')) + '</span> ' + esc(t('an.musd', [''])).trim() + '</th>' + C.seasons.map(function (s) { return '<th scope="col">' + sl(s) + '</th>'; }).join('') + '</tr></thead><tbody>' +
         rowsB.map(function (r) { return '<tr class="' + r[0] + '" data-row="' + r[3] + '"><th scope="row">' + esc(r[1]) + '</th>' + B.map(r[2]).join('') + '</tr>'; }).join('') + '</tbody></table></div>' +
         (recFrom != null ? note('¹ ' + t('an.ct.cap_rec', [sl(recFrom)])) : '') + note(t('an.ct.payroll_rule')) + '</section>';
+      return h + nextView(recFrom != null);
+    }
+
+    // ---------- Saison suivante (dette 22, variante 2 approuvée par Gabriel le 2026-12-09) ----------
+    // Grille commencée à la saison de la date (S0), quelle que soit la saison de départ choisie ; calcul : FTROSTER.nextSeason ; montants prévus : state.plans.
+    var LASTN = null;
+    function nextData() {
+      var s0 = S0(), C = cached('ct|' + s0 + '|' + state.date, function () { return FR.contractGrid(S, s0, state.date, OPT); });
+      return FR.nextSeason(S, C, { el: state.el, plan: state.plans[String(s0 + 1)] || {} });
+    }
+    function stepLabel(N, st) {
+      return st.k === 'start' ? t('an.pj.start', [sl(N.season)]) : st.k === 'end' ? t('an.pj.end', [sl(N.next)]) : st.k === 'dead' ? t('an.pj.dead') : t('an.pj.' + st.k, [st.n]);
+    }
+    function stepValue(st) { return st.k === 'start' || st.k === 'end' ? nf(st.v / 1e6, 1) : sgnM(st.v, true); }
+    // pont (cascade) de la masse LNH : totaux en couleur d'équipe, baisses en pointillé, hausses en teinte d'équipe, montants prévus en couleur 2 ;
+    // plafond (trait plein) et plancher (pointillé) en gris, nommés dans la marge de droite
+    function bridge(N, W) {
+      W = W || 1000; var steps = N.steps, H = 250, l = 46, r = 70, top = 22, nl = 1, iw = W - l - r, bw = iw / steps.length, cpl = Math.max(8, Math.floor(bw * 0.94 / 6.1));
+      var lines = steps.map(function (st) {
+        var out = [''], k = 0, ws = stepLabel(N, st).split(' ');
+        if (ws.length > 1 && /^\(/.test(ws[ws.length - 1])) ws.splice(-2, 2, ws[ws.length - 2] + '\u00a0' + ws[ws.length - 1]);   // « (20) » jamais seul sur sa ligne
+        ws.forEach(function (wd) { if (out[k] && (out[k] + ' ' + wd).length > cpl) { k++; out[k] = ''; } out[k] = (out[k] ? out[k] + ' ' : '') + wd; });
+        if (out.length > nl) nl = out.length; return out;
+      });
+      var bot = 12 + nl * 13, ih = H - top - bot, run = 0, max = Math.max(N.cap || 0, N.floor || 0);
+      steps.forEach(function (st) { run = st.k === 'start' || st.k === 'end' ? st.v : run + st.v; max = Math.max(max, run, st.k === 'start' ? st.v : 0); });
+      max = Math.ceil(max / 20e6) * 20e6 || 20e6;
+      var y = function (v) { return top + ih - ih * Math.max(0, v) / max; }, g = '', step = max > 120e6 ? 40e6 : 20e6;
+      for (var v = 0; v <= max; v += step) g += '<line class="gl" x1="' + l + '" x2="' + (W - r) + '" y1="' + y(v) + '" y2="' + y(v) + '"/><text x="' + (l - 6) + '" y="' + (y(v) + 4) + '" text-anchor="end">' + esc(nf(v / 1e6)) + '</text>';
+      if (N.cap != null) g += '<line class="cap" x1="' + l + '" x2="' + (W - r) + '" y1="' + y(N.cap) + '" y2="' + y(N.cap) + '"/><text class="lg" x="' + (W - r + 6) + '" y="' + (y(N.cap) + 4) + '">' + esc(t('col.cap')) + '</text>';
+      if (N.floor != null) g += '<line class="flr" x1="' + l + '" x2="' + (W - r) + '" y1="' + y(N.floor) + '" y2="' + y(N.floor) + '"/><text class="lg" x="' + (W - r + 6) + '" y="' + (y(N.floor) + 4) + '">' + esc(t('col.floor')) + '</text>';
+      run = 0;
+      steps.forEach(function (st, i) {
+        var x0 = l + i * bw + bw * 0.2, w = bw * 0.6, a = st.k === 'start' || st.k === 'end' ? 0 : run, b = st.k === 'start' || st.k === 'end' ? st.v : run + st.v, lo = Math.min(a, b), hi = Math.max(a, b);
+        run = b;
+        var cls = st.k === 'start' || st.k === 'end' ? 'tot' : st.k === 'plan' ? 'pl' : st.v < 0 ? 'dn' : 'up';
+        g += '<rect class="' + cls + '" data-step="' + st.k + '" x="' + x0 + '" y="' + y(hi) + '" width="' + w + '" height="' + Math.max(st.v ? 1 : 1.5, y(lo) - y(hi)) + '"/>';
+        if (i < steps.length - 1) g += '<line class="lnk" x1="' + (x0 + w) + '" x2="' + (x0 + bw) + '" y1="' + y(run) + '" y2="' + y(run) + '"/>';
+        g += '<text class="v" x="' + (x0 + w / 2) + '" y="' + (y(hi) - 5) + '" text-anchor="middle">' + esc(stepValue(st)) + '</text>';
+        lines[i].forEach(function (ln, j) { g += '<text' + (cls === 'tot' ? ' class="lt"' : ' class="lg"') + ' x="' + (x0 + w / 2) + '" y="' + (H - bot + 15 + j * 13) + '" text-anchor="middle">' + esc(ln) + '</text>'; });
+      });
+      g += '<line class="ax" x1="' + l + '" x2="' + (W - r) + '" y1="' + (top + ih) + '" y2="' + (top + ih) + '"/>';
+      return '<svg class="ae-bridge" data-bridge="1" viewBox="0 0 ' + W + ' ' + H + '" style="height:' + H + 'px" role="img" aria-label="' + esc(t('an.pj.alt', [sl(N.season), sl(N.next)])) + '">' + g + '</svg>';
+    }
+    function nextTitle(N) {
+      if (N.space != null && N.space < 0) return t('an.ct.chart_over', [sl(N.next)]);
+      if (N.vsFloor != null && N.vsFloor < 0) return t('an.ct.chart_under_floor', [sl(N.next), m1(-N.vsFloor)]);
+      return t('an.pj.ok', [sl(N.next)]);
+    }
+    function nextView(recShown) {
+      var N = nextData(); LASTN = N; if (!N) return '';
+      var y1 = N.next, sp = N.space, fl = N.vsFloor, h = '';
+      h += '<section class="ae-sec ae-pj" aria-labelledby="h-pj"><h3 class="ae-h" id="h-pj">' + esc(t('an.pj.title', [sl(y1)])) + '<span class="sub">' + esc(nextTitle(N)) + '</span></h3>' + bridge(N) +
+        '<ul class="vh">' + N.steps.map(function (st) { return '<li>' + esc(stepLabel(N, st)) + ' : ' + esc(money(st.v, st.k === 'start' || st.k === 'end' ? undefined : { sign: true })) + '</li>'; }).join('') + '</ul>' +
+        '<p class="ae-pj-sum" aria-live="polite">' +
+        '<span data-sum="end">' + esc(t('an.pj.end', [sl(y1)])) + ' <b>' + esc(money(N.end)) + '</b></span>' +
+        '<span data-sum="space">' + esc(t('an.ct.space')) + ' <b class="' + (sp != null && sp < 0 ? 'ae-bad' : '') + '">' + (sp == null ? '—' : esc(money(sp, { sign: true })) + (sp < 0 ? ' ' + IC.warnS : '')) + '</b></span>' +
+        '<span data-sum="floor">' + esc(t('an.ct.vs_floor')) + ' <b class="' + (fl != null && fl < 0 ? 'ae-warn' : '') + '">' + (fl == null ? '—' : esc(money(fl, { sign: true })) + (fl < 0 ? ' ' + IC.warnS : '')) + '</b></span></p>';
+      var amtCol = state.el === 'cap' ? t('ui.cap_hit') : t('col.aav'), tip = t('an.pj.status_tip');
+      var body = N.expiring.map(function (e) {
+        var k = String(e.pid), bad = state.planErr[k] != null, vtxt = bad ? state.planErr[k] : e.plan ? money(e.plan) : '', id = 'pjm-' + k;
+        return '<tr data-exp="' + e.pid + '"' + (e.plan ? ' class="planned"' : '') + '><th scope="row" class="pl"><span class="nm" title="' + esc(e.name) + '">' + esc(e.name) + '</span></th>' +
+          '<td class="tx">' + posAbbr(e.pos) + '</td><td>' + (e.age == null ? '—' : e.age) + '</td><td class="tx">' + esc(lvName(e.level)) + '</td>' +
+          '<td>' + esc(money(e.amount)) + '</td><td>' + (e.impact ? esc(money(e.impact)) : '<span class="mu">' + esc(money(0)) + '</span>') + '</td>' +
+          '<td class="tx">' + (e.status ? '<span class="ae-stt" title="' + esc(tip) + '">' + esc(t('an.pj.' + e.status)) + '</span>' : '—') + '</td>' +
+          '<td class="ci' + (bad ? ' err' : '') + '"><input type="text" class="ae-pjp" data-ctl="plan" data-pid="' + e.pid + '" value="' + esc(vtxt) + '" inputmode="numeric" autocomplete="off" spellcheck="false" aria-label="' + esc(t('an.pj.col_plan') + ', ' + e.name) + '"' +
+          (bad ? ' aria-invalid="true" aria-describedby="' + id + '"' : '') + '></td></tr>' +
+          (bad ? '<tr class="ae-pj-err"><td colspan="8"><span class="ae-derr" id="' + id + '" role="alert">' + IC.warnS + esc(t('an.pj.plan_bad')) + '</span></td></tr>' : '');   // message sous la case, sur toute la largeur
+      }).join('');
+      if (!N.expiring.length) body = '<tr><td colspan="8" class="pl ae-none" data-state="none">' + esc(t('an.pj.none', [y1])) + '</td></tr>';
+      h += '<h4 class="ae-h4" id="h-pj-list">' + esc(t('an.pj.list', [y1])) + '</h4>' +
+        '<div class="ft-scroll ae-pj-wrap" role="region" aria-labelledby="h-pj-list"><table class="ft-stats ae-pj-t"><thead><tr>' +
+        '<th scope="col" class="tx">' + esc(t('ui.player')) + '</th><th scope="col" class="tx">' + esc(t('col.position', true)) + '</th><th scope="col">' + esc(t('an.pj.col_age')) + '</th>' +
+        '<th scope="col" class="tx">' + esc(t('ui.level')) + ' ' + sl(N.season) + '</th><th scope="col">' + esc(amtCol) + '</th><th scope="col">' + esc(t('an.pj.col_impact')) + '</th>' +
+        '<th scope="col" class="tx" title="' + esc(tip) + '">' + esc(t('an.pj.col_status')) + '</th><th scope="col">' + esc(t('an.pj.col_plan')) + '</th></tr></thead><tbody>' + body + '</tbody></table></div>' +
+        note(t('an.pj.plan_note')) + (!recShown && N.capFrom != null && N.capFrom < y1 ? note(t('an.ct.cap_rec', [sl(N.capFrom)])) : '') + '</section>';
       return h;
+    }
+    // montant prévu d'un joueur dont le contrat se termine : vide ou 0 = retiré ; illisible, négatif ou sous 10 000 $ (« 4,5 » pour 4,5 M $) = message
+    // sous la case, rien n'est gardé ; sinon gardé dans ce navigateur (PJKEY), jamais envoyé à la base
+    var PLAN_MIN = 10000;
+    function setPlan(pid, raw) {
+      var k = String(pid); if (!/^\d+$/.test(k)) return null;
+      var N = nextData(); if (!N || !N.expiring.some(function (e) { return String(e.pid) === k; })) return null;
+      var y = String(N.next), cur = (state.plans[y] || {})[k] || null, v = FU.parseMoney(raw, state.lang), sel = 'input[data-ctl="plan"][data-pid="' + k + '"]';
+      if (v === '' || v === 0) v = null;
+      if (v !== null && (isNaN(v) || v < PLAN_MIN)) { raw = String(raw == null ? '' : raw); if (state.planErr[k] === raw) return null; state.planErr[k] = raw; return sel; }
+      var had = k in state.planErr; delete state.planErr[k];
+      if (v === cur && !had) return null;
+      if (v === cur) return sel;
+      var m = state.plans[y] = state.plans[y] || {}; if (v) m[k] = v; else delete m[k]; if (!Object.keys(m).length) delete state.plans[y];
+      SH.saveChoices(store, PJKEY, state.plans, Object.keys(state.plans));
+      return sel;
     }
     function contractsTools() {
       return '<div class="fc-tools"><div class="fc-row">' + sel('cs', t('an.ct.start'), ctStarts().map(function (y) { return [y, sl(y)]; }), csNow(), 'short') +
-        seg('el', t('an.ct.el'), [['aav', t('col.aav', true), t('col.aav')], ['cap', t('ui.cap_hit'), t('ui.cap_hit')]], state.el) +
+        seg('el', t('an.ct.el'), [['aav', t('col.aav', true), t('col.aav')], ['cap', t('ui.cap_hit'), t('an.ct.el_cap_tip')]], state.el) +
         sel('so', t('an.ct.sort'), [['sal', t('an.ct.sort_sal')], ['lvl', t('ui.level')], ['pos', t('col.position')]], state.so, 'short') + '</div><div class="fc-row" style="margin-top:var(--sp-2)">' +
         seg('fp', t('col.position'), [['', t('pl.all')]].concat(POS.map(function (p) { return [p, pc(p), pcl(p)]; })), state.fp) +
         seg('fa', t('an.ct.aff'), [['', t('pl.all')]].concat(LV.map(function (l) { return [l, lvName(l)]; })), state.fa) + '</div></div>';
@@ -2320,7 +2479,7 @@
     function errorView() { return msg('err', t(AH_TABS.indexOf(state.tab) >= 0 ? 'ah.err_lead' : 'an.err_lead'), t('an.err_body'), '<button type="button" class="btn" data-sb="pull">' + esc(t('card.retry')) + '</button>', 'error'); }
     function header() { return SH.pageHeader(teamName(), t('nav.g.analysis'), state.lang, t('ui.language')); }
     function view() {
-      LASTB = null;
+      LASTB = null; LASTN = null;
       if (TABS.indexOf(state.tab) < 0) state.tab = 'opening';
       if (OP_SEASONS.indexOf(state.season) < 0) state.season = OP_DEF;
       var body, tab = state.tab;
@@ -2359,7 +2518,8 @@
     }
     // champs texte des Transactions (joueur, dates, n°) : Entrée ou champ quitté
     function input(ctl, value) { return AH_TABS.indexOf(state.tab) >= 0 ? hist().input(ctl, value) : null; }
-    return { sync: sync, state: state, view: view, act: act, choose: choose, setDate: setDate, input: input, t: t, ah: AS,
+    return { sync: sync, state: state, view: view, act: act, choose: choose, setDate: setDate, input: input, plan: setPlan, t: t, ah: AS,
+      bridge: function (W) { return LASTN ? bridge(LASTN, W) : null; },
       ahCharts: function () { return AH_TABS.indexOf(state.tab) >= 0 && HI ? HI.charts() : []; },
       chart: function (W) { return LASTB ? chart(LASTB, W) : null; } };
   }
@@ -2377,6 +2537,7 @@
     function drawChart() {
       var a = app(); if (!a) return;
       var el = rootEl.querySelector('svg[data-chart]'); if (el) { var w = Math.round(el.getBoundingClientRect().width); if (w > 0) { var s = a.chart(w); if (s) el.outerHTML = s; } }
+      var bz = rootEl.querySelector('svg[data-bridge]'); if (bz) { var wb = Math.round(bz.getBoundingClientRect().width); if (wb > 0) { var sb = a.bridge(wb); if (sb) bz.outerHTML = sb; } }
       // Évolution, Composition (ECharts ou repli SVG) ; arbre centré sur l'élément choisi ; transaction affichée visible dans la liste
       AH.drawCharts(rootEl, a.ahCharts(), a.t('ui.total'));
       var gw = rootEl.querySelector('.gt-wrap'), gr = rootEl.querySelector('.gt-card.root'); if (gw && gr && !gw.dataset.c) { gw.dataset.c = '1'; gw.scrollLeft = gr.offsetLeft + gr.offsetWidth / 2 - gw.clientWidth / 2; }
@@ -2392,6 +2553,7 @@
     // sélecteur de l'élément qui a le focus (pour le lui rendre après un dessin qui n'en choisit pas)
     function sigOf(a) {
       if (!a || !a.getAttribute || !rootEl.contains(a)) return null;
+      if (a.getAttribute('data-ctl') === 'plan') return 'input[data-ctl="plan"][data-pid="' + a.getAttribute('data-pid') + '"]';
       if (a.getAttribute('data-ctl')) return (a.tagName === 'BUTTON' ? 'button' : a.tagName.toLowerCase()) + '[data-ctl="' + a.getAttribute('data-ctl') + '"]' + (a.tagName === 'BUTTON' && a.getAttribute('data-v') != null ? '[data-v="' + a.getAttribute('data-v') + '"]' : '');
       if (a.getAttribute('data-sec-pid')) return 'button[data-sec-pid="' + a.getAttribute('data-sec-pid') + '"]';
       if (a.getAttribute('data-navtab')) return '[data-navtab="' + a.getAttribute('data-navtab') + '"]';
@@ -2406,6 +2568,7 @@
     rootEl.addEventListener('change', function (e) {
       var a = app(), x = e.target; if (!a || !x.dataset || !x.dataset.ctl) return;
       if (x.tagName === 'SELECT') { var sel = a.choose(x.dataset.ctl, x.value); if (sel) draw(sel); return; }
+      if (x.tagName === 'INPUT' && x.dataset.ctl === 'plan') { if (!a.plan(x.dataset.pid, x.value)) return; setTimeout(function () { draw(sigOf(document.activeElement)); }, 0); return; }   // champ quitté (Tab, clic)
       if (x.tagName === 'INPUT' && x.dataset.ctl !== 'date') { if (!a.input(x.dataset.ctl, x.value)) return; setTimeout(function () { draw(sigOf(document.activeElement)); }, 0); return; }
       if (x.tagName === 'INPUT' && x.dataset.ctl === 'date') {   // champ quitté (Tab ou clic ailleurs) : le focus va où l'utilisateur l'a mis
         if (!a.setDate(x.value)) return; setTimeout(function () { draw(sigOf(document.activeElement)); }, 0);
@@ -2413,6 +2576,15 @@
     });
     rootEl.addEventListener('keydown', function (e) {
       var a = app(), el = e.target; if (!a) return;
+      // montant prévu (Contrats › Saison suivante) : Entrée et ↓ valident et descendent d'un joueur, ↑ remonte ; valeur refusée : le focus reste, message à côté
+      if (el.matches && el.matches('input[data-ctl=plan]') && (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp') && !e.altKey && !e.ctrlKey && !e.metaKey) {
+        e.preventDefault();
+        var L = Array.prototype.slice.call(rootEl.querySelectorAll('input[data-ctl=plan]')), i = L.indexOf(el), d = e.key === 'ArrowUp' || (e.key === 'Enter' && e.shiftKey) ? -1 : 1;
+        var nx = L[Math.max(0, Math.min(L.length - 1, i + d))], pid = el.dataset.pid, nsel = 'input[data-ctl="plan"][data-pid="' + nx.dataset.pid + '"]', sp = a.plan(pid, el.value);
+        if (a.state.planErr[pid] != null) { if (sp) draw(sp); return; }
+        if (sp) draw(nsel); else if (nx !== el) { nx.focus(); nx.select(); }
+        return;
+      }
       if (e.key === 'Enter' && el.matches && el.matches('input[data-ctl=date]')) { e.preventDefault(); var s = a.setDate(el.value); if (s) draw(s); return; }
       if (e.key === 'Enter' && el.matches && el.matches('input[data-ctl]')) { e.preventDefault(); var s2 = a.input(el.dataset.ctl, el.value); if (s2) draw(s2); return; }
       SH.segKey(e);   // flèches, Début et Fin dans les pilules

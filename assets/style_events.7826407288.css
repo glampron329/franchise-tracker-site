@@ -246,25 +246,49 @@ table.grid.ev.ct select.cell[data-c="years"],table.grid.ev.ct select.cell[data-c
 /* transactions : formulaire à deux équipes et liste en cartes */
 .tcard{border:1px solid var(--line);border-radius:var(--r-3);padding:10px 12px;margin:0 0 14px;background:var(--panel)}.tcard.editing{border-color:var(--st-warn);box-shadow:0 0 0 2px color-mix(in srgb,var(--st-warn) 25%,transparent)}
 .tch{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap;margin-bottom:8px}.tch label{display:flex;flex-direction:column;font-size:var(--fs-1);gap:3px;color:var(--muted)}.tch .tedit{color:var(--st-warn-ink);font-weight:700;font-size:var(--fs-2)}.tch .x{margin-left:auto}.tch>.ft-team .tl{width:28px;height:28px}   /* logo de l'équipe partenaire (FTLOGO), après le champ Équipe */
-table.trg{border-collapse:separate;border-spacing:0}table.trg th.side{background:color-mix(in srgb,var(--fg) 6%,transparent);text-align:left;padding:6px 10px;font-size:var(--fs-3)}table.trg th.side .ft-team{vertical-align:middle;margin-right:8px}table.trg th.side .ft-team .tl{width:26px;height:26px}
-table.trg th.grp{border-bottom:2px solid var(--line);font-size:var(--fs-1)}table.trg th.el{text-align:left;font-weight:600;white-space:nowrap;padding-right:10px;color:var(--muted)}table.trg td.gap,table.trg th.gap{width:18px;min-width:18px;padding:0;background:transparent;border:0}
-table.trg select.cell,table.trg input.cell{min-width:0;font-size:var(--fs-2)}table.trg select.cell[data-c$=":pid"]{min-width:170px}table.trg select.cell[data-c$=":type"]{min-width:84px}table.trg input.cell.tcombo{min-width:130px}table.trg input.cell.int{width:84px}table.trg select.cell[data-c$=":round"]{min-width:56px}
+/* Carte d'échange en deux volets, « Cédé » puis « Reçu », une ligne par élément (dette n° 26 ; maquette docs/maquettes/dettes_26_22.html,
+   variante A approuvée par Gabriel le 2026-12-09). Volets l'un sous l'autre tant que la carte fait moins de 1 340 px (900 et 1 536 px de fenêtre),
+   côte à côte au-delà : requête de conteneur sur la carte, pas sur la fenêtre. Aucune couleur d'équipe ici (logo : FTLOGO). La carte ne défile jamais en largeur. */
+.tcard{container-type:inline-size}
+.tcard .tsides{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--sp-4)}
+@container (min-width:1340px){.tcard .tsides{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:var(--sp-5)}}   /* 2 × 660 px : les trois champs d'un choix tiennent avec leurs étiquettes */
+.tside{min-width:0}
+.tside h4.side{display:flex;align-items:center;gap:var(--sp-2);margin:0 0 2px;padding:0 0 6px;border-bottom:1px solid var(--line-strong);font-size:var(--fs-3)}
+.tside h4.side .k{display:block;font-size:var(--fs-1);font-weight:var(--w-semi);color:var(--muted);line-height:1.2}
+.tside h4.side .nm{display:block;line-height:1.2}
+.tside h4.side .ft-team .tl{width:26px;height:26px}
+table.grid.ev.trs2{width:100%;table-layout:fixed;border-collapse:separate;border-spacing:0}
+table.trs2 col.c-n{width:34px}table.trs2 col.c-t{width:150px}table.trs2 col.c-ry{width:70px}table.trs2 col.c-ra{width:118px}
+table.grid.ev.trs2 thead th{font-size:var(--fs-1);color:var(--muted);font-weight:var(--w-semi);text-align:left;padding:6px 4px 4px;vertical-align:bottom;white-space:normal}
+table.grid.ev.trs2 thead th.num{text-align:right}
+table.grid.ev.trs2 thead th.grp{border-bottom:2px solid var(--line);text-align:center}
+table.grid.ev.trs2 tbody th.el{color:var(--muted);font-weight:var(--w-semi);font-size:var(--fs-1);text-align:right;padding-right:8px;font-variant-numeric:tabular-nums}
+table.grid.ev.trs2 td,table.grid.ev.trs2 th{padding-left:3px;padding-right:3px}
+table.trs2 td.ci :is(select.cell,input.cell){width:100%;min-width:0;box-sizing:border-box;font-size:var(--fs-2)}   /* cases de l'élément seulement : le bloc « nouveau joueur » garde ses largeurs (.npx) */
+table.trs2 td.ci .pcb.pl input.cell.pcombo,table.trs2 td.ci .pcb input.cell.pcombo{width:100%;min-width:0;padding-right:24px}
+table.trs2 .pcb,table.trs2 .pcb-f{display:flex;width:100%;min-width:0}table.trs2 .pcb-f{flex:1 1 auto}
+table.trs2 td.ci :is(input.cell.money,input.cell.int){text-align:right;font-variant-numeric:tabular-nums}
+/* choix de repêchage : trois champs dans la même colonne ; chacun garde sa case d'erreur (span.lcell, coin et bulle comme td.ci) */
+table.trs2 .pk{display:flex;align-items:center;gap:6px;min-width:0}
+table.trs2 .pk label{display:flex;align-items:center;gap:4px;font-size:var(--fs-1);color:var(--muted);min-width:0}
+table.trs2 .pk label.t{flex:1 1 auto}table.trs2 .pk label.t .lcell{flex:1 1 auto;min-width:0;display:flex}
+table.trs2 .pk label.y,table.trs2 .pk label.r{flex:none;margin-left:6px}
+table.trs2 .pk label.y input.cell{width:62px}table.trs2 .pk label.r select.cell{width:58px}
+table.trs2 .lcell.err :is(input.cell,select.cell){border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 14%,var(--panel))}
+table.trs2 .lcell.warn :is(input.cell,select.cell){border-color:var(--st-warn);background:color-mix(in srgb,var(--st-warn) 14%,var(--panel))}
+table.trs2 .lcell.rej :is(input.cell,select.cell){font-style:italic}
+/* bloc « nouveau joueur » et « Même joueur ? » : sous l'élément, dans son volet, aligné sur la colonne Type */
+table.trs2 tr.npx-row>td{height:auto;padding:2px 3px 8px 37px;border-bottom:1px solid var(--line);white-space:normal}
+table.trs2 .npx{position:static;max-width:none}
 .trlist{display:grid;grid-template-columns:repeat(auto-fill,minmax(360px,1fr));gap:12px;margin-top:8px}.trc{border:1px solid var(--line);border-radius:var(--r-3);padding:10px 12px;background:var(--panel)}.trc.editing{border-color:var(--st-warn);opacity:.85}
 .trc header{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:6px}.trc header .d{font-weight:700;font-variant-numeric:tabular-nums}.trc header .tt{display:inline-flex;align-items:center;gap:5px}.trc header .arr{color:var(--muted)}.trc header .btn{margin-left:auto}
 .trc .cols{display:grid;grid-template-columns:1fr 1fr;gap:10px}.trc h5{margin:0 0 4px;font-size:var(--fs-1);font-weight:700;color:var(--muted)}.trc ul{list-style:none;margin:0;padding:0;font-size:var(--fs-2)}.trc li{padding:3px 0;border-top:1px dashed var(--line)}.trc li:first-child{border-top:0}
 table.grid.ev td.pos0{color:var(--muted);font-weight:600;text-align:center}
 
-/* formulaire d'échange : largeur compacte (les deux séries tiennent dans la page) */
-table.trg select.cell[data-c$=":pid"]{min-width:140px;max-width:150px}table.trg select.cell[data-c$=":type"]{min-width:74px;width:74px}table.trg input.cell.int{width:66px}table.trg input.cell.tcombo{min-width:104px;width:108px;font-size:var(--fs-1)}table.trg select.cell[data-c$=":round"]{min-width:50px;width:52px}table.trg th.el{font-size:var(--fs-1)}
-table.trg td,table.trg th{padding-left:3px;padding-right:3px}.tcard .scroll{overflow-x:auto}
-table.trg select.cell[data-c$=":pid"]{min-width:124px;max-width:128px}table.trg select.cell[data-c$=":type"]{min-width:68px;width:68px}table.trg input.cell.int{width:58px}table.trg input.cell.tcombo{min-width:92px;width:96px}table.trg select.cell[data-c$=":round"]{min-width:46px;width:48px}table.trg th.el{white-space:nowrap;padding-right:4px}table.trg td.gap,table.trg th.gap{width:12px;min-width:12px}
-table.trg select.cell,table.trg input.cell{font-size:var(--fs-1);padding-left:5px;padding-right:2px}table.trg td,table.trg th{padding-left:2px;padding-right:2px}table.trg select.cell[data-c$=":pid"]{min-width:118px;max-width:120px}table.trg input.cell.tcombo{min-width:88px;width:90px}
 
 /* échanges : liste sur deux colonnes, équipe au-dessus de ses éléments, titres alignés */
 .trlist{grid-template-columns:repeat(2,minmax(0,1fr))}@media (max-width:900px){.trlist{grid-template-columns:1fr}}
 .trc .cols{grid-template-columns:1fr 1fr}.trc .trcol h5.who{display:flex;align-items:center;gap:7px;margin:0 0 2px;font-size:var(--fs-3);text-transform:none;letter-spacing:0;color:var(--fg)}.trc .trcol h5.who .ft-team .tl{width:26px;height:26px}.trc .trcol .sub{font-size:var(--fs-1);color:var(--muted);margin-bottom:4px}.trc .plg .ft-team{vertical-align:middle}.trc .plg .ft-team .tl{width:20px;height:20px;padding:1px}
-table.trg thead th{vertical-align:bottom}table.trg thead th[rowspan]{vertical-align:bottom;padding-bottom:6px}
-table.trg select.cell[data-c$=":type"]{min-width:132px;width:134px}table.trg select.cell[data-c$=":pid"]{min-width:112px;max-width:116px}
 
 /* nouveaux joueurs : largeurs de saisie ; liste des joueurs */
 table.grid.ev.np input.cell[data-c="first"],table.grid.ev.np input.cell[data-c="last"]{min-width:150px;width:150px}
@@ -281,9 +305,6 @@ table.grid.ev.pl th{white-space:normal;line-height:1.15;vertical-align:bottom;po
 
 /* Échange : nouveau joueur reçu. Une sous-ligne sous l'élément, du côté de l'équipe partenaire, encadrée en pointillé (pas encore en base).
    Sélecteurs stables : [data-c="in:<s>:np_first|np_last|np_pos|np_birth"] */
-table.trg input.cell.pcombo{width:178px;min-width:178px;font-size:var(--fs-1);padding-right:24px}
-table.trg tr.npx-row>td{height:auto;padding:2px 3px 8px 52px;border-bottom:1px solid var(--line)}
-table.trg tr.has-np>td,table.trg tr.has-np>th{border-bottom:0}
 .npx{position:sticky;left:0;max-width:min(760px,calc(100vw - 150px));white-space:normal;display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px 10px;padding:8px 10px;border:1px dashed color-mix(in srgb,var(--fg) 40%,var(--line));border-radius:var(--r-2);background:color-mix(in srgb,var(--fg) 3%,var(--panel))}
 .npx-tag{flex-basis:100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:var(--fs-1);font-weight:700;color:var(--fg);align-self:center;margin-right:4px}.npx-tag svg{width:16px;height:16px}
 .npx-tag .pcb-sug{margin-left:6px}.npx-near{display:inline-flex;gap:5px;align-items:center;font-weight:600;color:var(--st-warn-ink);flex-basis:100%;margin-top:4px}.npx-near svg{color:var(--st-warn)}
@@ -460,4 +481,4 @@ table.grid.ev td.ro.buyout{text-align:left;padding:0 10px;white-space:nowrap;col
 table.grid.ev td.lg.d,table.grid.ev td.lg.ro{text-align:center}
 
 /* montants au format monétaire (2026-12-06) : « 12 500 000 $ » / « $12,500,000 » entiers dans la case (AAV des Contrats, salaire retenu des Transactions) */
-table.grid.ev.ct input.cell.money{width:100px}table.trg input.cell.money{width:80px}
+table.grid.ev.ct input.cell.money{width:100px}
