@@ -715,7 +715,7 @@
       return l.slice(0, 3).map(sl).join(', ') + (l.length > 3 ? ' +' + (l.length - 3) : '');
     }
     function teamView() {
-      if (CC.failed(M, 'team')) return errorView();
+      if (CC.failed(M, 'team')) return errorView(true);
       if (!CC.ready(M, 'team')) return loadingView();
       var gt = state.gt, T = CC.team(M, gt, state.scope), rows = T.seasons; if (!(M.teamSeason.RS || []).length) return emptyView('tm');
       var seasons = rows.map(function (r) { return r.season; });
@@ -803,8 +803,10 @@
       var href = k === 'sk' ? 'stats.html#skaters' : k === 'g' ? 'stats.html#goalies' : 'stats.html#team';
       return '<div class="ft-empty" role="status" data-state="empty">' + IC.empty + '<p class="lead">' + esc(t('card.empty_lead_' + k)) + '</p><p>' + esc(t('card.empty_body_' + k)) + '</p><a class="btn primary" href="' + href + '">' + esc(t('card.empty_go_' + k)) + '</a></div>';
     }
-    function errorView() {
-      return '<div class="ft-msg" data-kind="err" data-state="error" role="alert">' + IC.err + '<div><b>' + esc(t('card.err_lead')) + '</b><br>' + esc(t('card.err_body')) + '</div><div class="acts"><button type="button" class="btn" data-sb="pull">' + esc(t('card.retry')) + '</button></div></div>';
+    // part : fiche illisible (joueur, joueur comparé ou équipe) ; « Réessayer » relit alors cette fiche seulement (data-parts, connect/live_mount.js),
+    // sans relire toutes les tables ; listes illisibles (M.missing) : rechargement complet
+    function errorView(part) {
+      return '<div class="ft-msg" data-kind="err" data-state="error" role="alert">' + IC.err + '<div><b>' + esc(t('card.err_lead')) + '</b><br>' + esc(t('card.err_body')) + '</div><div class="acts"><button type="button" class="btn" data-sb="pull"' + (part ? ' data-parts="1"' : '') + '>' + esc(t('card.retry')) + '</button></div></div>';
     }
     // fiche pas encore lue (page en ligne, fiche par fiche : décision du 2026-12-09) : court message pendant la lecture (live_mount.js:wantParts)
     function loadingView() { return '<p class="ft-msg fc-loading" role="status" data-state="loading">' + IC.info + '<span>' + esc(t('card.loading')) + '</span></p>'; }
@@ -812,7 +814,7 @@
     // s'affiche sans comparaison, avec le message de chargement (note), jusqu'à l'arrivée de c
     function partState(p, c) {
       var kp = 'p:' + p.id, kc = c ? 'p:' + c.id : null;
-      if (CC.failed(M, kp) || (kc && CC.failed(M, kc))) return { html: errorView() };
+      if (CC.failed(M, kp) || (kc && CC.failed(M, kc))) return { html: errorView(true) };
       if (!CC.ready(M, kp)) return { html: loadingView() };
       if (kc && !CC.ready(M, kc)) return { c: null, note: loadingView() };
       return { c: c, note: '' };

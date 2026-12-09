@@ -178,8 +178,10 @@
     });
   }
   function retireKey(pos, name) { name = String(name == null ? '' : name).trim(); return name ? (GROUP[pos] || 'F') + ' - ' + name : ''; }
+  // rows : toutes les retraites (toutes les saisons, Retraites saisies saison par saison depuis le 2026-12-09) ; doublon dans une même saison : erreur ;
+  // même joueur dans deux saisons différentes : avertissement val.retire_dup_other (décision de Gabriel du 2026-12-09), {0} = l'autre saison
   function validateRetire(rows, ctx) {
-    var seen = {}; rows.forEach(function (r) { if (r.name && r.season !== '' && r.season != null) { var k = r.season + '|' + retireKey(r.pos, r.name); seen[k] = (seen[k] || 0) + 1; } });
+    var seen = {}, seasons = {}; rows.forEach(function (r) { if (r.name && r.season !== '' && r.season != null) { var pk = retireKey(r.pos, r.name), k = r.season + '|' + pk; seen[k] = (seen[k] || 0) + 1; (seasons[pk] = seasons[pk] || {})[+r.season] = 1; } });
     return rows.map(function (r) {
       var a = [], cols = ['season', 'team', 'pos', 'name', 'hof', 'gp', 'g', 'a', 'pm', 'w', 'so', 'svp', 'gaa'];
       if (!cols.some(function (c) { return r[c] !== '' && r[c] != null; })) return a;
@@ -189,6 +191,7 @@
       if (!r.pos) { if (!lenient) a.push(A('pos', 'err', 'val.required')); } else if (GROUP[r.pos] === undefined) a.push(A('pos', 'err', 'val.position_unknown'));
       if (r.team && !ctx.teamOk(r.team)) a.push(A('team', 'err', 'val.team_code'));
       if (se !== null && r.name && seen[r.season + '|' + retireKey(r.pos, r.name)] > 1) a.push(A('name', 'err', 'val.retire_dup'));
+      if (se !== null && r.name) { var oth = Object.keys(seasons[retireKey(r.pos, r.name)] || {}).map(Number).filter(function (y) { return y !== se; }).sort(function (x, y) { return x - y; }); if (oth.length) a.push(A('name', 'warn', 'val.retire_dup_other', [oth.map(function (y) { return y + '-' + String((y + 1) % 100).padStart(2, '0'); }).join(', ')])); }
       if (hof !== null && se !== null) { var d = hof - se; if (d < 1 || d > 15) a.push(A('hof', 'warn', 'val.hof_delay', [d])); }   // l'intronisation suit la retraite de 1 à 15 ans
       if (hof !== null && r.nominee !== 'yes') a.push(A('nominee', 'warn', 'val.hof_without_nominee'));
       if (gp !== null && (gp < 1 || gp > 2500)) a.push(A('gp', 'warn', 'val.career_gp_range'));   // MJ de carrière : clé propre (val.gp_range attend un maximum {0})
@@ -1698,7 +1701,7 @@
       return h || '<span class="lg-dash">—</span>';
     }
     function hofView() {
-      if (!HOF.length && !PRE.length) return '<div class="ft-empty" role="status" data-state="empty">' + IC.empty + '<p class="lead">' + esc(t('rec.hof.empty_lead')) + '</p><p>' + esc(t('rec.hof.empty_body')) + '</p><a class="btn primary" href="honors.html#retire">' + esc(t('rec.hof.empty_go')) + '</a></div>';
+      if (!HOF.length && !PRE.length) return '<div class="ft-empty" role="status" data-state="empty">' + IC.empty + '<p class="lead">' + esc(t('rec.hof.empty_lead')) + '</p><p>' + esc(t('rec.hof.empty_body')) + '</p><a class="btn primary" href="honors.html#hof_induct">' + esc(t('rec.hof.empty_go')) + '</a></div>';
       var years = {}, tms = {}; HOF.forEach(function (r) { years[r.hof] = 1; if (r.team) tms[r.team] = 1; });
       var ht = state.hm ? MINE : state.ht;
       var tools = '<div class="fc-tools"><div class="fc-row">' +

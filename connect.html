@@ -534,6 +534,76 @@ main.entry>.pick .seg.page{height:34px;align-items:center}main.entry>.pick .seg.
 .seg.page [role=radio][aria-checked=true]{background:var(--panel);color:var(--ink1);font-weight:var(--w-bold);box-shadow:var(--sh-1),inset 0 0 0 1px var(--line-strong)}
 .seg.page [role=radio]:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 5px var(--focus-halo)}
 
+/* ===== Honneurs › Retraites saison par saison, Trouver une retraite, Intronisation (maquette docs/maquettes/retraites_intronisation.html,
+   approuvée par Gabriel le 2026-12-09). Sélecteurs stables : #sn, .ret-rib button[role=radio][data-season], #ret-find, #ret-find-list .pl-opt[data-rk],
+   table.retire tr[data-rk], table.retire td.chk input[data-c="nominee"], table.hofq tr[data-rk] input.cell[data-c="hof"], details#ret-ind, .gbar .gbar-go[data-go] ===== */
+/* bande des saisons : une case par saison (première → en cours + 1) ; nombre de retraites (--fg) + barre neutre (saison affichée : --ink1) + 2 chiffres
+   de l'année ; marques doublées d'un texte (aria-label, title) : triangle --st-warn-ink = alerte, point --ink1 = saisies en attente.
+   Un seul arrêt de Tab (radiogroup, tabindex roulant) ; ← → Début Fin changent de saison, comme le menu */
+main.entry>.pick .ret-rib{display:grid;grid-template-columns:repeat(var(--n,26),minmax(24px,1fr));gap:2px;flex:1 1 100%;margin:0;padding:4px;background:var(--panel-2);border:1px solid var(--line);border-radius:var(--r-2)}
+.ret-rib button{position:relative;display:grid;grid-template-rows:16px 30px 16px 10px;align-items:end;justify-items:center;min-width:0;padding:2px 0 1px;border:0;border-radius:var(--r-1);background:none;color:var(--fg);font:inherit;cursor:pointer}
+.ret-rib button:hover{background:var(--panel)}
+.ret-rib .n{font-size:var(--fs-1);font-weight:var(--w-semi);font-variant-numeric:tabular-nums;line-height:16px}
+.ret-rib .b{align-self:end;width:min(14px,60%);height:calc(var(--h,0) * 28px + 2px);border-radius:2px 2px 0 0;background:color-mix(in srgb,var(--muted) 55%,var(--panel-2))}
+.ret-rib .y{font-size:var(--fs-1);line-height:16px;color:var(--muted);font-variant-numeric:tabular-nums}
+.ret-rib .zero .n{color:var(--muted);font-weight:var(--w-reg)}
+.ret-rib button[aria-checked=true]{background:var(--panel);box-shadow:var(--sh-1),inset 0 0 0 1px var(--line-strong)}
+.ret-rib button[aria-checked=true] .b{background:var(--ink1)}
+.ret-rib button[aria-checked=true] .y{color:var(--fg);font-weight:var(--w-bold)}
+.ret-rib button:focus-visible{outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 5px var(--focus-halo);z-index:1}
+.ret-rib .mk{display:flex;gap:2px;align-items:center;height:10px}
+.ret-rib .mk svg,.ret-rib-key svg{width:10px;height:10px;display:block}
+.ret-rib .w,.ret-rib-key .w{color:var(--st-warn-ink)}
+.ret-rib .p,.ret-rib-key .p{width:7px;height:7px;border-radius:50%;background:var(--ink1)}
+main.entry>.pick .ret-rib-key{flex:1 1 100%;display:flex;flex-wrap:wrap;gap:2px var(--sp-4);margin:-6px 0 0;font-size:var(--fs-1);color:var(--muted)}
+.ret-rib-key>span{display:inline-flex;align-items:center;gap:5px}
+/* Trouver une retraite : champ de la barre d'outils (dessin de .ft-find, sans raccourci « / », réservé à Trouver un joueur) ; liste .pl-list à 4 colonnes */
+main.entry>.pick label.ret-find{position:relative;flex:0 1 300px;min-width:220px}
+.ret-find .fw{position:relative;display:block}
+main.entry>.pick .ret-find input{width:100%;padding:0 10px 0 32px;font-weight:var(--w-reg)}
+.ret-find input:focus-visible{outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 5px var(--focus-halo)}
+.ret-find .ic{position:absolute;left:9px;top:9px;width:16px;height:16px;color:var(--muted);pointer-events:none}
+.pl-list.rf{position:absolute;left:0;top:calc(100% + 4px);width:max(100%,430px)}
+.pl-list.rf .gh,.pl-list.rf .pl-opt{grid-template-columns:minmax(0,1fr) 4ch 7.5ch 4ch}
+.pl-list.rf .pl-opt .sea,.pl-list.rf .gh .s{text-align:right;font-variant-numeric:tabular-nums}
+.pl-list.rf .pl-opt .tm{color:var(--muted);font-size:var(--fs-1)}
+.pl-list.rf .tag{margin-left:6px;padding:0 5px;border:1px solid var(--line-strong);border-radius:var(--r-1);color:var(--muted);font-size:var(--fs-1);white-space:nowrap}
+/* ligne trouvée : fond --tint1 et filet gauche --ink1 (marque de la ligne de l'équipe suivie) jusqu'à la prochaine action */
+table.grid tr.found>td{background:var(--tint1)}
+table.grid tr.found>td:first-child{box-shadow:inset 3px 0 0 var(--ink1)}
+/* Retraites : « Candidat » en case à cocher ; année d'intronisation en lecture seule (bande calculée), saisie dans Intronisation */
+table.grid.ev.retire td.ro.hofro{text-align:right;padding-right:10px;color:var(--fg);font-weight:var(--w-reg);font-style:italic}
+table.grid.ev.retire td.ro.hofro.none{color:var(--muted)}
+/* Intronisation : table.grid.ev.hofq ; une seule case saisissable (année), juste après le joueur pour rester visible à 900 px */
+table.grid.ev.hofq th{white-space:normal;line-height:1.15;vertical-align:bottom;text-align:left;padding:0 6px}
+table.grid.ev.hofq thead th.num{text-align:right}
+table.grid.ev.hofq td{padding:0 6px}
+table.grid.ev.hofq tbody th.nm{position:sticky;left:0;z-index:2;background:var(--panel);font-weight:var(--w-semi);white-space:nowrap;text-align:left;vertical-align:middle;padding:0 8px;box-shadow:inset -1px 0 0 var(--line-strong)}
+table.grid.ev.hofq thead th:first-child{position:sticky;left:0;z-index:4}
+table.grid.ev.hofq input.cell[data-c="hof"]{width:66px;min-width:66px;text-align:right}
+table.grid.ev.hofq td.ro{font-variant-numeric:tabular-nums;white-space:nowrap}
+table.grid.ev.hofq td.ro.num{text-align:right}
+table.grid.ev.hofq td.ro.calc{text-align:right;font-weight:var(--w-semi)}
+table.grid.ev.hofq td.hon{color:var(--fg);font-size:var(--fs-1);white-space:normal;min-width:150px;max-width:220px;line-height:1.3}
+table.grid.ev.hofq td.hon .none{color:var(--muted)}table.grid.ev.hofq td.hon .hi{white-space:nowrap}
+.hofq .win{white-space:nowrap}.hofq .win.past{color:var(--st-warn-ink);font-weight:var(--w-semi)}
+.hofq .win.past svg{display:inline-block;width:12px;height:12px;vertical-align:-1px;margin-right:3px}
+.layout.hofq .hofq-head{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px var(--sp-3);margin:0 0 4px}
+.layout.hofq .hofq-head h2{margin:0;font-size:var(--fs-3)}
+.layout.hofq .hofq-sub{margin:0 0 var(--sp-3);font-size:var(--fs-2);color:var(--muted);max-width:90ch}
+/* Intronisés : section repliée, discrète (sommaire en encre secondaire, sans cadre) */
+details.ret-ind{margin-top:var(--sp-5);border-top:1px solid var(--line)}
+details.ret-ind>summary{display:inline-flex;align-items:center;gap:6px;margin-top:var(--sp-2);padding:4px 6px;border-radius:var(--r-1);font-size:var(--fs-2);color:var(--muted);cursor:pointer;list-style:none}
+details.ret-ind>summary::-webkit-details-marker{display:none}
+details.ret-ind>summary svg{width:12px;height:12px;transition:transform .12s}
+details.ret-ind[open]>summary svg{transform:rotate(90deg)}
+details.ret-ind>summary:focus-visible{outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 5px var(--focus-halo)}
+details.ret-ind>summary:hover{color:var(--fg)}
+details.ret-ind .hofq-sub{margin-top:var(--sp-2)}
+@media (prefers-reduced-motion:reduce){details.ret-ind>summary svg{transition:none}}
+/* barre d'état : alertes d'une autre saison ou d'un autre onglet, bouton « Aller à » */
+.gbar .gbar-where{color:var(--fg)}.gbar .gbar-go{margin-left:2px}
+
 /* ===================================================================================================
    Coquille de navigation (phase 4b ; maquettes docs/maquettes/nav_*.html, docs/NAVIGATION.md).
    Sélecteurs produits par connect/ft_shell.js : nav#ft-side.ft-side, a.ft-side-t[data-g][data-t], div.ft-ptitle, button.ft-menu, a.ft-pend, .ft-empty, footer.ft-foot,
@@ -3053,7 +3123,7 @@ table.grid.ev td.lg.d,table.grid.ev td.lg.ro{text-align:center}
 table.grid.ev.ct input.cell.money{width:100px}
 .fld{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);margin:10px 0;max-width:520px}.fld input{font:inherit;font-size:15px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg)}.ok{color:#1e8449;font-weight:600}.bad{color:#c0392b;font-weight:600}tr.badrow td{background:color-mix(in srgb,#c0392b 12%,transparent)}main.entry{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}</style></head>
 <body><div id="app"></div>
-<script id="cfg" type="application/json">{"home": "index.html", "url": "https://zbvpzklmbvvodnrlhumi.supabase.co", "key": "sb_publishable_7fo7NGJa5V5Tq9jc5ABsPQ_RNzdhCt5", "expected": {"award": 13, "franchise": 1, "historical_award_counts": 14, "label": 6082, "league_season_hist": 0, "nhl_career_record_ref": 0, "player": 1257, "player_rating": 1554, "player_stint": 348, "position_change": 10, "record_threshold": 7, "retirement": 384, "role_assignment": 648, "roster_move": 672, "salary_cap_season": 25, "schedule_game": 2050, "skater_season_stats": 5459, "stanley_cup_member": 575, "team": 39, "team_rating_param": 3, "team_rating_weight": 9, "team_season_stats": 50, "trade": 174, "trade_asset": 782, "all_star_selection": 300, "award_win": 334, "contract": 713, "contract_year": 1444, "cup_final_hist": 0, "data_issue": 604, "data_version": 0, "draft_lottery": 384, "draft_pick": 181, "draft_pick_initial": 182, "draft_pick_value": 224, "draft_success_rate": 11, "draft_top3": 72, "goalie_season_stats": 494, "hall_of_fame": 0, "historical_award_player": 471, "nhl_career_record": 357, "offer_sheet": 0, "offer_sheet_pick": 0, "playoff_series": 375, "standing": 800, "stanley_cup_result": 25}, "views": ["v_contract_year_level", "v_radar_thresholds_skater", "v_skater_season", "v_goalie_season", "v_team_season", "v_skater_career", "v_goalie_career", "v_team_career", "v_radar_goalie", "v_radar_thresholds_goalie"]}</script>
+<script id="cfg" type="application/json">{"home": "index.html", "url": "https://zbvpzklmbvvodnrlhumi.supabase.co", "key": "sb_publishable_7fo7NGJa5V5Tq9jc5ABsPQ_RNzdhCt5", "expected": {"award": 13, "franchise": 1, "historical_award_counts": 14, "label": 6164, "league_season_hist": 0, "nhl_career_record_ref": 0, "player": 1257, "player_rating": 1554, "player_stint": 348, "position_change": 10, "record_threshold": 7, "retirement": 384, "role_assignment": 648, "roster_move": 672, "salary_cap_season": 25, "schedule_game": 2050, "skater_season_stats": 5459, "stanley_cup_member": 575, "team": 39, "team_rating_param": 3, "team_rating_weight": 9, "team_season_stats": 50, "trade": 174, "trade_asset": 782, "all_star_selection": 300, "award_win": 334, "contract": 713, "contract_year": 1444, "cup_final_hist": 0, "data_issue": 604, "data_version": 0, "draft_lottery": 384, "draft_pick": 181, "draft_pick_initial": 182, "draft_pick_value": 224, "draft_success_rate": 11, "draft_top3": 72, "goalie_season_stats": 494, "hall_of_fame": 0, "historical_award_player": 471, "nhl_career_record": 357, "offer_sheet": 0, "offer_sheet_pick": 0, "playoff_series": 375, "standing": 800, "stanley_cup_result": 25}, "views": ["v_contract_year_level", "v_radar_thresholds_skater", "v_skater_season", "v_goalie_season", "v_team_season", "v_skater_career", "v_goalie_career", "v_team_career", "v_radar_goalie", "v_radar_thresholds_goalie"]}</script>
 <script>/* Petit client Supabase sans dépendance : connexion par courriel, lecture, écriture, comptage. Utilise seulement fetch. */
 (function (root) {
   // Tables propres à une franchise : chaque lecture et chaque modification est filtrée sur la franchise active (franchise_id).
@@ -3106,8 +3176,16 @@ table.grid.ev.ct input.cell.money{width:100px}
       try { return await auth0(path, body); } finally { done(); }
     }
     async function auth0(path, body) {
-      var r = await f(base + '/auth/v1/' + path, { method: 'POST', headers: { apikey: cfg.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      var j = await r.json().catch(function () { return {}; });
+      // connexion ou jeton sans réponse (réseau coupé) : abandon après le délai des lectures, comme une lecture ; sinon toutes les lectures
+      // qui attendent le nouveau jeton (ensure) restaient en « Chargement » sans fin (2026-12-09)
+      var ac = typeof AbortController !== 'undefined' ? new AbortController() : null, timer = ac ? setTimeout(function () { ac.abort(); }, cfg.readTimeoutMs || READ_TIMEOUT_MS) : null, r, j;
+      try {
+        r = await f(base + '/auth/v1/' + path, { method: 'POST', headers: { apikey: cfg.key, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: ac ? ac.signal : undefined });
+        j = await r.json().catch(function () { return {}; });
+      } catch (e) {
+        if (ac && ac.signal.aborted) { var te = new Error('timeout'); te.code = 'FT_TIMEOUT'; throw te; }
+        throw e;
+      } finally { if (timer) clearTimeout(timer); }
       if (!r.ok) { var e = new Error(msg(j, r.status)); e.status = r.status; throw e; }
       return j;
     }
@@ -3115,10 +3193,15 @@ table.grid.ev.ct input.cell.money{width:100px}
     async function signIn(email, password) { expired = false; return setSession(await auth('token?grant_type=password', { email: email, password: password })); }
     async function refresh() { return setSession(await auth('token?grant_type=refresh_token', { refresh_token: session.refresh_token })); }
     // jeton expiré et rafraîchissement refusé : session vidée, la requête échoue avec FT_SESSION_EXPIRED au lieu de partir sans jeton (dette n° 16)
-    var expired = false;
+    // un seul rafraîchissement à la fois (2026-12-09) : les lectures parallèles d'un jeton expiré (22 vues d'une fiche, tables d'une page)
+    // attendent le même appel ; avant, chacune présentait le même jeton de rafraîchissement, que Supabase n'accepte qu'une fois (rotation)
+    var expired = false, refreshing = null;
     async function ensure() {
       if (session && session.expires_at - 60 < now()) {
-        try { await refresh(); } catch (e) { session = null; save(); expired = true; var x = new Error('session expired'); x.code = 'FT_SESSION_EXPIRED'; throw x; }
+        // refus du serveur (jeton révoqué) : session vidée, FT_SESSION_EXPIRED ; réseau coupé ou délai : session gardée, l'erreur remonte
+        // (la page affiche « Réessayer » ; avant 2026-12-09, une coupure pendant le rafraîchissement déconnectait)
+        if (!refreshing) refreshing = refresh().then(function () { refreshing = null; }, function (e) { refreshing = null; if (e && e.status) { session = null; save(); expired = true; } throw e; });
+        try { await refreshing; } catch (e) { if (!(e && e.status)) throw e; var x = new Error('session expired'); x.code = 'FT_SESSION_EXPIRED'; throw x; }
       }
     }
     function signOut() { session = null; save(); }
@@ -3136,7 +3219,9 @@ table.grid.ev.ct input.cell.money{width:100px}
       opts = opts || {}; await ensure();
       // lecture sans réponse après READ_TIMEOUT_MS (réseau mobile coupé, onglet mis en veille) : abandonnée, pour que la page affiche
       // « Réessayer » au lieu d'un chargement sans fin (2026-12-08). Jamais une écriture : abandonnée côté navigateur, elle pourrait être faite quand même.
-      var ac = method === 'GET' && typeof AbortController !== 'undefined' ? new AbortController() : null, timer = ac ? setTimeout(function () { ac.abort(); }, cfg.readTimeoutMs || READ_TIMEOUT_MS) : null, r, text;
+      // opts.read : fonction RPC en lecture seule (ft_card_parts), abandonnée comme une lecture ; opts.timeoutMs : délai propre à cet appel
+      var isRead = method === 'GET' || !!opts.read;
+      var ac = isRead && typeof AbortController !== 'undefined' ? new AbortController() : null, timer = ac ? setTimeout(function () { ac.abort(); }, opts.timeoutMs || cfg.readTimeoutMs || READ_TIMEOUT_MS) : null, r, text;
       try {
         r = await f(base + '/rest/v1/' + path, { method: method, headers: headers(opts.headers, opts.anon), body: opts.body === undefined ? undefined : JSON.stringify(opts.body), signal: ac ? ac.signal : undefined });
         text = await r.text();
@@ -3176,16 +3261,17 @@ table.grid.ev.ct input.cell.money{width:100px}
       // opts.allTeams : base sans team.owner_franchise_id (migration 38 absente), donc sans équipe personnalisée : aucun filtre sur team
       query = opts && opts.allTeams && table === 'team' ? query : scopeQuery(table, query, sfid, true);
       var pageSize = 1000, url = function (off) { return encodeURIComponent(table) + '?' + (query ? query + '&' : '') + 'limit=' + pageSize + '&offset=' + off; };
-      var countIt = !!(opts && opts.count), first = await rest('GET', url(0), countIt ? { headers: { Prefer: 'count=exact' } } : {});
+      var tmo = opts && opts.timeoutMs ? { timeoutMs: opts.timeoutMs } : {};   // délai propre à cette lecture (fiches : live_data.js:loadParts)
+      var countIt = !!(opts && opts.count), first = await rest('GET', url(0), countIt ? { headers: { Prefer: 'count=exact' }, timeoutMs: tmo.timeoutMs } : tmo);
       var out = first.data || [], m = /\/(\d+)$/.exec(first.range || ''), total = countIt && m ? +m[1] : null, step = out.length;
       if (total !== null && step && out.length < total) {
         var offs = []; for (var o = step; o < total; o += step) offs.push(o);
-        var pages = await Promise.all(offs.map(function (off) { return rest('GET', url(off)).then(function (r) { return r.data || []; }); }));
+        var pages = await Promise.all(offs.map(function (off) { return rest('GET', url(off), tmo).then(function (r) { return r.data || []; }); }));
         pages.forEach(function (rows) { out = out.concat(rows); });
       }
       // suite page après page : page pleine sans total connu, ou lecture parallèle incomplète
       for (var guard = 0; guard < 200 && out.length && (total !== null ? out.length < total : out.length % step === 0 && out.length >= pageSize); guard++) {
-        var more = (await rest('GET', url(out.length))).data || []; if (!more.length) break; out = out.concat(more);
+        var more = (await rest('GET', url(out.length), tmo)).data || []; if (!more.length) break; out = out.concat(more);
         if (total === null && more.length < step) break;
       }
       return out;
@@ -3214,6 +3300,7 @@ table.grid.ev.ct input.cell.money{width:100px}
     async function patch(table, filter, body) { await ready(table); if (SCOPED_SET[table] && fid == null) throw new Error('no active franchise'); if (SCOPED_SET[table] && body && body.franchise_id != null && String(body.franchise_id) !== String(fid)) throw new Error('franchise_id ≠ franchise active'); return rest('PATCH', encodeURIComponent(table) + '?' + scopeFilter(table, filter), { headers: { Prefer: 'return=minimal' }, body: body }); }
     // Fonction RPC (POST /rest/v1/rpc/<fn>) : un appel = une transaction côté serveur (migration 52 : ft_save_*, ft_apply_batch).
     // p_franchise_id absent ou vide : la franchise active ; une autre valeur est refusée. opts.unscoped : fonction sans franchise (create_franchise…).
+    // opts.read : fonction en lecture seule (ft_card_parts, migration 124), abandonnée après le délai comme une lecture ; opts.timeoutMs : ce délai.
     async function rpc(fn, args, opts) {
       var body = Object.assign({}, args || {});
       if (!(opts && opts.unscoped)) {
@@ -3222,7 +3309,7 @@ table.grid.ev.ct input.cell.money{width:100px}
         if (body.p_franchise_id == null) body.p_franchise_id = fid;
         else if (String(body.p_franchise_id) !== String(fid)) { var e2 = new Error('franchise_id ' + body.p_franchise_id + ' ≠ franchise active ' + fid); e2.code = 'FT_WRONG_FRANCHISE'; throw e2; }
       }
-      return (await rest('POST', 'rpc/' + encodeURIComponent(fn), { body: body })).data;
+      return (await rest('POST', 'rpc/' + encodeURIComponent(fn), { body: body, read: !!(opts && opts.read), timeoutMs: opts && opts.timeoutMs })).data;
     }
     // franchise active : fixée avant toute lecture (live_mount.js) ; mémorisée dans ft_franchise
     function setFranchise(id) { fid = id == null ? null : +id; }
