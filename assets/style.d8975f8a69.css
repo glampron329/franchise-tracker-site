@@ -598,6 +598,49 @@ details.ret-ind>summary:focus-visible{outline:2px solid var(--focus);outline-off
 details.ret-ind>summary:hover{color:var(--fg)}
 details.ret-ind .hofq-sub{margin-top:var(--sp-2)}
 @media (prefers-reduced-motion:reduce){details.ret-ind>summary svg{transition:none}}
+/* ===== Repêchage › Sélections une année à la fois (maquette docs/maquettes/choix_par_saison.html, approuvée par Gabriel le 2026-12-10).
+   Menu Année, bande des années et « Trouver » : composants de Retraites (.ret-rib, .ret-find) ; une seule marque de plus, l'anneau « choix détenu
+   sans sélection » (bordure --fg 1,6 px : 3:1 et plus sur --panel-2 dans les deux thèmes), toujours doublé d'un texte (aria-label, title).
+   Sélecteurs stables : #sn, .ret-rib button[role=radio][data-season], #pk-find, #pk-find-list .pl-opt[data-pk], table.picks tr[data-pk="AAAA-R-ÉQ"],
+   table.picks tr[data-pk] .cell[data-c], table.picks tr[data-pk$="-other"], .pk-order .btn[data-go], .gbar .gbar-go[data-tab=picks] ===== */
+.ret-rib .o,.ret-rib-key .o{width:7px;height:7px;border-radius:50%;box-shadow:inset 0 0 0 1.6px var(--fg)}
+/* Ronde, Choix et Équipe d'origine : trois premières colonnes, figées à gauche pour rester visibles à 900 px quand la grille défile */
+table.grid.ev.picks>thead>tr>th:nth-child(-n+3),table.grid.ev.picks>tbody>tr[data-row]>td:nth-child(-n+3){position:sticky;z-index:3;background:var(--panel)}
+table.grid.ev.picks>thead>tr>th:nth-child(-n+3){z-index:5}
+table.grid.ev.picks>thead>tr>th:nth-child(1),table.grid.ev.picks>tbody>tr[data-row]>td:nth-child(1){left:0;width:46px;min-width:46px}
+table.grid.ev.picks>thead>tr>th:nth-child(2),table.grid.ev.picks>tbody>tr[data-row]>td:nth-child(2){left:46px;width:62px;min-width:62px}
+table.grid.ev.picks>thead>tr>th:nth-child(3),table.grid.ev.picks>tbody>tr[data-row]>td:nth-child(3){left:108px;width:104px;min-width:104px;box-shadow:inset -1px 0 0 var(--line-strong)}
+table.grid.ev.picks>tbody>tr.found>td:nth-child(-n+3){background:var(--tint1)}
+table.grid.ev.picks>tbody>tr.found>td:first-child{box-shadow:inset 3px 0 0 var(--ink1)}
+table.grid.ev.picks td.ro.rd{text-align:right;padding:0 8px 0 4px;font-variant-numeric:tabular-nums;color:var(--fg);white-space:nowrap}
+table.grid.ev.picks td.ro.og{padding:0 8px 0 4px}
+table.grid.ev.picks td.ro.og .dpk{display:inline-flex}
+table.grid.ev.picks>tbody>tr[data-row]>td:nth-child(2) input.cell{width:54px;min-width:54px;text-align:right}
+table.grid.ev.picks>tbody>tr[data-row]>td:nth-child(1) input.cell{width:38px;min-width:38px;text-align:right}
+table.grid.ev.picks>tbody>tr[data-row]>td:nth-child(3) input.cell{width:92px;min-width:92px}
+/* case figée active : passe devant les lignes suivantes (bulle d'erreur), bulle alignée à gauche pour ne pas sortir de la grille */
+table.grid.ev.picks>tbody>tr[data-row]>td:nth-child(-n+3):is(:focus-within,:hover){z-index:9}
+table.grid.ev.picks>tbody>tr[data-row]>td:nth-child(2)>.al-tip{left:0;transform:none}
+table.grid.ev.picks>tbody>tr[data-row]>td:nth-child(2)>.al-tip::before{left:22px}
+/* rang calculé d'après l'ordre de sélection, pas encore changé : italique (encre --fg, contraste inchangé) */
+table.grid.ev.picks input.cell.auto{font-style:italic}
+/* rang inconnu : case vide, estimation en texte indicatif « ≈ 28 » (--muted : 4,5:1 sur --panel dans les deux thèmes) */
+table.grid.ev.picks input.cell[data-est]::placeholder{color:var(--muted);opacity:1;font-style:italic}
+/* texte indicatif des formats (188, 86) : seulement dans la case active, pour qu'une ligne vide ne paraisse pas remplie */
+table.grid.ev.picks input.cell:not([data-est]):not(:focus)::placeholder{color:transparent}
+/* choix détenu sans joueur : anneau devant la ronde (même marque que la bande) */
+table.grid.ev.picks td.rd .o{display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;box-shadow:inset 0 0 0 1.6px var(--fg);vertical-align:1px}
+/* lignes libres « Autre choix » : intitulé discret, collé à gauche quand la grille défile */
+table.grid.ev.picks tr.grphead>th{height:auto;padding:10px 8px 4px;font-size:var(--fs-1);font-weight:var(--w-reg);color:var(--muted);white-space:normal;background:var(--panel);border-top:1px solid var(--line)}
+table.grid.ev.picks tr.grphead .pk-cap{position:sticky;left:8px;display:inline-block;max-width:min(110ch,calc(100vw - 160px))}
+/* résumé de l'année (une ligne), état de l'ordre (.ft-msg) et choix passés par l'équipe (.dpk) sous la grille */
+.pk-sum{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px var(--sp-3);margin:0 0 var(--sp-2);font-size:var(--fs-2)}
+.pk-sum h2{margin:0;font-size:var(--fs-3)}
+.pk-sum .k{color:var(--muted)}
+.pk-sum .k b{color:var(--fg);font-variant-numeric:tabular-nums}
+.pk-transit{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;margin:var(--sp-2) 0 0;font-size:var(--fs-1);color:var(--muted)}
+.pk-transit .dpk{display:inline-flex}
+.pk-transit .dpk+.dpk{margin-top:0}
 /* barre d'état : alertes d'une autre saison ou d'un autre onglet, bouton « Aller à » */
 .gbar .gbar-where{color:var(--fg)}.gbar .gbar-go{margin-left:2px}
 

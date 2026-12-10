@@ -119,13 +119,18 @@
   function validatePicks(rows, ctx) {
     var seen = {}; rows.forEach(function (r) { if (r.year !== '' && r.overall !== '' && r.overall != null) { var k = r.year + '|' + r.overall; seen[k] = (seen[k] || 0) + 1; } });
     var cols = ['year', 'round', 'overall', 'first', 'last', 'pos', 'height', 'weight', 'birth', 'country', 'ptype'];
+    // Repêchage › Sélections une année à la fois (2026-12-10) : une ligne tirée d'un choix détenu (_kind 'gen') porte déjà l'année, la ronde et
+    // le rang ; elle n'est contrôlée que si une case du joueur est remplie. Ligne libre « Autre choix » : aussi dès que la ronde, le rang ou l'équipe l'est.
+    var player = ['first', 'last', 'pos', 'pos2', 'height', 'weight', 'birth', 'hand', 'country', 'ptype'];
     return rows.map(function (r) {
-      var a = [];
-      if (!cols.some(function (c) { return r[c] !== '' && r[c] != null; })) return a;
+      var a = [], look = r._kind === 'gen' ? player : r._kind === 'other' ? player.concat(['round', 'overall', 'orig']) : cols;
+      if (!look.some(function (c) { return r[c] !== '' && r[c] != null; })) return a;
       var lenient = !!r.key && !r._edited, yr = num(r.year), rd = num(r.round), ov = num(r.overall), max = ctx.draftSize, wt = num(r.weight), ht = num(r.height);
       if (yr === null) a.push(A('year', 'err', 'val.required')); else if ((ctx.draftYears || []).indexOf(yr) < 0) a.push(A('year', 'err', 'val.draft_year_range'));
       if (rd === null || rd < 1 || rd > 7) a.push(A('round', 'err', 'val.round_range', [7]));
-      if (ov === null) { if (!lenient) a.push(A('overall', 'err', 'val.required')); } else if (ov < 1 || ov > max) a.push(A('overall', 'warn', 'val.round_pick', [max]));
+      // rang estimé (≈ N, r._est) : jamais envoyé, à confirmer ; équipe d'origine d'un choix tapé : obligatoire (sinon FT076)
+      if (ov === null) { if (r._est != null) a.push(A('overall', 'err', 'val.pick_rank_unknown', [yr])); else if (!lenient) a.push(A('overall', 'err', 'val.required')); } else if (ov < 1 || ov > max) a.push(A('overall', 'warn', 'val.round_pick', [max]));
+      if ((r._kind === 'other' || r._kind === 'stray') && !r.orig) a.push(A('orig', 'err', 'val.required'));
       if (ov !== null && yr !== null && seen[r.year + '|' + r.overall] > 1) a.push(A('overall', 'err', 'val.pick_dup'));
       var nT = ctx.leagueSize || 32; if (ov !== null && rd !== null && rd >= 1 && rd <= 7 && ov >= 1 && ov <= max && (ov <= (rd - 1) * nT || ov > rd * nT)) a.push(A('overall', 'warn', 'val.pick_round', [rd, (rd - 1) * nT + 1, rd * nT, nT]));   // le choix est un rang global : 15e choix de la 2e ronde = 47e
       if (!r.first) a.push(A('first', 'err', 'val.required')); if (!r.last) a.push(A('last', 'err', 'val.required'));
@@ -1053,13 +1058,26 @@
     return { errors: errors, warnings: warnings };
   }
 
+  // Choix exercés (2026-12-10, seule définition pour Choix détenus, l'anomalie order_vs_recorded et Saisie › Sélections) : ligne de draft_pick
+  // par choix (année, ronde, équipe d'origine), tous statuts, la dernière ligne l'emporte ; year : une seule année.
+  function exercisedMap(D, year) {
+    var m = {}, P = (D.base && D.base.picks) || {};
+    Object.keys(P).forEach(function (y) { if (year == null || +y === +year) P[y].forEach(function (p) { m[key(+y, p[0], p[1])] = p; }); });
+    return m;
+  }
+  // Rang enregistré ≠ rang calculé pour un choix détenu (anomalie order_vs_recorded : séries en base à vérifier)
+  function rankAnomaly(x, order, project, p) {
+    var rec = x && x[2] != null ? x[2] : null, rk = pickRank(rec, order, project, p.round, p.team);
+    return { rk: rk, bad: rec != null && rk.computed != null && rec !== rk.computed };
+  }
+
   // ---- Choix détenus (onglet de consultation) : chaque choix passé par l'équipe et son parcours ----
   // Un choix par (année, ronde, équipe d'origine) : détenu au départ (init), mouvements datés (hist : in = acquis de, out = cédé à),
   // détenu aujourd'hui (held), exercé (overall et joueur, depuis draft_pick ; poste secondaire depuis l'Analyse).
   function pickTimeline(D, A) {
     var L = ledger(D), pl = {}, pos2 = {}, out = [], code = D.franchise.code;
     (A || assemble(D)).board.picks.forEach(function (b) { pos2[b.player_id] = b.pos2; });
-    Object.keys((D.base && D.base.picks) || {}).forEach(function (y) { D.base.picks[y].forEach(function (p) { pl[key(+y, p[0], p[1])] = p; }); });
+    pl = exercisedMap(D);
     var heldK = {}; L.held.forEach(function (p) { heldK[key(p.year, p.round, p.team)] = 1; });
     var all = {}; L.held.concat(L.lost).forEach(function (p) { all[key(p.year, p.round, p.team)] = p; });
     Object.keys(all).forEach(function (k) {
@@ -1077,14 +1095,14 @@
     var n = leagueSize(D);
     draftYears(D.franchise.first).forEach(function (y) { years[y] = 1; }); L.held.concat(L.lost).forEach(function (p) { years[p.year] = 1; });
     Object.keys(years).forEach(function (y) { orders[y] = draftOrder(D, +y); });
-    var exercised = {}; Object.keys((D.base && D.base.picks) || {}).forEach(function (y) { D.base.picks[y].forEach(function (p) { exercised[key(+y, p[0], p[1])] = p; }); });
+    var exercised = exercisedMap(D);
     var issues = L.issues.slice();
     Object.keys(exercised).forEach(function (k) { var p = exercised[k]; if (p[4] === 'traded' && p[2] != null) issues.push({ kind: 'traded_with_pick', year: +k.split('|')[0], round: p[0], team: p[1], overall: p[2] }); });
     // rang global : celui du choix exercé (draft_pick.overall_pick, rang réel du jeu) s'il existe ; sinon l'ordre calculé ; sinon le rang
     // projeté. Rang calculé ≠ rang enregistré : anomalie order_vs_recorded (séries en base à vérifier).
     var owned = L.held.map(function (p) {
-      var x = exercised[key(p.year, p.round, p.team)], rec = x && x[2] != null ? x[2] : null, rk = pickRank(rec, orders[p.year], project, p.round, p.team), ov = rk.computed;
-      if (rec != null && ov != null && rec !== ov) issues.push({ kind: 'order_vs_recorded', year: p.year, round: p.round, team: p.team, overall: rec, computed: ov });
+      var x = exercised[key(p.year, p.round, p.team)], an = rankAnomaly(x, orders[p.year], project, p), rk = an.rk, ov = rk.computed;
+      if (an.bad) issues.push({ kind: 'order_vs_recorded', year: p.year, round: p.round, team: p.team, overall: x[2], computed: ov });
       return Object.assign({}, p, { overall: rk.overall, basis: rk.basis, computed_overall: ov, value: val(rk.overall),
         status: x ? x[4] : null, player_id: x ? x[x.length - 1] : null });
     });
@@ -1094,7 +1112,7 @@
              owned: owned, lost: L.lost, issues: issues, orders: ordersOut, values: values, board: { top3: (D.base && D.base.top3) || {}, picks: boardPicks(D) } };
   }
 
-  var api = { ROUNDS: ROUNDS, draftYears: draftYears, pickValueDefault: pickValueDefault, valueOf: valueOf, seriesWinner: seriesWinner, playoffRanks: playoffRanks, draftOrder: draftOrder, finalOrder: finalOrder, overallOf: overallOf, projectFn: projectFn, pickRank: pickRank, ledger: ledger, boardRows: boardRows, validateInitial: validateInitial, YOUNG: YOUNG, rateOf: rateOf, levelKey: levelKey, nestLevels: nestLevels, realizedValue: realizedValue, keyInversion: keyInversion, expectedValue: expectedValue, successPicks: successPicks, valueSeries: valueSeries, careerSummary: careerSummary, honorsSummary: honorsSummary, pickTimeline: pickTimeline, assemble: assemble };
+  var api = { ROUNDS: ROUNDS, draftYears: draftYears, pickValueDefault: pickValueDefault, valueOf: valueOf, seriesWinner: seriesWinner, playoffRanks: playoffRanks, draftOrder: draftOrder, finalOrder: finalOrder, overallOf: overallOf, projectFn: projectFn, pickRank: pickRank, ledger: ledger, boardRows: boardRows, validateInitial: validateInitial, YOUNG: YOUNG, rateOf: rateOf, levelKey: levelKey, nestLevels: nestLevels, realizedValue: realizedValue, keyInversion: keyInversion, expectedValue: expectedValue, successPicks: successPicks, valueSeries: valueSeries, careerSummary: careerSummary, honorsSummary: honorsSummary, pickTimeline: pickTimeline, exercisedMap: exercisedMap, rankAnomaly: rankAnomaly, pickKey: key, assemble: assemble };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTDRAFT = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -2891,6 +2909,9 @@
     function locked(tb, c) { return !!(tb.lock && tb.lock[c]); }
     function setCell(r, c, raw) {
       var tb = tab(), def = colDef(tb, c); if (!def || def[2] === 'ro' || locked(tb, c)) return false;
+      // tb.roSkip : une case affichée en lecture seule par tb.cellRO (sauf hachurée) ne reçoit rien, même par collage (Repêchage › Sélections :
+      // ronde et équipe d'origine d'un choix détenu, 2026-12-10)
+      if (tb.roSkip && tb.cellRO) { var rs0 = rows(tb), ro0 = rs0[r] ? tb.cellRO(def, rs0[r], r, rs0, H(), t) : null; if (ro0 && ro0.cls !== 'na') return false; }
       if (def[2] === 'player' && tb.plOnly) {   // nom résolu par FTPC.resolvePick : refus (bulle) si inconnu, ambigu ou hors de la liste
         var pk = PC.resolvePick(raw, plCtx(r, c)); if (!pk.ok) return pk;
         raw = pk.pid == null ? '' : plLabel(byId[pk.pid]);
@@ -3053,7 +3074,9 @@
         return '<td class="' + cls + '"' + ttl + '>' + (mk ? '<span class="cw">' + vcH + '</span>' : vcH) + after + rvB + tip + '</td>';
       }
       var wrapO = (type === 'player' && r.auto) || (type === 'date' && r.dateAuto) || (r.autoCols && r.autoCols[c]) || mk ? '<span class="cw">' : '', wrapC = wrapO ? '</span>' : '';
-      return '<td class="' + cls + '"' + ttl + '>' + wrapO + '<input class="cell ' + type + '" data-r="' + ri + '" data-c="' + c + '" value="' + esc(val == null ? '' : val) + '"' + (type === 'player' ? (tb.plOnly ? ' role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ft-pl"' : ' list="' + listId(tb, r) + '"') : type === 'key' ? ' list="klist"' : type === 'teamlist' ? ' list="tlist"' : '') + (type === 'date' ? ' placeholder="' + esc(t('ui.date_ph')) + '"' : ph ? ' placeholder="' + esc(ph) + '"' : '') + (type === 'money' ? ' inputmode="numeric"' : '') + (tb.listFor && tb.listFor(def, r) ? ' list="dl-' + tb.listFor(def, r) + '"' : '') + ' autocomplete="off"' + lbl + ta + '>' + wrapC + after + rvB + tip + '</td>';
+      // tb.cellExtra(def, r, ri, t) → { cls (classe du champ), attrs, title } (Repêchage › Sélections : rang calculé en italique, rang estimé « ≈ N »)
+      var cx = tb.cellExtra ? tb.cellExtra(def, r, ri, t) || {} : {}; if (cx.title && !ttl) ttl = ' title="' + esc(cx.title) + '"';
+      return '<td class="' + cls + '"' + ttl + '>' + wrapO + '<input class="cell ' + type + (cx.cls || '') + '"' + (cx.attrs || '') + ' data-r="' + ri + '" data-c="' + c + '" value="' + esc(val == null ? '' : val) + '"' + (type === 'player' ? (tb.plOnly ? ' role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ft-pl"' : ' list="' + listId(tb, r) + '"') : type === 'key' ? ' list="klist"' : type === 'teamlist' ? ' list="tlist"' : '') + (type === 'date' ? ' placeholder="' + esc(t('ui.date_ph')) + '"' : ph ? ' placeholder="' + esc(ph) + '"' : '') + (type === 'money' ? ' inputmode="numeric"' : '') + (tb.listFor && tb.listFor(def, r) ? ' list="dl-' + tb.listFor(def, r) + '"' : '') + ' autocomplete="off"' + lbl + ta + '>' + wrapC + after + rvB + tip + '</td>';
     }
     function dcell(x, k, tb) { var cl = (tb.derivedClass && tb.derivedClass[k]) || ''; return '<td class="num d ' + cl + '" data-d="' + k + '">' + (x && typeof x === 'object' && x.html !== undefined ? x.html : esc(x)) + '</td>'; }
     function gridHTML(tb) {
@@ -3087,7 +3110,7 @@
         var body = '', lastG = null, kcount = {}, lastHead = null;
         idxs.forEach(function (i) {
           var r = rs[i] || {}, a = al[i] || [], d = rs[i] && tb.derived ? tb.derived(rs[i], i, rs, H(), t) : heads.map(function () { return ''; }), trc = '';
-          if (tb.groupHead && rs[i]) { var gh = tb.groupHead(rs[i], i, rs); if (gh && gh !== lastHead) { body += '<tr class="grphead"><th colspan="' + cols + '">' + esc(t(gh)) + '</th></tr>'; lastHead = gh; } }
+          if (tb.groupHead && rs[i]) { var gh = tb.groupHead(rs[i], i, rs); if (gh && gh !== lastHead) { body += '<tr class="grphead"><th colspan="' + cols + '">' + (tb.groupHeadHTML ? tb.groupHeadHTML(gh, t) : esc(t(gh))) + '</th></tr>'; lastHead = gh; } }
           if (tb.group && rs[i]) {
             var g = tb.group(rs[i], i, rs), first = g.id !== lastG; if (first) { kcount[g.kind] = (kcount[g.kind] || 0) + 1; lastG = g.id; }
             trc = ' class="g-' + g.kind + ' ga' + (kcount[g.kind] % 2) + (first ? ' gfirst' : '') + (first && kcount[g.kind] === 1 ? ' kfirst' : '') + '"';
@@ -3262,7 +3285,7 @@
       return headerHTML() +
         '<main class="entry">' + FTP.panel(t, esc, sync) + (tb.top ? tb.top(vctx(tb)) : '') + '<section class="pick">' + (typeof window !== 'undefined' && window.FT_PAGE ? '' : '<div class="seg tabs" role="group">' + tabs + '</div>') + (list.length ? '<label>' + esc(t(tb.seasonLabel || (tb.seasonKind === 'year' ? 'col.draft_year' : 'ui.season'))) + '<select id="sn">' + opts + '</select></label>' : '') + (tb.pickMid ? tb.pickMid(vctx(tb)) : '') +
         GIA().actions(t, esc, { csvSub: tb.csvSub || (tb.multi ? 'entry.export_csv_sub_all' : 'entry.export_csv_sub_tab'), before: tb.import ? '<button type="button" class="btn" data-act="import">' + esc(t('imp.button')) + '</button><input type="file" id="impfile" accept=".csv,.txt,.xlsx" hidden>' : tb.actionsBefore ? tb.actionsBefore(vctx(tb)) : '' }) + (needP ? '<datalist id="plist">' + plist + '</datalist>' : '') + (needK ? '<datalist id="klist">' + klist + '</datalist>' : '') + (tb.pickEnd ? tb.pickEnd(vctx(tb)) : '') + listsHTML(tb) + '</section>' + (tb.mid ? tb.mid(vctx(tb)) : '') +
-        '<section class="card wide">' + (nAuto ? '<p class="note auto-note"><span class="autodot"></span>' + esc(fmt(tb.autoNoteKey || 'pre.auto_note', [nAuto])) + '</p>' : '') + baseHTML(tb) + importHTML(tb) + summaryHTML(tb) + toolbarHTML(tb) + recentHTML(tb) + (hasHelp(tb) ? helpHTML(tb) : '<p class="note muted">' + hintText(tb) + '</p>') + (tb.banner ? tb.banner(rows(tb), H(), t, DATA) : '') + g.html + datalistsHTML(tb) + (tb.footer ? tb.footer(rows(tb), H(), t, DATA) : '') +
+        '<section class="card wide">' + (tb.cardTop ? tb.cardTop(vctx(tb)) : '') + (nAuto ? '<p class="note auto-note"><span class="autodot"></span>' + esc(fmt(tb.autoNoteKey || 'pre.auto_note', [nAuto])) + '</p>' : '') + baseHTML(tb) + importHTML(tb) + summaryHTML(tb) + toolbarHTML(tb) + recentHTML(tb) + (hasHelp(tb) ? helpHTML(tb) : '<p class="note muted">' + hintText(tb) + '</p>') + (tb.banner ? tb.banner(rows(tb), H(), t, DATA) : '') + g.html + datalistsHTML(tb) + (tb.footer ? tb.footer(rows(tb), H(), t, DATA) : '') +
         '<p class="note muted">' + esc(t('entry.local_note')) + '</p></section></main>';   // saisies en attente et alertes : barre d'état du moteur commun
     }
 
@@ -3346,13 +3369,14 @@
       var tb = tab(), sk = String(seasonOf(tb)); if (!tb.homoCands) return false;
       var rs0 = rows(tb), r = rs0[ri]; if (!r) return false; var cands = tb.homoCands(r, DATA), v = kind === 'yes' ? { yes: id } : kind === 'no' ? { no: cands.map(function (c) { return c.id; }) } : null;
       var rep = kind === 'yes' && tb.homoLink ? tb.homoLink(r, id, DATA, rs0) : null;
+      // grille fixe : case de la ligne (slotOf : saisies rangées par clé de ligne, ex. Repêchage › Sélections, ou par numéro de ligne)
       if (rep) {
         if (tb.mode === 'log') { var L0 = entries[tb.k][sk] = entries[tb.k][sk] || []; if (!L0[ri]) return false; L0[ri] = rep; }
-        else { entries[tb.k][sk] = entries[tb.k][sk] || {}; entries[tb.k][sk][ri] = rep; }
+        else { var s0 = slotOf(tb, r, ri), E0 = bucket(tb); E0[s0.s] = E0[s0.s] || {}; E0[s0.s][s0.k] = rep; }
         persist(); return 'linked';
       }
       if (tb.mode === 'log') { var L = entries[tb.k][sk] = entries[tb.k][sk] || []; if (!L[ri]) return false; L[ri].homo = v; }
-      else { entries[tb.k][sk] = entries[tb.k][sk] || {}; entries[tb.k][sk][ri] = Object.assign(entries[tb.k][sk][ri] || {}, { homo: v }); }
+      else putSlot(tb, slotOf(tb, r, ri), { homo: v });
       persist(); return true;
     }
     // saison affichée (null : vue de toutes les saisons) ; la coquille la compare à la saison en cours (bandeau, revue 4g)
@@ -4544,6 +4568,7 @@
   var FP = root.FTPOS || (typeof require !== 'undefined' ? require('../connect/ft_pos.js') : null);   // postes, groupes, types de joueur, main
   var FS = root.FTSEASON || (typeof require !== 'undefined' ? require('../connect/ft_season.js') : null);   // libellé de saison
   var SH = root.FTSHELL || (typeof require !== 'undefined' ? require('../connect/ft_shell.js') : null);   // icônes
+  var DR = root.FTDRAFT || (typeof require !== 'undefined' ? require('./draft_core.js') : null);   // choix détenus et ordre de sélection (Repêchage › Sélections)
   var POSOPT = FP.POSITIONS.map(function (p) { return [p, 'pc.' + p]; });
   function pcode(t, c) { var k = 'pc.' + c, v = t ? t(k) : k; return v === k ? c : v; }   // code de poste affiché dans la langue (en français : A, AD, AG, DG, DD)
   var YN = [['yes', 'claimed.yes'], ['no', 'claimed.no']];
@@ -4800,17 +4825,147 @@
     csv: function (rows, _s, H) { return csv('franchise_id,draft_year,pick,team_code,player_name,position,potential', rows.filter(function (r) { return r.name; }).map(function (r) { return [fidOf(H), r.year, r.pick, r.team || r.lotteryTeam, r.name, r.pos, r.potential]; })); }
   };
 
-  // ---- nos choix : tous les renseignements sur le joueur repêché, toutes les années dans un seul tableau ----
-  var PICK_BLANK = 12;
+  // ---- Repêchage › Sélections : une année de repêchage à la fois (maquette docs/maquettes/choix_par_saison.html, approuvée par Gabriel le 2026-12-10).
+  // Les lignes de l'année viennent des choix détenus (FTDRAFT.ledger, comme l'onglet Choix détenus) : ronde, rang et équipe d'origine sont
+  // déjà en place, il reste à taper le joueur. Sortes de lignes (r._kind) :
+  //   'gen'   choix détenu sans sélection : Ronde et Équipe d'origine en lecture seule ; rang calculé (ordre exact) pré-rempli en italique et
+  //           envoyé tel quel ; rang estimé jamais pré-rempli (« ≈ N » en texte indicatif, r._est), obligatoire à l'envoi ;
+  //   'saved' sélection enregistrée d'un choix détenu (Ronde et Équipe d'origine en lecture seule) ;
+  //   'stray' sélection enregistrée qui ne correspond à aucun choix détenu : ronde et équipe modifiables, avertissement val.pick_not_owned ;
+  //           aussi (2026-12-10) une deuxième sélection du même choix, clé 'AAAA-R-ÉQ~n', alerte err.FT079 ;
+  //   'other' ligne libre « Autre choix », une seule par année.
+  // Choix cédés masqués (décompte dans le résumé). Saisies rangées par choix : entries.picks[année]['AAAA-R-ÉQ'] ou ['AAAA-other'] ; l'ancien
+  // format (année « 0 », numéro de ligne de la liste de toutes les années) est repris au chargement (picksMigrate). Contrôles, barre d'état,
+  // envoi et export portent sur toutes les années (tb.every) ; l'envoi ne remplace que les années modifiées (ft_save_draft_picks, migration 126).
   var PICK_ORIG = {};   // taille et poids enregistrés d'un joueur repêché (par id) : renvoyés seulement s'ils changent (arrondis cm → po et kg → lb, 2026-12-02)
   var PTSLUG = FP.PTSLUG, PTYPES = FP.PTYPES;
+  var PK_PLAYER = ['first', 'last', 'pos', 'pos2', 'height', 'weight', 'birth', 'hand', 'country', 'ptype'];
   function inchesFrom(str) { var v = FU.parseHeight(str, 'en'); return v === '' || v === false ? null : v; }   // « 6'2 » des données → pouces
+  function pkFirst(DATA) { return DATA.franchise.first + 1; }
+  function pkLast(DATA) { return Math.min(DATA.franchise.current + 1, DATA.franchise.first + DR.draftYears(0).length); }   // repêchage en cours (fin de la saison en cours), sans dépasser la dernière année de la franchise
+  // registre des choix (mis en cache tant que les échanges et les sélections ne changent pas) ; lignes d'une année (cache par année :
+  // sélections, loterie, rangs, classement et séries de la saison précédente)
+  var PKC = { refs: null };
+  function pkYear(DATA, y) {
+    var B = DATA.base || {}, dd = DATA.draft || {}, refs = [DATA, dd, dd.trades, dd.offers, dd.initial, B.picks];
+    if (!PKC.refs || refs.some(function (x, i) { return x !== PKC.refs[i]; })) PKC = { refs: refs, L: DR.ledger(DATA), y: {} };
+    var sy = String(y), s = String(y - 1), yr = [(B.picks || {})[sy], (B.lottery || {})[sy], (DATA.ranks || {})[s], (DATA.standings || {})[s], (dd.po || {})[s]], c = PKC.y[sy];
+    if (c && yr.every(function (x, i) { return x === c.refs[i]; })) return c;
+    var code = DATA.franchise.code, order = DR.draftOrder(DATA, y), project = DR.projectFn(DATA), sel = {}, own = {}, list = [], extra = [], ex = DR.exercisedMap(DATA, y), anomaly = false;
+    // 2026-12-10 : jamais de sélection enregistrée invisible. Une sélection par choix (ronde-équipe) occupe sa ligne, celle qui a une clé
+    // d'abord ; une deuxième sélection du même choix (ou une sans clé quand le choix est déjà pris) devient une ligne « stray » à part
+    // (clé y-ronde-équipe~n, alerte err.FT079 dans validate) et reste envoyée tant que son nom n'est pas vidé.
+    var selRows = ((B.picks || {})[sy] || []).filter(function (x) { return x[4] === 'selected'; });
+    selRows.filter(function (x) { return x[3]; }).concat(selRows.filter(function (x) { return !x[3]; })).forEach(function (x) { var k = x[0] + '-' + x[1]; if (sel[k]) extra.push(x); else sel[k] = x; });
+    PKC.L.held.forEach(function (p) {
+      if (p.year !== y) return; var k = p.round + '-' + p.team, x = sel[k] || null, an = DR.rankAnomaly(ex[DR.pickKey(y, p.round, p.team)], order, project, p); own[k] = 1;
+      if (an.bad) anomaly = true;
+      list.push({ round: p.round, team: p.team, x: x, rk: DR.pickRank(x && x[2] != null ? x[2] : null, order, project, p.round, p.team) });
+    });
+    // 2026-12-10 : année où un rang enregistré contredit l'ordre calculé (anomalie order_vs_recorded d'assemble, séries éliminatoires en
+    // base à vérifier) : les rangs calculés des choix pas encore saisis ne sont pas sûrs ; ils sont traités comme estimés (« ≈ N », à saisir).
+    if (anomaly) list.forEach(function (e) { if (!e.x && e.rk.basis === 'exact') e.unsure = true; });
+    // 2026-12-10 : rang déjà pris cette année par une ligne qui n'est pas une sélection (« traded », ou « pending » d'un autre choix ; ex. 2046
+    // R6 COL, 165) : la base refuserait la sélection (FT088). Ce rang n'est pas pré-rempli (estimé) ; validate le signale (val.pick_dup).
+    var taken = {}; ((B.picks || {})[sy] || []).forEach(function (x) { if (x[4] !== 'selected' && x[2] != null) (taken[x[2]] = taken[x[2]] || []).push(x[4] === 'pending' ? x[0] + '-' + x[1] : ''); });
+    list.forEach(function (e) { var tk = taken[e.rk.overall]; if (!e.x && e.rk.basis === 'exact' && tk && tk.some(function (k) { return k !== e.round + '-' + e.team; })) e.unsure = true; });
+    Object.keys(sel).forEach(function (k) { if (!own[k]) list.push({ round: sel[k][0], team: sel[k][1], x: sel[k], stray: true }); });
+    extra.forEach(function (x, n) { list.push({ round: x[0], team: x[1], x: x, stray: true, dup: n + 1 }); });
+    var at = function (e) { return e.stray ? 1e6 + (e.x[2] != null ? e.x[2] : e.round * 1000) : e.rk.overall; };
+    list.sort(function (a, b) { return at(a) - at(b) || a.round - b.round || (a.team < b.team ? -1 : a.team > b.team ? 1 : (a.dup || 0) - (b.dup || 0)); });
+    c = PKC.y[sy] = { refs: yr, list: list, own: own, status: order.status, lotteryDone: ((B.lottery || {})[sy] || []).some(function (l) { return l[2]; }),
+      anomaly: anomaly, taken: taken, out: PKC.L.lost.filter(function (p) { return p.year === y && p.team === code; }).length, transit: PKC.L.lost.filter(function (p) { return p.year === y && p.team !== code; }), hist: PKC.L.hist };
+    return c;
+  }
+  function pkKey(y, e) { return y + '-' + e.round + '-' + e.team + (e.dup ? '~' + e.dup : ''); }   // clé de ligne (entries.picks[année][clé])
+  function pkBlank(y, k, kind) { var b = { year: y, round: '', overall: '', orig: '', _sk: String(y), _k: k, _kind: kind }; PK_PLAYER.forEach(function (c) { b[c] = ''; }); return b; }
+  function pkRow(DATA, y, e, own, p2) {
+    var r = pkBlank(y, pkKey(y, e), e.stray ? 'stray' : e.x ? 'saved' : 'gen'), x = e.x; r.round = e.round; r.orig = e.team; r._own = own;
+    if (x) {
+      var hi = inchesFrom(x[8]); if (x[14] != null) PICK_ORIG[x[14]] = { h: hi == null ? '' : hi, w: x[9] === '' || x[9] == null ? '' : x[9] };
+      Object.assign(r, { overall: x[2] == null ? '' : x[2], first: x[5] || '', last: x[6] || '', pos: x[7] || '', pos2: x[14] != null && p2[x[14]] || '', height: hi == null ? '' : hi, weight: x[9] === '' ? '' : x[9], birth: x[10] || '', hand: x[11] || '', country: x[12] || '', ptype: x[13] || '', key: x[3], pid: x[14] == null ? null : x[14] });
+    } else if (e.rk.basis === 'exact' && !e.unsure) { r.overall = e.rk.overall; r._ovAuto = e.rk.overall; }
+    else r._est = e.rk.overall;
+    return r;
+  }
+  function pickPos2(DATA) { var p2 = {}; ((DATA.draft && DATA.draft.board) || []).forEach(function (b) { if (b[16]) p2[b[0]] = b[16]; }); return p2; }
+  // lignes d'une année : choix détenus et sélections enregistrées, puis « Autre choix » (et les lignes libres reprises de l'ancien format)
+  function pickRows(DATA, y, E, p2) {
+    var c = pkYear(DATA, y), rows = c.list.map(function (e) { return pkRow(DATA, y, e, c.own, p2 || pickPos2(DATA)); });
+    var b = pkBlank(y, y + '-other', 'other'); b._own = c.own; rows.push(b);
+    rows.forEach(function (r) { r._taken = c.taken; });
+    Object.keys((E || {})[String(y)] || {}).filter(function (k) { return /^\d+-other\d+$/.test(k); }).sort().forEach(function (k) { var o = pkBlank(y, k, 'other'); o._own = c.own; o._taken = c.taken; rows.push(o); });
+    return rows;
+  }
+  function pickYears(DATA, E) {
+    var ys = {}; for (var y = pkFirst(DATA); y <= pkLast(DATA); y++) ys[y] = 1;
+    Object.keys(DATA.base.picks || {}).forEach(function (s) { if ((DATA.base.picks[s] || []).some(function (x) { return x[4] === 'selected'; })) ys[s] = 1; });
+    Object.keys(E || {}).forEach(function (s) { if (/^\d{4}$/.test(s)) ys[s] = 1; });
+    return Object.keys(ys).map(Number).sort(function (a, b) { return a - b; });
+  }
+  function picksEvery(H, DATA) { var E = (H.entries || {}).picks || {}, p2 = pickPos2(DATA), out = []; pickYears(DATA, E).forEach(function (y) { out = out.concat(pickRows(DATA, y, E, p2)); }); return out; }
+  // reprise de l'ancien format (2026-12-09 : toutes les années dans un seul tableau) : entries.picks['0'][numéro de ligne], dans l'ordre des
+  // années puis des sélections enregistrées, suivies de 12 lignes vides. Une sélection enregistrée prend la clé de son choix ; une nouvelle
+  // ligne va dans son année (sinon le repêchage en cours) : sur le choix détenu de sa ronde s'il est libre, sinon en ligne « Autre choix ».
+  // Sans les choix (application construite avant leur lecture) : rien n'est repris.
+  function picksMigrate(E, DATA) {
+    if (!E || !E['0'] || !DATA || !DATA.base || !DATA.base.picks || !DATA.draft || !DATA.franchise) return E;
+    var old = E['0'], out = {}, list = [], me = DATA.franchise.code;
+    Object.keys(E).forEach(function (s) { if (s !== '0') out[s] = E[s]; });
+    Object.keys(DATA.base.picks).sort().forEach(function (y) {   // ancien numéro de ligne → clé de la ligne qui montre cette sélection
+      var at = new Map(); pkYear(DATA, +y).list.forEach(function (e) { if (e.x) at.set(e.x, pkKey(y, e)); });
+      DATA.base.picks[y].forEach(function (x) { if (x[4] === 'selected' && x[3]) list.push(at.get(x)); });
+    });
+    Object.keys(old).filter(function (i) { return /^\d+$/.test(i); }).map(Number).sort(function (a, b) { return a - b; }).forEach(function (i) {
+      var p = Object.assign({}, old[i]), yr = p.year; delete p.year;
+      if (i < list.length) { var k = list[i], s = k.split('-')[0]; out[s] = out[s] || {}; out[s][k] = Object.assign(p, out[s][k] || {}); return; }
+      if (!Object.keys(p).some(function (c) { return filled(p[c]); })) return;   // ligne vide : rien à garder
+      var y = filled(yr) && +yr >= 1900 && +yr <= 2200 ? Math.round(+yr) : pkLast(DATA), sy = String(y), c = pkYear(DATA, y); out[sy] = out[sy] || {};
+      var gk = filled(p.round) ? y + '-' + p.round + '-' + (p.orig || me) : null, gen = gk && c.list.some(function (e) { return !e.x && y + '-' + e.round + '-' + e.team === gk; });
+      if (gen && !out[sy][gk]) { delete p.round; delete p.orig; out[sy][gk] = p; return; }
+      if (!p.orig && filled(p.round)) p.orig = me;   // ancienne règle d'envoi : équipe d'origine = la nôtre
+      for (var n = 0; ; n++) { var ok = y + '-other' + (n ? n : ''); if (!out[sy][ok]) { out[sy][ok] = p; return; } }
+    });
+    return out;
+  }
+  // jeton de l'équipe d'origine (.dpk, composant de Choix détenus) : ton choix, ou choix acquis (flèche entrante)
+  var PK_OUT = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 6h8M7 3l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  var PK_INFO = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 7v4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="8" cy="4.9" r="1" fill="currentColor"/></svg>';
+  function pkDate(d, lang) { if (!d) return ''; var p = String(d).split('-'); return new Intl.DateTimeFormat(lang === 'en' ? 'en-CA' : 'fr-CA', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(Date.UTC(+p[0], +p[1] - 1, +p[2])); }
+  var PK_IN = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 2l7 7M9 4v5H4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  function pkChip(r, H, t) {
+    var me = H && r.orig === H.myCode, tip = TX.fill(t(me ? 'dft.own_chip_own' : 'dft.own_chip_acq'), [me ? r.round : H ? H.teamLabel(r.orig) : r.orig]);
+    return '<span class="dpk" data-st="' + (me ? 'own' : 'acq') + '" title="' + esc(tip) + '">' + (me ? '' : PK_IN) + '<span class="c">' + esc(r.orig) + '</span><span class="vh">' + esc(tip) + '</span></span>';
+  }
+  function pkTyped(r) { return PK_PLAYER.some(function (c) { return filled(r[c]); }); }
   var picks = {
-    k: 'picks', lbl: 'off.tab_picks', help: { note: 'off.help_picks_note', noteParams: function (DATA) { var n = leagueSize(DATA); return [n, 7 * n]; }, where: ['off.help_picks_where_1', 'off.help_picks_where_2'], order: ['off.help_picks_order_1', 'off.help_picks_order_2', 'off.help_picks_order_3', 'off.help_picks_order_4'], errors: ['off.help_picks_err_1', 'off.help_picks_err_2', 'off.help_picks_err_3'], alerts: ['off.help_picks_al_year', 'off.help_picks_al_round', 'off.help_picks_al_req', 'off.help_picks_al_dup', 'off.help_picks_al_pick', 'off.help_picks_al_age', 'off.help_picks_al_odd', 'off.help_picks_al_ptype', 'off.help_picks_al_birth', 'off.help_al_homonym', 'off.help_picks_al_birth_req'] }, hintKey: 'picks.hint', tableClass: 'picks', mode: 'fixed', multi: true,
-    recent: { key: function (r) { return r.year; }, span: 5 },   // 5 derniers repêchages affichés, « Tout afficher » (dette n° 30, 2026-12-09)
-    seasons: function () { return []; }, defaultSeason: function () { return 0; },
-    schema: [['year', 'picks.col_year', 'int'], ['round', 'picks.col_round', 'int'], ['overall', 'picks.col_overall', 'int'], ['first', 'col.first_name', 'text'], ['last', 'col.last_name', 'text'], ['pos', 'col.position', 'sel', POSOPT], ['pos2', 'col.position2', 'sel', []], ['height', 'picks.col_height', 'text'], ['weight', 'picks.col_weight', 'int'], ['birth', 'picks.col_birth', 'date'], ['hand', 'picks.col_hand', 'sel', HANDOPT], ['country', 'picks.col_country', 'vc'], ['ptype', 'picks.col_ptype', 'sel', []]],
-    placeholder: function (def, r, i, H) { var fr = H && H.lang === 'fr'; return def[0] === 'height' ? (fr ? '188' : "6'2") : def[0] === 'weight' ? (fr ? '86' : '190') : def[0] === 'year' ? '2025' : ''; },
+    k: 'picks', lbl: 'off.tab_picks', hintKey: 'pk.hint', tableClass: 'picks', mode: 'fixed', multi: true,
+    help: { note: 'off.help_picks_note', noteParams: function (DATA) { var n = leagueSize(DATA); return [n, 7 * n]; }, where: ['off.help_picks_where_1', 'off.help_picks_where_2'], order: ['off.help_picks_order_1', 'off.help_picks_order_2', 'off.help_picks_order_3', 'off.help_picks_order_4', 'off.help_picks_other'], errors: ['off.help_picks_err_1', 'off.help_picks_err_2', 'off.help_picks_err_3', 'off.help_picks_err_4', 'off.help_picks_err_5'], alerts: ['off.help_picks_al_round', 'off.help_picks_al_req', 'off.help_picks_al_dup', 'off.help_picks_al_pick', 'off.help_picks_al_age', 'off.help_picks_al_odd', 'off.help_picks_al_ptype', 'off.help_picks_al_birth', 'off.help_al_homonym', 'off.help_picks_al_birth_req'] },
+    // menu Année de repêchage (du repêchage en cours au premier), ouverture sur le repêchage en cours (2026-12-10)
+    seasons: function (DATA) { var l = []; for (var y = pkLast(DATA); y >= pkFirst(DATA); y--) l.push(y); return l; }, defaultSeason: pkLast, seasonKind: 'year', seasonLabel: 'col.draft_year',
+    every: picksEvery, migrate: picksMigrate, csvAll: true, csvSub: 'pk.export_sub', roSkip: true,
+    // Ronde, Choix et Équipe d'origine en tête (figés à gauche) ; plus de colonne Année (l'export CSV la garde)
+    schema: [['round', 'picks.col_round', 'int'], ['overall', 'picks.col_overall', 'int'], ['orig', 'dft.ord_col_orig', 'team'], ['first', 'col.first_name', 'text'], ['last', 'col.last_name', 'text'], ['pos', 'col.position', 'sel', POSOPT], ['pos2', 'col.position2', 'sel', []], ['height', 'picks.col_height', 'text'], ['weight', 'picks.col_weight', 'int'], ['birth', 'picks.col_birth', 'date'], ['hand', 'picks.col_hand', 'sel', HANDOPT], ['country', 'picks.col_country', 'vc'], ['ptype', 'picks.col_ptype', 'sel', []]],
+    placeholder: function (def, r, i, H) { var fr = H && H.lang === 'fr'; return def[0] === 'height' ? (fr ? '188' : "6'2") : def[0] === 'weight' ? (fr ? '86' : '190') : def[0] === 'overall' && r._est != null ? '≈ ' + r._est : ''; },
+    // rang : calculé (italique, pk.auto_tip) tant qu'il n'est pas changé ; estimé : case vide, « ≈ N » et pk.est_tip
+    cellExtra: function (def, r, i, t) {
+      if (def[0] !== 'overall') return null;
+      if (r._ovAuto != null && String(r.overall) === String(r._ovAuto)) return { cls: ' auto', title: t('pk.auto_tip') };
+      if (r._est != null && !filled(r.overall)) return { attrs: ' data-est="' + r._est + '"', title: TX.fill(t('pk.est_tip'), [r._est]) };
+      return null;
+    },
+    // Ronde et Équipe d'origine d'un choix détenu : lecture seule (elles se corrigent dans Transactions ou les choix de départ) ;
+    // anneau devant la ronde d'un choix détenu sans joueur (même marque que la bande)
+    cellRO: function (def, r, i, rs, H, t) {
+      var c = def[0]; if (r._kind !== 'gen' && r._kind !== 'saved') return null;
+      if (c === 'round') { var todo = r._kind === 'gen' && !pkTyped(r); return { html: (todo ? '<span class="o" aria-hidden="true"></span>' : '') + esc(r.round), cls: 'rd', title: todo && t ? t('pk.todo_tip') : '' }; }
+      if (c === 'orig') return { html: t ? pkChip(r, H, t) : esc(r.orig), cls: 'og' };
+      return null;
+    },
+    // « Autre choix » : intitulé discret au-dessus des lignes libres
+    groupHead: function (r) { return r._kind === 'other' || r._kind === 'stray' ? 'pk.other_cap' : null; },
+    groupHeadHTML: function (k, t) { return '<span class="pk-cap">' + esc(t(k)) + '</span>'; },   // texte collé à gauche quand la grille défile
+    rowAttrs: function (r, i, vs) { return ' data-pk="' + esc(r._k) + '"' + (vs && vs.found && vs.found === r._k ? ' class="found"' : ''); },
     // taille et poids sont gardés en pouces et en livres ; l'écran les saisit et les affiche en cm et en kg en français
     parseCell: function (def, v, lang) {
       if (def[0] === 'height') return FU.parseHeight(v, lang);   // pieds-pouces (' ’ ′ -) ou nombre : cm en français, pouces en anglais
@@ -4830,12 +4985,7 @@
     },
     // Nationalité : case à liste #ft-vl, drapeau dans la case (maquette listes_longues, variante B approuvée par Gabriel le 2026-12-09)
     vcKind: function (def, r, lang, t) { return def[0] === 'country' ? VCK.countries(lang, FTC) : null; },
-    fixed: function (_s, H, DATA) {
-      var rows = [], years = Object.keys(DATA.base.picks).sort(), p2 = {}; ((DATA.draft && DATA.draft.board) || []).forEach(function (b) { if (b[16]) p2[b[0]] = b[16]; });
-      years.forEach(function (y) { DATA.base.picks[y].filter(function (x) { return x[4] === 'selected' && x[3]; })   /* doublons exacts : fusionnés par la migration 57, contrainte draft_pick_uniq */.forEach(function (x) { var hi = inchesFrom(x[8]); if (x[14] != null) PICK_ORIG[x[14]] = { h: hi == null ? '' : hi, w: x[9] === '' || x[9] == null ? '' : x[9] }; rows.push({ year: +y, round: x[0], overall: x[2] == null ? '' : x[2], first: x[5] || '', last: x[6] || '', pos: x[7] || '', pos2: x[14] != null && p2[x[14]] || '', height: hi == null ? '' : hi, weight: x[9] === '' ? '' : x[9], birth: x[10] || '', hand: x[11] || '', country: x[12] || '', ptype: x[13] || '', key: x[3], pid: x[14] == null ? null : x[14], orig: x[1] || '' }); }); });
-      for (var i = 0; i < PICK_BLANK; i++) rows.push({ year: '', round: '', overall: '', first: '', last: '', pos: '', pos2: '', height: '', weight: '', birth: '', hand: '', country: '', ptype: '' });
-      return rows;
-    },
+    fixed: function (S0, H, DATA) { return pickRows(DATA, +S0, (H.entries || {}).picks); },
     // joueur repêché homonyme d'un joueur connu (même groupe, historiques compris) : question « Même joueur ? » sous la ligne (maquette docs/maquettes/homonymes.html)
     homoCands: function (r, DATA) { return pickCands(r, DATA.homo); },
     rowAfter: function (r, i, DATA, t, esc_, cols) {
@@ -4844,16 +4994,93 @@
       homoBirthBox(o, st, hc, r, nm);
       return '<tr class="homo-row" data-for="' + i + '"><td colspan="' + (cols + 2) + '">' + HO.boxHTML(o, esc_, t) + '</td></tr>';
     },
+    // contrôles de la ligne (season_core) ; lignes libres : choix absent des choix détenus (avertissement) ; homonymes
     validate: function (rows, H) {
-      var out = S.validatePicks(rows, H);
+      // Sélections seulement (2026-12-10) : années de la franchise (première saison + 1 à + 25, comme ft_private.draft_years) ; Loterie et Top 3 gardent draftRange
+      var Hp = Object.create(H); Hp.draftYears = (H.draftYears || []).filter(function (y) { return y <= H.draftYears[0] - 1 + DR.draftYears(0).length; });
+      var out = S.validatePicks(rows, Hp), seen = {}, sent = {};
+      // année hors des années de la franchise (saisie reprise de l'ancien format, 2026-12-10) : pas de colonne Année, l'alerte va sur la Ronde
+      out.forEach(function (a) { (a || []).forEach(function (x, j) { if (x.c === 'year') a[j] = Object.assign({}, x, { c: 'round' }); }); });
+      // même choix (année, ronde, équipe d'origine) pour deux sélections gardées : refusé par la base (FT079, migration 126) ; même message,
+      // sur la deuxième ligne (2026-12-10). Erreur si l'année part à l'envoi (une ligne modifiée), sinon avertissement.
+      rows.forEach(function (r) { if (r._edited) sent[r._sk] = 1; });
       rows.forEach(function (r, i) {
-        var hc = pickCands(r, H.homo); if (!hc.length) return; var a = out[i] = out[i] || [], x = homoAlert(HO.status(hc, r.homo), hc, r, (r.first + ' ' + r.last).trim());
+        if (!(r.first || r.last) || !filled(r.round) || !r.orig) return; var k = r._sk + '|' + r.round + '|' + r.orig;
+        if (seen[k]) (out[i] = out[i] || []).push({ c: 'orig', level: sent[r._sk] ? 'err' : 'warn', k: 'err.FT079', p: [(r.first + ' ' + r.last).trim(), r._sk, r.round, r.orig] });
+        seen[k] = 1;
+      });
+      // rang pris par une ligne « traded » ou « pending » d'un autre choix de la même année (refus FT088 à l'envoi) : même message que deux
+      // sélections au même rang (2026-12-10)
+      rows.forEach(function (r, i) {
+        var tk = r._taken && filled(r.overall) && r._taken[+r.overall]; if (!tk || !(r.first || r.last)) return;
+        if (!tk.some(function (k) { return k !== r.round + '-' + r.orig; })) return;
+        var o = out[i] = out[i] || []; if (!o.some(function (x) { return x.k === 'val.pick_dup'; })) o.push({ c: 'overall', level: r._edited || sent[r._sk] ? 'err' : 'warn', k: 'val.pick_dup', p: [] });
+      });
+      rows.forEach(function (r, i) {
+        var a = out[i] = out[i] || [];
+        if ((r._kind === 'other' || r._kind === 'stray') && r._own && filled(r.round) && r.orig && (r._kind === 'stray' || pkTyped(r)) && !r._own[r.round + '-' + r.orig]) a.push({ c: 'orig', level: 'warn', k: 'val.pick_not_owned', p: [] });
+        var hc = pickCands(r, H.homo); if (!hc.length) return; var x = homoAlert(HO.status(hc, r.homo), hc, r, (r.first + ' ' + r.last).trim());
         if (x) a.push(x);
       });
       return out;
     },
-    exportAll: true,
-    csv: function (rows) { return csv('draft_year,round,overall_pick,first_name,last_name,position,height_in,weight_lb,birth_date,handedness,country,player_type', rows.filter(function (r) { return r.first || r.last; }).map(function (r) { return [r.year, r.round, r.overall, r.first, r.last, r.pos, filled(r.height) ? Math.round(+r.height) : '', filled(r.weight) ? Math.round(+r.weight) : '', r.birth, r.hand, r.country, r.ptype]; })); }
+    csv: function (rows) { return csv('draft_year,round,overall_pick,first_name,last_name,position,height_in,weight_lb,birth_date,handedness,country,player_type', rows.filter(function (r) { return r.first || r.last; }).map(function (r) { return [r.year, r.round, r.overall, r.first, r.last, r.pos, filled(r.height) ? Math.round(+r.height) : '', filled(r.weight) ? Math.round(+r.weight) : '', r.birth, r.hand, r.country, r.ptype]; })); },
+    // barre d'outils : Trouver une sélection (après le menu Année) ; bande des années (sous la barre)
+    pickMid: function (ctx) {
+      var t = ctx.t, v = ctx.vs;
+      return '<label class="ret-find" for="pk-find">' + esc(t('pk.find')) + '<span class="fw">' + RIC.search +
+        '<input id="pk-find" type="search" role="combobox" aria-expanded="false" aria-controls="pk-find-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="' + esc(t('pk.find_ph')) + '" value="' + esc(v.find || '') + '">' +
+        '<div class="pl-list rf" id="pk-find-list" role="listbox" aria-label="' + esc(t('pk.find')) + '" hidden></div></span></label>';
+    },
+    pickEnd: function (ctx) {
+      var t = ctx.t, D = ctx.DATA, first = pkFirst(D), last = pkLast(D), cur = ctx.season, E = ctx.pending(), A = ctx.allAlerts(), by = {}, max = 0, y;
+      A.rows.forEach(function (r, j) { var o = by[r._sk] = by[r._sk] || { n: 0, todo: 0, al: 0 }; if (r._kind === 'saved' || r._kind === 'stray') o.n++; else if (r._kind === 'gen' && !pkTyped(r)) o.todo++; o.al += (A.al[j] || []).length; });
+      for (y = first; y <= last; y++) max = Math.max(max, (by[y] || {}).n || 0);
+      var cells = '';
+      for (y = first; y <= last; y++) {
+        var o = by[y] || { n: 0, todo: 0, al: 0 }, np = Object.keys(E[String(y)] || {}).length, on = y === cur;
+        var lab = ctx.fmt('pk.rib_item', [y, o.n]) + (o.todo ? ', ' + ctx.fmt('pk.rib_todo', [o.todo]) : '') + (o.al ? ', ' + ctx.fmt('ret.rib_alerts', [o.al]) : '') + (np ? ', ' + ctx.fmt('ret.rib_pending', [np]) : '');
+        cells += '<button type="button" role="radio" aria-checked="' + on + '" tabindex="' + (on ? 0 : -1) + '" data-season="' + y + '"' + (o.n ? '' : ' class="zero"') + ' aria-label="' + esc(lab) + '" title="' + esc(lab) + '">' +
+          '<span class="n" aria-hidden="true">' + o.n + '</span><span class="b" style="--h:' + (max ? (o.n / max).toFixed(3) : 0) + '"></span><span class="y" aria-hidden="true">' + String(y).slice(2) + '</span>' +
+          '<span class="mk" aria-hidden="true">' + (o.al ? '<span class="w">' + RIC.warn + '</span>' : '') + (o.todo ? '<span class="o"></span>' : '') + (np ? '<span class="p"></span>' : '') + '</span></button>';
+      }
+      return '<div class="ret-rib" role="radiogroup" aria-label="' + esc(t('pk.rib_label')) + '" data-first="' + first + '" data-last="' + last + '" style="--n:' + (last - first + 1) + '">' + cells + '</div>' +
+        '<p class="ret-rib-key" aria-hidden="true"><span><span class="o"></span>' + esc(t('pk.rib_key_todo')) + '</span><span><span class="w">' + RIC.warn + '</span>' + esc(t('ret.rib_key_alert')) + '</span><span><span class="p"></span>' + esc(t('ret.rib_key_pending')) + '</span></p>';
+    },
+    // entre la barre d'outils et la carte : rappel quand l'année affichée n'est pas le repêchage en cours
+    mid: function (ctx) { var y = ctx.season, n = pkLast(ctx.DATA); return y !== n ? '<p class="ft-warn" role="note">' + esc(ctx.fmt('pk.year_other', [y, n])) + '</p>' : ''; },
+    // haut de la carte : résumé de l'année, puis l'état de l'ordre de sélection s'il reste des rangs estimés
+    cardTop: function (ctx) {
+      var y = ctx.season, c = pkYear(ctx.DATA, y), rs = ctx.rows(), todo = 0, saved = 0, est = 0;
+      rs.forEach(function (r) { if (r._kind === 'gen') { todo++; if (r._est != null) est++; } else if (r._kind === 'saved' || r._kind === 'stray') saved++; });
+      var h = '<div class="pk-sum"><h2>' + esc(ctx.fmt('pk.sum_title', [y])) + '</h2><span class="k"><b>' + todo + '</b> ' + esc(ctx.t('pk.sum_todo')) + '</span><span class="k"><b>' + saved + '</b> ' + esc(ctx.t('pk.sum_saved')) + '</span><span class="k"><b>' + c.out + '</b> ' + esc(ctx.t('pk.sum_out')) + '</span></div>';
+      if (!est) return h;
+      var q = typeof location !== 'undefined' && location.search ? location.search : '', lead = esc(ctx.fmt('pk.order_est_lead', [est]));
+      if (c.status === 'none') return h + '<div class="ft-msg pk-order" role="note" data-kind="warn">' + PK_INFO + '<span><b>' + esc(ctx.fmt('dft.ord_empty_lead', [y])) + '</b> ' + esc(ctx.fmt('dft.ord_empty_body', [sl(y - 1)])) + ' ' + lead + '.</span><span><a class="btn small" data-go="standings" href="results.html' + esc(q) + '#standings">' + esc(ctx.t('pk.go_standings')) + '</a></span></div>';
+      var lot = !c.lotteryDone;
+      return h + '<div class="ft-msg pk-order" role="note" data-kind="warn">' + PK_INFO + '<span><b>' + lead + '</b> ' + esc(ctx.fmt('dft.ord_partial', [lot ? ctx.fmt('dft.ord_partial_lottery', [y]) : ctx.fmt('dft.ord_partial_series', [sl(y - 1)])])) + '</span>' +
+        (lot ? '<span><a class="btn small" data-go="lottery" href="#lottery">' + esc(ctx.t('pk.go_lottery')) + '</a></span>' : '') + '</div>';
+    },
+    // sous la grille : choix passés par ton équipe puis cédés (pas de ligne : rappel, comme Choix détenus)
+    footer: function (rows, H, t, DATA) {
+      var y = H.season, c = pkYear(DATA, y); if (!c.transit.length) return '';
+      return '<p class="pk-transit"><span>' + esc(TX.fill(t('dft.own_transit'), [c.transit.length])) + '</span>' + c.transit.map(function (p) {
+        var h = c.hist[y + '|' + p.round + '|' + p.team] || [], i = h.filter(function (x) { return x.dir === 'in'; })[0], o = h.filter(function (x) { return x.dir === 'out'; }).pop();
+        var tip = TX.fill(t('dft.round_n'), [p.round]) + ' : ' + (i ? TX.fill(t('dft.own_det_in'), [H.teamLabel(i.who), pkDate(i.on, H.lang)]) + ', ' : '') + (o ? TX.fill(t('dft.own_det_out'), [H.teamLabel(o.who), pkDate(o.on, H.lang)]) : '');
+        return '<span class="dpk" data-st="out" title="' + esc(tip) + '"><span class="c">' + esc(TX.fill(t('dft.round_n', true), [p.round]) + ' ' + p.team) + '</span>' + PK_OUT + '<span class="c">' + esc(o && o.who ? o.who : '?') + '</span><span class="vh">' + esc(tip) + '</span></span>';
+      }).join('') + '</p>';
+    },
+    set: function (vs, name, value) { vs[name] = value; },
+    // barre d'état : alertes des autres années, avec « Aller à » la première
+    barExtra: function (ctx) {
+      var cur = String(ctx.season), A = ctx.allAlerts(), ys = {}, n = 0, f = null;
+      A.rows.forEach(function (r, j) { var k = (A.al[j] || []).length; if (k && r._sk !== cur) { n += k; ys[r._sk] = 1; f = f || r; } });
+      if (!n) return '';
+      var names = Object.keys(ys).sort();
+      return '<span class="gbar-where">' + esc(ctx.fmt('pk.al_where', [n, names.slice(0, 4).join(', ') + (names.length > 4 ? '…' : '')])) + '</span>' +
+        '<button type="button" class="btn small gbar-go" data-go="' + esc(f._k) + '" data-tab="picks">' + esc(ctx.fmt('ret.al_go', [f._sk])) + '</button>';
+    },
+    bind: picksBind
   };
 
   // ---- trophées : une ligne par trophée ; poste et récipiendaire ; autres récipiendaires à droite (Jennings, Richard) ----
@@ -5361,6 +5588,83 @@
   };
 
 
+  // ---- Trouver une sélection : même correspondance que Trouver une retraite (FTPC.hit : début du prénom, du nom ou du nom complet, sans accents) ;
+  // cherche dans les sélections de toutes les années, enregistrées et en attente. → { html, keys (clés des choix, dans l'ordre), n, act }
+  function picksFind(all, q, act, t, fmt) {
+    var PC = root.FTPC || require('../connect/player_combo.js'), n = PC.norm(q || ''), on = [];
+    if (!n) return { html: '', keys: [], n: 0 };
+    all.forEach(function (r) { var nm = (r.first + ' ' + r.last).trim(); if (!nm) return; var h = PC.hit({ name: nm }, n); if (h) on.push({ r: r, nm: nm, h: h }); });
+    on.sort(function (a, b) { return a.h.rank - b.h.rank || b.r.year - a.r.year || (+a.r.overall || 999) - (+b.r.overall || 999); });
+    if (!on.length) return { html: '<span class="none">' + esc(fmt('pk.find_none', [q])) + '</span>', keys: [], n: 0 };
+    var top = on.slice(0, FIND_MAX), a = Math.min(Math.max(act || 0, 0), top.length - 1);
+    var h = '<div role="group" aria-label="' + esc(t('pk.find_head')) + '"><div class="gh" aria-hidden="true"><span>' + esc(t('pk.find_head')) + '</span><span class="c">' + esc(t('col.position', true)) + '</span><span class="s">' + esc(t('picks.col_year')) + '</span><span class="c">' + esc(t('picks.col_overall', true)) + '</span></div>' +
+      top.map(function (x, i) { var r = x.r;
+        return '<div class="pl-opt" role="option" id="pk-o' + i + '" data-pk="' + esc(r._k) + '" aria-selected="' + (i === a) + '"><span class="nm">' + PC.marked(x.nm, x.h.marks) + '</span>' +
+          '<span class="pp">' + esc(r.pos ? pcode(t, r.pos) : '') + '</span><span class="sea">' + esc(r.year) + '</span><span class="tm">' + esc(r.overall) + '</span></div>'; }).join('') + '</div>';
+    if (on.length > FIND_MAX) h += '<span class="more">' + esc(fmt('nav.find_more', [on.length - FIND_MAX])) + '</span>';
+    h += '<span class="foot"><span>' + esc(t('nav.find_keys')) + '</span><span>' + esc(t('pk.find_enter')) + '</span><span>' + esc(t('nav.find_esc')) + '</span></span>';
+    return { html: h, keys: top.map(function (x) { return x.r._k; }), n: top.length, act: a };
+  }
+  // ---- comportements de l'onglet Sélections (navigateur seulement ; grid_engine.mount appelle tb.bind une fois) : Trouver, bande des années, « Aller à » ----
+  function picksBind(B) {
+    var rootEl = B.rootEl, doc = B.doc, app = B.app, host = B.host;
+    function here() { return !!(app.tab && app.tab() && app.tab().k === 'picks'); }
+    function vs() { return app.vs(); }
+    function liveSay(text) { var el = doc.getElementById('pk-live'); if (!el) { el = doc.createElement('p'); el.id = 'pk-live'; el.className = 'vh'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); doc.body.appendChild(el); } el.textContent = ''; setTimeout(function () { el.textContent = text; }, 60); }
+    function fmt(k, p) { return TX.fill(app.t(k), p); }
+    var FK = [];
+    function drawList() {
+      var inp = rootEl.querySelector('#pk-find'), L = rootEl.querySelector('#pk-find-list'); if (!inp || !L || !app.allRows) return;
+      var v = vs(), res = picksFind(app.allRows(), v.find || '', v.act || 0, app.t, fmt); FK = res.keys; v.act = res.act || 0;
+      var open = !!(v.open && (v.find || '').trim());
+      L.innerHTML = res.html; L.hidden = !open; inp.setAttribute('aria-expanded', String(open));
+      if (open && res.n) inp.setAttribute('aria-activedescendant', 'pk-o' + v.act); else inp.removeAttribute('aria-activedescendant');
+    }
+    function close(clear) { var v = vs(); v.open = false; if (clear) v.find = ''; var inp = rootEl.querySelector('#pk-find'); if (inp && clear) inp.value = ''; drawList(); }
+    // ouvre l'année de la sélection, focus sur son Prénom, ligne marquée jusqu'à la prochaine frappe
+    function goTo(k) {
+      if (!k || !app.allRows) return;   // application pas encore chargée (écran de connexion)
+      var r = app.allRows().filter(function (x) { return x._k === k; })[0]; if (!r) return;
+      var v = vs(); v.find = ''; v.open = false;
+      app.state.tab = 'picks'; app.setSeason(+r._sk); app.vs().found = k;
+      var sel = 'table.picks tr[data-pk="' + k + '"] .cell[data-c="first"]'; host.draw(sel);
+      var el = rootEl.querySelector(sel), tr = el && el.closest('tr');
+      if (tr) { if (tr.scrollIntoView) tr.scrollIntoView({ block: 'center' }); var sc = tr.closest('.scroll'); if (sc) sc.scrollLeft = 0; }
+      liveSay(fmt('pk.find_done', [(r.first + ' ' + r.last).trim(), r.year, filled(r.overall) ? r.overall : '–']));
+    }
+    function year(y) { app.setSeason(y); app.vs().found = null; host.draw('.ret-rib button[data-season="' + y + '"]'); }
+    rootEl.addEventListener('input', function (e) {
+      if (e.target.id === 'pk-find') { var v = vs(); v.find = e.target.value; v.open = true; v.act = 0; drawList(); return; }
+      if (here() && e.target.classList && e.target.classList.contains('cell') && vs().found) { vs().found = null; var f = rootEl.querySelector('table.picks tr.found'); if (f) f.classList.remove('found'); }
+    });
+    rootEl.addEventListener('focusin', function (e) { if (e.target.id === 'pk-find' && (vs().find || '').trim() && !vs().open) { vs().open = true; drawList(); } });
+    rootEl.addEventListener('keydown', function (e) {
+      var el = e.target;
+      if (el.id === 'pk-find') {
+        var v = vs(), n = FK.length;
+        if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && n) { e.preventDefault(); v.open = true; v.act = ((v.act || 0) + (e.key === 'ArrowDown' ? 1 : n - 1)) % n; drawList(); }
+        else if (e.key === 'Enter') { e.preventDefault(); if (n && v.open) goTo(FK[v.act || 0]); }
+        else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (v.open) close(false); else if (v.find) close(true); }
+        return;
+      }
+      if (here() && el.matches && el.matches('.ret-rib button[data-season]')) {
+        var rib = el.closest('.ret-rib'), y = +el.dataset.season, lo = +rib.dataset.first, hi = +rib.dataset.last;
+        var ny = e.key === 'ArrowRight' ? y + 1 : e.key === 'ArrowLeft' ? y - 1 : e.key === 'Home' ? lo : e.key === 'End' ? hi : null;
+        if (ny !== null) { e.preventDefault(); year(Math.max(lo, Math.min(hi, ny))); }
+      }
+    });
+    rootEl.addEventListener('mousedown', function (e) { if (e.target.closest && e.target.closest('#pk-find-list')) e.preventDefault(); });   // le champ garde le focus
+    rootEl.addEventListener('click', function (e) {
+      var o = e.target.closest && e.target.closest('#pk-find-list .pl-opt[data-pk]'); if (o && o.dataset.pk) { goTo(o.dataset.pk); return; }
+      var b = here() && e.target.closest && e.target.closest('.ret-rib button[data-season]'); if (b && b.dataset.season) { year(+b.dataset.season); return; }
+    });
+    if (doc.addEventListener) doc.addEventListener('click', function (e) {
+      var g = e.target.closest && e.target.closest('.gbar-go[data-go][data-tab="picks"]'); if (g) { e.preventDefault(); goTo(g.dataset.go); return; }
+      if (here() && vs().open && !(e.target.closest && e.target.closest('.ret-find'))) close(false);
+    });
+  }
+
+
   // ======================= SYNCHRONISATION SUPABASE =======================
   // plan(rows, season, c) retourne une liste d'opérations ; pull(client, season, c) met à jour DATA.base avec le contenu de la base et retourne le nombre de lignes.
   // c = { fid, lk (team/award id <-> code), DATA }
@@ -5411,27 +5715,37 @@
       pull: async function (cl, _s, c) { var r = await cl.select('draft_top3', 'select=draft_year,pick,team_id,player_name,position,potential&order=draft_year,pick'); c.DATA.base.top3 = {}; r.forEach(function (x) { (c.DATA.base.top3[String(x.draft_year)] = c.DATA.base.top3[String(x.draft_year)] || []).push([x.pick, x.team_id != null ? (c.lk && c.lk.teamCode[x.team_id]) || null : null, x.player_name, x.position, x.potential]); }); return r.length; }
     },
     picks: {
-      // les joueurs repêchés sont créés (ou mis à jour) d'abord, puis les choix de chaque année sont remplacés : les nouveaux sont ajoutés avant de retirer les anciens
+      // Années modifiées seulement (migration 126) : celles qui ont une saisie en attente ; pour chacune, TOUTES les sélections à garder
+      // (enregistrées, en attente) : une sélection enregistrée absente (prénom et nom vidés) est retirée. Les joueurs repêchés sont créés
+      // (ou mis à jour) d'abord, puis les choix de l'année sont remplacés, en un seul appel transactionnel. Ronde et équipe d'origine :
+      // celles du choix détenu (lignes tirées des choix détenus) ou celles tapées (« Autre choix ») ; jamais de repli sur notre équipe.
+      // Rang : exact ou saisi, jamais l'estimation (r._est). Le joueur est repêché par notre équipe (draft_team, garanti par la base).
       plan: function (rows, _s, c) {
-        var used = rows.filter(function (r) { return filled(r.year) && (r.first || r.last); });
+        var ys = {}, mine = {}; rows.forEach(function (r) { ys[r._sk] = 1; mine[r._sk + '|' + r._k] = 1; });
+        var years = Object.keys(ys).map(Number).sort(function (a, b) { return a - b; }), p2 = pickPos2(c.DATA), keep = [];
+        years.forEach(function (y) {
+          rows.forEach(function (r) { if (+r._sk === y && (r.first || r.last)) keep.push(r); });
+          pickRows(c.DATA, y, null, p2).forEach(function (r) { if ((r._kind === 'saved' || r._kind === 'stray') && !mine[r._sk + '|' + r._k]) keep.push(r); });   // enregistrées, inchangées
+        });
         return [{ op: 'custom', run: async function (client) {
           var nn = function (v) { return v === '' || v == null ? null : v; }, myCode = c.DATA.franchise.code, myTeam = (c.DATA.teams.filter(function (t) { return t.code === myCode; })[0] || { en: myCode }).en;
           var existing = {}; (await client.select('player', 'select=id,legacy_key&origin=eq.franchise')).forEach(function (p) { existing[p.legacy_key] = p.id; });
           var fields = function (r, key) {
-            var o = { first_name: r.first, last_name: r.last, full_name: (r.first + ' ' + r.last).trim(), legacy_key: key, birth_date: nn(r.birth), height_in: filled(r.height) ? Math.round(+r.height) : null, weight_lb: filled(r.weight) ? Math.round(+r.weight) : null, handedness: FP.HAND_DB[r.hand] || null, player_type: nn(r.ptype), country: nn(r.country), draft_year: +r.year, draft_round: filled(r.round) ? +r.round : null, draft_pick: filled(r.overall) ? +r.overall : null, draft_team: myTeam };
+            var o = { first_name: r.first, last_name: r.last, full_name: (r.first + ' ' + r.last).trim(), legacy_key: key, birth_date: nn(r.birth), height_in: filled(r.height) ? Math.round(+r.height) : null, weight_lb: filled(r.weight) ? Math.round(+r.weight) : null, handedness: FP.HAND_DB[r.hand] || null, player_type: nn(r.ptype), country: nn(r.country), draft_year: +r._sk, draft_round: filled(r.round) ? +r.round : null, draft_pick: filled(r.overall) ? +r.overall : null, draft_team: myTeam };
             if (r.pos) { o.position_original = r.pos; o.position_current = r.pos; } if (r.pos2 && r.pos !== 'G') o.position_secondary_original = r.pos2; return o;   // statut Recrue et 0 match : posés par la base (79)
           };
           var keyOf = function (r) { var prefix = r.key ? r.key.slice(0, 4) : (POSGRP[r.pos] || 'F') + ' - '; return prefix + (r.first + ' ' + r.last).trim(); };
-          // joueurs (création ou mise à jour des seules valeurs remplies) puis choix de chaque année, en un seul appel transactionnel
-          await client.rpc('ft_save_draft_picks', { p_franchise_id: c.fid, p_years: Object.keys(c.DATA.base.picks).map(Number), p_rows: used.map(function (r) {
+          await client.rpc('ft_save_draft_picks', { p_franchise_id: c.fid, p_years: years, p_rows: keep.map(function (r) {
             // joueur déjà repêché : par son id ; « Oui, c'est lui » : le joueur existant (sans toucher à son nom ni à sa clé) ; sinon création
             // (un homonyme est demandé à l'écran, migration 71 ; la base calcule la clé d'un homonyme confirmé)
-            var key = keyOf(r), hc = pickCands(r, c.DATA.homo), hs = HO.status(hc, r.homo), id = r.pid || (r.key && existing[r.key]) || (hs === 'yes' ? r.homo.yes : null), f = fields(r, key), player;
-            if (id) { player = { id: id }; Object.keys(f).forEach(function (k) { if (f[k] !== null && f[k] !== '' && f[k] !== undefined && (r.pid || ['first_name', 'last_name', 'full_name', 'legacy_key'].indexOf(k) < 0)) player[k] = f[k]; }); if (!r.pid) player.origin = 'franchise'; }
+            var key = !r._edited && r.key ? r.key : keyOf(r), hc = pickCands(r, c.DATA.homo), hs = HO.status(hc, r.homo), id = r.pid || (r.key && existing[r.key]) || (hs === 'yes' ? r.homo.yes : null), f = fields(r, key), player;
+            if (id && !r._edited) player = { id: id };   // sélection enregistrée inchangée : le joueur n'est pas touché
+            else if (id) { player = { id: id }; Object.keys(f).forEach(function (k) { if (f[k] !== null && f[k] !== '' && f[k] !== undefined && (r.pid || ['first_name', 'last_name', 'full_name', 'legacy_key'].indexOf(k) < 0)) player[k] = f[k]; }); if (!r.pid) player.origin = 'franchise'; }
             else { player = Object.assign({}, f, { origin: 'franchise' }); if (!r.pos) player.position_original = null; if (hs === 'no') { player.distinct_from = r.homo.no; delete player.legacy_key; } }
             var po = r.pid != null ? PICK_ORIG[r.pid] : null;   // taille et poids non modifiés : jamais renvoyés (2026-12-02)
             if (po && player.id) { if (String(po.h) === String(r.height)) delete player.height_in; if (String(po.w) === String(r.weight)) delete player.weight_lb; }
-            return { player: player, pick: { draft_year: +r.year, round: filled(r.round) ? +r.round : 1, original_team_id: c.lk.teamId[r.orig || myCode] || null, original_team_code: r.orig || myCode, overall_pick: filled(r.overall) ? +r.overall : null, selected_player_key: key } };
+            var og = r.orig || null;   // « Autre choix » sans équipe : refusé par la base (FT076), l'écran le signale avant
+            return { player: player, pick: { draft_year: +r._sk, round: filled(r.round) ? +r.round : null, original_team_id: og ? c.lk.teamId[og] || null : null, original_team_code: og, overall_pick: filled(r.overall) ? +r.overall : null, selected_player_key: key } };
           }) });
         } }];
       },
@@ -5928,6 +6242,6 @@
   CFGS.start = part('ft_start_v1', 'nav.g.start', 'start', 'start.', [roster0, DV.picks0]);
   CFGS.start.help.common = ['start.help_c_flow', 'start.help_c_send', 'entry.help_c_numbers', 'entry.help_c_paste', 'entry.help_c_badge', 'entry.help_c_refused', 'pre.help_c_bar'];   // pas la saison morte (off.help_c_flow, off.help_c_season)
   CFGS.draft = part('ft_draft_v1', 'nav.g.draft', 'draft', 'dft.', [DV.owned, lottery, DV.ranks, top3, picks, DV.board]);
-  var api = { CFGS: CFGS, helpers: helpers, retireFind: retireFind, retireMigrate: retireMigrate };   // retireFind, retireMigrate : tests (season/test_retire_ui.js)
+  var api = { CFGS: CFGS, helpers: helpers, retireFind: retireFind, retireMigrate: retireMigrate, picksFind: picksFind };   // retireFind, retireMigrate, picksFind : tests (season/test_retire_ui.js, test_picks_year.js)
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTCFG = api;
 })(typeof window !== 'undefined' ? window : this);
