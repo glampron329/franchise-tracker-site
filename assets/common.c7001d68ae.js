@@ -754,8 +754,8 @@
   // Fiches en deux temps (maquette fiches_deux_temps, approuvée le 2026-12-10) : la liste porte aussi la ligne de carrière de l'identité (saisons,
   // première et dernière, PJ, B, A, PTS, +/-, PUN ; gardien : V, D, DP, BL, % arrêts, MBC) et le nombre de lignes du tableau détaillé (seasons),
   // lus tels quels dans la vue (aucune formule) : l'identité s'affiche sans attendre la fiche du joueur (≈ +21 Ko compressés au chargement)
-  var CARD_LISTS = [['cards_skater_list', 'select=player_id,game_type,gp,g,a,pts,plus_minus,pim,seasons,seasons_played,first_season,last_season&scope=eq.all&position_group=eq.all&order=player_id,game_type', 1, ['cards'], 'v_skater_career'],
-    ['cards_goalie_list', 'select=player_id,game_type,gp,w,l,otl,so,sv_pct,gaa,seasons,seasons_played,first_season,last_season&scope=eq.all&order=player_id,game_type', 0, ['cards'], 'v_goalie_career'],
+  var CARD_LISTS = [['cards_skater_list', 'select=player_id,game_type,gp,g,a,pts,plus_minus,pim,seasons,seasons_played,first_season,last_season,career_span&scope=eq.all&position_group=eq.all&order=player_id,game_type', 1, ['cards'], 'v_skater_career'],
+    ['cards_goalie_list', 'select=player_id,game_type,gp,w,l,otl,so,sv_pct,gaa,seasons,seasons_played,first_season,last_season,career_span&scope=eq.all&order=player_id,game_type', 0, ['cards'], 'v_goalie_career'],
     ['cards_peak_min', 'select=player_id,game_type,min_value&kind=eq.G&stat=eq.sv_pct&scope=eq.all&min_value=not.is.null&order=player_id,game_type', 0, ['cards'], 'v_player_season_peak']];
   CARD_LISTS.forEach(function (d) { OPTIONAL.push(d); });
   CARD_VIEWS.forEach(function (v) { OPTIONAL.push([v[0], 'select=*' + (v[3] ? '&' + v[3] : '') + '&order=' + v[1], v[2], (cardKind(v[0]) === 'g' ? ['cards'] : []).concat(RECORD_VIEWS.indexOf(v[0]) >= 0 ? ['team_records'] : [], ANALYSIS_VIEWS.indexOf(v[0]) >= 0 ? ['analysis'] : [], LEAGUE_VIEWS.indexOf(v[0]) >= 0 ? ['league_records'] : [], DRAFT_VIEWS.indexOf(v[0]) >= 0 ? ['draft'] : [])]); });
@@ -1568,6 +1568,8 @@
   // Contexte ctx : { players, date (AAAA-MM-JJ ou null), season (année de début), kind 'closed' (joueur existant) | 'open' (écrans exclus :
   //   agent libre, réclamation, joueur reçu ; anciens et historiques, nouveau nom accepté), only ({ id: 1 } : joueurs admissibles imposés,
   //   Alignement et Statistiques « sous contrat » ; aucun joueur grisé), offKey (refus d'un joueur hors de only), t (libellés) }.
+  //   kind 'card' (page Fiches, maquette fiches_choix_joueur approuvée le 2026-12-10) : { players, exclude (joueur affiché, case « Comparer avec »),
+  //   meta(p) (période de la carrière), t } ; voir cardMatch et cardResolve.
   // Règle 1 (Gabriel) : actifs avec l'équipe à la date de la ligne (même règle qu'events_core.activeAt), sinon pendant la saison de l'onglet.
   function seasonLabel(y) { return y == null ? '' : y + '-' + String((+y + 1) % 100).padStart(2, '0'); }
   function activeAt(p, d) { return (p.st || []).some(function (s) { return s[0] <= d && (s[1] == null || s[1] >= d); }); }
@@ -1610,7 +1612,17 @@
   // → { n, on: [{ p, h }], off: [{ p, h, why }] } : on = choisissables, triés (nom exact, nom de famille, alphabétique) ; off = joueurs de la
   // saison absents à la date (grisés). Sans texte (liste complète, Alt+↓) : tous les admissibles, par nom.
   // ctx.show ({ id: 1 }, facultatif) : joueurs montrés dans la liste (forList), parmi les admissibles (Alignement : le groupe du rôle)
+  // Fiches (maquette docs/maquettes/fiches_choix_joueur.html, approuvée par Gabriel le 2026-12-10, toutes les recommandations) : ctx.kind 'card',
+  // joueur affiché ou comparé. Tous les joueurs de la liste (aucune date ni saison) ; ceux du mode franchise d'abord (fr), ceux d'avant la franchise
+  // ensuite (hi) ; ctx.exclude : le joueur affiché, retiré de la liste « Comparer avec ». → { n, on: fr puis hi, fr, hi, off: [] }
+  function cardMatch(q, ctx) {
+    var n = norm(q), fr = [], hi = [];
+    (ctx.players || []).forEach(function (p) { if (ctx.exclude != null && p.id === ctx.exclude) return; var h = n ? hit(p, n) : { rank: 3, marks: [] }; if (h) (isHist(p) ? hi : fr).push({ p: p, h: h }); });
+    var by = function (a, b) { return a.h.rank - b.h.rank || byName(a, b); }; fr.sort(by); hi.sort(by);
+    return { n: n, on: fr.concat(hi), fr: fr, hi: hi, off: [] };
+  }
   function match(q, ctx, forList) {
+    if (ctx.kind === 'card') return cardMatch(q, ctx);
     var n = norm(q), on = [], off = [], L = ctx.players || [];
     if (forList && ctx.show) L = L.filter(function (p) { return ctx.show[p.id]; });
     if (ctx.kind === 'open') {
@@ -1629,8 +1641,23 @@
   }
   // Résolution d'un texte validé (Entrée, Tab, sortie du champ, collage) dans une case fermée :
   // → { ok: true, pid } (null si vide) | { ok: false, k, p, stay } (stay : plusieurs joueurs, Entrée garde le focus et rouvre la liste).
+  // Fiches (ctx.kind 'card', 2026-12-10) : étiquette d'homonyme, nom exact unique, sinon début unique ; plusieurs joueurs : refus (stay) ;
+  // le joueur affiché choisi dans « Comparer avec » : refusé avec sa raison (card.pick_same). Les joueurs d'avant la franchise sont choisissables.
+  function cardResolve(raw, ctx) {
+    var n = norm(raw), all = cardMatch(raw, Object.assign({}, ctx, { exclude: null })), L = ctx.players || [];
+    var lb = L.filter(function (p) { return p.label && norm(p.label) === n; }), exact = all.on.filter(function (x) { return x.h.rank === 0; }), one = null;
+    if (lb.length === 1) one = lb[0];
+    else if (exact.length === 1) one = exact[0].p;
+    else if (exact.length > 1) return { ok: false, k: 'val.pl_ambiguous', p: [raw, exact.length], stay: true };
+    else if (all.on.length === 1) one = all.on[0].p;
+    else if (all.on.length > 1) return { ok: false, k: 'val.pl_ambiguous', p: [raw, all.on.length], stay: true };
+    if (!one) return { ok: false, k: 'val.bad_player_list', p: [raw] };
+    if (ctx.exclude != null && one.id === ctx.exclude) return { ok: false, k: 'card.pick_same', p: [one.name] };
+    return { ok: true, pid: one.id };
+  }
   function resolvePick(q, ctx) {
     var raw = String(q == null ? '' : q).trim(), t = ctx.t || function (k) { return k; }, n = norm(raw); if (!raw) return { ok: true, pid: null };
+    if (ctx.kind === 'card') return cardResolve(raw, ctx);
     var L = (ctx.players || []).filter(function (p) { return !isHist(p); });
     var lb = L.filter(function (p) { return p.label && norm(p.label) === n; })[0];
     if (lb && eligible(lb, ctx)) return { ok: true, pid: lb.id };
@@ -1664,13 +1691,27 @@
     var m = match(full ? '' : q, ctx, true), h = '', ids = [], homo = homoSet(ctx.players), qt = String(q == null ? '' : q).trim();
     var colh = '<span class="c">' + escH(t('col.position', true)) + '</span><span class="n">' + escH(t('col.number')) + '</span>';
     function opt(x, dis, extra) {
-      var p = x.p, i = dis ? -1 : ids.length, meta = extra || (homo[p.id] && p.by ? f('ui.homonym_born', [p.by]) : ''), no = numberOf(p, ctx), pp = p.pos || p.g;
+      var p = x.p, i = dis ? -1 : ids.length, meta = extra || (ctx.kind === 'card' ? (ctx.meta ? ctx.meta(p) : '') : homo[p.id] && p.by ? f('ui.homonym_born', [p.by]) : ''), no = numberOf(p, ctx), pp = p.pos || p.g;
       if (!dis) ids.push(p.id);
       return '<div class="pl-opt" role="option" id="' + PRE + '-o' + (dis ? 'x' : '') + p.id + '"' + (dis ? ' aria-disabled="true"' : ' data-pid="' + p.id + '" data-i="' + i + '"') + ' aria-selected="' + (!dis && i === act) + '">' +
         '<span class="nm">' + marked(p.name, x.h.marks) + (meta ? '<span class="meta">' + escH(meta) + '</span>' : '') + '</span>' +
         '<span class="pp">' + (pp ? escH(t('pc.' + pp)) : '') + '</span><span class="no">' + (no != null ? escH(no) : '') + '</span></div>';
     }
-    if (ctx.kind === 'open') {
+    // Fiches (2026-12-10) : méta de chaque nom = période de la carrière (ctx.meta) ; Alt+↓ : joueurs du mode franchise seulement, par groupe de poste ;
+    // frappe : deux groupes, mode franchise (8 au plus) puis d'avant la franchise (le reste de la place, 3 au moins)
+    function grp(id, title, xs, max, head) {
+      return xs.length ? '<div role="group" aria-labelledby="' + PRE + '-g' + id + '"><span class="gh" id="' + PRE + '-g' + id + '"><span>' + escH(title) + '</span>' + (head === false ? '' : colh) + '</span>' + xs.slice(0, max).map(function (x) { return opt(x); }).join('') +
+        (xs.length > max ? '<span class="more">' + escH(f('nav.find_more', [xs.length - max])) + '</span>' : '') + '</div>' : '';
+    }
+    if (ctx.kind === 'card') {
+      if (full) ['F', 'D', 'G'].forEach(function (g) { h += grp(g, t('pre.grp_' + g), m.fr.filter(function (x) { return x.p.g === g; }).sort(byName), Infinity); });
+      else {
+        var nAll = m.fr.length + m.hi.length;
+        if (nAll > 1 && act < 0) h += '<span class="stat" role="status">' + escH(f('ui.pl_count', [nAll])) + '</span>';
+        h += grp('f', t('card.pick_grp_fr'), m.fr, MAX) + grp('h', t('card.pick_grp_hist'), m.hi, Math.max(3, MAX - Math.min(m.fr.length, MAX)));
+        if (!nAll) h += '<p class="none" role="status">' + escH(f('val.bad_player_list', [qt])) + '</p>';
+      }
+    } else if (ctx.kind === 'open') {
       var old = m.on.filter(function (x) { return !isHist(x.p); }).slice(0, 5), hs = m.on.filter(function (x) { return isHist(x.p); }).slice(0, 4);
       if (old.length) h += '<div role="group" aria-labelledby="' + PRE + '-g1"><span class="gh" id="' + PRE + '-g1"><span>' + escH(t('nav.find_old')) + '</span>' + colh + '</span>' + old.map(function (x) {
         var l = (x.p.st || []).map(function (s) { return s[1]; }).filter(Boolean).sort().pop(); return opt(x, false, l ? f('nav.find_left', [String(l).slice(0, 4)]) : ''); }).join('') + '</div>';
@@ -1690,7 +1731,7 @@
       if (m.off.length) h += '<div role="group" aria-labelledby="' + PRE + '-gx"><span class="gh" id="' + PRE + '-gx"><span>' + escH(ctx.date ? t('ui.pl_grp_off') : f('ui.pl_grp_off_season', [seasonLabel(ctx.season)])) + '</span></span>' +
         m.off.slice(0, 3).map(function (x) { return opt(x, true, x.why ? f(x.why.k, x.why.p) : f('ui.pl_grp_off_season', [seasonLabel(ctx.season)])); }).join('') + '</div>';
     }
-    h += '<p class="foot" aria-hidden="true"><span>' + escH(t('nav.find_keys')) + '</span><span>' + escH(t('ui.pl_keys_enter')) + '</span><span>' + escH(t('ui.pl_keys_tab')) + '</span><span>' + escH(t('nav.find_esc')) + '</span>' + (ctx.kind === 'open' ? '' : '<span>' + escH(t('ui.pl_keys_all')) + '</span>') + '</p>';
+    h += '<p class="foot" aria-hidden="true"><span>' + escH(t('nav.find_keys')) + '</span><span>' + escH(t(ctx.kind === 'card' ? 'card.pick_keys_enter' : 'ui.pl_keys_enter')) + '</span><span>' + escH(t('ui.pl_keys_tab')) + '</span><span>' + escH(t('nav.find_esc')) + '</span>' + (ctx.kind === 'open' ? '' : '<span>' + escH(t('ui.pl_keys_all')) + '</span>') + '</p>';
     return { html: h, ids: ids, count: m.on.length };
   }
   // annonce du nombre de joueurs proposés (lecteurs d'écran) ; 0 : le message « aucun joueur » de la liste
@@ -1698,6 +1739,7 @@
     var t = ctx.t || function (k) { return k; };
     if (n === 1) return t('ui.pl_count_one');
     if (n > 1) return fill(t('ui.pl_count'), [n]);
+    if (ctx.kind === 'card') return fill(t('val.bad_player_list'), [String(q || '').trim()]);
     return ctx.kind === 'open' ? '' : fill(t(ctx.date && !ctx.only ? 'ui.pl_none_date' : 'ui.pl_none_season'), [ctx.date && !ctx.only ? ctx.date : seasonLabel(ctx.season), String(q || '').trim()]);
   }
   // Joueur proposé à partir des données d'une page : séjours [[arrivée, départ, numéro]] (stints : [pid, arrivée, départ, numéro]),
