@@ -69,6 +69,8 @@
 /* --best-bg : fond des sommets personnels et records d'équipe (révision 4e, approuvée le 2026-11-27) : --ink1 à 18 % sur le panneau en clair, 28 % en sombre ;
    texte --fg 6,8:1 et plus pour les 32 équipes, filet --ink1 3,3:1 et plus contre ce fond (calcul de la maquette docs/maquettes/archives/4e_revision.css, section 5). */
 :root{--best-bg:color-mix(in srgb,var(--ink1) 18%,var(--panel))}
+/* valeur attendue (barre neutre d'un contenu en lecture, fiches en deux temps, 2026-12-10) : --fg à 9 % sur le panneau, dans les deux thèmes ; décor, aucun texte */
+:root{--wait:color-mix(in srgb,var(--fg) 9%,var(--panel))}
 :root[data-theme="dark"]{--best-bg:color-mix(in srgb,var(--ink1) 28%,var(--panel))}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--best-bg:color-mix(in srgb,var(--ink1) 28%,var(--panel))}}
 /* Navigateurs récents : texte sur une couleur = blanc si la clarté oklch est sous 0,58, noir sinon (sécurité du premier affichage ;

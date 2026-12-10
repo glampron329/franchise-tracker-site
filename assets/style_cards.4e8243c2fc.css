@@ -36,6 +36,37 @@ main.fc{display:block;max-width:var(--wrap);margin:0;padding:var(--sp-4) var(--p
 .fc-h:focus{outline:none}.fc-h:focus-visible{outline:2px solid var(--focus);outline-offset:4px}
 .fc-h small{font-size:var(--fs-2);font-weight:var(--w-reg);color:var(--muted)}
 
+/* ---------- 2b. Fiche en deux temps (maquette fiches_deux_temps, approuvée le 2026-12-10) : « le mobilier d'abord, les valeurs ensuite » ----------
+   Temps 1 (sans attendre la fiche lue) : barre, index, identité, ligne de carrière, titres des sections, cadres réservés ; temps 2 : les valeurs, d'un coup.
+   Sélecteurs stables (le rendu remplace innerHTML) : h2.fc-h > small.fc-hs[data-state=loading|failed] ; [data-sec][aria-busy=true] ;
+   section.card.fc-wait[data-wait=chart|radar|rec|facts|table|block][inert] ; .fc-ph ; .fc-id dd[data-wait] ; .ft-msg[data-part=rest|cmp] ; .fc-legend li.cmp-wait */
+/* valeur attendue : barre neutre --wait (jamais une couleur d'équipe ni de statut, ni hachure : réservée à « ne s'applique pas ») ; hauteur d'une ligne de texte */
+.fc-ph{display:inline-block;width:var(--w,6ch);max-width:100%;height:calc(var(--lh) * 1em);height:1lh;padding:.32em 0;background:var(--wait);background-clip:content-box;border-radius:calc(.32em + var(--r-1)) / calc(.32em + var(--r-1));vertical-align:middle;box-sizing:border-box}
+.fc-wait h3{display:block}h3 .fc-ph{display:block;padding:.28em 0}   /* titre réservé : une barre par ligne, chacune exactement d'une ligne de texte (1lh) */
+/* titre tiré des données : 2 lignes réservées (dans une carte s6, titre et légende tiennent sur 2 rangées, même à 1 536 px : mesuré le 2026-12-10) */
+.fc-id .fc-name{min-height:38px}   /* lettre C / A brodée (temps 2) : le nom garde sa hauteur */
+/* état d'une section, dans son titre (rangée flex : aucune hauteur ajoutée) ; échec : icône et texte, pas la couleur seule */
+.fc-h .fc-hs{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:var(--fs-1);font-weight:var(--w-reg);color:var(--muted);white-space:nowrap}
+.fc-hs .spin,.fc-legend li.cmp-wait .spin{display:inline-block;width:10px;height:10px;border-radius:50%;border:1.6px solid var(--line-strong);border-top-color:var(--fg);animation:fc-spin 1.1s linear infinite;box-sizing:border-box;flex:none}
+@keyframes fc-spin{to{transform:rotate(360deg)}}   /* mouvement réduit : la règle commune (common/style.css) fige l'anneau */
+.fc-h .fc-hs[data-state=failed]{color:var(--st-err-ink)}
+.fc-h .fc-hs[data-state=failed] .ic{width:14px;height:14px;color:var(--st-err)}
+/* cadre réservé : même carte, même hauteur de graphique (260, 200 « short », 330 radar) ; libellés, en-têtes de colonnes et toile des radars gardés */
+.fc-wait .fc-chart:not(.radar-web){background:repeating-linear-gradient(to bottom,transparent 0 calc(25% - 1px),var(--line) calc(25% - 1px) 25%);border-bottom:1px solid var(--line-strong)}
+.fc-wait .fc-chart>svg .gl{stroke:var(--line);fill:none;vector-effect:non-scaling-stroke}
+.fc-wait .rec-b{background:var(--wait)}
+.fc-wait table td{color:transparent}
+.fc-wait .fc-legend li.ph i{opacity:.35}
+.fc-wait.fc-draft p,.fc-wait[data-wait=chart]>p{margin:var(--sp-2) 0 0}
+.fc-wait.fc-draft.tall{min-height:476px}   /* joueur repêché : hauteur de la carte Repêchage lue (comment lire, niveaux, notes) à 1 536 px */
+/* arrivée des valeurs (temps 2) : un seul fondu bref, posé par cards_ui.js (browser().arrive) ; aucun avec « mouvement réduit » */
+@media (prefers-reduced-motion:no-preference){.fc-arrive :is(.fc-grid,section[data-card]){animation:fc-in .16s ease-out}@keyframes fc-in{from{opacity:.4}}}
+/* comparaison en lecture : le nom est déjà dans la légende, trait atténué jusqu'à l'arrivée ; échec : message court sous la barre de la fiche */
+.fc-legend li.cmp-wait{color:var(--muted)}
+.fc-legend li.cmp-wait i{opacity:.5}
+.fc-legend li.cmp-wait .spin{width:9px;height:9px;border-width:1.5px}
+.fc-ch>.fc-legend li.cmp-wait{white-space:normal}
+
 /* ---------- 3. Identité : numéro au couleurs de l'équipe (seul aplat de la fiche), nom, faits, ligne de carrière ---------- */
 .fc-id{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--sp-2) var(--sp-4);align-items:start;padding:var(--sp-4) 18px}
 .fc-num{display:grid;place-items:center;min-width:72px;height:72px;padding:0 8px;border-radius:var(--r-2);background:var(--base1);color:var(--on-base1);

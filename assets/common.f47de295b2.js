@@ -751,8 +751,11 @@
   // listes de la page Fiches, lues sous un autre nom (5e élément : vue lue) : joueurs qui ont au moins une saison (même ensemble que les joueurs
   // de v_skater_season / v_goalie_season : une ligne de carrière « all » par type de match joué) et leurs PJ (joueur affiché au départ) ;
   // minimum de SV% des sommets des gardiens (record_threshold porté par v_player_season_peak : cards_core.js:peakMin)
-  var CARD_LISTS = [['cards_skater_list', 'select=player_id,game_type,gp&scope=eq.all&position_group=eq.all&order=player_id,game_type', 1, ['cards'], 'v_skater_career'],
-    ['cards_goalie_list', 'select=player_id,game_type,gp&scope=eq.all&order=player_id,game_type', 0, ['cards'], 'v_goalie_career'],
+  // Fiches en deux temps (maquette fiches_deux_temps, approuvée le 2026-12-10) : la liste porte aussi la ligne de carrière de l'identité (saisons,
+  // première et dernière, PJ, B, A, PTS, +/-, PUN ; gardien : V, D, DP, BL, % arrêts, MBC) et le nombre de lignes du tableau détaillé (seasons),
+  // lus tels quels dans la vue (aucune formule) : l'identité s'affiche sans attendre la fiche du joueur (≈ +21 Ko compressés au chargement)
+  var CARD_LISTS = [['cards_skater_list', 'select=player_id,game_type,gp,g,a,pts,plus_minus,pim,seasons,seasons_played,first_season,last_season&scope=eq.all&position_group=eq.all&order=player_id,game_type', 1, ['cards'], 'v_skater_career'],
+    ['cards_goalie_list', 'select=player_id,game_type,gp,w,l,otl,so,sv_pct,gaa,seasons,seasons_played,first_season,last_season&scope=eq.all&order=player_id,game_type', 0, ['cards'], 'v_goalie_career'],
     ['cards_peak_min', 'select=player_id,game_type,min_value&kind=eq.G&stat=eq.sv_pct&scope=eq.all&min_value=not.is.null&order=player_id,game_type', 0, ['cards'], 'v_player_season_peak']];
   CARD_LISTS.forEach(function (d) { OPTIONAL.push(d); });
   CARD_VIEWS.forEach(function (v) { OPTIONAL.push([v[0], 'select=*' + (v[3] ? '&' + v[3] : '') + '&order=' + v[1], v[2], (cardKind(v[0]) === 'g' ? ['cards'] : []).concat(RECORD_VIEWS.indexOf(v[0]) >= 0 ? ['team_records'] : [], ANALYSIS_VIEWS.indexOf(v[0]) >= 0 ? ['analysis'] : [], LEAGUE_VIEWS.indexOf(v[0]) >= 0 ? ['league_records'] : [], DRAFT_VIEWS.indexOf(v[0]) >= 0 ? ['draft'] : [])]); });
@@ -3003,19 +3006,37 @@
         var Q = partStore(page); Object.keys(got).forEach(function (k) { Q.k[k] = got[k]; });
         // fiche lue mais impossible à afficher (exception de l'assemblage ou du rendu) : erreur de la fiche avec « Réessayer », jamais
         // un message de chargement sans fin ; la cause dans la console
-        try { applyParts(); } catch (x) {
+        var keep = anchor();
+        try { applyParts(); keep(); } catch (x) {
           need.forEach(function (k) { delete Q.k[k]; PFAIL[k] = 1; });
           if (typeof console !== 'undefined' && console.error) console.error('[ft] fiche lue mais non affichée : ' + need.join(',') + ' — ' + (x && x.stack || x));
           try { applyParts(); } catch (x2) { /* l'erreur est déjà dans la console */ }
           return;
         }
         var Pf = perfApi(); if (Pf && Pf.report) Pf.report(page + ' (fiche)', t0); saveSoon(fid);
+        if (Date.now() - w0 > 1000 && app && typeof app.partsDone === 'function') announce(app.partsDone(need));   // lecture longue : fin annoncée (maquette fiches_deux_temps)
       }, function (e) {
         need.forEach(function (k) { delete PEND[k]; }); if (gen !== PGEN) { wantParts(); return; }
         need.forEach(function (k) { PFAIL[k] = 1; });
         if (typeof console !== 'undefined' && console.warn) console.warn('[ft] fiche illisible : ' + need.join(',') + ' après ' + (Date.now() - w0) + ' ms — ' + (e && e.code ? e.code + ' ' : '') + (e && e.message ? e.message : e));
         if (!later() && client.franchiseId() === fid) applyParts();
       });
+    }
+    // fiche lue qui remplace le temps 1 (maquette fiches_deux_temps, 2026-12-10) : le rendu par innerHTML neutralise l'ancrage de défilement du
+    // navigateur ; le premier titre de section visible (h2[id]) garde sa place à l'écran. En haut de la page (moins de 50 px défilés) : rien.
+    function anchor() {
+      var doc = root.document, none = function () {};
+      if (!doc || !rootEl.querySelectorAll || !root.getComputedStyle || !(root.scrollY >= 50)) return none;
+      var top = parseFloat(root.getComputedStyle(doc.documentElement).getPropertyValue('--ft-top-h')) || 0;
+      var h = [].slice.call(rootEl.querySelectorAll('h2[id]')).filter(function (x) { return x.getBoundingClientRect().top >= top; })[0]; if (!h) return none;
+      var id = h.id, y = h.getBoundingClientRect().top;
+      return function () { var n = doc.getElementById(id); if (!n) return; var d = n.getBoundingClientRect().top - y; if (Math.abs(d) >= 1) root.scrollBy(0, d); };
+    }
+    // annonce polie dans la zone commune #ft-live (hors de #app, créée comme connect/ft_shell.js si absente)
+    function announce(txt) {
+      var doc = root.document; if (!txt || !doc || !doc.body || typeof doc.getElementById !== 'function') return;
+      var el = doc.getElementById('ft-live'); if (!el) { el = doc.createElement('div'); el.id = 'ft-live'; el.className = 'vh'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); doc.body.appendChild(el); }
+      el.textContent = ''; setTimeout(function () { el.textContent = txt; }, 60);
     }
     // lecture anticipée (chargement sans cache) : dès que les tables de FTLIVE.PARTS[page].early sont lues, une application provisoire (mêmes règles
     // de choix du joueur : choix gardés, lien ?pid=, joueur par défaut, onglet de la coquille) donne les fiches à lire, en parallèle des autres tables

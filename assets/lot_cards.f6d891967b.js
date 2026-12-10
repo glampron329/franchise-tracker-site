@@ -132,6 +132,9 @@
   // carrière : ligne de la vue pour (type de match, portée) ; patineur : toutes positions ensemble (position_group 'all')
   function skaterCareer(M, pid, gt, scope) { return one(M, 'v_skater_career', pid, function (r) { return r.game_type === gt && r.scope === scope && r.position_group === 'all'; }); }
   function goalieCareer(M, pid, gt, scope) { return one(M, 'v_goalie_career', pid, function (r) { return r.game_type === gt && r.scope === scope; }); }
+  // ligne de carrière de la liste lue au chargement (portée « all », toutes positions ; live_data.js:CARD_LISTS) : temps 1 d'une fiche pas encore lue
+  // (maquette fiches_deux_temps, 2026-12-10). Mêmes colonnes et mêmes valeurs que la ligne de v_skater_career / v_goalie_career ; null hors de la page en ligne.
+  function listCareer(M, kind, pid, gt) { if (!M.partial) return null; return (M.list[kind === 'G' ? 'G' : 'S'][pid] || []).filter(function (r) { return r.game_type === gt; })[0] || null; }
   function record(M, kind, pid, gt, scope) { return one(M, kind === 'G' ? 'v_goalie_record_compare' : 'v_skater_record_compare', pid, function (r) { return r.game_type === gt && r.scope === scope; }); }
   // radar d'un patineur : une ligne par groupe de poste joué (F, D) ; seuils du même scope et du même groupe (n = joueurs comparés)
   function skaterRadars(M, pid, gt, scope) {
@@ -182,7 +185,7 @@
   }
   function radarMinGp(M, gt) { var r = M.thrG.filter(function (x) { return x.game_type === gt; })[0]; return r ? r.min_gp : null; }
 
-  var api = { PLAYER_VIEWS: PLAYER_VIEWS, ready: ready, failed: failed, isGoalie: isGoalie, table: table, index: index, rows: rows, one: one, defaultPlayer: defaultPlayer, skaterSeasons: skaterSeasons, goalieSeasons: goalieSeasons, skaterCareer: skaterCareer, goalieCareer: goalieCareer,
+  var api = { PLAYER_VIEWS: PLAYER_VIEWS, ready: ready, failed: failed, isGoalie: isGoalie, table: table, index: index, rows: rows, one: one, defaultPlayer: defaultPlayer, skaterSeasons: skaterSeasons, goalieSeasons: goalieSeasons, skaterCareer: skaterCareer, goalieCareer: goalieCareer, listCareer: listCareer,
     record: record, peaks: peaks, peakMin: peakMin, radarMinGp: radarMinGp, skaterRadars: skaterRadars, goalieRadar: goalieRadar, showcase: showcase, team: team, teamPeak: teamPeak, histOf: histOf, histSeries: histSeries };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTCC = api;
 })(typeof window !== 'undefined' ? window : this);
@@ -313,7 +316,8 @@
 
     // ---------- graphiques : spécifications communes (dessinées après le rendu par after()) ----------
     function chartBox(spec, cls) { CH.push(spec); return '<div class="fc-chart' + (cls ? ' ' + cls : '') + '" id="ch-' + spec.id + '" data-chart="' + spec.id + '" role="img" aria-label="' + esc(spec.title) + '"></div>'; }
-    function legend(items) { return '<ul class="fc-legend">' + items.map(function (x) { return '<li><i class="k-' + x[0] + '"></i>' + esc(x[1]) + '</li>'; }).join('') + '</ul>'; }
+    // x[2] = 'wait' : joueur comparé en lecture (nom déjà connu, maquette fiches_deux_temps du 2026-12-10), trait atténué et anneau
+    function legend(items) { return '<ul class="fc-legend">' + items.map(function (x) { return x[2] === 'wait' ? '<li class="cmp-wait"><i class="k-' + x[0] + '"></i>' + esc(x[1]) + '<span class="spin" aria-hidden="true"></span></li>' : '<li><i class="k-' + x[0] + '"></i>' + esc(x[1]) + '</li>'; }).join('') + '</ul>'; }
     function cardHead(title, sub) { return '<div class="ft-cardhead"><div><h3>' + esc(title) + '</h3>' + (sub ? '<p class="sub">' + esc(sub) + '</p>' : '') + '</div></div>'; }
     // en-tête d'un graphique (revue de design du 2026-12-05) : titre-conclusion à gauche, légende dans l'en-tête, sous-titre dessous ; sélecteur stable .fc-ch > ul.fc-legend
     function chartHead(title, sub, items) { return '<div class="ft-cardhead fc-ch"><h3>' + esc(title) + '</h3>' + (items && items.length ? legend(items) : '') + (sub ? '<p class="sub">' + esc(sub) + '</p>' : '') + '</div>'; }
@@ -329,7 +333,7 @@
     function embroid(letter, full) {
       return '<span class="fc-emb" title="' + esc(full) + '"><svg viewBox="0 0 40 44" aria-hidden="true"><text x="20" y="35" text-anchor="middle" class="o">' + esc(letter) + '</text><text x="20" y="35" text-anchor="middle" class="f">' + esc(letter) + '</text><text x="20" y="35" text-anchor="middle" class="st">' + esc(letter) + '</text></svg><span class="vh">' + esc(full) + '</span></span>';
     }
-    function identity(p, kind, line) {
+    function identity(p, kind, line, waiting) {   // waiting : temps 1 (fiche pas encore lue) — âge attendu, sans lettre C / A
       var roles = CC.rows(M, 'v_player_role_season', p.id), lastRole = roles.length ? roles[roles.length - 1] : null, capt = lastRole ? lastRole.captaincy : null;
       var prof = CC.rows(M, 'v_player_season_profile', p.id).filter(function (r) { return r.kind === kind && r.age != null; }), lastProf = prof.length ? prof[prof.length - 1] : null;   // âge de la dernière saison (v_player_season_profile)
       // repêchage : année, ronde, rang, équipe ; « Undrafted » ; équipe seule (joueur d'avant la franchise, migration 93 : année et rang inconnus)
@@ -337,15 +341,17 @@
         : p.draft && p.draft.team ? t('card.drafted_by_v', [tname(p.draft.team)]) : '—';
       var flag = FTC && p.country ? FTC.flagURL(p.country) : '';   // pays d'époque (URSS, Tchécoslovaquie…) : sans drapeau
       var cl = FTC && p.country ? (flag ? '<img class="fc-flag" alt="" src="' + esc(flag) + '">' : '') + esc(FTC.name(p.country, state.lang)) : esc(p.country || '—');
-      var facts = [['col.position', esc(t('pc.' + (p.pos || p.grp), true))], ['ui.age', esc(lastProf ? nf(lastProf.age) : '—')],
+      var facts = [['col.position', esc(t('pc.' + (p.pos || p.grp), true))], waiting ? ['ui.age', ph('2.5ch') + '<span class="vh">' + esc(t('card.sec_loading')) + '</span>', ' data-wait=""'] : ['ui.age', esc(lastProf ? nf(lastProf.age) : '—')],
         ['col.height', esc(p.h ? (state.lang === 'fr' ? t('card.height_cm', [nf(Math.round(FU.toMetric('h', p.h)))]) : t('card.height_v', [FU.heightParts(p.h).ft, FU.heightParts(p.h).in])) : '—')],   // unités en consultation (décision du 2026-11-26) ; connect/ft_units.js
         ['card.weight', esc(p.w ? (state.lang === 'fr' ? t('card.weight_kg', [nf(Math.round(FU.toMetric('w', p.w)))]) : t('card.weight_v', [nf(p.w)])) : '—')],
         ['col.handedness', esc(p.hand ? t('hand.' + p.hand.charAt(0)) : '—')], ['ui.country', cl], ['ui.drafted', esc(dr)]];
       return '<section class="card fc-id" aria-labelledby="pl-name"><div class="fc-num' + (p.num == null ? ' none' : '') + '" title="' + esc(t(p.num == null ? 'card.no_number' : 'col.number')) + '"><span class="vh">' + esc(t('col.number')) + ' </span>' + (p.num == null ? '—' : esc(p.num)) + '</div>' +
         '<div><h2 class="fc-name" id="pl-name">' + esc(p.name) + (capt ? embroid(t(capt === 'C' ? 'card.capt_c' : 'card.capt_a', true), t(capt === 'C' ? 'card.capt_c' : 'card.capt_a')) : '') + '</h2>' +
-        '<dl class="fc-facts">' + facts.map(function (f) { return '<div><dt>' + esc(t(f[0])) + '</dt><dd>' + f[1] + '</dd></div>'; }).join('') + '</dl></div>' + (line || '') + '</section>';
+        '<dl class="fc-facts">' + facts.map(function (f) { return '<div><dt>' + esc(t(f[0])) + '</dt><dd' + (f[2] || '') + '>' + f[1] + '</dd></div>'; }).join('') + '</dl></div>' + (line || '') + '</section>';
     }
     function careerLine(lead, cells) { return '<dl class="fc-line"><div class="lead"><dt class="vh">' + esc(t('ui.career')) + '</dt><dd>' + esc(lead) + '</dd></div>' + cells.map(function (c) { return '<div><dt>' + ab(c[0]) + '</dt><dd>' + esc(c[1]) + '</dd></div>'; }).join('') + '</dl>'; }
+    function skLine(cr) { return careerLine(careerLead(cr), [['stat.gp', nf(cr.gp)], ['stat.g', nf(cr.g)], ['stat.a', nf(cr.a)], ['stat.pts', nf(cr.pts)], ['stat.plus_minus', sg(cr.plus_minus)], ['stat.pim', nf(cr.pim)]]); }
+    function gLine(cr) { return careerLine(careerLead(cr), [['stat.gp', nf(cr.gp)], ['stat.w', nf(cr.w)], ['stat.l', nf(cr.l)], ['stat.otl', nf(cr.otl)], ['stat.so', nf(cr.so)], ['stat.sv_pct', pf(cr.sv_pct, 1)], ['stat.gaa', nf(cr.gaa, 2)]]); }
     function careerLead(c) { return t('card.career_lead', [t(c.seasons_played === 1 ? 'ui.n_season_one' : 'ui.n_seasons', [c.seasons_played]), t('ui.season_range', [sl(c.first_season), sl(c.last_season)])]); }
 
     // ---------- records (composant .rec existant) ----------
@@ -362,6 +368,13 @@
     // ---------- radar ----------
     function axTip(axk, valTxt, score, n, who) { return t('card.tip_radar', [t('card.axd.' + axk), valTxt, score == null ? '—' : nf(score, 0), n == null ? '—' : nf(n), who]); }
     function radarTitle(name, scores) { var n = scores.filter(function (s) { return s != null && s >= 90; }).length; return n ? t('card.radar_title', [name, n, scores.length]) : t('card.radar_title_none', [name]); }
+    // axes des radars (fiche lue et cadres du temps 1)
+    function skAxes(g) {
+      return [[['ppg', 'metric.ppg'], ['puck', 'metric.puck_control'], ['phys', g === 'D' ? 'metric.physical_d' : 'metric.physical'], ['slot4', g === 'D' ? 'metric.blocks_d' : 'metric.faceoffs'], ['toi_share', 'metric.toi_share'], ['pm_season', 'metric.pm_season']],
+        [['ev_ppg', 'card.ax.ev_ppg'], ['pp_share', 'card.ax.pp_share'], ['shp_per_gp', 'card.ax.shp'], ['vor', 'card.ax.vor'], ['xg', 'card.ax.xg'], ['a_per_60', 'card.ax.a60']]];
+    }
+    var G_AXL = { pts_pct: ['stat.pts_pct', 'pts_pct'], sv_pct: ['stat.sv_pct', 'sv_pct'], gaa: ['stat.gaa', 'gaa'], saa: ['card.gax.saa', 'saa'], sfa: ['card.gax.sfa', 'sfa'], usage: ['card.gax.usage', 'usage'], shot_balance: ['card.gax.shot_bal', 'shot_bal'], goal_support: ['card.gax.support', 'support'], clutch: ['card.gax.clutch', 'clutch'], stealer: ['card.gax.stealer', 'stealer'] };
+    var G_AXP = ['pts_pct', 'sv_pct', 'gaa', 'saa', 'sfa'], G_AXR = ['usage', 'shot_balance', 'goal_support', 'clutch', 'stealer'];
     function radarCard(id, title, sub, axes, main, cmp, legendItems) {
       var spec = { id: id, kind: 'radar', title: title, axes: axes, series: [main].concat(cmp ? [cmp] : []) };
       return '<section class="card fc-radar">' + cardHead(title, sub) + chartBox(spec) + legend(legendItems) +
@@ -567,13 +580,13 @@
     // ---------- fiche Joueur ----------
     function playerView() {
       if (!M.skaters.length) return emptyView('sk');
-      var p = M.byId[state.pid] || M.skaters[0], c = state.cmp && state.cmp !== p.id ? M.byId[state.cmp] : null;
-      var skTools = function (nav) { return '<div class="fc-tools"><div class="fc-row">' + sel('pid', t('nav.t.cards.player'), pickOpts(M.skaters), p.id) + sel('cmp', t('ui.compare_with'), [['', t('card.compare_none')]].concat(pickOpts(M.skaters.filter(function (x) { return x.id !== p.id; }))), c ? c.id : '') +
+      var p = M.byId[state.pid] || M.skaters[0], c = state.cmp && state.cmp !== p.id ? M.byId[state.cmp] : null, c0 = c;   // c0 : joueur choisi, gardé dans le menu pendant sa lecture et après un échec (2026-12-10)
+      var skTools = function (nav) { return '<div class="fc-tools"><div class="fc-row">' + sel('pid', t('nav.t.cards.player'), pickOpts(M.skaters), p.id) + sel('cmp', t('ui.compare_with'), [['', t('card.compare_none')]].concat(pickOpts(M.skaters.filter(function (x) { return x.id !== p.id; }))), c0 ? c0.id : '') +
         commonSegs() + (nav ? secNav(nav) : '') + '</div></div>'; };   // index des sections sur la même rangée (revue de design du 2026-12-05)
-      var wait = partState(p, c); if (wait.html) return skTools(null) + wait.html; c = wait.c;
+      var wait = partState(p, c, 'S'); if (wait.html) return skTools(wait.nav) + wait.html; c = wait.c; var cw = wait.cw;
       var rows = CC.skaterSeasons(M, p.id, state.gt, PS), cr = CC.skaterCareer(M, p.id, state.gt, PS);
-      var line = cr ? careerLine(careerLead(cr), [['stat.gp', nf(cr.gp)], ['stat.g', nf(cr.g)], ['stat.a', nf(cr.a)], ['stat.pts', nf(cr.pts)], ['stat.plus_minus', sg(cr.plus_minus)], ['stat.pim', nf(cr.pim)]]) : '';
-      var h = '<h2 class="fc-h" id="sec-overview" tabindex="-1">' + esc(t('card.sec.overview')) + '</h2>' + identity(p, 'S', line) + xlinks(p, false);
+      var line = cr ? skLine(cr) : '';
+      var h = secH('overview', cw ? 'loading' : null) + identity(p, 'S', line) + xlinks(p, false);
       if (!rows.length) h += '<div class="ft-empty" role="status">' + IC.empty + '<p class="lead">' + esc(t('card.nogp_lead', [p.name])) + '</p><p>' + esc(t('card.nogp_body')) + '</p><button type="button" class="btn" data-act="focus-pick">' + esc(t('card.nogp_pick')) + '</button></div>';
       else {
         var last = p.last || p.name, pk = CC.peaks(M, p.id, 'S', state.gt, PS).row('abs', 'pts'), n100 = cr ? cr.seasons_100p : 0;   // sommet (v_player_season_peak), saisons de 100 points (v_skater_career)
@@ -585,13 +598,13 @@
           series: [{ name: t('stat.g'), type: 'bar', stack: 'p', key: 'soft', data: rows.map(function (r) { return r.g; }), hl: hlI }, { name: t('stat.a'), type: 'bar', stack: 'p', key: 'soft2', data: rows.map(function (r) { return r.a; }), hl: hlI, hlLabel: pk ? nf(pk.peak_value) : '' }]
             .concat(n100 ? [{ name: t('card.lg_threshold', [nf(THR)]), type: 'line', key: 'ref', noTip: 1, data: rows.map(function () { return THR; }) }] : [])
             .concat(c ? [{ name: t('card.cmp_pts', [c.name]), type: 'line', key: 'ink2', data: rows.map(function (r) { return cmpBy[r.season] == null ? null : cmpBy[r.season]; }) }] : []) };
-        var lg1 = [['soft', t('stat.g')], ['soft2', t('stat.a')]].concat(hlI ? [['hl', t('card.lg_peak', [nf(pk.peak_value), sl(pk.season)])]] : []).concat(n100 ? [['ref', t('card.lg_threshold', [nf(THR)])]] : []).concat(c ? [['line2', t('card.cmp_pts', [c.name])]] : []);
+        var lg1 = [['soft', t('stat.g')], ['soft2', t('stat.a')]].concat(hlI ? [['hl', t('card.lg_peak', [nf(pk.peak_value), sl(pk.season)])]] : []).concat(n100 ? [['ref', t('card.lg_threshold', [nf(THR)])]] : []).concat(c ? [['line2', t('card.cmp_pts', [c.name])]] : cw ? [['line2', t('card.cmp_wait', [t('card.cmp_pts', [cw.name])]), 'wait']] : []);
         var cum = function (k) { return rows.map(function (r) { return r.rates ? r.rates[k + '_cumul'] : null; }); };
         var cumT = cr ? t('card.cum_title', [nf(cr.pts), nf(cr.g), nf(cr.a)]) : t('card.axis_cumul');
         // cumul : points en trait plein --ink1 sur une aire légère ; buts et passes (composantes) en référence grise ; total au bout de chaque courbe
         var spec2 = { id: 'cum', kind: 'xy', title: cumT, cats: spec1.cats, tip: spec1.tip, y: [{ name: t('card.axis_cumul'), fmt: I }], endLab: 1,
           series: [{ name: t('stat.pts'), type: 'line', key: 'ink1', area: 1, end: t('stat.pts', true), data: cum('pts') }, { name: t('stat.g'), type: 'line', key: 'ref', end: t('stat.g', true), data: cum('g') }, { name: t('stat.a'), type: 'line', key: 'ref2', end: t('stat.a', true), data: cum('a') }] };
-        h += '<div class="fc-grid"><section class="card s6">' + chartHead(gaT, '', lg1) + chartBox(spec1) + '</section>' +
+        h += '<div class="fc-grid"' + (cw ? ' data-sec="overview" aria-busy="true"' : '') + '><section class="card s6">' + chartHead(gaT, '', lg1) + chartBox(spec1) + '</section>' +
           '<section class="card s6">' + chartHead(cumT, '', [['line1', t('stat.pts')], ['ref', t('stat.g')], ['ref2', t('stat.a')]]) + chartBox(spec2) + '</section>';
         var R = CC.record(M, 'S', p.id, state.gt, PS), CR = c ? CC.record(M, 'S', c.id, state.gt, PS) : null;
         if (R) {
@@ -608,12 +621,11 @@
           if (multi) h += groupPanel(p, rd.grp);
           var rc = crad.filter(function (x) { return x.grp === rd.grp; })[0] || null;
           var vf = function (k, v) { if (v == null) return t('ui.no_tracking', true); if (k === 'puck' || (k === 'slot4' && rd.grp === 'F') || k === 'pp_share' || k === 'toi_share') return pf(v, 0); if (k === 'pm_season') return sg(v, 1); return nf(v, 2); };
-          var axP = [['ppg', 'metric.ppg'], ['puck', 'metric.puck_control'], ['phys', rd.grp === 'D' ? 'metric.physical_d' : 'metric.physical'], ['slot4', rd.grp === 'D' ? 'metric.blocks_d' : 'metric.faceoffs'], ['toi_share', 'metric.toi_share'], ['pm_season', 'metric.pm_season']];
-          var axR = [['ev_ppg', 'card.ax.ev_ppg'], ['pp_share', 'card.ax.pp_share'], ['shp_per_gp', 'card.ax.shp'], ['vor', 'card.ax.vor'], ['xg', 'card.ax.xg'], ['a_per_60', 'card.ax.a60']];
+          var axP = skAxes(rd.grp)[0], axR = skAxes(rd.grp)[1];
           var mk = function (ax) { return ax.map(function (a) { var th = rd.thr[a[0]] || {}; return { short: t(a[1], true), long: plain(a[1]), tip: axTip(a[0], vf(a[0], rd.row[a[0]]), rd.row[a[0] + '_score'], th.n, t('card.grp_' + rd.grp)), vals: [vf(a[0], rd.row[a[0]])].concat(rc ? [vf(a[0], rc.row[a[0]])] : []) }; }); };
           var ser = function (ax, r, k, nmx) { return { name: nmx, key: k, data: ax.map(function (a) { return r.row[a[0] + '_score']; }) }; };
           var sub = t('card.radar_sub', [t('card.grp_' + rd.grp), t('rec.scope_all')]);
-          var lg = [['c1', p.name]].concat(rc ? [['line2', c.name]] : []).concat([['ref', t('card.ring_p50')], ['ref2', t('card.ring_p90')]]);
+          var lg = [['c1', p.name]].concat(rc ? [['line2', c.name]] : cw ? [['line2', t('card.cmp_wait', [cw.name]), 'wait']] : []).concat([['ref', t('card.ring_p50')], ['ref2', t('card.ring_p90')]]);
           h += '<div class="s6">' + radarCard('rp' + sfx, radarTitle(t('card.radar_profile'), axP.map(function (a) { return rd.row[a[0] + '_score']; })), sub, mk(axP), ser(axP, rd, 'p1', p.name), rc ? ser(axP, rc, 'p2', c.name) : null, lg) + '</div>' +
             '<div class="s6">' + radarCard('rr' + sfx, radarTitle(t('card.radar_role'), axR.map(function (a) { return rd.row[a[0] + '_score']; })), sub, mk(axR), ser(axR, rd, 'p1', p.name), rc ? ser(axR, rc, 'p2', c.name) : null, lg) + '</div>' +
             (multi ? '' : '<p class="fc-note s12">' + esc(t('ui.profile_note')) + '</p>');
@@ -632,13 +644,13 @@
     // ---------- fiche Gardien ----------
     function goalieView() {
       if (!M.goalies.length) return emptyView('g');
-      var p = M.byId[state.gid] || M.goalies[0], c = state.gcmp && state.gcmp !== p.id ? M.byId[state.gcmp] : null;
-      var gTools = function (nav) { return '<div class="fc-tools"><div class="fc-row">' + sel('gid', t('nav.t.cards.goalie'), pickOpts(M.goalies), p.id) + sel('gcmp', t('ui.compare_with'), [['', t('card.compare_none')]].concat(pickOpts(M.goalies.filter(function (x) { return x.id !== p.id; }))), c ? c.id : '') +
+      var p = M.byId[state.gid] || M.goalies[0], c = state.gcmp && state.gcmp !== p.id ? M.byId[state.gcmp] : null, c0 = c;
+      var gTools = function (nav) { return '<div class="fc-tools"><div class="fc-row">' + sel('gid', t('nav.t.cards.goalie'), pickOpts(M.goalies), p.id) + sel('gcmp', t('ui.compare_with'), [['', t('card.compare_none')]].concat(pickOpts(M.goalies.filter(function (x) { return x.id !== p.id; }))), c0 ? c0.id : '') +
         commonSegs() + (nav ? secNav(nav) : '') + '</div></div>'; };
-      var wait = partState(p, c); if (wait.html) return gTools(null) + wait.html; c = wait.c;
+      var wait = partState(p, c, 'G'); if (wait.html) return gTools(wait.nav) + wait.html; c = wait.c; var cw = wait.cw;
       var rows = CC.goalieSeasons(M, p.id, state.gt, PS), cr = CC.goalieCareer(M, p.id, state.gt, PS);
-      var line = cr ? careerLine(careerLead(cr), [['stat.gp', nf(cr.gp)], ['stat.w', nf(cr.w)], ['stat.l', nf(cr.l)], ['stat.otl', nf(cr.otl)], ['stat.so', nf(cr.so)], ['stat.sv_pct', pf(cr.sv_pct, 1)], ['stat.gaa', nf(cr.gaa, 2)]]) : '';
-      var h = '<h2 class="fc-h" id="sec-overview" tabindex="-1">' + esc(t('card.sec.overview')) + '</h2>' + identity(p, 'G', line) + xlinks(p, true);
+      var line = cr ? gLine(cr) : '';
+      var h = secH('overview', cw ? 'loading' : null) + identity(p, 'G', line) + xlinks(p, true);
       if (!rows.length) h += '<div class="ft-empty" role="status">' + IC.empty + '<p class="lead">' + esc(t('card.nogp_lead', [p.name])) + '</p><p>' + esc(t('card.nogp_body')) + '</p><button type="button" class="btn" data-act="focus-pick">' + esc(t('card.nogp_pick')) + '</button></div>';
       else {
         var PK = CC.peaks(M, p.id, 'G', state.gt, PS), last = p.last || p.name, pk = PK.row('abs', 'w'), mn = CC.peakMin(M, 'G', state.gt, 'sv_pct');   // minimum d'une saison : record_threshold (via v_player_season_peak)
@@ -648,7 +660,7 @@
         var spec2 = { id: 'sv', kind: 'xy', title: bsv ? t('card.sv_title', [pf(cr.sv_pct, 1), pf(bsv.peak_value, 1), sl(bsv.season)]) : t('stat.sv_pct'), cats: spec1.cats, tip: spec1.tip,
           y: [{ name: t('stat.sv_pct', true), fmt: function (v) { return pf(v, 1); }, scale: true }, { name: t('stat.gaa', true), fmt: D2, scale: true }],
           series: [{ name: t('stat.sv_pct'), type: 'line', key: 'ink1', data: rows.map(function (r) { return shown(r) ? r.sv_pct : null; }) }, { name: t('stat.gaa'), type: 'line', key: 'ink2', axis: 1, data: rows.map(function (r) { return shown(r) ? r.gaa : null; }) }] };
-        h += '<div class="fc-grid"><section class="card s6">' + chartHead(spec1.title, '', [['c1', t('stat.w')], ['empty', t('stat.l')], ['hatch', t('stat.otl')]]) + chartBox(spec1) + '</section>' +
+        h += '<div class="fc-grid"' + (cw ? ' data-sec="overview" aria-busy="true"' : '') + '><section class="card s6">' + chartHead(spec1.title, '', [['c1', t('stat.w')], ['empty', t('stat.l')], ['hatch', t('stat.otl')]]) + chartBox(spec1) + '</section>' +
           '<section class="card s6">' + chartHead(spec2.title, t('card.sv_sub', [mn]), [['line1', t('stat.sv_pct')], ['line2', t('stat.gaa')]]) + chartBox(spec2) + '</section>';
         var R = CC.record(M, 'G', p.id, state.gt, PS), CR = c ? CC.record(M, 'G', c.id, state.gt, PS) : null;
         if (R) {
@@ -664,13 +676,12 @@
           var below = '<div class="fc-below">' + IC.radar + '<p style="margin:0"><b>' + esc(t('card.radar_below', [g.minGp, t(state.gt === 'PO' ? 'ui.playoffs' : 'ui.regular_season').toLowerCase(), p.name, nf(cr.gp)])) + '</b></p><p class="muted" style="margin:0">' + esc(t('card.radar_below_hint')) + '</p></div>';
           h += '<section class="card s6" data-card="radar-below">' + cardHead(t('card.radar_perf'), sub) + below + '</section><section class="card s6">' + cardHead(t('card.radar_role'), sub) + below + '</section>';
         } else {
-          var AXL = { pts_pct: ['stat.pts_pct', 'pts_pct'], sv_pct: ['stat.sv_pct', 'sv_pct'], gaa: ['stat.gaa', 'gaa'], saa: ['card.gax.saa', 'saa'], sfa: ['card.gax.sfa', 'sfa'], usage: ['card.gax.usage', 'usage'], shot_balance: ['card.gax.shot_bal', 'shot_bal'], goal_support: ['card.gax.support', 'support'], clutch: ['card.gax.clutch', 'clutch'], stealer: ['card.gax.stealer', 'stealer'] };
-          var axP = ['pts_pct', 'sv_pct', 'gaa', 'saa', 'sfa'], axR = ['usage', 'shot_balance', 'goal_support', 'clutch', 'stealer'];
+          var AXL = G_AXL, axP = G_AXP, axR = G_AXR;
           var vf = function (k, v) { if (v == null) return '—'; if (k === 'pts_pct' || k === 'sv_pct' || k === 'usage') return pf(v, 1); if (k === 'saa' || k === 'sfa' || k === 'shot_balance') return nf(v, 1); return nf(v, 2); };
           var hasC = gc && gc.val && gc.score;
           var mk = function (ax) { return ax.map(function (k) { var th = g.thr[k] || {}; return { short: t(AXL[k][0], true), long: plain(AXL[k][0]), tip: axTip(AXL[k][1], vf(k, g.val[k]), g.score[k + '_score'], th.n, t('card.n_goalies')), vals: [vf(k, g.val[k])].concat(hasC ? [vf(k, gc.val[k])] : []) }; }); };
           var ser = function (ax, r, kk, nmx) { return { name: nmx, key: kk, data: ax.map(function (k) { return r.score[k + '_score']; }) }; };
-          var lg = [['c1', p.name]].concat(hasC ? [['line2', c.name]] : []).concat([['ref', t('card.ring_p50')], ['ref2', t('card.ring_p90')]]);
+          var lg = [['c1', p.name]].concat(hasC ? [['line2', c.name]] : cw ? [['line2', t('card.cmp_wait', [cw.name]), 'wait']] : []).concat([['ref', t('card.ring_p50')], ['ref2', t('card.ring_p90')]]);
           h += '<div class="s6">' + radarCard('gp', radarTitle(t('card.radar_perf'), axP.map(function (k) { return g.score[k + '_score']; })), sub, mk(axP), ser(axP, g, 'p1', p.name), hasC ? ser(axP, gc, 'p2', c.name) : null, lg) + '</div>' +
             '<div class="s6">' + radarCard('gr', radarTitle(t('card.radar_role'), axR.map(function (k) { return g.score[k + '_score']; })), sub, mk(axR), ser(axR, g, 'p1', p.name), hasC ? ser(axR, gc, 'p2', c.name) : null, lg) + '</div>';
         }
@@ -810,14 +821,87 @@
     }
     // fiche pas encore lue (page en ligne, fiche par fiche : décision du 2026-12-09) : court message pendant la lecture (live_mount.js:wantParts)
     function loadingView() { return '<p class="ft-msg fc-loading" role="status" data-state="loading">' + IC.info + '<span>' + esc(t('card.loading')) + '</span></p>'; }
-    // joueur affiché p et joueur comparé c : fiche de p en échec → erreur ; pas encore lue → chargement ; c pas encore lu → la fiche de p
-    // s'affiche sans comparaison, avec le message de chargement (note), jusqu'à l'arrivée de c
-    function partState(p, c) {
+    // ---------- fiche en deux temps (maquette fiches_deux_temps, approuvée par Gabriel le 2026-12-10) ----------
+    // Temps 1, sans attendre la fiche du joueur (page en ligne, fiche par fiche) : barre de la fiche et index, identité, ligne de carrière (liste lue
+    // au chargement : CC.listCareer), liens vers les records, titres des sections avec leur état (« Chargement… ») et cadres réservés : le mobilier
+    // reste (libellés, en-têtes de colonnes, toile des radars), les valeurs attendent (barres neutres .fc-ph). Cadre : aria-hidden et inert (aucune
+    // valeur, aucun arrêt de Tab) ; contenu d'une section en lecture : aria-busy. Temps 2 : la fiche lue remplace tout d'un coup (âge, lettre C / A,
+    // Honneurs compris). Échec : l'identité reste, une seule erreur (role=alert) avec « Réessayer » (relit la fiche seule), « Non lu » dans les titres.
+    function ph(w, cls) { return '<span class="fc-ph' + (cls ? ' ' + cls : '') + '" style="--w:' + w + '" aria-hidden="true"></span>'; }
+    function hstate(st) { return st ? '<small class="fc-hs" data-state="' + st + '">' + (st === 'loading' ? '<span class="spin" aria-hidden="true"></span>' : IC.err) + esc(t(st === 'loading' ? 'card.sec_loading' : 'card.sec_failed')) + '</small>' : ''; }
+    // titre d'une section : même balisage que la fiche lue, état (temps 1, échec, comparaison en lecture) à droite, dans le titre (aucune hauteur ajoutée)
+    function secH(k, st) { return '<h2 class="fc-h" id="sec-' + k + '" tabindex="-1">' + esc(t('card.sec.' + k)) + (k === 'contract' && state.gt === 'PO' ? ' <small>' + esc(t('card.rs_only')) + '</small>' : '') + hstate(st) + '</h2>'; }
+    function frame(cls, kind, inner, attrs) { return '<section class="card' + (cls ? ' ' + cls : '') + ' fc-wait" data-wait="' + kind + '" aria-hidden="true" inert' + (attrs || '') + '>' + inner + '</section>'; }
+    function phTitle(two) { return '<h3>' + ph('92%') + (two ? ph('55%') : '') + '</h3>'; }   // titre tiré des données : 2 lignes réservées (1 au-delà de 1 100 px)
+    function fChart(cls, items, sub, short, after) { return frame(cls, 'chart', '<div class="ft-cardhead fc-ch">' + phTitle(true) + (items ? legend(items) : '') + (sub ? '<p class="sub">' + esc(sub) + '</p>' : '') + '</div><div class="fc-chart' + (short ? ' short' : '') + '"></div>' + (after || '')); }
+    function fRec(sub, defs) {
+      return frame('s6', 'rec', '<div class="ft-cardhead"><div>' + phTitle(true) + '<p class="sub">' + esc(sub) + '</p></div></div>' + defs.map(function (k) { return '<div class="rec"><div class="rec-l">' + ab(k) + '</div><div class="rec-b"></div><div class="rec-n">' + ph('13ch') + '</div><div class="rec-h muted">' + ph('18ch') + '</div></div>'; }).join(''));
+    }
+    // toile d'un radar (décor : deux anneaux et les rayons, comme le tracé de la fiche lue), noms des axes gardés, valeurs attendues
+    function web(n) {
+      var pt = function (r, i) { var a = -Math.PI / 2 + 2 * Math.PI * i / n; return [(50 + r * Math.cos(a)).toFixed(1), (53 + r * Math.sin(a)).toFixed(1)]; };
+      var ring = function (r) { var q = []; for (var i = 0; i < n; i++) q.push(pt(r, i).join(',')); return '<polygon class="gl" points="' + q.join(' ') + '"/>'; };
+      var sp = ''; for (var i = 0; i < n; i++) { var e = pt(30, i); sp += '<line class="gl" x1="50" y1="53" x2="' + e[0] + '" y2="' + e[1] + '"/>'; }
+      return '<svg viewBox="0 0 100 100" aria-hidden="true">' + ring(15) + ring(30) + sp + '</svg>';
+    }
+    function fRadar(sub, names) {
+      return '<div class="s6">' + frame('fc-radar', 'radar', '<div class="ft-cardhead"><div>' + phTitle(false) + '<p class="sub">' + esc(sub) + '</p></div></div><div class="fc-chart radar-web">' + web(names.length) + '</div>' +
+        '<ul class="fc-legend"><li class="ph"><i class="k-c1"></i>' + ph('10ch') + '</li><li><i class="k-ref"></i>' + esc(t('card.ring_p50')) + '</li><li><i class="k-ref2"></i>' + esc(t('card.ring_p90')) + '</li></ul>' +
+        '<ul class="fc-axes">' + names.map(function (nm) { return '<li><span class="nm">' + esc(nm) + '</span><b>' + ph('2ch') + '</b><span class="raw">' + ph('4ch') + '</span></li>'; }).join('') + '</ul>') + '</div>';
+    }
+    function fFacts(title, keys) { return frame('s4', 'facts', '<div class="ft-cardhead"><div>' + (title ? '<h3>' + esc(title) + '</h3><p class="sub">' + ph('24ch') + '</p>' : phTitle(false)) + '</div></div><dl class="fc-dl">' + keys.map(function (k) { return '<div><dt>' + esc(t(k)) + '</dt><dd>' + ph('8ch') + '</dd></div>'; }).join('') + '</dl>'); }
+    // tableau détaillé : en-têtes de colonnes de la fiche lue, une ligne par saison (seasons, lu dans la liste) et la ligne Carrière, cases vides
+    function fTable(bar, cols, n, attrs) {
+      var cls = function (c) { return [c.ro ? 'ro' : '', c.gs ? 'gs' : '', c.tl ? 'tl' : ''].join(' ').trim(); };
+      var row = '<tr>' + cols.map(function (c) { return '<td class="' + cls(c) + '">&nbsp;</td>'; }).join('') + '</tr>', body = '';
+      for (var i = 0; i < n; i++) body += row;
+      return frame('', 'table', bar + '<div class="ft-scroll fc-det-wrap"><table class="ft-stats fc-det"><thead><tr>' + cols.map(function (c, i) { return '<th class="' + cls(c) + '" scope="col">' + (i === 0 ? esc(t(c.l)) : ab(c.l)) + '</th>'; }).join('') + '</tr></thead><tbody>' + body + '</tbody><tfoot>' + row + '</tfoot></table></div>', attrs);
+    }
+    function nogp(p) { return '<div class="ft-empty" role="status">' + IC.empty + '<p class="lead">' + esc(t('card.nogp_lead', [p.name])) + '</p><p>' + esc(t('card.nogp_body')) + '</p><button type="button" class="btn" data-act="focus-pick">' + esc(t('card.nogp_pick')) + '</button></div>'; }
+    // échec : « Réessayer » relit cette fiche seulement (data-parts, connect/live_mount.js:retryParts), comme avant le 2026-12-10
+    function partErr(part, lead, body) {
+      return '<div class="ft-msg" data-kind="err" data-state="error" data-part="' + part + '" role="alert">' + IC.err + '<div><b>' + esc(lead) + '</b>' + (body ? '<br>' + esc(body) : '') + '</div><div class="acts"><button type="button" class="btn" data-sb="pull" data-parts="1">' + esc(t('card.retry')) + '</button></div></div>';
+    }
+    function waitBody(p, kind, st) {
+      var G = kind === 'G', lc = CC.listCareer(M, kind, p.id, state.gt), fail = st === 'failed', dft = !!(p.draft && (p.draft.year || p.draft.team));   // Repêchage : annoncé d'après la fiche du joueur (player)
+      var busy = function (k) { return ' data-sec="' + k + '" aria-busy="true"'; };
+      var h = secH('overview', st) + identity(p, kind, lc ? (G ? gLine(lc) : skLine(lc)) : '', !fail) + xlinks(p, G);
+      if (fail) h += partErr('rest', t('card.err_rest_lead', [p.name]), t('card.err_body'));
+      if (!lc) h += nogp(p);
+      else if (!fail) {
+        var grp = p.grp === 'D' ? 'D' : 'F', sub = G ? t('card.radar_g_sub', [t('rec.scope_all')]) : t('card.radar_sub', [t('card.grp_' + grp), t('rec.scope_all')]);
+        var names = function (ax) { return ax.map(function (a) { return plain(a[1]); }); }, gNames = function (ax) { return ax.map(function (k) { return plain(G_AXL[k][0]); }); };
+        h += '<div class="fc-grid"' + busy('overview') + '>' + (G
+          ? fChart('s6', [['c1', t('stat.w')], ['empty', t('stat.l')], ['hatch', t('stat.otl')]]) + fChart('s6', [['line1', t('stat.sv_pct')], ['line2', t('stat.gaa')]], t('card.sv_sub', [CC.peakMin(M, 'G', state.gt, 'sv_pct')])) +
+            fRec(t('card.rec_career_sub'), ['stat.gp', 'stat.w', 'stat.so', 'stat.sv_pct', 'stat.gaa', 'stat.pts_pct']) + fRec(t('card.rec_best_sub'), ['stat.gp', 'stat.w', 'stat.so', 'stat.sv_pct', 'stat.gaa', 'stat.pts_pct']) +
+            fRadar(sub, gNames(G_AXP)) + fRadar(sub, gNames(G_AXR))
+          : fChart('s6', [['soft', t('stat.g')], ['soft2', t('stat.a')]]) + fChart('s6', [['line1', t('stat.pts')], ['ref', t('stat.g')], ['ref2', t('stat.a')]]) +
+            fRec(t('card.rec_career_sub'), ['stat.gp', 'stat.g', 'stat.a', 'stat.pts']) + fRec(t('card.rec_best_sub'), ['stat.gp', 'stat.g', 'stat.a', 'stat.pts']) +
+            fRadar(sub, names(skAxes(grp)[0])) + fRadar(sub, names(skAxes(grp)[1])) + '<p class="fc-note s12">' + esc(t('ui.profile_note')) + '</p>') + '</div>';
+      }
+      h += secH('contract', st) + (fail ? '' : '<div class="fc-grid"' + busy('contract') + '>' + fFacts(t('card.ct_now'), ['col.aav', 'col.contract_type', 'col.clause', 'card.ct_cap_pct', 'card.ct_duration', 'card.ct_year', 'card.ct_total', 'card.ct_gains', 'card.ct_avg_pct']) +
+        fChart('s8') + fChart('s6', null, null, true, '<h4 class="fc-band" style="margin-top:12px;font-size:var(--fs-2)">' + esc(t('card.role_split')) + '</h4><p>' + ph('70%') + '</p>') + fChart('s6', null, t('card.health_sub'), true) +
+        (p.origin === 'franchise' ? fFacts(null, ['ui.games_missed', 'card.inj_avg', 'card.inj_long', 'card.inj_every']) + (G ? '' : fChart('s8', [['soft', t('card.streak_axis')]], t('card.streak_sub'), true)) : '') + '</div>');   // blessures et série : suivies pendant le mode franchise seulement
+      if (dft) h += secH('draft', st) + (fail ? '' : '<div class="fc-grid"' + busy('draft') + '>' + frame('s12 fc-draft' + (p.draft.year ? ' tall' : ''), 'block', '<div class="ft-cardhead"><div>' + phTitle(false) + '</div></div><p>' + ph('60%') + '</p><p>' + ph('45%') + '</p><p>' + ph('70%') + '</p>') + '</div>');
+      if (lc) h += secH('stats', st) + (fail ? '' : fTable('<div class="fc-tblbar"><h3 style="margin:0">' + esc(t('card.det_title')) + '</h3>' + (G ? '' : seg('mode', t('card.mode'), [['abs', t('card.mode_abs')], ['gp', t('card.mode_gp')], ['60', t('card.mode_60')]], state.mode)) + '</div>' +
+        (G ? detKey(t('card.col_gaa_min', [nf(CC.peakMin(M, 'G', state.gt, 'sv_pct'))])) : detKey(state.mode !== 'abs' ? t('card.det_rate_note') : null)), G ? gkCols() : skCols(), lc.seasons || 0, busy('stats')));
+      return { html: h, nav: SECS.filter(function (x) { return x === 'overview' || x === 'contract' || (x === 'draft' && dft) || (x === 'stats' && !!lc); }) };
+    }
+    // joueur affiché p et joueur comparé c : fiche de p en échec ou pas encore lue → temps 1 (waitBody) ; c en échec → la fiche de p entière,
+    // avec un message court (note) sous la barre ; c pas encore lu → la fiche de p entière, le nom de c déjà dans les légendes (cw), en lecture
+    function partState(p, c, kind) {
       var kp = 'p:' + p.id, kc = c ? 'p:' + c.id : null;
-      if (CC.failed(M, kp) || (kc && CC.failed(M, kc))) return { html: errorView(true) };
-      if (!CC.ready(M, kp)) return { html: loadingView() };
-      if (kc && !CC.ready(M, kc)) return { c: null, note: loadingView() };
+      if (CC.failed(M, kp)) return waitBody(p, kind, 'failed');
+      if (!CC.ready(M, kp)) return waitBody(p, kind, 'loading');
+      if (kc && CC.failed(M, kc)) return { c: null, note: partErr('cmp', t('card.cmp_err', [c.name])) };
+      if (kc && !CC.ready(M, kc)) return { c: null, cw: c, note: '' };
       return { c: c, note: '' };
+    }
+    // fiche du joueur affiché arrivée (live_mount.js l'annonce par #ft-live si la lecture a pris plus d'une seconde)
+    function partsDone(keys) {
+      if (state.view === 'team') return null;
+      var g = state.view === 'goalie', list = g ? M.goalies : M.skaters, p = M.byId[g ? state.gid : state.pid] || list[0];
+      return p && (keys || []).indexOf('p:' + p.id) >= 0 && CC.ready(M, 'p:' + p.id) && !CC.failed(M, 'p:' + p.id) ? t('card.done_live', [p.name]) : null;
     }
     // fiches à lire pour l'onglet affiché (live_mount.js les lit si elles manquent) : joueur et joueur comparé, ou l'équipe
     function needs() {
@@ -854,7 +938,7 @@
     function choose(ctl, value) {
       if (ctl === 'scope') { if (SCOPES.indexOf(value) < 0) return null; state.scope = value; saveChoices(); return 'select[data-ctl="scope"]'; }   // menu des ères de la fiche Équipe
       if (['pid', 'cmp', 'gid', 'gcmp', 'season'].indexOf(ctl) < 0) return null; state[ctl] = value === '' || value == null ? null : +value; if (ctl !== 'season') saveChoices(); return 'select[data-ctl="' + ctl + '"]'; }
-    return { sync: sync, state: state, view: view, act: act, choose: choose, needs: needs, t: t, charts: function () { return CH; }, M: M, allStarSVG: allStarSVG };
+    return { sync: sync, state: state, view: view, act: act, choose: choose, needs: needs, partsDone: partsDone, t: t, charts: function () { return CH; }, M: M, allStarSVG: allStarSVG };
   }
 
   // =====================================================================================================
@@ -1027,6 +1111,15 @@
       var b = rootEl.querySelector('.fc-tools'); if (b) doc.documentElement.style.setProperty('--fc-tools-h', (b.getBoundingClientRect().height + 12) + 'px');
       spy(rootEl);
     }
+    // fondu unique du temps 2 (maquette fiches_deux_temps, 2026-12-10) : la même fiche passe des cadres réservés (.fc-wait) aux valeurs ;
+    // appelé dans le rappel du MutationObserver (avant l'affichage), jamais au redessin d'une fiche déjà complète
+    var WAS = null;
+    function arrive(rootEl) {
+      var m = rootEl.querySelector('main.fc'); if (!m) { WAS = null; return; }
+      var s = rootEl.querySelector('select[data-ctl=pid], select[data-ctl=gid]'), who = m.getAttribute('data-tab') + ':' + (s ? s.value : ''), busy = !!m.querySelector('.fc-wait');
+      if (!busy && WAS === who) m.classList.add('fc-arrive');
+      WAS = busy ? who : null;
+    }
     var IO = null;
     function spy(rootEl) {
       if (IO) IO.disconnect(); var nav = rootEl.querySelector('.fc-secnav'); if (!nav || !root.IntersectionObserver) return;
@@ -1035,7 +1128,7 @@
       rootEl.querySelectorAll('.fc-h').forEach(function (x) { IO.observe(x); });
     }
     function goSec(id, focus) { var h = doc.getElementById('sec-' + id); if (!h) return; h.scrollIntoView({ block: 'start', behavior: root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); if (focus) h.focus({ preventScroll: true }); }
-    return { draw: draw, tipShow: tipShow, tipHide: tipHide, tipByKey: function () { return TIPKEY; }, goSec: goSec, chartInks: chartInks };
+    return { draw: draw, arrive: arrive, tipShow: tipShow, tipHide: tipHide, tipByKey: function () { return TIPKEY; }, goSec: goSec, chartInks: chartInks };
   }
 
   var api = { makeApp: makeApp, esc: esc };
@@ -1050,7 +1143,7 @@
     var app = function () { return host.app(); };
     // après chaque dessin (le rendu remplace innerHTML, par la page ou par la coquille) : graphiques, couleurs des bandes, index des sections
     var pending = false;
-    if (root.MutationObserver) new MutationObserver(function () { if (pending) return; pending = true; setTimeout(function () { pending = false; var a = app(); if (a && a.charts) B.draw(rootEl, a); }, 0); }).observe(rootEl, { childList: true });
+    if (root.MutationObserver) new MutationObserver(function () { B.arrive(rootEl); if (pending) return; pending = true; setTimeout(function () { pending = false; var a = app(); if (a && a.charts) B.draw(rootEl, a); }, 0); }).observe(rootEl, { childList: true });
     function draw(sel) { host.draw(sel); }
     rootEl.addEventListener('click', function (e) {
       var a = app(); if (!a) return;
