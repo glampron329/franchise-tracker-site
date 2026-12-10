@@ -2061,7 +2061,18 @@
     var DATA = JSON.parse(document.getElementById('data').textContent), rootEl = document.getElementById('app'), CFG0 = JSON.parse(document.getElementById('cfg').textContent);
     var ls = { get: function (k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { window.localStorage.setItem(k, v); } };
     var B = browser();
-    var host = FTLM.run({ DATA0: DATA, store: ls, cfg: CFG0, rootEl: rootEl, makeApp: function (d, st) { return makeApp(d, st || ls); }, assemble: FTLIVE.assembleCards });
+    // fiches à lire avant toute table (1re visite sans cache ; « lancer ft_card_parts aussitôt que possible », décision « Fiches plus rapides »
+    // du 2026-12-10) : joueur et comparé de l'adresse (?pid=&cmp=, ?gid=&gcmp=), sinon les choix gardés ; onglet de la coquille (view).
+    // Simple supposition, sans les listes : un identifiant inconnu fait lire une fiche de trop, needs() lit ensuite la bonne (rien d'autre ne change).
+    function guessParts(st, fid) {
+      var view = st.view || 'player'; if (view === 'team') return ['team'];
+      var q = location.search || '', num = function (k) { var m = new RegExp('[?&]' + k + '=(\\d+)(&|$)').exec(q); return m ? +m[1] : null; }, o = null;
+      try { o = JSON.parse(ls.get('ft_cards_v1_f' + fid) || 'null'); } catch (e) { o = null; } o = o && typeof o === 'object' ? o : {};
+      var G = view === 'goalie', p = G ? (num('gid') != null ? num('gid') : num('pid') != null ? num('pid') : o.gid) : (num('pid') != null ? num('pid') : o.pid), c = G ? (num('gcmp') != null ? num('gcmp') : o.gcmp) : (num('cmp') != null ? num('cmp') : o.cmp);
+      var id = function (x) { return /^\d+$/.test(String(x)); };
+      return !id(p) ? [] : ['p:' + p].concat(id(c) && +c !== +p ? ['p:' + c] : []);
+    }
+    var host = FTLM.run({ DATA0: DATA, store: ls, cfg: CFG0, rootEl: rootEl, makeApp: function (d, st) { return makeApp(d, st || ls); }, assemble: FTLIVE.assembleCards, guessParts: guessParts });
     var app = function () { return host.app(); };
     // après chaque dessin (le rendu remplace innerHTML, par la page ou par la coquille) : graphiques, couleurs des bandes, index des sections
     var pending = false;

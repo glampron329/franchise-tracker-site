@@ -855,7 +855,12 @@
     var R = {}, all = pspan('chargement'), fid = client.franchiseId ? client.franchiseId() : null, done = 0;
     R.__franchise_id = fid;
     var defs = ordered(opts.page, tableDefs()).filter(function (d) { return (!opts.only || opts.only.indexOf(d.name) >= 0) && (!d.pages || d.pages.indexOf(opts.page) >= 0); });   // vues d'une seule page (Fiches)
-    await Promise.all(defs.map(async function (d) {
+    // opts.first : tables lues en premier, seules ; les autres partent quand elles sont toutes lues (Fiches, 1re visite sans cache : la fiche
+    // ne partage plus le débit avec les 40 tables du cache commun, décision « Fiches plus rapides » du 2026-12-10). Sans opts.first : tout en parallèle.
+    var first = opts.first ? defs.filter(function (d) { return opts.first.indexOf(d.name) >= 0; }) : [];
+    if (first.length) { var rest = defs.filter(function (d) { return first.indexOf(d) < 0; }), p1 = Promise.all(first.map(one)); await Promise.all([p1, p1.then(function () { return Promise.all(rest.map(one)); })]); }
+    else await Promise.all(defs.map(one));
+    async function one(d) {
       var sp = pspan('table:' + d.name);
       // tables facultatives : absentes tant que les migrations correspondantes ne sont pas exécutées (la page fonctionne sans)
       // une erreur n'est plus muette (révision 4e, 2026-11-27) : vue trop lente (57014, délai dépassé), droit manquant ou colonne absente
@@ -870,7 +875,7 @@
       }
       else R[d.name] = await readTable(client, d, fid);
       sp(R[d.name].length + ' lignes'); done++; if (progress) progress(done, defs.length, d.name, R);   // R : tables déjà lues (lecture anticipée des Fiches)
-    }));
+    }
     // Saisons réelles de l'équipe (origin = 'historical', migration 81) : mises à part, pour que les pages existantes ne lisent
     // que les saisons du mode franchise ; les vues de records les liront dans team_season_stats_hist. Avant 81 : pas d'origin, tout reste.
     if (R.team_season_stats) {
@@ -886,7 +891,11 @@
   // l'erreur de la fiche et « Réessayer ».
   // deps : tables dont dépend la version des fiches (team : v_player_draft_result lit v_player_draft_team, 115) ; early : tables qui suffisent
   // à choisir la fiche affichée (live_mount.js la lit alors en parallèle des autres tables)
+  // own : tables qui suffisent à DESSINER la fiche (early, libellés, seuils des radars, minimum de SV% des sommets ; assembleCards ne lit rien
+  // d'autre) ; à la 1re visite sans cache, elles sont lues d'abord et la fiche est dessinée dès leur arrivée, le reste du cache commun ensuite
+  // (lot « dessiner la fiche dès ses tables », décision « Fiches plus rapides » du 2026-12-10)
   var PARTS = { cards: { deps: CARD_DEPS.concat(['team']), early: ['franchise', 'team', 'player', 'player_stint', 'cards_skater_list', 'cards_goalie_list'] } };
+  PARTS.cards.own = PARTS.cards.early.concat(['label', 'cards_peak_min'], CARD_GLOBAL);
   // Fiches de joueur (2026-12-09, Gabriel sur téléphone : « long, plante ») : UN appel à public.ft_card_parts (migration 124, 22 vues en un JSON,
   // une lecture par joueur dans la base) au lieu de 22 requêtes ; tant que la fonction est absente (404 / PGRST202), les 22 lectures de vues.
   // Délai d'un essai : PART_CFG.timeoutMs, 20 s (Supabase coupe une requête à 8 s : au-delà, la connexion est en cause) ; un second essai automatique
@@ -2918,7 +2927,9 @@
       if (a.classList && a.classList.contains('ft-theme')) return '.ft-theme';
       return null;
     }
-    function draw(sel) {
+    var LAST = null;      // dernier HTML dessiné dans rootEl (dessin discret, quiet)
+    function draw(sel, quiet) {
+      if (quiet && app && LAST != null) { var q = false; try { q = quietDraw(); } catch (e) { q = false; } if (q) return; }   // DOM sans <template> (tests node) : dessin ordinaire
       // aperçu d'une page qui n'a pas encore de franchise (écran « Franchise ») : couleurs et logo de l'équipe choisie, sans rien mémoriser
       if (app && typeof app.preview === 'function') {
         var pv = app.preview();
@@ -2926,10 +2937,45 @@
         else if (ui.pv && ui.base) { theme(ui.base.data, true); ui.team = ui.base.team; ui.logo = ui.base.logo; ui.pv = false; }
       }
       var auto = !sel; if (auto) sel = focusSel();      // revue 4g : le focus ne tombe plus sur <body> après un dessin (langue, connexion, retour arrière)
-      persistLang(); document.documentElement.lang = lang(); rootEl.innerHTML = decorate(app ? app.view() : loginHTML());
+      persistLang(); document.documentElement.lang = lang(); rootEl.innerHTML = LAST = decorate(app ? app.view() : loginHTML());
       if (sel) { var el = rootEl.querySelector(sel); if (el && document.activeElement !== el) { el.focus(); if (!auto && el.select) el.select(); } }
       if (SH) SH.afterDraw();
       wantParts();
+    }
+    // Dessin discret (fin du chargement d'une fiche déjà dessinée dès ses tables, décision « Fiches plus rapides » du 2026-12-10) : le contenu
+    // (<main>) est le même qu'au dernier dessin → rien n'est remplacé dedans (graphiques ni redessinés ni réanimés, aucun saut) ; seuls les
+    // nœuds qui changent autour (en-tête : état du panneau Supabase) sont remplacés. <main> changé, ou aperçu d'équipe : faux → dessin ordinaire.
+    function quietDraw() {
+      if (typeof app.preview === 'function' && app.preview()) return false;
+      var doc = root.document; if (!doc || typeof doc.createElement !== 'function') return false;
+      persistLang(); var html = decorate(app.view());
+      if (html !== LAST) {
+        var a = doc.createElement('template'), b = doc.createElement('template'); a.innerHTML = LAST; b.innerHTML = html;
+        var ma = a.content.querySelector('main'), mb = b.content.querySelector('main');
+        if (!ma || !mb || ma.outerHTML !== mb.outerHTML || a.content.childNodes.length !== rootEl.childNodes.length || b.content.childNodes.length !== rootEl.childNodes.length) return false;
+        var sel = focusSel(), lost = false;
+        // a : HTML du dernier dessin (miroir de rootEl) ; b : nouveau. Nœud d'un niveau sous rootEl : contenu et attributes remplacés (rootEl ne voit
+        // aucun enfant changer : pas de MutationObserver déclenché) ; plus bas : nœud remplacé. Un nœud qui contient <main> n'est jamais remplacé.
+        var sync = function (live, x, y, top) {
+          if (x.isEqualNode(y)) return true;
+          var hasMain = x.nodeType === 1 && (x.tagName === 'MAIN' || !!x.querySelector('main'));
+          if (hasMain && x.nodeName === y.nodeName && x.childNodes.length === y.childNodes.length && live.childNodes.length === x.childNodes.length) {
+            [].slice.call(y.attributes).forEach(function (t) { live.setAttribute(t.name, t.value); });
+            for (var i = 0; i < x.childNodes.length; i++) if (!sync(live.childNodes[i], x.childNodes[i], y.childNodes[i], false)) return false;
+            return true;
+          }
+          if (hasMain || !live) return false;
+          if (live.contains && live.contains(doc.activeElement)) lost = true;
+          if (top && x.nodeType === 1 && x.nodeName === y.nodeName) { [].slice.call(live.attributes).forEach(function (t) { live.removeAttribute(t.name); }); [].slice.call(y.attributes).forEach(function (t) { live.setAttribute(t.name, t.value); }); live.innerHTML = y.innerHTML; }
+          else live.parentNode.replaceChild(doc.importNode(y, true), live);
+          return true;
+        };
+        for (var i = 0; i < a.content.childNodes.length; i++) if (!sync(rootEl.childNodes[i], a.content.childNodes[i], b.content.childNodes[i], true)) return false;
+        LAST = html;
+        if (lost && sel) { var el = rootEl.querySelector(sel); if (el) el.focus(); }
+      }
+      if (SH) SH.afterDraw();
+      wantParts(); return true;
     }
     // ---- franchise active (ft_franchise) : choisie dans la page Franchise, mémorisée ; aucune lecture sans elle ----
     // saisies en attente : une clé par franchise (ft_entries_v1_f12…). Les anciennes clés sans franchise vont à Montréal.
@@ -2977,14 +3023,14 @@
     var RAW = null, VERS = null;          // tables brutes affichées et leurs versions (data_version)
     function pageName() { try { return document.body.dataset.page || ''; } catch (e) { return ''; } }
     function userId() { var u = client.user(); return u ? (saved.url || o.cfg.url) + '|' + (u.id || u.email) : null; }     // clé du cache : projet + utilisateur (+ franchise)
-    function apply(R, msgKey, params, level) {
+    function apply(R, msgKey, params, level, quiet) {      // quiet : fiche déjà dessinée dès ses tables (ownShow), dessin discret
       var dA = pspan('assemblage'); var data = o.assemble(withFailed(R)); dA(); var dB = pspan('construction'); build(data); dB();
       app.sync.msg = fmt(msgKey, params); app.sync.level = level || 'ok'; app.sync.busy = false;
       var fav = (FTLIVE.activeFranchise(R) || {}).ui_locale;
       if (!hasStoredLang && LANGS.indexOf(fav) >= 0) { ui.lang = fav; app.state.lang = fav; ui.last = fav; }
       var FS = root.FTSEASON, sv = FS ? FS.save(store, client.franchiseId(), R) : null;   // résumé de la saison et index des joueurs (accueil, en-tête ; revue 4g)
       if (sv) { ui.season = sv.sum.season; if (SH && SH.setPlayers && sv.players) SH.setPlayers(sv.players); }
-      ui.busy = false; var dR = pspan('rendu'); draw(); dR();
+      ui.busy = false; var dR = pspan('rendu'); draw(null, quiet); dR();
     }
     function fmt(key, params) { return TX.fill(app.t(key), params); }
     function report(label) { var P = perfApi(); if (P) P.report(label, ui.t0); }
@@ -3044,7 +3090,7 @@
         need.forEach(function (k) { delete PEND[k]; });
         if (client.franchiseId() !== fid) return;
         if (gen !== PGEN) { wantParts(); return; }     // versions changées ou rechargement pendant la lecture : fiche relue
-        if (later()) { if (!PSTASH || PSTASH.gen !== gen) PSTASH = { gen: gen, page: page, k: {} }; Object.keys(got).forEach(function (k) { PSTASH.k[k] = got[k]; }); return; }
+        if (later()) { if (!PSTASH || PSTASH.gen !== gen) PSTASH = { gen: gen, page: page, k: {} }; Object.keys(got).forEach(function (k) { PSTASH.k[k] = got[k]; }); ownNow(gen); return; }
         var Q = partStore(page); Object.keys(got).forEach(function (k) { Q.k[k] = got[k]; });
         // fiche lue mais impossible à afficher (exception de l'assemblage ou du rendu) : erreur de la fiche avec « Réessayer », jamais
         // un message de chargement sans fin ; la cause dans la console
@@ -3061,7 +3107,7 @@
         need.forEach(function (k) { delete PEND[k]; }); if (gen !== PGEN) { wantParts(); return; }
         need.forEach(function (k) { PFAIL[k] = 1; });
         if (typeof console !== 'undefined' && console.warn) console.warn('[ft] fiche illisible : ' + need.join(',') + ' après ' + (Date.now() - w0) + ' ms — ' + (e && e.code ? e.code + ' ' : '') + (e && e.message ? e.message : e));
-        if (!later() && client.franchiseId() === fid) applyParts();
+        if (!later() && client.franchiseId() === fid) applyParts(); else ownNow(gen);
       });
     }
     // fiche lue qui remplace le temps 1 (maquette fiches_deux_temps, 2026-12-10) : le rendu par innerHTML neutralise l'ancrage de défilement du
@@ -3089,8 +3135,40 @@
         var fid = client.franchiseId(), R0 = Object.assign({}, Rp, { label: Rp.label || [], __franchise_id: fid, __parts: {} }); R0.__parts[page] = { v: null, k: {} };
         var a = o.makeApp(o.assemble(R0), scopedStore(fid)); if (app) Object.assign(a.state, app.state); else if (SH) SH.applyTo(a, PANE);   // comme build()
         if (typeof a.needs !== 'function') return;
-        var need = (a.needs() || []).filter(function (k) { return !PEND[k]; }); if (need.length) fetchParts(page, need);
+        var need = (a.needs() || []).filter(function (k) { return !PEND[k] && !PFAIL[k] && !(PSTASH && PSTASH.gen === PGEN && PSTASH.k[k]); }); if (need.length) fetchParts(page, need);   // fiche déjà lue ou en échec (guess) : pas relue
       } catch (e) { /* lecture ordinaire après le chargement (wantParts) */ }
+    }
+    // ---- fiche dessinée dès SES tables (1re visite sans cache ; lot de la décision « Fiches plus rapides », maquette fiches_deux_temps, 2026-12-10) ----
+    // FTLIVE.PARTS[page].own lues (loadAll les lit en premier, opts.first) et versions connues : la page est construite et dessinée sur ces tables
+    // (temps 1 ; fiche complète si sa partie est déjà là), le reste du cache commun continue en arrière-plan (panneau « occupé » comme pendant la
+    // vérification du cache) ; à la fin, apply() redessine sans toucher à la fiche (quietDraw). Partie arrivée moins de OWN_WAIT ms après les
+    // tables : fiche complète directement, sans temps 1 (pas de clignotement des cadres, recommandation de la maquette).
+    var OWN_WAIT = 150, OWN = null;      // OWN : { gen, page, R, v (versions : { v }), timer, shown }
+    function ownStart(page) { var E = root.FTLIVE && FTLIVE.PARTS && FTLIVE.PARTS[page]; OWN = !app && E && E.own ? { gen: PGEN, page: page, R: null, v: null, timer: null, shown: false } : null; return OWN ? E.own : null; }
+    function ownTables(Rp) {
+      if (!OWN || OWN.gen !== PGEN || OWN.shown || OWN.timer || !OWN.v) return;
+      if (Rp) OWN.R = Rp; var R = OWN.R; if (!R || !FTLIVE.PARTS[OWN.page].own.every(function (n) { return Array.isArray(R[n]); })) return;
+      if (!Object.keys(PEND).length) { ownShow(); return; }      // aucune fiche en lecture (lecture anticipée impossible) : tout de suite
+      OWN.timer = setTimeout(ownShow, OWN_WAIT);
+    }
+    // partie arrivée (ou en échec) pendant le chargement : fiche dessinée sans attendre la fin du délai
+    function ownNow(gen) { if (OWN && OWN.gen === gen && OWN.timer && !OWN.shown && !Object.keys(PEND).length) ownShow(); }
+    function ownShow() {
+      if (!OWN || OWN.shown || OWN.gen !== PGEN || app) return; clearTimeout(OWN.timer); OWN.shown = true;
+      var d = pspan('fiche : dessin dès ses tables'), R = OWN.R, fid = client.franchiseId();
+      try {
+        RAW = R; RAW.__franchise_id = fid; VERS = OWN.v.v;
+        build(o.assemble(withFailed(RAW))); app.sync.busy = true; app.sync.msg = '';
+        var f = FTLIVE.activeFranchise(R) || {}, FS = root.FTSEASON;
+        if (!hasStoredLang && LANGS.indexOf(f.ui_locale) >= 0) { ui.lang = f.ui_locale; app.state.lang = f.ui_locale; ui.last = f.ui_locale; }   // comme apply()
+        if (FS) { ui.season = FS.current({ current: f.current_season_start_year, first: f.first_season_start_year }); if (SH && SH.setPlayers) SH.setPlayers(FS.playersIndex(R)); }   // mêmes valeurs que FS.save à la fin : en-tête inchangé
+        ui.busy = false; draw(); d();
+      } catch (e) { d('erreur'); RAW = null; VERS = null; app = null; ui.busy = true; if (typeof console !== 'undefined' && console.error) console.error(e); }   // dessin ordinaire à la fin du chargement
+    }
+    // fiche supposée d'après l'adresse et les choix gardés (o.guessParts : Fiches), lue en tête de file, avant les tables ; onglet de la coquille
+    function guess(page, fid) {
+      try { var st = {}; if (SH) SH.applyTo({ state: st }, PANE); var need = (o.guessParts(st, fid) || []).filter(function (k) { return !PEND[k]; }); if (need.length) fetchParts(page, need); }
+      catch (e) { /* lecture anticipée ordinaire (early) */ }
     }
     async function versions(fid) { var d = pspan('versions'); try { var v = await FTLIVE.loadVersions(client, fid); d(v ? Object.keys(v).length + ' tables' : 'absent'); return v; } catch (e) { d('erreur'); return null; } }
     // lecture facultative en échec (délai dépassé, droit manquant) : sa version n'est pas gardée, donc le cache ne garde pas la liste vide
@@ -3136,10 +3214,14 @@
         if (shown) await refresh(fid, await vp, page);
         else {
           vp = fid == null ? Promise.resolve(null) : versions(fid);
-          var R = await FTLIVE.loadAll(client, function (i, n, name, Rp) { ui.progress = i + '/' + n; if (!app) draw(); if (Rp) early(Rp, page); }, { page: page });
-          RAW = R; VERS = await vp; if (VERS) { var vk = {}; Object.keys(VERS).forEach(function (n) { if (n in R || n === '__part:' + page) vk[n] = VERS[n]; }); VERS = vk; } forgetFailed(R);   apply(R, 'sb.connected'); report(page); save(fid);   // versions gardées : celles des tables lues seulement (une autre page lira les siennes)
+          var own = ownStart(page); if (own) vp.then(function (v) { if (OWN) { OWN.v = { v: v }; ownTables(null); } });
+          if (own && fid != null && typeof o.guessParts === 'function') guess(page, fid);       // fiche lue avant les tables (adresse, choix gardés)
+          var R = await FTLIVE.loadAll(client, function (i, n, name, Rp) { ui.progress = i + '/' + n; if (!app) draw(); if (Rp) { early(Rp, page); ownTables(Rp); } }, { page: page, first: own });
+          var quiet = !!(OWN && OWN.shown && app); if (OWN) clearTimeout(OWN.timer); OWN = null;
+          RAW = R; VERS = await vp; if (VERS) { var vk = {}; Object.keys(VERS).forEach(function (n) { if (n in R || n === '__part:' + page) vk[n] = VERS[n]; }); VERS = vk; } forgetFailed(R);   apply(R, 'sb.connected', null, null, quiet); report(page); save(fid);   // versions gardées : celles des tables lues seulement (une autre page lira les siennes)
         }
       } catch (e) {
+        if (OWN) { clearTimeout(OWN.timer); OWN = null; }
         if (e.code === 'FT_SESSION_EXPIRED') { e.ftKey = 'sb.session_expired'; e.message = T('sb.session_expired'); }   // dette n° 16 : message clair, saisies gardées
         if (e.code === 'FT_TIMEOUT') { e.ftKey = 'sb.timeout'; e.message = T('sb.timeout'); }   // lecture abandonnée après le délai (sb.js) : « Réessayer » (2026-12-08)
         ui.errKey = e.ftKey || null; ui.error = e.ftKey ? e.message : T('sb.failed', [e.message]); if (app) { app.sync.msg = ui.error; app.sync.level = 'bad'; app.sync.busy = false; }
