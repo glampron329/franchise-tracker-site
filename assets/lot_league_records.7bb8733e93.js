@@ -144,8 +144,8 @@
     });
   }
   // ---- trophées, étoiles, Coupe Stanley, retraites ----
-  // trophées : poste imposé pour certains (Norris : D ; Vézina et Jennings : G ; Jack Adams : aucun) ; valeur seulement pour Art-Ross (points), Jennings (MBA) et Richard (buts)
-  var AWARD_POS = { norris: 'D', vezina: 'G', jennings: 'G' };
+  // trophées : poste imposé pour certains (Norris : D ; Selke : F ; Vézina et Jennings : G ; Jack Adams : aucun) ; valeur seulement pour Art-Ross (points), Jennings (MBA) et Richard (buts)
+  var AWARD_POS = { norris: 'D', selke: 'F', vezina: 'G', jennings: 'G' };
   function awardKey(code, pos, name) { name = String(name == null ? '' : name).trim(); if (!name) return ''; return code === 'jack_adams' ? name : (pos ? pos + ' - ' + name : ''); }
   function validateAwards(rows, ctx) {
     return rows.map(function (r) {
@@ -185,20 +185,28 @@
   function retireKey(pos, name) { name = String(name == null ? '' : name).trim(); return name ? (GROUP[pos] || 'F') + ' - ' + name : ''; }
   // rows : toutes les retraites (toutes les saisons, Retraites saisies saison par saison depuis le 2026-12-09) ; doublon dans une même saison : erreur ;
   // même joueur dans deux saisons différentes : avertissement val.retire_dup_other (décision de Gabriel du 2026-12-09), {0} = l'autre saison
+  var HOF_MAX = 4;   // intronisations par année au plus
   function validateRetire(rows, ctx) {
-    var seen = {}, seasons = {}; rows.forEach(function (r) { if (r.name && r.season !== '' && r.season != null) { var pk = retireKey(r.pos, r.name), k = r.season + '|' + pk; seen[k] = (seen[k] || 0) + 1; (seasons[pk] = seasons[pk] || {})[+r.season] = 1; } });
+    var seen = {}, seasons = {}, hofN = {}; rows.forEach(function (r) { if (r.name && r.season !== '' && r.season != null) { var pk = retireKey(r.pos, r.name), k = r.season + '|' + pk; seen[k] = (seen[k] || 0) + 1; (seasons[pk] = seasons[pk] || {})[+r.season] = 1; } var hy = num(r.hof); if (r.name && hy !== null) hofN[hy] = (hofN[hy] || 0) + 1; });
     return rows.map(function (r) {
       var a = [], cols = ['season', 'team', 'pos', 'name', 'hof', 'gp', 'g', 'a', 'pm', 'w', 'so', 'svp', 'gaa'];
       if (!cols.some(function (c) { return r[c] !== '' && r[c] != null; })) return a;
       var lenient = r.id != null && r.id !== '' && !r._edited, se = num(r.season), hof = num(r.hof), gp = num(r.gp), sv = num(r.svp), gaa = num(r.gaa), goalie = r.pos === 'G', skater = r.pos && r.pos !== 'G';
-      if (se === null) a.push(A('season', 'err', 'val.required')); else if (ctx.franchiseFirst && (se < ctx.franchiseFirst || se > ctx.franchiseCurrent + 1)) a.push(A('season', 'warn', 'val.retire_season_range'));
+      // vue « Avant la franchise » (_sk < 1re saison, décision du 2026-12-10) : une saison d'avant la franchise y est attendue ; ailleurs, la 1re saison à la suivante
+      var preView = ctx.franchiseFirst && r._sk != null && +r._sk < ctx.franchiseFirst;
+      if (se === null) a.push(A('season', 'err', 'val.required')); else if (ctx.franchiseFirst && (preView ? se >= ctx.franchiseFirst : se < ctx.franchiseFirst || se > ctx.franchiseCurrent + 1)) a.push(A('season', 'warn', preView ? 'val.retire_pre_range' : 'val.retire_season_range'));
       if (!r.name || !String(r.name).trim()) a.push(A('name', 'err', 'val.required'));
       if (!r.pos) { if (!lenient) a.push(A('pos', 'err', 'val.required')); } else if (GROUP[r.pos] === undefined) a.push(A('pos', 'err', 'val.position_unknown'));
       if (r.team && !ctx.teamOk(r.team)) a.push(A('team', 'err', 'val.team_code'));
       if (se !== null && r.name && seen[r.season + '|' + retireKey(r.pos, r.name)] > 1) a.push(A('name', 'err', 'val.retire_dup'));
-      if (se !== null && r.name) { var oth = Object.keys(seasons[retireKey(r.pos, r.name)] || {}).map(Number).filter(function (y) { return y !== se; }).sort(function (x, y) { return x - y; }); if (oth.length) a.push(A('name', 'warn', 'val.retire_dup_other', [oth.map(function (y) { return y + '-' + String((y + 1) % 100).padStart(2, '0'); }).join(', ')])); }
-      if (hof !== null && se !== null) { var d = hof - se; if (d < 1 || d > 15) a.push(A('hof', 'warn', 'val.hof_delay', [d])); }   // l'intronisation suit la retraite de 1 à 15 ans
+      if (se !== null && r.name) { var oth = Object.keys(seasons[retireKey(r.pos, r.name)] || {}).map(Number).filter(function (y) { return y !== se; }).sort(function (x, y) { return x - y; }); if (oth.length) a.push(A('name', 'warn', 'val.retire_dup_other', [oth.map(function (y) { return String(y + 1); }).join(', ')]   /* année de retraite (fin de saison), comme la colonne */)); }
+      if (hof !== null && se !== null) { var d = hof - (se + 1); if (d < 0 || d > 14) a.push(A('hof', 'warn', 'val.hof_delay', [d])); }   // l'intronisation suit la retraite de 1 à 15 ans après le début de la dernière saison, soit 0 à 14 ans après l'année de retraite (année de fin, affichée depuis le 2026-12-10)
       if (hof !== null && r.nominee !== 'yes') a.push(A('nominee', 'warn', 'val.hof_without_nominee'));
+      // intronisation (décision du 2026-12-10) : année passée ou de fin de la saison en cours, au plus 4 par année ; bloquant, sauf sur une ligne
+      // enregistrée non modifiée ou dont l'année n'a pas changé (données d'avant la règle ; même tolérance que db/132)
+      var hofKept = r.id != null && r.id !== '' && hof !== null && num(r._hof0) === hof;   // année enregistrée inchangée : tolérée, comme le déclencheur 132
+      if (hof !== null && !lenient && !hofKept && ctx.franchiseCurrent && hof > ctx.franchiseCurrent + 1) a.push(A('hof', 'err', 'val.hof_future', [ctx.franchiseCurrent + 1]));
+      if (hof !== null && !lenient && !hofKept && hofN[hof] > HOF_MAX) a.push(A('hof', 'err', 'val.hof_year_full', [HOF_MAX, hof, hofN[hof]]));
       if (gp !== null && (gp < 1 || gp > 2500)) a.push(A('gp', 'warn', 'val.career_gp_range'));   // MJ de carrière : clé propre (val.gp_range attend un maximum {0})
       if (sv !== null && (sv < 0.8 || sv > 0.99)) a.push(A('svp', 'warn', 'val.svp_range'));
       if (gaa !== null && (gaa < 0.5 || gaa > 6)) a.push(A('gaa', 'warn', 'val.gaa_range'));
@@ -309,13 +317,14 @@
     return out;
   }
   var api = { retireKey: retireKey, standCalc: standCalc, validateStandings: validateStandings, awardKey: awardKey, AWARD_POS: AWARD_POS, PICK_GROUP: GROUP, maxSalary: maxSalary, slotMeta: slotMeta, posFits: posFits, SERIES_ORDER: SERIES_ORDER, computeBracket: computeBracket, validateSeries: validateSeries, SLOTS: SLOTS, ALLSTAR: ALLSTAR, slotGroup: slotGroup, num: num, isDate: isDate, validateRoles: validateRoles, validateRatings: validateRatings, validateSchedule: validateSchedule,
-              validateCap: validateCap, validateLottery: validateLottery, validateTop3: validateTop3, validatePicks: validatePicks, validateAwards: validateAwards, validateAllStar: validateAllStar, validateCup: validateCup, validateRetire: validateRetire };
+              validateCap: validateCap, validateLottery: validateLottery, validateTop3: validateTop3, validatePicks: validatePicks, validateAwards: validateAwards, validateAllStar: validateAllStar, validateCup: validateCup, validateRetire: validateRetire, HOF_MAX: HOF_MAX };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTS = api;
 })(typeof window !== 'undefined' ? window : this);
 
 ;/* Compteurs d'honneurs d'un joueur retraité, sans DOM : règle unique des Retraites (Saison morte, season/screens_cfg.js) et du Temple
    de la renommée (Records de la ligue, records/league_core.js:hof). Même règle que l'Excel (fiche de retraite) :
-   - nombre = compteur d'avant la franchise (historical_award_counts, DATA.hist_awards[code][clé]) + saisons de l'outil ;
+   - nombre = compteur d'avant la franchise (DATA.ret_hon[id de retraite][code], vue v_retirement_honors_before ; à défaut historical_award_counts,
+     DATA.hist_awards[code][clé]) + saisons de l'outil ;
    - trophées de l'outil : toutes les lignes de award_win (DATA.base.awards), quelle que soit la place (trophées partagés : Jennings du
      2e gardien, Richard 1 à 3) ; équipes d'étoiles : chaque sélection (DATA.base.allstar) ; Coupe : une par saison (DATA.base.cup_members) ;
    - restrictions de poste (HON) : Norris défenseurs ; Vézina et Jennings gardiens ; Selke attaquants ; Art-Ross, Lady Byng et Richard sans
@@ -336,13 +345,17 @@
     return by;
   }
   // compteur d'un honneur pour un joueur (poste, nom) ; '' si le poste est inconnu ou exclu de cet honneur
-  function honorOf(DATA, tool, pos, name, code, allowed) {
+  // rid : identifiant de la retraite. Avec DATA.ret_hon (vue v_retirement_honors_before, migration 131 ; décision du 2026-12-10), le compte
+  // d'avant la franchise vient de la vue : honneurs importés de Hockey-Reference d'abord, sinon compteur de l'Excel, sans double compte.
+  // Sans la vue (SQLite, migration non exécutée) ou sans rid (nouvelle ligne) : compteur de l'Excel par clé (historical_award_counts).
+  function honorOf(DATA, tool, pos, name, code, allowed, rid) {
     var key = S.retireKey(pos, name), g = S.PICK_GROUP[pos] || ''; if (!key || !g) return '';
     if (allowed && allowed.indexOf(g) < 0) return '';
-    return ((((DATA.hist_awards || {})[code]) || {})[key] || 0) + (((tool[code]) || {})[key] || 0);
+    var before = DATA.ret_hon && rid != null && rid !== '' ? ((DATA.ret_hon[rid] || {})[code] || 0) : ((((DATA.hist_awards || {})[code]) || {})[key] || 0);
+    return before + (((tool[code]) || {})[key] || 0);
   }
   // tous les honneurs d'un joueur : { code : n | '' }
-  function honorsOf(DATA, tool, pos, name) { var o = {}; HON.forEach(function (h) { o[h[0]] = honorOf(DATA, tool, pos, name, h[0], h[2]); }); return o; }
+  function honorsOf(DATA, tool, pos, name, rid) { var o = {}; HON.forEach(function (h) { o[h[0]] = honorOf(DATA, tool, pos, name, h[0], h[2], rid); }); return o; }
   var api = { HON: HON, toolHonors: toolHonors, honorOf: honorOf, honorsOf: honorsOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTHON = api;
 })(typeof window !== 'undefined' ? window : this);
@@ -434,7 +447,8 @@
     if (n(v.min) === null) add('min', 'warn', 'val.min_missing');
     return out;
   }
-  function validateTeam(v, po, skaterGoals) {
+  // done : saison régulière terminée (saison passée) → chaque côté doit compter la moitié des matchs (41 sur 82, comme l'Excel ; décision de Gabriel du 2026-12-10)
+  function validateTeam(v, po, skaterGoals, done) {
     var out = [], gp = n(v.gp);
     function add(c, level, k, p) { out.push({ c: c, level: level, k: k, p: p || [] }); }
     if (gp === null) return out;
@@ -446,10 +460,20 @@
     var home = z(v.hw) + z(v.hl) + (po ? 0 : z(v.ho)), away = z(v.aw) + z(v.al) + (po ? 0 : z(v.ao));
     if (n(v.hw) !== null && home + away !== gp) add('hw', 'warn', 'val.home_away_sum', [home + away, gp]);
     if (n(v.hw) !== null && z(v.hw) + z(v.aw) !== z(v.w)) add('hw', 'warn', 'val.home_away_wins', [z(v.hw) + z(v.aw), z(v.w)]);
+    if (done && !po && teamFromHomeAway(v, false)) { var half = GAMES / 2; if (home !== half) add('hw', 'warn', 'val.home_games_half', [home, half]); if (away !== half) add('aw', 'warn', 'val.away_games_half', [away, half]); }
     if (skaterGoals !== null && skaterGoals !== undefined && n(v.gf) !== null && skaterGoals !== z(v.gf)) add('gf', 'warn', 'val.team_goals_mismatch', [skaterGoals, z(v.gf)]);
     return out;
   }
-  var api = { LINKED: LINKED, DER: DER, DLBL: DLBL, layout: layout, skaterGpCheck: skaterGpCheck, setGames: setGames, seasonGames: seasonGames, SK: SK, GK: GK, TM_RS: TM_RS, TM_PO: TM_PO, LBL: LBL, DECIMAL: DECIMAL, n: n, z: z, skaterDerived: skaterDerived, goalieDerived: goalieDerived, teamDerived: teamDerived,
+  // Équipe : MJ, V, D et DP calculés des cases Domicile et Étranger (décision de Gabriel du 2026-12-10) ; lecture seule à l'écran.
+  // Aucune case Domicile/Étranger remplie : null (la valeur enregistrée reste affichée).
+  var TM_CALC = { gp: 1, w: 1, l: 1, otl: 1 };
+  function teamFromHomeAway(v, po) {
+    var ks = po ? ['hw', 'hl', 'aw', 'al'] : ['hw', 'hl', 'ho', 'aw', 'al', 'ao'];
+    if (ks.every(function (c) { return n(v[c]) === null; })) return null;
+    var w = z(v.hw) + z(v.aw), l = z(v.hl) + z(v.al), otl = po ? 0 : z(v.ho) + z(v.ao);
+    return { gp: w + l + otl, w: w, l: l, otl: otl };
+  }
+  var api = { TM_CALC: TM_CALC, teamFromHomeAway: teamFromHomeAway, LINKED: LINKED, DER: DER, DLBL: DLBL, layout: layout, skaterGpCheck: skaterGpCheck, setGames: setGames, seasonGames: seasonGames, SK: SK, GK: GK, TM_RS: TM_RS, TM_PO: TM_PO, LBL: LBL, DECIMAL: DECIMAL, n: n, z: z, skaterDerived: skaterDerived, goalieDerived: goalieDerived, teamDerived: teamDerived,
               validateSkater: validateSkater, validateGoalie: validateGoalie, validateTeam: validateTeam };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTE = api;
 })(typeof window !== 'undefined' ? window : this);
@@ -1439,7 +1463,7 @@
   function hof(L) {
     var tool = HC.toolHonors(L || {});
     return table(L && L.ret).filter(function (r) { return r.hof != null; }).map(function (r) {
-      var o = HC.honorsOf(L, tool, r.pos, r.name), h = {}, g = grpOfPos(r.pos), tr = 0;   // règle des Retraites (connect/honors_core.js) ; '' (poste exclu) = 0
+      var o = HC.honorsOf(L, tool, r.pos, r.name, r.rid), h = {}, g = grpOfPos(r.pos), tr = 0;   // règle des Retraites (connect/honors_core.js) ; '' (poste exclu) = 0
       Object.keys(o).forEach(function (c) { if (o[c]) h[c === 'cup' ? 'stanley_cup' : c] = o[c]; });
       TROPHIES.forEach(function (c) { tr += h[c] || 0; });
       return Object.assign({}, r, { grp: g, pts: g === 'G' ? null : skPts(r.g, r.a), hon: h, tr: tr, allstar: h.allstar || 0 });

@@ -55,6 +55,18 @@ table.grid.r0 td.ci.auto input.cell{border-style:solid}
 table.grid.r0 td.ci.auto .cw::after{width:6px;height:6px;top:2px;right:2px;background:var(--muted);box-shadow:none}
 table.grid.r0 td.ci.mine .cw::after{top:1px;right:1px;box-shadow:none}table.grid.r0 td.ci.chk .cw::after{top:-1px;right:-3px}
 table.grid.r0 td.ci.err:is(.auto,.mine) .cw::after{right:12px}   /* marque à gauche du coin d'erreur (8 px), après les règles de l'onglet */
+/* « OA début » (maquette docs/maquettes/oa_arrivee.html, variante A approuvée par Gabriel le 2026-12-10) : grilles Contrats, Mouvements,
+   Offres hostiles et volet Reçu d'une carte d'échange (col.c-oa) ; 2 chiffres, à droite, tabulaires. Cote préremplie depuis l'onglet Cotes :
+   même marque que l'Effectif de départ (point neutre 6 px dans le champ, cadre plein, td.ci.oa.auto) ; changée à la main : anneau --ink1
+   (td.ci.oa.mine, règle commune ci-dessus) ; pas une arrivée : td.na.oa hachurée. Aucune couleur ni taille nouvelle. */
+table.grid.ev th.oa{text-align:right;white-space:normal;min-width:4.5em}
+table.grid.ev td.oa input.cell{width:4.2em;text-align:right;font-variant-numeric:tabular-nums}
+table.trs2 col.c-oa{width:64px}
+table.grid.ev td.ci.oa.auto input.cell{border-style:solid}
+table.grid.ev td.ci.oa.auto .cw::after{width:6px;height:6px;top:2px;right:2px;background:var(--muted);box-shadow:none}
+table.grid.ev td.ci.oa.mine .cw::after{top:1px;right:1px;box-shadow:none}
+table.grid.ev td.ci.oa.err:is(.auto,.mine) .cw::after{right:12px}
+table.grid.ev td.ci.oa .cw{display:inline-block}
 table.grid.ev.r0 th.chk{text-align:center}
 table.grid th.chk{display:table-cell;margin:0}   /* en-tête de case : cellule collante comme les autres (pas le flex des cases hors grille) */
 table.grid.ev.r0 :is(th,td).chk{min-width:56px;width:56px}   /* « Non rep. » et « LCH » : même largeur, « LCH » ne colle plus à « Ans » */

@@ -1012,6 +1012,12 @@
 
   // ---- barre d'état des grilles (connect/grid_input.js, revue 4g) : saisies en attente ailleurs (liens) et, au dernier onglet de saisie d'une étape de fin de saison, l'étape suivante ----
   var END_STEPS = ['stats', 'results', 'honors', 'draft'];
+  // bouton « Étape suivante » en deux temps (maquette docs/maquettes/etape_suivante.html, variante B approuvée le 2026-12-10) :
+  // texte court de nav.next_step en petit, destination en grand ; nom accessible = texte long (« Étape suivante : Résultats »)
+  function nextBtn(L, tag, attrs, dest, ic) {
+    return '<span class="ft-next"><' + tag + ' class="btn primary nx" ' + attrs + ' aria-label="' + esc(fill(lbl(L, 'nav.next_step'), [dest])) + '">' +
+      '<span class="nx-k">' + esc(lbl(L, 'nav.next_step', true)) + '</span><span class="nx-d">' + esc(dest) + '</span>' + icon(ic) + '</' + tag + '></span>';
+  }
   function barExtra() {
     if (!S.page || !S.L) return ''; var L = S.L, gid = S.page.group, qs = q(), out = '';
     var els = pendItems(pendNow()).filter(function (p) { return p.g !== gid; });
@@ -1023,8 +1029,8 @@
     }
     var i = END_STEPS.indexOf(gid), g = NAV.group(gid), ent = g ? g.tabs.filter(function (x) { return !x.soon && x.kind === 'enter'; }) : [];
     if (i >= 0 && ent.length && ent[ent.length - 1].id === S.tab) {
-      if (i < END_STEPS.length - 1) { var nx = END_STEPS[i + 1], ft = NAV.firstDefault(NAV.group(nx)); out += '<span class="ft-next"><a class="btn small" href="' + NAV.href(nx) + qs + '#' + ft.id + '" data-g="' + nx + '">' + esc(fill(lbl(L, 'nav.next_step'), [lbl(L, 'nav.g.' + nx)])) + icon('go') + '</a></span>'; }
-      else { var cur = seasonNow(); if (cur != null && S.signed) out += '<span class="ft-next"><button type="button" class="btn small" data-season-advance="' + (cur + 1) + '">' + esc(fill(lbl(L, 'nav.next_step'), [fill(lbl(L, 'nav.season_start'), [sl(cur + 1)])])) + '</button></span>'; }
+      if (i < END_STEPS.length - 1) { var nx = END_STEPS[i + 1], ft = NAV.firstDefault(NAV.group(nx)); out += nextBtn(L, 'a', 'href="' + NAV.href(nx) + qs + '#' + ft.id + '" data-g="' + nx + '"', lbl(L, 'nav.g.' + nx), 'go'); }
+      else { var cur = seasonNow(); if (cur != null && S.signed) out += nextBtn(L, 'button', 'type="button" data-season-advance="' + (cur + 1) + '"', fill(lbl(L, 'nav.season_start'), [sl(cur + 1)]), 'play'); }
     }
     return out;
   }

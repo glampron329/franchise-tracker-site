@@ -339,7 +339,7 @@
 ;/* Petit client Supabase sans dépendance : connexion par courriel, lecture, écriture, comptage. Utilise seulement fetch. */
 (function (root) {
   // Tables propres à une franchise : chaque lecture et chaque modification est filtrée sur la franchise active (franchise_id).
-  var SCOPED = ['player', 'player_stint', 'skater_season_stats', 'goalie_season_stats', 'team_season_stats', 'standing', 'playoff_series', 'award_win', 'all_star_selection',
+  var SCOPED = ['v_retirement_honors_before', 'player', 'player_stint', 'skater_season_stats', 'goalie_season_stats', 'team_season_stats', 'standing', 'playoff_series', 'award_win', 'all_star_selection',
     'stanley_cup_result', 'stanley_cup_member', 'salary_cap_season', 'contract', 'offer_sheet', 'offer_sheet_pick', 'data_issue', 'trade', 'roster_move',
     'player_rating', 'schedule_game', 'position_change', 'role_assignment', 'draft_pick_initial', 'draft_pick_value', 'draft_pick', 'draft_lottery', 'draft_top3', 'retirement', 'franchise_league_team',
     'historical_award_counts', 'v_contract_year_level', 'hr_job', 'v_player_career',
@@ -603,7 +603,8 @@
       case 'FT038': return L('err.FT038', [W(), group(d.group, t)]);
       case 'FT039': return L('err.FT039', [W(), pos(d.position, t), group(d.group, t)]);
       case 'FT040': case 'FT062': return L('err.' + c, [W(), d.value]);
-      case 'FT043': return L('err.FT043', [W(), FIELD[d.field] ? t('err.field.' + FIELD[d.field]) : (d.field || ''), d.value, d.min, d.max]);
+      // « cote OA » : ft_save_events_rated (migration 130, « OA début » d'un joueur acquis en cours d'année) → nom de la colonne (stat.oa_start)
+      case 'FT043': return L('err.FT043', [W(), FIELD[d.field] ? t('err.field.' + FIELD[d.field]) : d.field === 'cote OA' ? t('stat.oa_start') : (d.field || ''), d.value, d.min, d.max]);
       // offre hostile (migration 125, 2026-12-09) : clé à part, le gabarit « un nouveau {1} » ne s'accorde pas
       case 'FT050': return d.kind === 'offer_sheet' ? L('err.FT050.offer_sheet', [W()]) : L('err.FT050', [W(), t('err.kind.' + (d.kind === 'roster_move' ? 'roster_move' : 'contract'))]);
       case 'FT051': return L('err.FT051.' + ({ roster_move: 1, offer_sheet: 1 }[d.kind] ? d.kind : 'contract'), [W()]);
@@ -619,6 +620,8 @@
         if (d.case === 'not_own') return L('err.FT078.not_own', [W(), V(d.team), V(d.year), V(d.round)]);
         return L('err.FT078', [W(), d.year, d.round, d.team]);
       case 'FT079': return L('err.FT079', [W(), d.year, d.round, d.team]);
+      case 'FT089': return L('err.FT089', [W(), String(d.player_key || '').replace(/^[FDG] - /, ''), d.hof_year, d.max_year]);   // migration 132 : année d'intronisation après la fin de la saison en cours
+      case 'FT090': return L('err.FT090', [W(), d.hof_year, d.count, d.max]);   // migration 132 : plus de 4 intronisations la même année
       case 'FT081': return L('err.FT081', [W(), d.value, d.min, d.max]);
       case 'FT082': return L('err.FT082', [W(), d.pick]);
       case 'FT083': return L('err.FT083', [d.band, d.from, d.to == null ? t('err.range_end') : d.to, d.other_band, d.other_from, d.other_to == null ? t('err.range_end') : d.other_to]);
@@ -712,6 +715,7 @@
     ['record_threshold', 'select=code,season,playoffs,career_season,career_playoffs,career_season_short,career_playoffs_short&order=code'],
     ['team_rating_param', 'select=grp,substractor,multiplier,addition,global_weight&order=grp'], ['team_rating_weight', 'select=grp,slot,internal_weight&order=grp,slot']];
   var OPTIONAL = OPTIONAL_4E.concat([['franchise_league_team', 'select=team_code,conference,division,active_from,active_to&order=id'], ['stanley_cup_member', 'select=season,position_group,player_key,player_id&order=season,position_group,sort_order,id', 1], ['historical_award_counts', 'select=award_code,counts'],
+    ['v_retirement_honors_before', 'select=retirement_id,award_code,times&order=retirement_id,award_code'],   // migration 131 : honneurs d'avant la franchise des retraités (règle des fiches)
     ['offer_sheet', 'select=id,signed_on,player_id,event_type,compensation&order=signed_on,id'], ['offer_sheet_pick', 'select=offer_sheet_id,slot,team_code,pick_year,pick_round&order=offer_sheet_id,slot'],
     ['v_player_career', 'select=player_id,first_season,last_season&order=player_id'],   // migration 71 : années de carrière (étiquettes d'homonymes)
     ['draft_pick_value', 'select=overall_pick,value&order=overall_pick'],   // migration 78 : barème de valeur des choix (Repêchage › Analyse)
@@ -782,14 +786,14 @@
     roster: ['player', 'v_player_career', 'contract_year', 'trade_asset', 'salary_cap_season', 'player_stint', 'position_change', 'schedule_game', 'roster_move', 'contract', 'offer_sheet', 'offer_sheet_pick', 'trade', 'role_assignment', 'v_contract_year_level', 'player_rating', 'skater_season_stats', 'goalie_season_stats'],   // niveau LCH : FTROSTER.levelMap (clé t, LV_TABLES)
     franchise: ['player', 'v_player_career', 'skater_season_stats', 'goalie_season_stats']
   };
-  PAGE_TABLES.preseason = ['award', 'player', 'v_player_career', 'standing', 'role_assignment', 'player_rating', 'stanley_cup_result', 'skater_season_stats', 'team_season_stats', 'playoff_series', 'historical_award_counts', 'salary_cap_season', 'goalie_season_stats', 'schedule_game', 'draft_lottery', 'draft_top3', 'draft_pick', 'award_win', 'all_star_selection', 'retirement', 'stanley_cup_member', 'contract'];
+  PAGE_TABLES.preseason = ['award', 'player', 'v_player_career', 'standing', 'role_assignment', 'player_rating', 'stanley_cup_result', 'skater_season_stats', 'team_season_stats', 'playoff_series', 'historical_award_counts', 'v_retirement_honors_before', 'salary_cap_season', 'goalie_season_stats', 'schedule_game', 'draft_lottery', 'draft_top3', 'draft_pick', 'award_win', 'all_star_selection', 'retirement', 'stanley_cup_member', 'contract'];
   PAGE_TABLES.results = PAGE_TABLES.honors = PAGE_TABLES.preseason;
   // Repêchage (phase 4d) : choix de départ, échanges de choix, compensations, barème
   PAGE_TABLES.draft = PAGE_TABLES.preseason.concat(['draft_pick_initial', 'draft_pick_value', 'trade', 'trade_asset', 'offer_sheet', 'offer_sheet_pick']); PAGE_TABLES.start = PAGE_TABLES.draft;
   PAGE_TABLES.team_records = ['player', 'player_stint', 'record_threshold', 'v_player_status', 'v_player_draft_team', 'v_season_scope', 'v_skater_season', 'v_skater_season_rates', 'v_goalie_season', 'v_team_season', 'v_skater_gp_streak'];
   // Records de la ligue (phase 4e.4) : classement et séries (assembleSeason), records réels, retraites, honneurs, Temple, joueurs actifs
   PAGE_TABLES.league_records = ['standing', 'playoff_series', 'draft_lottery', 'nhl_career_record', 'retirement', 'record_threshold', 'v_player_status', 'v_season_scope', 'v_skater_season', 'v_skater_season_rates', 'v_goalie_season',
-    'stanley_cup_member', 'award', 'award_win', 'historical_award_counts', 'all_star_selection', 'hall_of_fame', 'player', 'goalie_season_stats'];
+    'stanley_cup_member', 'award', 'award_win', 'historical_award_counts', 'v_retirement_honors_before', 'all_star_selection', 'hall_of_fame', 'player', 'goalie_season_stats'];
   // Analyse de l'effectif (analysis.html, 2026-11-30) : tables brutes de analysis/roster_core.js (FTROSTER.scope), colonnes ci-dessous (AN_TABLES)
   PAGE_TABLES.analysis = ['player', 'player_stint', 'player_rating', 'role_assignment', 'roster_move', 'position_change', 'contract', 'contract_year', 'v_contract_year_level', 'salary_cap_season',
     'trade', 'trade_asset', 'draft_pick', 'draft_lottery', 'skater_season_stats', 'goalie_season_stats', 'schedule_game', 'team_rating_param', 'team_rating_weight',
@@ -821,7 +825,8 @@
   // Versions des données (table data_version, incrémentée par les triggers à chaque écriture) : une valeur par table lue.
   // Les triggers (migration 51) font monter une vue avec ses tables sources et une table enfant avec son parent : une ligne par table lue suffit
   // (team : ligne globale + ligne de la franchise). null : table data_version absente (migration non exécutée) → tout relire.
-  var VERSION_DEPS = { v_player_career: ['skater_season_stats', 'goalie_season_stats'] };   // vue sans data_version propre
+  var VERSION_DEPS = { v_player_career: ['skater_season_stats', 'goalie_season_stats'],
+    v_retirement_honors_before: ['retirement', 'award_win', 'all_star_selection', 'stanley_cup_member', 'historical_award_counts', 'hall_of_fame', 'player', 'franchise'] };   // vue sans data_version propre ; historical_award_player (écrite par triggers) suit historical_award_counts
   // vues des fiches : une seule liste de dépendances, prudente (toute table source change → toutes relues) ; une table sans version → pas de cache
   var CARD_DEPS = ['player', 'skater_season_stats', 'goalie_season_stats', 'team_season_stats', 'standing', 'roster_move', 'player_stint', 'schedule_game', 'contract', 'contract_year',
     'salary_cap_season', 'role_assignment', 'player_rating', 'award_win', 'all_star_selection', 'stanley_cup_member', 'retirement', 'historical_award_counts', 'historical_award_player',
@@ -1155,8 +1160,8 @@
   // Records de la ligue (league_records.html, phase 4e.4 ; maquette docs/maquettes/archives/4e4_ligue.*) : même structure que records/build_league_data.py.
   // Classement et séries : parties de assembleSeason (Résultats › Classement, Historique, lit les mêmes) ; calculs dans records/league_core.js.
   var LG_RET = ['season', 'pid', 'name', 'team', 'pos', 'hof', 'gp', 'g', 'a', 'pm', 'w', 'so', 'sv', 'gaa', 'ms_g05', 'ms_a075', 'ms_p1', 'ms_20g', 'ms_30g', 'ms_50g', 'ms_50p', 'ms_75p', 'ms_100p',
-    'ms_20w', 'ms_30w', 'ms_c30w', 'ms_40w', 'ms_wins', 'key'];
-  var LG_RET_SRC = { season: 'retired_season', pid: 'player_id', team: 'team_code', pos: 'position', hof: 'hof_year', pm: 'plus_minus', sv: 'sv_pct', key: 'player_key' };
+    'ms_20w', 'ms_30w', 'ms_c30w', 'ms_40w', 'ms_wins', 'key', 'rid'];
+  var LG_RET_SRC = { season: 'retired_season', pid: 'player_id', team: 'team_code', pos: 'position', hof: 'hof_year', pm: 'plus_minus', sv: 'sv_pct', key: 'player_key', rid: 'id' };
   var LG_SK = [['pid', 'player_id'], ['season', 'season'], ['gp', 'gp'], ['g', 'g'], ['a', 'a'], ['pm', 'plus_minus'], ['ms_20g', 'ms_20g'], ['ms_30g', 'ms_30g'], ['ms_50g', 'ms_50g'], ['ms_50p', 'ms_50p'],
     ['ms_75p', 'ms_75p'], ['ms_100p', 'ms_100p'], ['ms_g05', 'ms_g05', 1], ['ms_a075', 'ms_a075', 1], ['ms_p1', 'ms_p1', 1]];   // 1 : colonne de v_skater_season_rates ; pm : null si non suivi (pm_tracked)
   var LG_GK = [['pid', 'player_id'], ['season', 'season'], ['gp', 'gp'], ['w', 'w'], ['so', 'so'], ['svn', 'sv_num'], ['svd', 'sv_den'], ['svgp', 'sv_gp'], ['gan', 'gaa60_num'], ['gad', 'gaa_den'], ['gagp', 'gaa_gp'],
@@ -1180,7 +1185,7 @@
     var cupm = {}; (R.stanley_cup_member || []).forEach(function (m) { var o = cupm[String(m.season)] = cupm[String(m.season)] || { G: [], D: [], F: [] }; if (o[m.position_group]) o[m.position_group].push([keyName(m.player_key), nz(m.player_id)]); });
     var hofPre = sortBy((R.hall_of_fame || []).filter(function (h) { return h.category === 'player'; }), function (h) { return [h.inducted_year, h.player_name]; }).map(function (h) { return [h.inducted_year, h.player_name, nz(h.player_id)]; });
     var thr = thresholds(R), scopes = seasonScopes(R);
-    return {
+    var out = {
       franchise: S.franchise, teams: S.teams, league: S.league, labels: S.labels,
       standings: S.standings, ranks: S.ranks, base: { standing: S.base.standing, lottery: S.base.lottery, awards: S.base.awards, allstar: S.base.allstar, cup_members: S.base.cup_members, gk_career: S.base.gk_career }, hist_awards: S.hist_awards, draft: { po: S.draft.po }, lg_hist: S.lg_hist, cup_hist: S.cup_hist,
       missing: !!((R.player || []).length && !(R.v_player_status || []).length),   // migration 91 non exécutée ou lecture en échec : onglet Joueurs en erreur
@@ -1188,6 +1193,8 @@
       pl: { c: ['id', 'name', 'grp'], r: pl }, sk: { c: LG_SK.map(function (c) { return c[0]; }), r: sk }, gk: { c: LG_GK.map(function (c) { return c[0]; }), r: gk },
       cupm: cupm, hof_pre: hofPre, thr: thr, scopes: scopes
     };
+    if (S.ret_hon !== undefined) out.ret_hon = S.ret_hon;   // vue de la migration 131 lue : honneurs d'avant la franchise par retraite
+    return out;
   }
 
   // ---------- saisie des statistiques (entry.html) ----------
@@ -1365,7 +1372,8 @@
     R.playoff_series.forEach(function (x) { (seriesBy[String(x.season)] = seriesBy[String(x.season)] || {})[x.round + '|' + x.conference + '|' + x.slot] = [x.wins_a, x.wins_b]; });
     var series = {}; Object.keys(seriesBy).forEach(function (k) { series[k] = ORDER.map(function (o) { return seriesBy[k][o.join('|')] || null; }); });
     // page start (vues de la copie lues) : profil des fiches pour « Même joueur ? » de l'Effectif de départ
-    return { homo: homoPlayers(R, R.v_start_roster_candidate !== undefined || R.v_start_roster_copied !== undefined),
+    var out = { homo: homoPlayers(R, R.v_start_roster_candidate !== undefined || R.v_start_roster_copied !== undefined),
+      // honneurs d'avant la franchise de chaque retraité (migration 131) : { id de retraite : { code : n } } ; absent (vue non installée, SQLite) → undefined, repli sur hist_awards
       hist_awards: (function () { var o = {}; (R.historical_award_counts || []).forEach(function (x) { o[x.award_code] = typeof x.counts === 'string' ? JSON.parse(x.counts) : x.counts; }); return o; })(), league: Object.assign(leagueInfo(R), { teams: leagueTeams(R) }), franchise: franchiseInfo(f, { date: f.current_game_date, games: f.games_per_season || 82 }), players: players, teams: teams(R, true).map(function (x) { var t0 = R.team.filter(function (t) { return t.code === x.code; })[0]; x.c1 = t0 ? t0.color_1 || null : null; x.c2 = t0 ? t0.color_2 || null : null; x.c3 = t0 ? t0.color_3 || null : null; x.fc = t0 ? t0.franchise_code || x.code : x.code; var mem = leagueMembers(R); x.active = mem ? (mem[x.code] ? 1 : 0) : (t0 && (t0.is_active === true || t0.is_active === 1) ? 1 : 0); return x; }),
       cap: R.salary_cap_season.map(function (c) { return [c.season, c.cap, c.floor, c.player_min, c.player_max_one_way, c.player_max_two_way, c.ahl_exemption, c.effective_on]; }), ranks: ranks,
       base: {
@@ -1386,6 +1394,10 @@
       hist: sortBy(R.player.filter(function (p) { return p.origin === 'historical'; }), function (p) { return [p.full_name, p.id]; }).map(function (p) { return [p.id, p.full_name, p.position_group]; }),   // joueurs historiques proposés dans les écrans de choix d'un joueur
       contracts: R.contract.map(function (c) { return [c.player_id, c.start_on, c.end_on]; }), stats: stats, po: po, standings: standings, po_stats: poStats, team_rs: teamRs, draft: Object.assign({ start: startRoster(R) }, draftData(R), startCopy(R)), labels: labels(R),
       lg_hist: lgHist(R), cup_hist: cupHist(R), scopes: seasonScopes(R) };
+    // honneurs d'avant la franchise de chaque retraité (vue de la migration 131) : { id de retraite : { code : n } } ; vue absente (SQLite,
+    // migration non exécutée) ou vide (rien d'avant la franchise, l'Excel compris) → clé absente, repli sur hist_awards (connect/honors_core.js)
+    if (R.v_retirement_honors_before && R.v_retirement_honors_before.length) { var rh = out.ret_hon = {}; R.v_retirement_honors_before.forEach(function (x) { (rh[x.retirement_id] = rh[x.retirement_id] || {})[x.award_code] = x.times; }); }
+    return out;
   }
 
   // ---------- franchise et historique (setup.html) ----------
@@ -2445,6 +2457,12 @@
 
   // ---- barre d'état des grilles (connect/grid_input.js, revue 4g) : saisies en attente ailleurs (liens) et, au dernier onglet de saisie d'une étape de fin de saison, l'étape suivante ----
   var END_STEPS = ['stats', 'results', 'honors', 'draft'];
+  // bouton « Étape suivante » en deux temps (maquette docs/maquettes/etape_suivante.html, variante B approuvée le 2026-12-10) :
+  // texte court de nav.next_step en petit, destination en grand ; nom accessible = texte long (« Étape suivante : Résultats »)
+  function nextBtn(L, tag, attrs, dest, ic) {
+    return '<span class="ft-next"><' + tag + ' class="btn primary nx" ' + attrs + ' aria-label="' + esc(fill(lbl(L, 'nav.next_step'), [dest])) + '">' +
+      '<span class="nx-k">' + esc(lbl(L, 'nav.next_step', true)) + '</span><span class="nx-d">' + esc(dest) + '</span>' + icon(ic) + '</' + tag + '></span>';
+  }
   function barExtra() {
     if (!S.page || !S.L) return ''; var L = S.L, gid = S.page.group, qs = q(), out = '';
     var els = pendItems(pendNow()).filter(function (p) { return p.g !== gid; });
@@ -2456,8 +2474,8 @@
     }
     var i = END_STEPS.indexOf(gid), g = NAV.group(gid), ent = g ? g.tabs.filter(function (x) { return !x.soon && x.kind === 'enter'; }) : [];
     if (i >= 0 && ent.length && ent[ent.length - 1].id === S.tab) {
-      if (i < END_STEPS.length - 1) { var nx = END_STEPS[i + 1], ft = NAV.firstDefault(NAV.group(nx)); out += '<span class="ft-next"><a class="btn small" href="' + NAV.href(nx) + qs + '#' + ft.id + '" data-g="' + nx + '">' + esc(fill(lbl(L, 'nav.next_step'), [lbl(L, 'nav.g.' + nx)])) + icon('go') + '</a></span>'; }
-      else { var cur = seasonNow(); if (cur != null && S.signed) out += '<span class="ft-next"><button type="button" class="btn small" data-season-advance="' + (cur + 1) + '">' + esc(fill(lbl(L, 'nav.next_step'), [fill(lbl(L, 'nav.season_start'), [sl(cur + 1)])])) + '</button></span>'; }
+      if (i < END_STEPS.length - 1) { var nx = END_STEPS[i + 1], ft = NAV.firstDefault(NAV.group(nx)); out += nextBtn(L, 'a', 'href="' + NAV.href(nx) + qs + '#' + ft.id + '" data-g="' + nx + '"', lbl(L, 'nav.g.' + nx), 'go'); }
+      else { var cur = seasonNow(); if (cur != null && S.signed) out += nextBtn(L, 'button', 'type="button" data-season-advance="' + (cur + 1) + '"', fill(lbl(L, 'nav.season_start'), [sl(cur + 1)]), 'play'); }
     }
     return out;
   }
