@@ -126,7 +126,7 @@
       var a = [], look = r._kind === 'gen' ? player : r._kind === 'other' ? player.concat(['round', 'overall', 'orig']) : cols;
       if (!look.some(function (c) { return r[c] !== '' && r[c] != null; })) return a;
       var lenient = !!r.key && !r._edited, yr = num(r.year), rd = num(r.round), ov = num(r.overall), max = ctx.draftSize, wt = num(r.weight), ht = num(r.height);
-      if (yr === null) a.push(A('year', 'err', 'val.required')); else if ((ctx.draftYears || []).indexOf(yr) < 0) a.push(A('year', 'err', 'val.draft_year_range'));
+      if (yr === null) a.push(A('year', 'err', 'val.required')); else if ((ctx.draftYears || []).indexOf(yr) < 0) { var dy = ctx.draftYears || []; a.push(A('year', 'err', 'val.draft_year_range', [yr, dy[0], dy[dy.length - 1]])); }   // année de la ligne et années valides : Sélections n'a plus de colonne Année (2026-12-10)
       if (rd === null || rd < 1 || rd > 7) a.push(A('round', 'err', 'val.round_range', [7]));
       // rang estimé (≈ N, r._est) : jamais envoyé, à confirmer ; équipe d'origine d'un choix tapé : obligatoire (sinon FT076)
       if (ov === null) { if (r._est != null) a.push(A('overall', 'err', 'val.pick_rank_unknown', [yr])); else if (!lenient) a.push(A('overall', 'err', 'val.required')); } else if (ov < 1 || ov > max) a.push(A('overall', 'warn', 'val.round_pick', [max]));
