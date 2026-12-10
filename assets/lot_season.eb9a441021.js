@@ -2826,7 +2826,7 @@
     // faite en mémoire à chaque construction, écrite au stockage seulement à la prochaine saisie (une application provisoire, construite
     // avant la lecture de toutes les tables, ne peut donc rien perdre)
     CFG.tabs.forEach(function (tb) { if (tb.migrate) { try { entries[tb.k] = tb.migrate(entries[tb.k], DATA) || entries[tb.k]; } catch (e) { /* format illisible : saisies gardées telles quelles */ } } });
-    var state = { lang: 'fr', tab: CFG.tabs[0].k, season: {}, flt: {}, imp: null, step: 2, all: {} };
+    var state = { lang: 'fr', tab: CFG.tabs[0].k, season: {}, flt: {}, imp: null, step: 2 };
     var TEAMS = {}; DATA.teams.forEach(function (tm) { TEAMS[tm.code] = tm; if (!TEAMS[tm.en] || (TEAMS[tm.en].active === 0 && tm.active !== 0)) TEAMS[tm.en] = tm; });   // nom porté par deux codes (ANA et MDA) : l'équipe active
     var byName = {}; DATA.players.forEach(function (p) { byName[p.name.toLowerCase()] = p; });
     var byId = {}; DATA.players.forEach(function (p) { byId[p.id] = p; });
@@ -2964,32 +2964,13 @@
     function reset() { CFG.tabs.forEach(function (tb) { entries[tb.k] = {}; }); persist(); }
     function countEntries() { var n = 0; CFG.tabs.forEach(function (tb) { Object.keys(entries[tb.k]).forEach(function (s) { var e = entries[tb.k][s]; n += Array.isArray(e) ? e.length : Object.keys(e).length; }); }); return n; }
     function filterOf(tb) { return state.flt[tb.k] || (state.flt[tb.k] = { q: '', missing: false }); }
-    // Saisons récentes seulement (tb.recent = { key(ligne) → saison ou année, span }) : dette n° 30, Gabriel 2026-12-09 (« Testons la recommandation »).
-    // Les grandes grilles (Retraites, Choix) n'affichent que les span dernières saisons ; « Tout afficher » rend tout. Restent toujours visibles :
-    // les lignes sans saison (ajout), modifiées ou avec une alerte. Recherche ou filtre actif : toutes les lignes.
-    function recentCut(tb, rs) {
-      if (!tb.recent || state.all[tb.k]) return null;
-      var f = filterOf(tb); if (f.q || f.missing) return null;
-      var mx = null; rs.forEach(function (r) { var k = tb.recent.key(r); if (k !== null && k !== undefined && k !== '' && (mx === null || +k > mx)) mx = +k; });
-      return mx === null ? null : mx - tb.recent.span + 1;
-    }
-    function visibleIdx(tb, al) {
-      var rs = rows(tb), out = [], f = filterOf(tb), h = H(), cut = recentCut(tb, rs), vs = state.vw[tb.k] || {};
-      if (cut !== null && !al) al = alertsOf(tb);
+    function visibleIdx(tb) {
+      var rs = rows(tb), out = [], f = filterOf(tb), h = H(), vs = state.vw[tb.k] || {};
       for (var i = 0; i < rs.length; i++) {
         if (tb.hidden && tb.hidden(rs[i], f, h, vs)) continue;   // vs : état d'affichage de l'onglet (ex. Intronisés repliés)
-        if (cut !== null) { var k = tb.recent.key(rs[i]); if (k !== null && k !== undefined && k !== '' && +k < cut && !rs[i]._edited && !(al[i] && al[i].length)) continue; }
         out.push(i);
       }
       return out;
-    }
-    function recentHTML(tb) {
-      if (!tb.recent) return '';
-      var rs = rows(tb);
-      if (state.all[tb.k]) return '<p class="recent-note"><button type="button" class="btn small" data-act="show-recent">' + esc(fmt('grid.show_recent', [tb.recent.span])) + '</button></p>';
-      var cut = recentCut(tb, rs); if (cut === null) return '';
-      var n = rs.length - visibleIdx(tb).length; if (n <= 0) return '';
-      return '<p class="recent-note muted">' + esc(fmt('grid.recent_note', [n, tb.recent.label ? tb.recent.label(cut) : cut])) + ' <button type="button" class="btn small" data-act="show-all">' + esc(t('grid.show_all')) + '</button></p>';
     }
     function applyPaste(r, c, text) {
       var tb = tab(), cols = tb.schema.filter(function (d) { return d[2] !== 'ro'; }).map(function (d) { return d[0]; }), c0 = cols.indexOf(c), n = 0, vis = visibleIdx(tb), pos = vis.indexOf(r);
@@ -3080,7 +3061,7 @@
     }
     function dcell(x, k, tb) { var cl = (tb.derivedClass && tb.derivedClass[k]) || ''; return '<td class="num d ' + cl + '" data-d="' + k + '">' + (x && typeof x === 'object' && x.html !== undefined ? x.html : esc(x)) + '</td>'; }
     function gridHTML(tb) {
-      var rs = rows(tb), al = alertsOf(tb), heads = tb.derivedHeads || [], total = 0, n = tb.mode === 'log' ? rs.length + 1 : rs.length, vis = tb.mode === 'log' ? null : visibleIdx(tb, al), cols = tb.schema.length + heads.length + 2, sh = !!tb.shortHeads;
+      var rs = rows(tb), al = alertsOf(tb), heads = tb.derivedHeads || [], total = 0, n = tb.mode === 'log' ? rs.length + 1 : rs.length, vis = tb.mode === 'log' ? null : visibleIdx(tb), cols = tb.schema.length + heads.length + 2, sh = !!tb.shortHeads;
       CUR_ROWS = rs; CUR_H = H();
       // mise en page libre (alignement, tableau des séries) : l'onglet fournit le HTML ; api.cell(ligne, colonne) donne le champ de saisie habituel
       if (tb.layout) {
@@ -3285,7 +3266,7 @@
       return headerHTML() +
         '<main class="entry">' + FTP.panel(t, esc, sync) + (tb.top ? tb.top(vctx(tb)) : '') + '<section class="pick">' + (typeof window !== 'undefined' && window.FT_PAGE ? '' : '<div class="seg tabs" role="group">' + tabs + '</div>') + (list.length ? '<label>' + esc(t(tb.seasonLabel || (tb.seasonKind === 'year' ? 'col.draft_year' : 'ui.season'))) + '<select id="sn">' + opts + '</select></label>' : '') + (tb.pickMid ? tb.pickMid(vctx(tb)) : '') +
         GIA().actions(t, esc, { csvSub: tb.csvSub || (tb.multi ? 'entry.export_csv_sub_all' : 'entry.export_csv_sub_tab'), before: tb.import ? '<button type="button" class="btn" data-act="import">' + esc(t('imp.button')) + '</button><input type="file" id="impfile" accept=".csv,.txt,.xlsx" hidden>' : tb.actionsBefore ? tb.actionsBefore(vctx(tb)) : '' }) + (needP ? '<datalist id="plist">' + plist + '</datalist>' : '') + (needK ? '<datalist id="klist">' + klist + '</datalist>' : '') + (tb.pickEnd ? tb.pickEnd(vctx(tb)) : '') + listsHTML(tb) + '</section>' + (tb.mid ? tb.mid(vctx(tb)) : '') +
-        '<section class="card wide">' + (tb.cardTop ? tb.cardTop(vctx(tb)) : '') + (nAuto ? '<p class="note auto-note"><span class="autodot"></span>' + esc(fmt(tb.autoNoteKey || 'pre.auto_note', [nAuto])) + '</p>' : '') + baseHTML(tb) + importHTML(tb) + summaryHTML(tb) + toolbarHTML(tb) + recentHTML(tb) + (hasHelp(tb) ? helpHTML(tb) : '<p class="note muted">' + hintText(tb) + '</p>') + (tb.banner ? tb.banner(rows(tb), H(), t, DATA) : '') + g.html + datalistsHTML(tb) + (tb.footer ? tb.footer(rows(tb), H(), t, DATA) : '') +
+        '<section class="card wide">' + (tb.cardTop ? tb.cardTop(vctx(tb)) : '') + (nAuto ? '<p class="note auto-note"><span class="autodot"></span>' + esc(fmt(tb.autoNoteKey || 'pre.auto_note', [nAuto])) + '</p>' : '') + baseHTML(tb) + importHTML(tb) + summaryHTML(tb) + toolbarHTML(tb) + (hasHelp(tb) ? helpHTML(tb) : '<p class="note muted">' + hintText(tb) + '</p>') + (tb.banner ? tb.banner(rows(tb), H(), t, DATA) : '') + g.html + datalistsHTML(tb) + (tb.footer ? tb.footer(rows(tb), H(), t, DATA) : '') +
         '<p class="note muted">' + esc(t('entry.local_note')) + '</p></section></main>';   // saisies en attente et alertes : barre d'état du moteur commun
     }
 
@@ -3381,7 +3362,7 @@
     }
     // saison affichée (null : vue de toutes les saisons) ; la coquille la compare à la saison en cours (bandeau, revue 4g)
     function shownSeason() { var tb = tab(); return tb && !tb.multi && (tb.seasons(DATA) || []).length ? seasonOf(tb) : null; }
-    return { plCtx: plCtx, season: shownSeason, setSeason: function (y) { state.season[state.tab] = y; }, viewAct: viewAct, viewRpc: viewRpc, viewSet: viewSet, homoAnswer: homoAnswer, setStep: setStep, getStep: function () { return state.step; }, stageImport: stageImport, stageImportError: stageImportError, applyImport: applyImport, cancelImport: cancelImport, importState: function () { return state.imp; }, setFilter: setFilter, showAll: function (on) { state.all[tab().k] = !!on; }, visibleIdx: function () { return visibleIdx(tab()); }, lists: function () { var tb = tab(); return tb.lists ? tb.lists(H(), DATA, state.lang) : {}; }, sync: sync, doLogin: doLogin, doLogout: doLogout, doPull: doPull, doPush: doPush, state: state, view: view, t: t, tab: tab, rows: function () { return rows(tab()); }, setCell: setCell, removeRow: removeRow, reset: reset, applyPaste: applyPaste, alerts: function () { return alertsOf(tab()); },
+    return { plCtx: plCtx, season: shownSeason, setSeason: function (y) { state.season[state.tab] = y; }, viewAct: viewAct, viewRpc: viewRpc, viewSet: viewSet, homoAnswer: homoAnswer, setStep: setStep, getStep: function () { return state.step; }, stageImport: stageImport, stageImportError: stageImportError, applyImport: applyImport, cancelImport: cancelImport, importState: function () { return state.imp; }, setFilter: setFilter, visibleIdx: function () { return visibleIdx(tab()); }, lists: function () { var tb = tab(); return tb.lists ? tb.lists(H(), DATA, state.lang) : {}; }, sync: sync, doLogin: doLogin, doLogout: doLogout, doPull: doPull, doPush: doPush, state: state, view: view, t: t, tab: tab, rows: function () { return rows(tab()); }, setCell: setCell, removeRow: removeRow, reset: reset, applyPaste: applyPaste, alerts: function () { return alertsOf(tab()); },
              allAlerts: function () { return allAlerts(tab()); }, allRows: function () { return everyRows(tab()); }, vs: function () { var k = tab().k; return state.vw[k] || (state.vw[k] = {}); },
              barExtra: function () { var tb = tab(); return tb.barExtra ? tb.barExtra(vctx(tb)) || '' : ''; },
              csvRows: csvRows, jsonExport: jsonExport, countEntries: countEntries, isNA: isNA, restoreCell: restoreCell, canRestore: function () { var tb = tab(); if (!tb.restoreCell || !tb.cellMark) return false; var h = H(), rs = rows(tb); return rs.some(function (r, i) { return tb.schema.some(function (d) { if (d[2] === 'ro' || (tb.cellRO && tb.cellRO(d, r, i, rs, h, t))) return false; var m = tb.cellMark(d, r, i, t, esc, h); return !!(m && m.o === 'mine'); }); }); }  /* rappel Échap seulement s'il y a une case à rétablir (DESIGN.md) */, refusal: refusal, alertCount: alertCount, storageOk: function () { return !storeErr; }, ctx: function () { return state.tab + '|' + seasonOf(tab()); }, snapshot: snapshot, restore: restore, pasteCols: pasteCols, derived: function (i) { var tb = tab(), rs = rows(tb); return tb.derived ? tb.derived(rs[i], i, rs, H(), t) : []; }, alertsText: alertsText, seasonOf: function () { return seasonOf(tab()); }, entries: function () { return entries; } };
@@ -3512,7 +3493,6 @@
       else if (b.dataset.act === 'imp-apply') { app.applyImport(); }
       else if (b.dataset.act === 'imp-cancel') { app.cancelImport(); }
       else if (b.dataset.act === 'flt-missing') { app.setFilter('missing'); }
-      else if (b.dataset.act === 'show-all' || b.dataset.act === 'show-recent') { var on = b.dataset.act === 'show-all'; app.showAll(on); host.draw('[data-act="' + (on ? 'show-recent' : 'show-all') + '"]'); return; }
       else if (b.dataset.act === 'reset') { if (window.confirm(app.t('entry.confirm_reset'))) app.reset(); else return; } else return;
       draw();
     });
@@ -5471,7 +5451,7 @@
 
   var retire = {
     k: 'retire', lbl: 'off.tab_retire', help: { where: ['off.help_retire_where_1', 'off.help_retire_where_2'], note: 'off.help_retire_note', order: ['off.help_retire_order_1', 'off.help_retire_order_2', 'off.help_retire_order_3', 'off.help_retire_order_4'], errors: ['off.help_retire_err_1', 'off.help_retire_err_2', 'off.help_retire_err_3'], alerts: ['off.help_retire_al_req', 'off.help_al_team', 'off.help_retire_al_dup', 'off.help_retire_al_dup_other', 'off.help_retire_al_season', 'off.help_retire_al_hof_delay', 'off.help_retire_al_hof_nom', 'off.help_retire_al_gp', 'off.help_retire_al_svp', 'off.help_retire_al_gaa', 'off.help_retire_al_pos', 'off.help_retire_al_ms'] }, hintKey: 'ret.hint', tableClass: 'retire', mode: 'fixed',
-    // saison par saison (2026-12-09) : menu de la plus récente à la plus ancienne, défaut la saison en cours ; plus de « 5 dernières saisons » ici (tb.recent reste à Choix)
+    // saison par saison (2026-12-09) : menu de la plus récente à la plus ancienne, défaut la saison en cours ; plus de « 5 dernières saisons » (mode récent retiré de grid_engine.js le 2026-12-10)
     seasons: function (DATA) { return seasonRange(DATA).slice().reverse(); }, defaultSeason: nowSeason, seasonLabel: 'ret.col_season',
     every: retireEvery, migrate: retireMigrate, csvAll: true, csvSub: 'entry.export_csv_sub_retire',
     lock: { hof: 1 },   // l'année d'intronisation se saisit dans Honneurs › Intronisation
