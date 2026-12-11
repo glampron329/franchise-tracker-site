@@ -828,14 +828,14 @@
   // Les triggers (migration 51) font monter une vue avec ses tables sources et une table enfant avec son parent : une ligne par table lue suffit
   // (team : ligne globale + ligne de la franchise). null : table data_version absente (migration non exécutée) → tout relire.
   var VERSION_DEPS = { v_player_career: ['skater_season_stats', 'goalie_season_stats'],
-    v_retirement_honors_before: ['retirement', 'award_win', 'all_star_selection', 'stanley_cup_member', 'historical_award_counts', 'hall_of_fame', 'player', 'franchise'] };   // vue sans data_version propre ; historical_award_player (écrite par triggers) suit historical_award_counts
+    v_retirement_honors_before: ['retirement', 'award_win', 'all_star_selection', 'stanley_cup_member', 'historical_award_counts', 'hall_of_fame', 'player', 'franchise', 'award', 'ref_player_alias'] };   // vue sans data_version propre ; historical_award_player (écrite par triggers) suit historical_award_counts ; award (version globale) : lue par la vue ; 136 : synonymes (ref_player_alias, version globale)
   // vues des fiches : une seule liste de dépendances, prudente (toute table source change → toutes relues) ; une table sans version → pas de cache
   var CARD_DEPS = ['player', 'skater_season_stats', 'goalie_season_stats', 'team_season_stats', 'standing', 'roster_move', 'player_stint', 'schedule_game', 'contract', 'contract_year',
     'salary_cap_season', 'role_assignment', 'player_rating', 'award_win', 'all_star_selection', 'stanley_cup_member', 'retirement', 'historical_award_counts', 'historical_award_player',
     'hall_of_fame', 'draft_pick', 'draft_success_rate', 'record_threshold', 'franchise', 'card_cache'];   // card_cache (87) : montée à chaque recalcul du cache des fiches
   CARD_VIEWS.forEach(function (v) { VERSION_DEPS[v[0]] = CARD_DEPS; }); CARD_LISTS.forEach(function (d) { VERSION_DEPS[d[0]] = CARD_DEPS; });
   VERSION_DEPS.v_player_status = ['player', 'retirement', 'skater_season_stats', 'goalie_season_stats', 'team_season_stats'];   // v_season_scope : sans version (7 lignes, relue à chaque chargement)
-  VERSION_DEPS.v_league_player_honors = ['award_win', 'all_star_selection', 'stanley_cup_member', 'historical_award_counts', 'player', 'franchise', 'award'];   // 134 : vue sans data_version propre
+  VERSION_DEPS.v_league_player_honors = ['award_win', 'all_star_selection', 'stanley_cup_member', 'historical_award_counts', 'player', 'franchise', 'award', 'ref_player_position', 'ref_player_alias'];   // 134 : vue sans data_version propre ; 136 : ref_player_position et ref_player_alias (versions globales ; absentes avant 136 → relue sans cache)
   VERSION_DEPS.v_player_draft_team = ['player', 'team', 'franchise', 'draft_pick'];   // 94 ; 115 : lignée de la franchise et choix de draft_pick
   VERSION_DEPS.v_player_draft_result = CARD_DEPS.concat(['team']);   // 115 : lit v_player_draft_team (équipes)
   // 114 : tables lues par les deux vues de la copie depuis l'historique (data_issue n'a pas de version : une copie ou une annulation
