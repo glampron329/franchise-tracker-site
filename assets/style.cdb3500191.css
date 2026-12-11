@@ -2339,29 +2339,64 @@ td.lg-n.q2{background:color-mix(in srgb,var(--fg) 4%,var(--panel))}
 td.lg-n.q3{background:var(--panel);color:var(--muted);font-weight:var(--w-reg)}
 td.lg-n.e{background:transparent}
 
-/* ---------- 1.5 Joueurs : 3 tableaux d'honneur (Attaquants, Défenseurs, Gardiens), mêmes plaques que les Records de l'équipe ---------- */
-table.lg-t .lg-pn{font-weight:var(--w-semi)}
-table.lg-t td .ft-team .tl{width:18px;height:18px}
-table.lg-t tr.mine>td{background:var(--tint1)}
-table.lg-t tr.mine>td:first-child{box-shadow:inset 3px 0 0 var(--ink1),inset -1px 0 0 var(--line-strong)}
-table.lg-t tr.lg-gap>td{height:26px;padding:0 8px;background:var(--panel-2);color:var(--muted);font-size:var(--fs-1);text-align:left;position:static;box-shadow:none;border-top:1px dashed var(--line-strong)}
-table.lg-t tr.out td.rk{font-size:var(--fs-1)}
+/* ---------- 1.5 Joueurs (refonte approuvée le 2026-12-11, maquette docs/maquettes/records_ligue_joueurs.html, variante A) ----------
+   Pilule Poste (.seg.page) et menu « Records à afficher » (select[data-ctl="fam"]) ; un tableau compact par record de la famille :
+   section.lgx-board[data-pos][data-stat] > header.lgx-bh (image du trophée, titre, plaque) + table.lgx-t (rang | joueur | logo | valeur) ;
+   un seul panneau details.lgx-proj sous les tableaux. Grille : minmax(270px) → 3 de front à 900 px, 4 au plus jusqu'à --wrap. */
+.lgx-tools select[data-ctl="fam"]{min-width:280px;max-width:100%}
+.lgx-key{margin:0 0 var(--sp-3)}
+.lgx-boards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:var(--sp-3);align-items:start;margin:0 0 var(--sp-4)}
+.lgx-board{padding:var(--sp-3) var(--sp-3) var(--sp-2);gap:var(--sp-2);grid-row:span 2;grid-template-rows:subgrid}   /* sous-grille : en-têtes d'une même rangée de même hauteur */
+.lgx-board>*{min-width:0}
+.lgx-board>table{align-self:start}
+.lgx-bh{display:grid;grid-template-columns:minmax(0,1fr);gap:2px 10px;align-content:start}
+.lgx-bh.tro{grid-template-columns:30px minmax(0,1fr)}
+.lgx-bh .tro-img{grid-column:1;grid-row:1/span 2;width:30px;height:52px;object-fit:contain;object-position:center top}
+.lgx-bh h3{margin:0;font-size:var(--fs-2);font-weight:var(--w-bold);line-height:1.3;color:var(--fg)}   /* nom complet du record ; passe à la ligne, jamais coupé */
+.lgx-bh .rc-plaque{grid-column:auto;margin:0}
+.lgx-bh .rc-plaque .v{font-size:var(--fs-4)}
+.lgx-bh .rc-note{grid-column:1/-1}
+.lgx-bh.tro>:not(.tro-img){grid-column:2}
+table.lgx-t{table-layout:fixed;width:100%;min-width:0}
+table.lgx-t col.c-r{width:30px}table.lgx-t col.c-tm{width:28px}table.lgx-t col.c-v{width:58px}
+table.lgx-t :is(th,td){padding:0 5px}
+table.lgx-t :is(th,td).nm{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* nom trop long : .fit (12 px, plancher de l'échelle), puis prénom en initiale, puis « … » ; nom complet dans le title de la case (records/league_ui.js:fitNames) */
+table.lgx-t td.nm.fit{font-size:var(--fs-1)}
+table.lgx-t td.nm :is(.lg-pn,a){font-weight:var(--w-semi)}
+table.lgx-t td.tm{text-align:center;padding:0 2px}
+table.lgx-t td.tm .ft-team .tl{width:20px;height:20px}
+table.lgx-t td.v{font-weight:var(--w-semi)}
+table.lgx-t th.v{overflow:hidden;text-overflow:ellipsis}
+table.lgx-t td>.best{margin-right:-5px}
+table.lgx-t tr.mine>td{background:var(--tint1)}
+table.lgx-t tr.mine>td:first-child{box-shadow:inset 3px 0 0 var(--ink1),inset -1px 0 0 var(--line-strong)}
+table.lgx-t tr:is(.gap,.tie)>td{height:24px;padding:0 8px;background:var(--panel-2);color:var(--muted);font-size:var(--fs-1);text-align:left;position:static;box-shadow:none;white-space:normal;line-height:1.3}
+table.lgx-t tr.gap>td{border-top:1px dashed var(--line-strong)}
+table.lgx-t tr.out td.rk{font-size:var(--fs-1)}
+/* encore actif dans la ligue (ailleurs que chez toi) : pastille creuse (forme, pas couleur) + texte caché ; légende au-dessus des tableaux */
+.lgx-on{display:inline-block;width:7px;height:7px;margin-left:5px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--fg);vertical-align:1px}
+.rc-key .lgx-on{margin:0}
+.rc-key .sw-mine{display:inline-block;width:18px;height:14px;background:var(--tint1);box-shadow:inset 3px 0 0 var(--ink1),inset 0 0 0 1px var(--line)}
 .lg-v24{display:inline-block;margin-left:2px;padding:0 4px;border-radius:var(--r-1);box-shadow:inset 0 0 0 1px var(--field-line);font-size:var(--fs-1);line-height:15px;font-weight:var(--w-semi);color:var(--muted);vertical-align:1px;cursor:help}
 .lg-dash{color:var(--muted)}
-.lg-board>*{min-width:0}
-.lg-proj{min-width:0;border-top:1px solid var(--line);padding-top:var(--sp-2)}
-.lg-proj>summary{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 6px 0 2px;border-radius:var(--r-1);font-size:var(--fs-2);font-weight:var(--w-semi);color:var(--ink1);cursor:pointer;list-style:none}
-.lg-proj>summary::-webkit-details-marker{display:none}
-.lg-proj>summary .chev,.lg-champs-d>summary .chev,.lg-champs summary .chev{width:10px;height:10px;transform:rotate(-90deg);transition:transform .15s ease}
-.lg-proj[open]>summary .chev,.lg-champs-d[open]>summary .chev,.lg-champs details[open] .chev{transform:none}
-.lg-proj>summary:focus-visible,.lg-champs-d>summary:focus-visible,.lg-champs summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 4px var(--focus-halo)}
-.lg-proj .ft-scroll{margin:var(--sp-2) 0;max-height:none}
-table.lg-pt{min-width:430px}
+/* écart et projection : un seul panneau sous les tableaux */
+.lgx-proj{margin:0 0 var(--sp-4);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-3);padding:var(--sp-2) var(--sp-3)}
+.lgx-proj>summary{display:flex;gap:6px;align-items:center;min-height:32px;cursor:pointer;font-weight:var(--w-bold);font-size:var(--fs-2);color:var(--ink1);list-style:none}
+.lgx-proj>summary::-webkit-details-marker{display:none}
+.lgx-proj>summary .chev,.lg-champs-d>summary .chev,.lg-champs summary .chev{width:10px;height:10px;transform:rotate(-90deg);transition:transform .15s ease}
+.lgx-proj[open]>summary .chev,.lg-champs-d[open]>summary .chev,.lg-champs details[open] .chev{transform:none}
+.lgx-proj>summary:focus-visible,.lg-champs-d>summary:focus-visible,.lg-champs summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 4px var(--focus-halo)}
+.lgx-proj .ft-scroll{margin:var(--sp-2) 0;max-height:none}
+.lgx-proj table{width:auto;min-width:min(100%,760px)}
+.lgx-proj td.cat{color:var(--muted);text-align:left}
+.lgx-proj tbody tr.c0>td{box-shadow:inset 0 1px 0 var(--line-strong)}
+.lgx-proj .rc-note+.rc-note{margin-top:4px}
 table.lg-pt :is(th,td){padding:0 6px}
 table.lg-pt :is(th,td).nm{text-align:left}
 table.lg-pt td.pace{color:var(--muted)}
 .lg-in{color:var(--muted);font-size:var(--fs-1)}
-.lg-proj .rc-note+.rc-note{margin-top:4px}
+.lgx-notes{display:grid;gap:4px}
 
 /* ---------- 1.6 Équipes : listes 5 meilleures et 5 pires (rc-tcard), Coupes et finales, champions par saison ---------- */
 table.rc-tt.lg-tt col.c-s{width:62px}table.rc-tt.lg-tt col.c-v{width:56px}
@@ -2555,7 +2590,7 @@ table.lg-cups.split col.c-b{width:260px}
 
 /* ---------- 1.8 Écran étroit ---------- */
 @container (max-width:760px){.lg-champs .lg-row{grid-template-columns:62px minmax(0,1fr) minmax(0,1fr);padding:6px 10px;row-gap:2px}.lg-champs .lg-row .mb{grid-column:2/-1}}
-@media (prefers-reduced-motion:reduce){.lg-proj>summary .chev,.lg-champs-d>summary .chev,.lg-champs summary .chev{transition:none}}
+@media (prefers-reduced-motion:reduce){.lgx-proj>summary .chev,.lg-champs-d>summary .chev,.lg-champs summary .chev{transition:none}}
 
 /* ===== fin du Classement historique et des Records de la ligue ===== */
 

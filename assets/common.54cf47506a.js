@@ -339,7 +339,7 @@
 ;/* Petit client Supabase sans dépendance : connexion par courriel, lecture, écriture, comptage. Utilise seulement fetch. */
 (function (root) {
   // Tables propres à une franchise : chaque lecture et chaque modification est filtrée sur la franchise active (franchise_id).
-  var SCOPED = ['v_retirement_honors_before', 'player', 'player_stint', 'skater_season_stats', 'goalie_season_stats', 'team_season_stats', 'standing', 'playoff_series', 'award_win', 'all_star_selection',
+  var SCOPED = ['v_retirement_honors_before', 'v_league_player_honors', 'player', 'player_stint', 'skater_season_stats', 'goalie_season_stats', 'team_season_stats', 'standing', 'playoff_series', 'award_win', 'all_star_selection',
     'stanley_cup_result', 'stanley_cup_member', 'salary_cap_season', 'contract', 'offer_sheet', 'offer_sheet_pick', 'data_issue', 'trade', 'roster_move',
     'player_rating', 'schedule_game', 'position_change', 'role_assignment', 'draft_pick_initial', 'draft_pick_value', 'draft_pick', 'draft_lottery', 'draft_top3', 'retirement', 'franchise_league_team',
     'historical_award_counts', 'v_contract_year_level', 'hr_job', 'v_player_career',
@@ -770,6 +770,8 @@
   // 109 : classement réel de la LNH d'avant la franchise (une ligne par équipe et par saison terminée) et finales de 1917-18 à 1925-26
   OPTIONAL.push(['league_season_hist', 'select=season,team_code,lineage_code,team_name,gp,w,l,t,otl,points,division,conference,div_rank,div_size,result,manual&order=season,team_code', 1, ['results', 'league_records']]);
   OPTIONAL.push(['cup_final_hist', 'select=season,nhl_champion,nhl_finalist,champion_name,finalist_name,cancelled&order=season', 0, ['results', 'league_records']]);
+  // 134 : honneurs de toute la ligue par joueur (Records de la ligue › Joueurs, refonte du 2026-12-11) ; absente → repli de records/league_core.js:honorIdents
+  OPTIONAL.push(['v_league_player_honors', 'select=ident,player_id,position_group,award_code,times,times_before,times_franchise,player_name,team_code,last_season,source&order=ident,award_code', 1, ['league_records']]);
   // 114 : copie depuis l'historique (Point de départ › Effectif de départ) : candidats et copies annulables, lus par la page start seulement
   OPTIONAL.push(['v_start_roster_candidate', 'select=player_id,first_name,last_name,full_name,first_name_fill,last_name_fill,position_group,position_original,position_secondary_original,position_fill,hr_pos,'
     + 'birth_date,height_in,weight_lb,handedness,country,player_type,draft_year,draft_round,draft_pick,draft_team,draft_team_code,hr_id,season,age,gp_rs,gp_po,twin_player_id,franchise_seasons_played,gp_prior_1,gp_prior_2,age_sep15,status_fill&order=player_id', 0, ['start']]);   // 118 : matchs des deux saisons d'avant, âge au 15 septembre, statut prérempli
@@ -793,7 +795,7 @@
   PAGE_TABLES.team_records = ['player', 'player_stint', 'record_threshold', 'v_player_status', 'v_player_draft_team', 'v_season_scope', 'v_skater_season', 'v_skater_season_rates', 'v_goalie_season', 'v_team_season', 'v_skater_gp_streak'];
   // Records de la ligue (phase 4e.4) : classement et séries (assembleSeason), records réels, retraites, honneurs, Temple, joueurs actifs
   PAGE_TABLES.league_records = ['standing', 'playoff_series', 'draft_lottery', 'nhl_career_record', 'retirement', 'record_threshold', 'v_player_status', 'v_season_scope', 'v_skater_season', 'v_skater_season_rates', 'v_goalie_season',
-    'stanley_cup_member', 'award', 'award_win', 'historical_award_counts', 'v_retirement_honors_before', 'all_star_selection', 'hall_of_fame', 'player', 'goalie_season_stats'];
+    'stanley_cup_member', 'award', 'award_win', 'historical_award_counts', 'v_retirement_honors_before', 'all_star_selection', 'hall_of_fame', 'player', 'goalie_season_stats', 'v_league_player_honors'];
   // Analyse de l'effectif (analysis.html, 2026-11-30) : tables brutes de analysis/roster_core.js (FTROSTER.scope), colonnes ci-dessous (AN_TABLES)
   PAGE_TABLES.analysis = ['player', 'player_stint', 'player_rating', 'role_assignment', 'roster_move', 'position_change', 'contract', 'contract_year', 'v_contract_year_level', 'salary_cap_season',
     'trade', 'trade_asset', 'draft_pick', 'draft_lottery', 'skater_season_stats', 'goalie_season_stats', 'schedule_game', 'team_rating_param', 'team_rating_weight',
@@ -833,6 +835,7 @@
     'hall_of_fame', 'draft_pick', 'draft_success_rate', 'record_threshold', 'franchise', 'card_cache'];   // card_cache (87) : montée à chaque recalcul du cache des fiches
   CARD_VIEWS.forEach(function (v) { VERSION_DEPS[v[0]] = CARD_DEPS; }); CARD_LISTS.forEach(function (d) { VERSION_DEPS[d[0]] = CARD_DEPS; });
   VERSION_DEPS.v_player_status = ['player', 'retirement', 'skater_season_stats', 'goalie_season_stats', 'team_season_stats'];   // v_season_scope : sans version (7 lignes, relue à chaque chargement)
+  VERSION_DEPS.v_league_player_honors = ['award_win', 'all_star_selection', 'stanley_cup_member', 'historical_award_counts', 'player', 'franchise', 'award'];   // 134 : vue sans data_version propre
   VERSION_DEPS.v_player_draft_team = ['player', 'team', 'franchise', 'draft_pick'];   // 94 ; 115 : lignée de la franchise et choix de draft_pick
   VERSION_DEPS.v_player_draft_result = CARD_DEPS.concat(['team']);   // 115 : lit v_player_draft_team (équipes)
   // 114 : tables lues par les deux vues de la copie depuis l'historique (data_issue n'a pas de version : une copie ou une annulation
@@ -1166,6 +1169,7 @@
     ['ms_75p', 'ms_75p'], ['ms_100p', 'ms_100p'], ['ms_g05', 'ms_g05', 1], ['ms_a075', 'ms_a075', 1], ['ms_p1', 'ms_p1', 1]];   // 1 : colonne de v_skater_season_rates ; pm : null si non suivi (pm_tracked)
   var LG_GK = [['pid', 'player_id'], ['season', 'season'], ['gp', 'gp'], ['w', 'w'], ['so', 'so'], ['svn', 'sv_num'], ['svd', 'sv_den'], ['svgp', 'sv_gp'], ['gan', 'gaa60_num'], ['gad', 'gaa_den'], ['gagp', 'gaa_gp'],
     ['ms_20w', 'ms_20w'], ['ms_30w', 'ms_30w'], ['ms_40w', 'ms_40w'], ['ms_wins', 'ms_wins']];
+  var LG_HON = [['ident', 'ident'], ['pid', 'player_id'], ['grp', 'position_group'], ['code', 'award_code'], ['times', 'times'], ['before', 'times_before'], ['fr', 'times_franchise'], ['name', 'player_name'], ['team', 'team_code'], ['last', 'last_season'], ['source', 'source'], ['st', 'st']];   // st : statut (v_player_status)
   function keyName(k) { return k && k.indexOf(' - ') >= 0 ? k.slice(k.indexOf(' - ') + 3) : k; }   // « F - Nom » → « Nom »
   function assembleLeagueRecords(R) {
     var S = assembleSeason(R), st = {}, rate = {};
@@ -1194,6 +1198,9 @@
       cupm: cupm, hof_pre: hofPre, thr: thr, scopes: scopes
     };
     if (S.ret_hon !== undefined) out.ret_hon = S.ret_hon;   // vue de la migration 131 lue : honneurs d'avant la franchise par retraite
+    // vue de la migration 134 lue (honneurs de toute la ligue par joueur) : colonnes choisies, statut de v_player_status pour une identité reliée ;
+    // absente ou vide (SQLite, migration non exécutée) → clé absente, repli de records/league_core.js:honorIdents (hist_awards + saisons de l'outil)
+    if (R.v_league_player_honors && R.v_league_player_honors.length) out.lg_hon = { c: LG_HON.map(function (c) { return c[0]; }), r: R.v_league_player_honors.map(function (x) { return LG_HON.map(function (c) { return c[1] === 'st' ? (x.player_id == null ? null : nz(st[x.player_id])) : nz(x[c[1]]); }); }) };
     return out;
   }
 

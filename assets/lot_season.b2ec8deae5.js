@@ -4120,6 +4120,7 @@
   var SK_F = { gp: 'gp', g: 'g', a: 'a', pm: 'pm', seasons_gpg050: 'ms_g05', seasons_apg075: 'ms_a075', seasons_ppg100: 'ms_p1', seasons_g20: 'ms_20g', seasons_g30: 'ms_30g', seasons_g50: 'ms_50g', seasons_p50: 'ms_50p', seasons_p75: 'ms_75p', seasons_p100: 'ms_100p' };
   var GK_F = { gp: 'gp', w: 'w', so: 'so', seasons_w20: 'ms_20w', seasons_w30: 'ms_30w', seasons_w40: 'ms_40w', seasons_winning: 'ms_wins' };
   var RATIO = { sv_pct: 1, gaa: 1 }, LOW = { gaa: 1 }, NOPROJ = { sv_pct: 1, gaa: 1, streak_w30: 1 };
+  var SIGNED = { pm: 1 };   // 0 classé seulement pour le +/- (valeur signée) ; ailleurs, 0 = rien à classer (décision de Gabriel, 2026-12-11)
   function grpOfPos(p) { return p === 'G' || p === 'D' ? p : SC.PICK_GROUP[p] || 'F'; }   // groupe de poste : season_core.js:PICK_GROUP (C, LW, RW → F ; LD, RD → D)
   function norm(s) { return NM.hrNorm(NM.cleanName(s)); }
   // SV% de carrière d'un retraité : calculé si les saisons en base couvrent la carrière (Σ MJ ≥ retirement.gp), sinon la valeur saisie
@@ -4157,56 +4158,183 @@
   // classement fusionné d'un groupe (F, D, G) et d'une catégorie ; priorité : fiche de retraite > joueur actif > instantané réel
   function merged(P, grp, cat) {
     var by = {};
-    P.snap.forEach(function (r) { if (r.grp !== grp || r.cat !== cat || r.value == null) return; by[norm(r.name)] = { name: r.name, v: +r.value, st: r.status === 'Active' ? 'active' : 'retired', snap: r.status === 'Active', team: null, pid: r.pid || null, src: 'snap' }; });
+    P.snap.forEach(function (r) { if (r.grp !== grp || r.cat !== cat || r.value == null || (+r.value === 0 && !SIGNED[cat])) return; by[norm(r.name)] = { name: r.name, v: +r.value, st: r.status === 'Active' ? 'active' : 'retired', snap: r.status === 'Active', team: null, pid: r.pid || null, src: 'snap' }; });
     P.ret.forEach(function (r) {
       if (grpOfPos(r.pos) !== grp) return;
       var k = norm(r.name), f = RET_F[cat], v = cat === 'pts' ? (grp === 'G' ? null : skPts(r.g, r.a)) : cat === 'sv_pct' ? retSv(P, r) : f ? r[f] : null;
       if (RATIO[cat] && !(r.gp >= P.minGp)) v = null;
-      delete by[k]; if (v == null) return;   // la fiche remplace la ligne de l'instantané ; une valeur non saisie sort du classement, jamais 0
+      delete by[k]; if (v == null || (+v === 0 && !SIGNED[cat])) return;   // la fiche remplace la ligne de l'instantané ; une valeur non saisie sort du classement, jamais 0
       by[k] = { name: r.name, v: +v, st: 'retired', team: r.team || null, pid: r.pid || null, src: 'ret' };
     });
     Object.keys(P.act).forEach(function (id) {
       var p = P.act[id]; if (p.grp !== grp) return;
       var v = activeValue(P, p, cat), k = norm(p.name); if (by[k] && by[k].src === 'ret') return;
-      if (v == null) return;
+      if (v == null || (v === 0 && !SIGNED[cat])) return;   // aucune saison de 20 buts… : pas classé (jamais de 0 classé, sauf le +/-)
       by[k] = { name: p.name, v: v, st: 'active', team: P.home, pid: p.pid, src: 'act', act: p };
     });
     var list = Object.keys(by).map(function (k) { return by[k]; });
     list.sort(function (a, b) { return (LOW[cat] ? a.v - b.v : b.v - a.v) || a.name.localeCompare(b.name); });
     return competition(list, function (x) { return x.v; });
   }
-  // tableau d'une catégorie : top 10 (égalités comprises), record, 10e rang, joueurs actifs hors du top 10, écart et projection
-  function board(P, grp, cat) {
-    var list = merged(P, grp, cat), top = list.filter(function (x) { return x.rk <= 10; }), rec = list[0] || null, ten = top[top.length - 1] || null;
-    var out = list.filter(function (x) { return x.src === 'act' && x.rk > 10; });
-    var mine = top.filter(function (x) { return x.src === 'act'; }).concat(out);
-    var proj = NOPROJ[cat] || !rec ? [] : mine.map(function (x) {
-      var p = pace(x.act, cat), gR = rec.v - x.v, g10 = x.rk <= 10 ? null : ten.v - x.v;
-      var ns = function (g) { return g == null || g <= 0 ? null : p > 0 ? Math.ceil(g / p) : '—'; };
-      return { x: x, pace: p, gR: gR, g10: g10, nR: ns(gR), n10: ns(g10) };
-    });
-    return { list: list, top: top, rec: rec, ten: ten, out: out, proj: proj, noProj: !!NOPROJ[cat], ratio: !!RATIO[cat] };
-  }
-
   // =========================== Records de la ligue › Temple de la renommée ===========================
   // intronisés de la franchise : fiches de retraite avec une année d'intronisation (joueurs seulement, décision de Gabriel du 2026-12-03)
   var TROPHIES = ['stanley_cup', 'hart', 'art_ross', 'ted_lindsay', 'rocket_richard', 'norris', 'vezina', 'jennings', 'calder', 'conn_smythe', 'selke', 'lady_byng', 'masterton'];
+  // total des trophées (Temple et classement « Trophées » des Joueurs) : Σ des 13 trophées, Coupe, Calder et Masterton compris, étoiles exclues ; f(code de TROPHIES) → nombre
+  function trophyTotal(f) { return TROPHIES.reduce(function (s, c) { return s + (f(c) || 0); }, 0); }
   function hof(L) {
     var tool = HC.toolHonors(L || {});
     return table(L && L.ret).filter(function (r) { return r.hof != null; }).map(function (r) {
       var o = HC.honorsOf(L, tool, r.pos, r.name, r.rid), h = {}, g = grpOfPos(r.pos), tr = 0;   // règle des Retraites (connect/honors_core.js) ; '' (poste exclu) = 0
       Object.keys(o).forEach(function (c) { if (o[c]) h[c === 'cup' ? 'stanley_cup' : c] = o[c]; });
-      TROPHIES.forEach(function (c) { tr += h[c] || 0; });
+      tr = trophyTotal(function (c) { return h[c]; });
       return Object.assign({}, r, { grp: g, pts: g === 'G' ? null : skPts(r.g, r.a), hon: h, tr: tr, allstar: h.allstar || 0 });
     });
   }
   function hofPre(L) { return ((L && L.hof_pre) || []).map(function (x) { return { year: x[0], name: x[1], pid: x[2] == null ? null : x[2] }; }); }
 
+  // =========================== Records de la ligue › Joueurs : postes, familles, honneurs (refonte approuvée le 2026-12-11) ===========================
+  // Maquette docs/maquettes/records_ligue_joueurs.html, variante A (générateur records_ligue_joueurs_gen.js). Poste S = patineurs (F + D fusionnés).
+  // Familles de records par poste (menu « Records à afficher », deux groupes : statistiques, puis honneurs « h_<code> ») ; Calder et Masterton :
+  // pas de classement (un seul gagné au plus), mais comptés dans le total des trophées (h_total, comme le Temple : TROPHIES).
+  var POSTS = ['S', 'F', 'D', 'G'], TOP = 10, SHOW_OUT = 3;
+  var FAM = {
+    S: [['base', ['gp', 'g', 'a', 'pts', 'pm']], ['per_gp', ['seasons_gpg050', 'seasons_apg075', 'seasons_ppg100']], ['goals_ms', ['seasons_g20', 'seasons_g30', 'seasons_g50']], ['pts_ms', ['seasons_p50', 'seasons_p75', 'seasons_p100']],
+      ['hon_major', ['h_total', 'h_cup', 'h_hart', 'h_conn_smythe', 'h_ted_lindsay', 'h_allstar']], ['hon_pos', ['h_art_ross', 'h_rocket_richard', 'h_norris', 'h_selke', 'h_lady_byng']]],
+    F: [['base', ['gp', 'g', 'a', 'pts', 'pm']], ['per_gp', ['seasons_gpg050', 'seasons_apg075', 'seasons_ppg100']], ['goals_ms', ['seasons_g20', 'seasons_g30', 'seasons_g50']], ['pts_ms', ['seasons_p50', 'seasons_p75', 'seasons_p100']],
+      ['hon_major', ['h_total', 'h_cup', 'h_hart', 'h_conn_smythe', 'h_ted_lindsay', 'h_allstar']], ['hon_pos', ['h_art_ross', 'h_rocket_richard', 'h_selke', 'h_lady_byng']]],
+    D: [['base', ['gp', 'g', 'a', 'pts', 'pm']], ['per_gp', ['seasons_gpg050', 'seasons_apg075', 'seasons_ppg100']], ['goals_ms', ['seasons_g20', 'seasons_g30']], ['pts_ms', ['seasons_p50', 'seasons_p75', 'seasons_p100']],
+      ['hon_major', ['h_total', 'h_cup', 'h_norris', 'h_allstar']], ['hon_pos', ['h_hart', 'h_art_ross', 'h_ted_lindsay', 'h_conn_smythe', 'h_lady_byng']]],
+    G: [['base', ['gp', 'w', 'so', 'sv_pct', 'gaa']], ['gk_ms', ['seasons_w20', 'seasons_w30', 'streak_w30', 'seasons_w40', 'seasons_winning']],
+      ['hon_major', ['h_total', 'h_cup', 'h_vezina', 'h_jennings', 'h_allstar']], ['hon_pos', ['h_hart', 'h_conn_smythe', 'h_ted_lindsay']]]
+  };
+  function isHon(cat) { return String(cat).indexOf('h_') === 0; }
+  function grpsOf(pos) { return pos === 'S' ? ['F', 'D'] : [pos]; }
+  function famCats(pos, fam) { var f = (FAM[pos] || []).filter(function (x) { return x[0] === fam; })[0]; return f ? f[1] : []; }
+  // Patineurs (S) : un même joueur listé en F et en D est réuni (décision de Gabriel, 2026-12-11) : même player_id → toujours ; sinon même nom
+  // simplifié (norm : sans accents, casse ni ponctuation) en F et en D, sauf deux player_id différents et sauf les homonymes connus F et D
+  // (NO_UNITE ; Sebastian Aho, CAR et NYI : exception de Gabriel, 2026-12-11). Une seule implémentation, pour les honneurs et les statistiques.
+  var NO_UNITE = { sebastianaho: 1 };   // noms simplifiés (norm) de deux joueurs différents, un F et un D : jamais réunis par le nom
+  // items : [{ grp, name, pid }] → groupes d'indices (union par player_id, puis par nom entre F et D)
+  function uniteFD(items) {
+    var up = items.map(function (_, i) { return i; }), find = function (i) { while (up[i] !== i) i = up[i] = up[up[i]]; return i; };
+    var join = function (a, b) { a = find(a); b = find(b); if (a !== b) up[b] = a; };
+    var byPid = {}, byName = {};
+    items.forEach(function (x, i) { if (x.pid != null) { if (byPid[x.pid] != null) join(byPid[x.pid], i); else byPid[x.pid] = i; } });
+    items.forEach(function (x, i) { var k = norm(x.name); (byName[k] = byName[k] || []).push(i); });
+    Object.keys(byName).forEach(function (k) {
+      if (NO_UNITE[k]) return;
+      var L = byName[k]; L.forEach(function (i) { L.forEach(function (j) {
+        if (j <= i || items[i].grp === items[j].grp) return;
+        var a = items[find(i)], b = items[find(j)];
+        if (a.pid != null && b.pid != null && a.pid !== b.pid) return;   // deux joueurs reliés différents : jamais réunis
+        join(i, j);
+      }); });
+    });
+    var g = {}; items.forEach(function (_, i) { var r = find(i); (g[r] = g[r] || []).push(i); });
+    return Object.keys(g).map(function (r) { return g[r]; });
+  }
+  // représentant d'un groupe réuni : ton joueur actif d'abord, sinon la plus grande valeur (son poste est le poste affiché)
+  function headOf(L, val) { return L.slice().sort(function (a, b) { return (b.src === 'act') - (a.src === 'act') || val(b) - val(a); })[0]; }
+  // classement statistique d'un poste : un groupe (merged) ; S = F et D, un joueur des deux listes réuni (valeur de son représentant :
+  // chaque liste donne déjà toute la carrière, jamais de somme), rang de compétition recalculé
+  function statList(P, pos, cat) {
+    if (pos !== 'S') return merged(P, pos, cat);
+    var F = merged(P, 'F', cat).map(function (x) { return Object.assign({ grp: 'F' }, x); }), D = merged(P, 'D', cat).map(function (x) { return Object.assign({ grp: 'D' }, x); }), all = F.concat(D);
+    var L = uniteFD(all).map(function (ix) { return Object.assign({}, headOf(ix.map(function (i) { return all[i]; }), function (x) { return LOW[cat] ? -x.v : x.v; })); });
+    L.sort(function (a, b) { return (LOW[cat] ? a.v - b.v : b.v - a.v) || a.name.localeCompare(b.name); });
+    return competition(L, function (x) { return x.v; });
+  }
+  // identités de joueurs et leurs honneurs, de toute la ligue : { name, grp, pid, team, st, fr, n: { code : fois } }
+  //   avec L.lg_hon (vue v_league_player_honors, migration 134 : Hockey-Reference d'abord, compteur de l'Excel en repli, plus les saisons de la
+  //   franchise) : une identité par « ident » ; position_group vide → non classée ;
+  //   sans la vue (SQLite, base simulée, migration non exécutée) : une identité par clé « X - Nom », compteur de l'Excel (hist_awards) + saisons
+  //   de l'outil (connect/honors_core.js:toolHonors). Même résultat sur la base de Montréal (docs/SCHEMA.md, v_league_player_honors).
+  function honorIdents(L) {
+    L = L || {}; var by = {}, out = [];
+    if (L.lg_hon) {
+      table(L.lg_hon).forEach(function (r) {
+        var o = by[r.ident]; if (!o) { o = by[r.ident] = { name: r.name, grp: r.grp || '', pid: r.pid == null ? null : r.pid, team: null, last: null, st: r.st || null, fr: 0, n: {} }; out.push(o); }
+        o.n[r.code] = (o.n[r.code] || 0) + (r.times || 0); o.fr += r.fr || 0;
+        if (r.team && (o.last == null || (r.last != null && r.last > o.last))) { o.team = r.team; o.last = r.last; }
+      });
+      return out;
+    }
+    var TOOL = HC.toolHonors(L), HIST = L.hist_awards || {}, B = L.base || {}, lastTeam = {};
+    [B.awards || {}, B.allstar || {}].forEach(function (src) { Object.keys(src).sort().forEach(function (y) { src[y].forEach(function (x) { if (x[3]) lastTeam[x[2]] = x[3]; }); }); });
+    HC.HON.forEach(function (h) {
+      var c = h[0];
+      [[HIST[c] || {}, 0], [TOOL[c] || {}, 1]].forEach(function (S) {
+        Object.keys(S[0]).forEach(function (key) {
+          if (key.slice(1, 4) !== ' - ' || !S[0][key]) return;
+          var o = by[key]; if (!o) { o = by[key] = { name: key.slice(4), grp: key.charAt(0), pid: null, team: lastTeam[key] || null, st: null, fr: 0, n: {} }; out.push(o); }
+          o.n[c] = (o.n[c] || 0) + S[0][key]; if (S[1]) o.fr += S[0][key];
+        });
+      });
+    });
+    return out;
+  }
+  // nombre de fois d'un honneur pour une identité, restrictions de poste de connect/honors_core.js (HON, seule liste) ; 'total' = Σ des trophées
+  // du Temple (TROPHIES : Coupe, Calder et Masterton compris, étoiles exclues)
+  var HON_OK = {}; HC.HON.forEach(function (h) { HON_OK[h[0]] = h[2]; });
+  function honTimes(o, code) {
+    if (code === 'total') return trophyTotal(function (c) { return honTimes(o, c === 'stanley_cup' ? 'cup' : c); });
+    var ok = HON_OK[code]; if (ok && ok.indexOf(o.grp) < 0) return 0;
+    return o.n[code] || 0;
+  }
+  // index des honneurs (calculé une fois par jeu de données) : identités + statut et équipe de chacune
+  //   joueur actif de ta franchise (P.act, par player_id, sinon par groupe et nom simplifié) → actif, ton équipe ;
+  //   sinon statut de v_player_status (identité reliée, colonne st de lg_hon) ; sinon fiche de retraite → retraité ; sinon actif si l'instantané
+  //   nhl_career_record le dit actif ou s'il a un honneur des saisons de la franchise ; sinon retraité. Équipe : celle de la ligne d'honneur la plus
+  //   récente, sinon celle de la fiche de retraite.
+  function honorIndex(L, P) {
+    var actBy = {}, retBy = {}, retPid = {}, snapAct = {};
+    Object.keys(P.act).forEach(function (id) { var p = P.act[id]; actBy[p.grp + '|' + norm(p.name)] = p; });
+    P.ret.forEach(function (r) { retBy[grpOfPos(r.pos) + '|' + norm(r.name)] = r; if (r.pid != null) retPid[r.pid] = r; });
+    P.snap.forEach(function (r) { if (r.status === 'Active') snapAct[r.grp + '|' + norm(r.name)] = 1; });
+    return honorIdents(L).filter(function (o) { return o.grp === 'F' || o.grp === 'D' || o.grp === 'G'; }).map(function (o) {
+      var id = o.grp + '|' + norm(o.name), a = o.pid != null ? P.act[o.pid] || null : actBy[id] || null, r = (o.pid != null && retPid[o.pid]) || retBy[id] || null;
+      var st = a ? 'active' : o.st ? (o.st === 'active' ? 'active' : 'retired') : r ? 'retired' : snapAct[id] || o.fr > 0 ? 'active' : 'retired';
+      return { o: o, name: o.name, grp: o.grp, st: st, team: a ? P.home : (o.team || (r && r.team) || null), pid: a ? a.pid : (o.pid != null ? o.pid : (r && r.pid) || null), src: a ? 'act' : r ? 'ret' : 'hist', act: a };
+    });
+  }
+  // classement d'un honneur pour un poste : nombre de fois > 0, du plus grand au plus petit, rang de compétition (1, 2, 2, 4)
+  // S : identités F et D d'un même joueur réunies (uniteFD) : nombres additionnés (chaque identité compte ses propres honneurs, restrictions de
+  // poste comprises : Norris de la partie D seulement), représentant = ton joueur actif, sinon la partie au plus grand nombre
+  function honorList(IX, pos, code) {
+    var g = grpsOf(pos), L = [], It = IX.filter(function (x) { return g.indexOf(x.grp) >= 0; });
+    var groups = pos === 'S' ? uniteFD(It) : It.map(function (_, i) { return [i]; });
+    groups.forEach(function (ix) {
+      var M = ix.map(function (i) { return It[i]; }), v = M.reduce(function (s, x) { return s + honTimes(x.o, code); }, 0); if (!(v > 0)) return;
+      var x = headOf(M, function (y) { return honTimes(y.o, code); });
+      L.push({ name: x.name, v: v, st: M.some(function (y) { return y.st === 'active'; }) ? 'active' : x.st, team: x.team, pid: x.pid, src: x.src, act: x.act, grp: x.grp });
+    });
+    L.sort(function (a, b) { return b.v - a.v || a.name.localeCompare(b.name); });
+    return competition(L, function (x) { return x.v; });
+  }
+  // tableau compact d'une catégorie et d'un poste : top 10 ; égalités au 10e rang : une de plus montrée, au-delà « + n de plus à égalité »
+  // (tes joueurs y restent toujours visibles) ; tes joueurs actifs hors du top 10 (vrai rang), 3 montrés, tous s'il en reste un seul ;
+  // écart au record et au 10e rang ; projection (saisons au rythme des 3 dernières) pour les cumuls seulement, jamais pour les honneurs
+  function playerBoard(P, IX, pos, cat) {
+    var hon = isHon(cat), list = hon ? honorList(IX, pos, cat.slice(2)) : statList(P, pos, cat);
+    var top = list.filter(function (x) { return x.rk <= TOP; }), rec = list[0] || null, ten = top[top.length - 1] || null;
+    // égalité au 10e rang : TOP + 1 montrés au plus, sinon TOP + tes joueurs à égalité (toujours visibles) et « + n de plus à égalité »
+    var shown = top.length <= TOP + 1 ? top : top.slice(0, TOP).concat(top.slice(TOP).filter(function (x) { return x.src === 'act'; })), tie = top.length - shown.length;
+    var out = list.filter(function (x) { return x.src === 'act' && x.rk > TOP; });
+    var mine = shown.filter(function (x) { return x.src === 'act'; }).concat(out);
+    var proj = (NOPROJ[cat] || !rec) ? [] : mine.map(function (x) {
+      var p = hon ? null : pace(x.act, cat), gR = rec.v - x.v, g10 = x.rk <= TOP ? null : ten.v - x.v;
+      var ns = function (g) { return hon || g == null || g <= 0 ? null : p > 0 ? Math.ceil(g / p) : '—'; };
+      return { x: x, pace: p, gR: gR, g10: g10, nR: ns(gR), n10: ns(g10) };
+    });
+    return { cat: cat, hon: hon, list: list, top: top, shown: shown, tie: tie, tieV: tie ? top[top.length - 1].v : null, rec: rec, ten: ten, out: out, proj: proj, noProj: !!NOPROJ[cat], ratio: !!RATIO[cat] };
+  }
+
   var api = { history: history, reach: reach, resKey: resKey, applies: applies, positions: positions, finalOrder: finalOrder, grid: grid, head: head, teamRows: teamRows, DIVS: DIVS, LOCKOUT: LOCKOUT,
     lineageOf: lineageOf, gone: gone, linEraName: linEraName, minGp: minGp, sizeRange: sizeRange,
     scopeSeasons: scopeSeasons, teamStats: teamStats, topK: topK, cupTable: cupTable, champions: champions,
-    CAT_SK: CAT_SK, CAT_GK: CAT_GK, PROJ_N: PROJ_N, MIN_GP_DEFAULT: MIN_GP_DEFAULT, players: players, merged: merged, board: board, pace: pace, norm: norm,
-    TROPHIES: TROPHIES, hof: hof, hofPre: hofPre };
+    CAT_SK: CAT_SK, CAT_GK: CAT_GK, PROJ_N: PROJ_N, MIN_GP_DEFAULT: MIN_GP_DEFAULT, players: players, merged: merged, pace: pace, norm: norm,
+    TROPHIES: TROPHIES, hof: hof, hofPre: hofPre,
+    POSTS: POSTS, FAM: FAM, TOP: TOP, SHOW_OUT: SHOW_OUT, isHon: isHon, famCats: famCats, statList: statList, honorIdents: honorIdents, honTimes: honTimes, honorIndex: honorIndex, honorList: honorList, playerBoard: playerBoard };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTLG = api;
 })(typeof window !== 'undefined' ? window : this);
 

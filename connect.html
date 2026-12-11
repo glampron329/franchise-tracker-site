@@ -2342,29 +2342,64 @@ td.lg-n.q2{background:color-mix(in srgb,var(--fg) 4%,var(--panel))}
 td.lg-n.q3{background:var(--panel);color:var(--muted);font-weight:var(--w-reg)}
 td.lg-n.e{background:transparent}
 
-/* ---------- 1.5 Joueurs : 3 tableaux d'honneur (Attaquants, Défenseurs, Gardiens), mêmes plaques que les Records de l'équipe ---------- */
-table.lg-t .lg-pn{font-weight:var(--w-semi)}
-table.lg-t td .ft-team .tl{width:18px;height:18px}
-table.lg-t tr.mine>td{background:var(--tint1)}
-table.lg-t tr.mine>td:first-child{box-shadow:inset 3px 0 0 var(--ink1),inset -1px 0 0 var(--line-strong)}
-table.lg-t tr.lg-gap>td{height:26px;padding:0 8px;background:var(--panel-2);color:var(--muted);font-size:var(--fs-1);text-align:left;position:static;box-shadow:none;border-top:1px dashed var(--line-strong)}
-table.lg-t tr.out td.rk{font-size:var(--fs-1)}
+/* ---------- 1.5 Joueurs (refonte approuvée le 2026-12-11, maquette docs/maquettes/records_ligue_joueurs.html, variante A) ----------
+   Pilule Poste (.seg.page) et menu « Records à afficher » (select[data-ctl="fam"]) ; un tableau compact par record de la famille :
+   section.lgx-board[data-pos][data-stat] > header.lgx-bh (image du trophée, titre, plaque) + table.lgx-t (rang | joueur | logo | valeur) ;
+   un seul panneau details.lgx-proj sous les tableaux. Grille : minmax(270px) → 3 de front à 900 px, 4 au plus jusqu'à --wrap. */
+.lgx-tools select[data-ctl="fam"]{min-width:280px;max-width:100%}
+.lgx-key{margin:0 0 var(--sp-3)}
+.lgx-boards{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:var(--sp-3);align-items:start;margin:0 0 var(--sp-4)}
+.lgx-board{padding:var(--sp-3) var(--sp-3) var(--sp-2);gap:var(--sp-2);grid-row:span 2;grid-template-rows:subgrid}   /* sous-grille : en-têtes d'une même rangée de même hauteur */
+.lgx-board>*{min-width:0}
+.lgx-board>table{align-self:start}
+.lgx-bh{display:grid;grid-template-columns:minmax(0,1fr);gap:2px 10px;align-content:start}
+.lgx-bh.tro{grid-template-columns:30px minmax(0,1fr)}
+.lgx-bh .tro-img{grid-column:1;grid-row:1/span 2;width:30px;height:52px;object-fit:contain;object-position:center top}
+.lgx-bh h3{margin:0;font-size:var(--fs-2);font-weight:var(--w-bold);line-height:1.3;color:var(--fg)}   /* nom complet du record ; passe à la ligne, jamais coupé */
+.lgx-bh .rc-plaque{grid-column:auto;margin:0}
+.lgx-bh .rc-plaque .v{font-size:var(--fs-4)}
+.lgx-bh .rc-note{grid-column:1/-1}
+.lgx-bh.tro>:not(.tro-img){grid-column:2}
+table.lgx-t{table-layout:fixed;width:100%;min-width:0}
+table.lgx-t col.c-r{width:30px}table.lgx-t col.c-tm{width:28px}table.lgx-t col.c-v{width:58px}
+table.lgx-t :is(th,td){padding:0 5px}
+table.lgx-t :is(th,td).nm{text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* nom trop long : .fit (12 px, plancher de l'échelle), puis prénom en initiale, puis « … » ; nom complet dans le title de la case (records/league_ui.js:fitNames) */
+table.lgx-t td.nm.fit{font-size:var(--fs-1)}
+table.lgx-t td.nm :is(.lg-pn,a){font-weight:var(--w-semi)}
+table.lgx-t td.tm{text-align:center;padding:0 2px}
+table.lgx-t td.tm .ft-team .tl{width:20px;height:20px}
+table.lgx-t td.v{font-weight:var(--w-semi)}
+table.lgx-t th.v{overflow:hidden;text-overflow:ellipsis}
+table.lgx-t td>.best{margin-right:-5px}
+table.lgx-t tr.mine>td{background:var(--tint1)}
+table.lgx-t tr.mine>td:first-child{box-shadow:inset 3px 0 0 var(--ink1),inset -1px 0 0 var(--line-strong)}
+table.lgx-t tr:is(.gap,.tie)>td{height:24px;padding:0 8px;background:var(--panel-2);color:var(--muted);font-size:var(--fs-1);text-align:left;position:static;box-shadow:none;white-space:normal;line-height:1.3}
+table.lgx-t tr.gap>td{border-top:1px dashed var(--line-strong)}
+table.lgx-t tr.out td.rk{font-size:var(--fs-1)}
+/* encore actif dans la ligue (ailleurs que chez toi) : pastille creuse (forme, pas couleur) + texte caché ; légende au-dessus des tableaux */
+.lgx-on{display:inline-block;width:7px;height:7px;margin-left:5px;border-radius:50%;box-shadow:inset 0 0 0 1.5px var(--fg);vertical-align:1px}
+.rc-key .lgx-on{margin:0}
+.rc-key .sw-mine{display:inline-block;width:18px;height:14px;background:var(--tint1);box-shadow:inset 3px 0 0 var(--ink1),inset 0 0 0 1px var(--line)}
 .lg-v24{display:inline-block;margin-left:2px;padding:0 4px;border-radius:var(--r-1);box-shadow:inset 0 0 0 1px var(--field-line);font-size:var(--fs-1);line-height:15px;font-weight:var(--w-semi);color:var(--muted);vertical-align:1px;cursor:help}
 .lg-dash{color:var(--muted)}
-.lg-board>*{min-width:0}
-.lg-proj{min-width:0;border-top:1px solid var(--line);padding-top:var(--sp-2)}
-.lg-proj>summary{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 6px 0 2px;border-radius:var(--r-1);font-size:var(--fs-2);font-weight:var(--w-semi);color:var(--ink1);cursor:pointer;list-style:none}
-.lg-proj>summary::-webkit-details-marker{display:none}
-.lg-proj>summary .chev,.lg-champs-d>summary .chev,.lg-champs summary .chev{width:10px;height:10px;transform:rotate(-90deg);transition:transform .15s ease}
-.lg-proj[open]>summary .chev,.lg-champs-d[open]>summary .chev,.lg-champs details[open] .chev{transform:none}
-.lg-proj>summary:focus-visible,.lg-champs-d>summary:focus-visible,.lg-champs summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 4px var(--focus-halo)}
-.lg-proj .ft-scroll{margin:var(--sp-2) 0;max-height:none}
-table.lg-pt{min-width:430px}
+/* écart et projection : un seul panneau sous les tableaux */
+.lgx-proj{margin:0 0 var(--sp-4);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-3);padding:var(--sp-2) var(--sp-3)}
+.lgx-proj>summary{display:flex;gap:6px;align-items:center;min-height:32px;cursor:pointer;font-weight:var(--w-bold);font-size:var(--fs-2);color:var(--ink1);list-style:none}
+.lgx-proj>summary::-webkit-details-marker{display:none}
+.lgx-proj>summary .chev,.lg-champs-d>summary .chev,.lg-champs summary .chev{width:10px;height:10px;transform:rotate(-90deg);transition:transform .15s ease}
+.lgx-proj[open]>summary .chev,.lg-champs-d[open]>summary .chev,.lg-champs details[open] .chev{transform:none}
+.lgx-proj>summary:focus-visible,.lg-champs-d>summary:focus-visible,.lg-champs summary:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 4px var(--focus-halo)}
+.lgx-proj .ft-scroll{margin:var(--sp-2) 0;max-height:none}
+.lgx-proj table{width:auto;min-width:min(100%,760px)}
+.lgx-proj td.cat{color:var(--muted);text-align:left}
+.lgx-proj tbody tr.c0>td{box-shadow:inset 0 1px 0 var(--line-strong)}
+.lgx-proj .rc-note+.rc-note{margin-top:4px}
 table.lg-pt :is(th,td){padding:0 6px}
 table.lg-pt :is(th,td).nm{text-align:left}
 table.lg-pt td.pace{color:var(--muted)}
 .lg-in{color:var(--muted);font-size:var(--fs-1)}
-.lg-proj .rc-note+.rc-note{margin-top:4px}
+.lgx-notes{display:grid;gap:4px}
 
 /* ---------- 1.6 Équipes : listes 5 meilleures et 5 pires (rc-tcard), Coupes et finales, champions par saison ---------- */
 table.rc-tt.lg-tt col.c-s{width:62px}table.rc-tt.lg-tt col.c-v{width:56px}
@@ -2558,7 +2593,7 @@ table.lg-cups.split col.c-b{width:260px}
 
 /* ---------- 1.8 Écran étroit ---------- */
 @container (max-width:760px){.lg-champs .lg-row{grid-template-columns:62px minmax(0,1fr) minmax(0,1fr);padding:6px 10px;row-gap:2px}.lg-champs .lg-row .mb{grid-column:2/-1}}
-@media (prefers-reduced-motion:reduce){.lg-proj>summary .chev,.lg-champs-d>summary .chev,.lg-champs summary .chev{transition:none}}
+@media (prefers-reduced-motion:reduce){.lgx-proj>summary .chev,.lg-champs-d>summary .chev,.lg-champs summary .chev{transition:none}}
 
 /* ===== fin du Classement historique et des Records de la ligue ===== */
 
@@ -2775,10 +2810,16 @@ tr:hover .ft-card,tr:focus-within .ft-card{color:var(--ink1)}
 
 /* barre d'état : saisies ailleurs + étape suivante */
 .gbar .ft-else a{color:var(--ink1);font-weight:var(--w-semi)}
-.gbar .ft-next{margin-left:auto}
+/* « Étape suivante » (maquette docs/maquettes/etape_suivante.html, variante B approuvée le 2026-12-10) : bouton principal en deux temps,
+   texte court de nav.next_step en petit, destination en grand ; détaché de l'état de la saisie par un filet vertical. Même poids avec ou sans alertes. */
+.gbar .ft-next{margin-left:auto;align-self:stretch;margin-block:-4px;padding:1px 0 1px 18px;border-left:1px solid var(--line-strong)}
 .gbar .ft-next~.gbar-key{margin-left:0!important}
-.gbar .ft-next .ic{width:14px;height:14px}
-.gbar .ft-next .btn{min-height:30px;text-decoration:none}
+.gbar .ft-next .btn{min-height:38px;padding:2px 10px 2px 14px;text-decoration:none}
+.gbar .ft-next .btn .ic{width:18px;height:18px}
+.gbar .ft-next .nx{display:inline-grid;grid-template-columns:auto auto;grid-template-rows:auto auto;column-gap:10px;align-items:center;justify-items:start;text-align:left;line-height:1.15}
+.gbar .ft-next .nx-k{grid-column:1;grid-row:1;font-size:var(--fs-1);font-weight:var(--w-reg)}
+.gbar .ft-next .nx-d{grid-column:1;grid-row:2;font-size:var(--fs-3);font-weight:var(--w-bold);white-space:nowrap}
+.gbar .ft-next .nx>.ic{grid-column:2;grid-row:1/3}
 
 @media (max-width:1100px){.ft-season .lbl,.ft-pend .lbl,.ft-conn .st,.ft-conn .sep{display:none}}
 /* bouton « Connecté » sous 1100 px (revue de design, fin, P1, 2026-12-06 ; toutes les pages et l'accueil) : icône seule à l'œil, mais « Connecté » reste
@@ -2869,6 +2910,18 @@ table.grid.r0 td.ci.auto input.cell{border-style:solid}
 table.grid.r0 td.ci.auto .cw::after{width:6px;height:6px;top:2px;right:2px;background:var(--muted);box-shadow:none}
 table.grid.r0 td.ci.mine .cw::after{top:1px;right:1px;box-shadow:none}table.grid.r0 td.ci.chk .cw::after{top:-1px;right:-3px}
 table.grid.r0 td.ci.err:is(.auto,.mine) .cw::after{right:12px}   /* marque à gauche du coin d'erreur (8 px), après les règles de l'onglet */
+/* « OA début » (maquette docs/maquettes/oa_arrivee.html, variante A approuvée par Gabriel le 2026-12-10) : grilles Contrats, Mouvements,
+   Offres hostiles et volet Reçu d'une carte d'échange (col.c-oa) ; 2 chiffres, à droite, tabulaires. Cote préremplie depuis l'onglet Cotes :
+   même marque que l'Effectif de départ (point neutre 6 px dans le champ, cadre plein, td.ci.oa.auto) ; changée à la main : anneau --ink1
+   (td.ci.oa.mine, règle commune ci-dessus) ; pas une arrivée : td.na.oa hachurée. Aucune couleur ni taille nouvelle. */
+table.grid.ev th.oa{text-align:right;white-space:normal;min-width:4.5em}
+table.grid.ev td.oa input.cell{width:4.2em;text-align:right;font-variant-numeric:tabular-nums}
+table.trs2 col.c-oa{width:64px}
+table.grid.ev td.ci.oa.auto input.cell{border-style:solid}
+table.grid.ev td.ci.oa.auto .cw::after{width:6px;height:6px;top:2px;right:2px;background:var(--muted);box-shadow:none}
+table.grid.ev td.ci.oa.mine .cw::after{top:1px;right:1px;box-shadow:none}
+table.grid.ev td.ci.oa.err:is(.auto,.mine) .cw::after{right:12px}
+table.grid.ev td.ci.oa .cw{display:inline-block}
 table.grid.ev.r0 th.chk{text-align:center}
 table.grid th.chk{display:table-cell;margin:0}   /* en-tête de case : cellule collante comme les autres (pas le flex des cases hors grille) */
 table.grid.ev.r0 :is(th,td).chk{min-width:56px;width:56px}   /* « Non rep. » et « LCH » : même largeur, « LCH » ne colle plus à « Ans » */
@@ -3289,11 +3342,11 @@ table.grid.ev td.lg.d,table.grid.ev td.lg.ro{text-align:center}
 table.grid.ev.ct input.cell.money{width:100px}
 .fld{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);margin:10px 0;max-width:520px}.fld input{font:inherit;font-size:15px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg)}.ok{color:#1e8449;font-weight:600}.bad{color:#c0392b;font-weight:600}tr.badrow td{background:color-mix(in srgb,#c0392b 12%,transparent)}main.entry{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}</style></head>
 <body><div id="app"></div>
-<script id="cfg" type="application/json">{"home": "index.html", "url": "https://zbvpzklmbvvodnrlhumi.supabase.co", "key": "sb_publishable_7fo7NGJa5V5Tq9jc5ABsPQ_RNzdhCt5", "expected": {"award": 13, "franchise": 1, "historical_award_counts": 14, "label": 6350, "league_season_hist": 0, "nhl_career_record_ref": 0, "player": 1257, "player_rating": 1554, "player_stint": 348, "position_change": 10, "record_threshold": 7, "retirement": 384, "role_assignment": 648, "roster_move": 672, "salary_cap_season": 25, "schedule_game": 2050, "skater_season_stats": 5459, "stanley_cup_member": 575, "team": 39, "team_rating_param": 3, "team_rating_weight": 9, "team_season_stats": 50, "trade": 174, "trade_asset": 782, "all_star_selection": 300, "award_win": 334, "contract": 713, "contract_year": 1444, "cup_final_hist": 0, "data_issue": 604, "data_version": 0, "draft_lottery": 384, "draft_pick": 181, "draft_pick_initial": 182, "draft_pick_value": 224, "draft_success_rate": 11, "draft_top3": 72, "goalie_season_stats": 494, "hall_of_fame": 0, "historical_award_player": 471, "nhl_career_record": 357, "offer_sheet": 0, "offer_sheet_pick": 0, "playoff_series": 375, "standing": 800, "stanley_cup_result": 25}, "views": ["v_contract_year_level", "v_radar_thresholds_skater", "v_skater_season", "v_goalie_season", "v_team_season", "v_skater_career", "v_goalie_career", "v_team_career", "v_radar_goalie", "v_radar_thresholds_goalie"]}</script>
+<script id="cfg" type="application/json">{"home": "index.html", "url": "https://zbvpzklmbvvodnrlhumi.supabase.co", "key": "sb_publishable_7fo7NGJa5V5Tq9jc5ABsPQ_RNzdhCt5", "expected": {"award": 14, "franchise": 1, "historical_award_counts": 14, "label": 6420, "league_season_hist": 0, "nhl_career_record_ref": 0, "player": 1257, "player_rating": 1554, "player_stint": 348, "position_change": 10, "record_threshold": 7, "retirement": 384, "role_assignment": 648, "roster_move": 672, "salary_cap_season": 25, "schedule_game": 2050, "skater_season_stats": 5459, "stanley_cup_member": 575, "team": 39, "team_rating_param": 3, "team_rating_weight": 9, "team_season_stats": 50, "trade": 174, "trade_asset": 782, "all_star_selection": 300, "award_win": 334, "contract": 713, "contract_year": 1444, "cup_final_hist": 0, "data_issue": 604, "data_version": 0, "draft_lottery": 384, "draft_pick": 181, "draft_pick_initial": 182, "draft_pick_value": 224, "draft_success_rate": 11, "draft_top3": 72, "goalie_season_stats": 494, "hall_of_fame": 0, "historical_award_player": 471, "nhl_career_record": 357, "offer_sheet": 0, "offer_sheet_pick": 0, "playoff_series": 375, "standing": 800, "stanley_cup_result": 25}, "views": ["v_contract_year_level", "v_radar_thresholds_skater", "v_skater_season", "v_goalie_season", "v_team_season", "v_skater_career", "v_goalie_career", "v_team_career", "v_radar_goalie", "v_radar_thresholds_goalie"]}</script>
 <script>/* Petit client Supabase sans dépendance : connexion par courriel, lecture, écriture, comptage. Utilise seulement fetch. */
 (function (root) {
   // Tables propres à une franchise : chaque lecture et chaque modification est filtrée sur la franchise active (franchise_id).
-  var SCOPED = ['player', 'player_stint', 'skater_season_stats', 'goalie_season_stats', 'team_season_stats', 'standing', 'playoff_series', 'award_win', 'all_star_selection',
+  var SCOPED = ['v_retirement_honors_before', 'v_league_player_honors', 'player', 'player_stint', 'skater_season_stats', 'goalie_season_stats', 'team_season_stats', 'standing', 'playoff_series', 'award_win', 'all_star_selection',
     'stanley_cup_result', 'stanley_cup_member', 'salary_cap_season', 'contract', 'offer_sheet', 'offer_sheet_pick', 'data_issue', 'trade', 'roster_move',
     'player_rating', 'schedule_game', 'position_change', 'role_assignment', 'draft_pick_initial', 'draft_pick_value', 'draft_pick', 'draft_lottery', 'draft_top3', 'retirement', 'franchise_league_team',
     'historical_award_counts', 'v_contract_year_level', 'hr_job', 'v_player_career',
