@@ -426,11 +426,12 @@
   // À chaque focus, survol, défilement (fenêtre ET cadres .scroll, en capture) ou redimensionnement, chaque bulle affichée passe en position:fixed (.fx) :
   // - zone permise : du bas de l'en-tête collant (header.top) au haut de la barre d'état (.gbar), 4 px de marge ;
   // - SOUS la case si la bulle y tient, sinon AU-DESSUS si elle y tient, sinon du côté le plus grand (data-side="down|up") ;
-  // - à l'horizontale : centrée sur la case et gardée dans la fenêtre (8 px) ; la pointe vise le centre de la case (--tip-ax) ;
+  // - à l'horizontale : centrée sur la case et gardée dans la fenêtre (8 px) ; la pointe vise le centre de la case (--tip-ax) ; .al-start : alignée à gauche,
+  //   pointe à 22 px (bulle d'un groupe de champs : choix d'un échange) ; un lien dans la bulle (.tip-go) garde le focus du groupe, la bulle reste ouverte ;
   // - case cachée par son cadre qui défile (en-tête collant et colonnes collantes compris : moins de la moitié visible) : bulle cachée (data-out).
   // Le CSS décide seul QUAND une bulle est affichée (focus, survol, une seule à la fois) ; FTTIP décide seulement OÙ.
   var FTTIP = (function () {
-    var win = typeof window !== 'undefined' ? window : null, hosts = [], raf = 0, bound = false, GAP = 8, EDGE = 8;
+    var win = typeof window !== 'undefined' ? window : null, hosts = [], raf = 0, bound = false, GAP = 8, EDGE = 8, START_AX = 22;
     function css(el) { return win.getComputedStyle(el); }
     function band(doc) {
       var h = doc.querySelector('header.top'), g = doc.querySelector('.gbar'), top = 0, bot = win.innerHeight;
@@ -492,7 +493,8 @@
       var w = tip.offsetWidth, h = tip.offsetHeight, vw = doc.documentElement.clientWidth || win.innerWidth;
       var below = z.bot - r.bottom - GAP, above = r.top - z.top - GAP, down = below >= h || (above < h && below >= above);
       var y = Math.max(z.top, Math.min(down ? r.bottom + GAP : r.top - GAP - h, z.bot - h));
-      var cx = r.left + r.width / 2, x = Math.max(EDGE, Math.min(cx - w / 2, vw - EDGE - w));
+      // .al-start : bulle alignée sur le bord gauche de son groupe, pointe sur le premier champ (choix d'un échange, maquette serie_contrats_repechage B1)
+      var st = tip.classList.contains('al-start'), cx = st ? r.left + START_AX : r.left + r.width / 2, x = Math.max(EDGE, Math.min(st ? r.left : cx - w / 2, vw - EDGE - w));
       tip.style.setProperty('--tip-x', Math.round(x) + 'px'); tip.style.setProperty('--tip-y', Math.round(y) + 'px');
       tip.style.setProperty('--tip-ax', Math.round(Math.max(14, Math.min(cx - x, w - 14))) + 'px');
       tip.setAttribute('data-side', down ? 'down' : 'up');

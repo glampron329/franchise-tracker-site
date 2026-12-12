@@ -613,9 +613,10 @@ details.ret-ind .hofq-sub{margin-top:var(--sp-2)}
 /* Ronde, Choix et Équipe d'origine : trois premières colonnes, figées à gauche pour rester visibles à 900 px quand la grille défile */
 table.grid.ev.picks>thead>tr>th:nth-child(-n+3),table.grid.ev.picks>tbody>tr[data-row]>td:nth-child(-n+3){position:sticky;z-index:3;background:var(--panel)}
 table.grid.ev.picks>thead>tr>th:nth-child(-n+3){z-index:5}
-table.grid.ev.picks>thead>tr>th:nth-child(1),table.grid.ev.picks>tbody>tr[data-row]>td:nth-child(1){left:0;width:46px;min-width:46px}
-table.grid.ev.picks>thead>tr>th:nth-child(2),table.grid.ev.picks>tbody>tr[data-row]>td:nth-child(2){left:46px;width:62px;min-width:62px}
-table.grid.ev.picks>thead>tr>th:nth-child(3),table.grid.ev.picks>tbody>tr[data-row]>td:nth-child(3){left:108px;width:104px;min-width:104px;box-shadow:inset -1px 0 0 var(--line-strong)}
+/* Ronde : 62 px (bouton « Réinitialiser » de 26 px devant le numéro, maquette serie_contrats_repechage.html, variante C, 2026-12-12) */
+table.grid.ev.picks>thead>tr>th:nth-child(1),table.grid.ev.picks>tbody>tr[data-row]>td:nth-child(1){left:0;width:62px;min-width:62px}
+table.grid.ev.picks>thead>tr>th:nth-child(2),table.grid.ev.picks>tbody>tr[data-row]>td:nth-child(2){left:62px;width:62px;min-width:62px}
+table.grid.ev.picks>thead>tr>th:nth-child(3),table.grid.ev.picks>tbody>tr[data-row]>td:nth-child(3){left:124px;width:104px;min-width:104px;box-shadow:inset -1px 0 0 var(--line-strong)}
 table.grid.ev.picks>tbody>tr.found>td:nth-child(-n+3){background:var(--tint1)}
 table.grid.ev.picks>tbody>tr.found>td:first-child{box-shadow:inset 3px 0 0 var(--ink1)}
 table.grid.ev.picks td.ro.rd{text-align:right;padding:0 8px 0 4px;font-variant-numeric:tabular-nums;color:var(--fg);white-space:nowrap}
@@ -636,6 +637,29 @@ table.grid.ev.picks input.cell[data-est]::placeholder{color:var(--muted);opacity
 table.grid.ev.picks input.cell:not([data-est]):not(:focus)::placeholder{color:transparent}
 /* choix détenu sans joueur : anneau devant la ronde (même marque que la bande) */
 table.grid.ev.picks td.rd .o{display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;box-shadow:inset 0 0 0 1.6px var(--fg);vertical-align:1px}
+/* « Réinitialiser la sélection » (série du 2026-12-12, point 2 ; maquette docs/maquettes/serie_contrats_repechage.html, variante C approuvée ;
+   migration 140) : bouton ↺ dans la case Ronde d'une sélection enregistrée du repêchage en cours, à la place de l'anneau ; confirmation sous
+   la ligne avec le composant .homo de « Annuler la copie » (non modal) ; bloqué ou hors connexion : inactif mais joignable (DESIGN.md, Buttons),
+   contour pointillé, cadenas si bloqué, la raison s'ouvre au même endroit. Sélecteurs : td.rd button.pk-rs[data-vact=pick-reset-ask][data-pk],
+   tr.pk-confirm .homo#pk-confirm-<clé>, .homo-btn[data-vact=pick-reset], .homo-btn[data-vact=pick-reset-cancel], .pk-sum .pk-done(.pend) */
+table.grid.ev.picks td.rd .pk-rs{display:inline-flex;align-items:center;justify-content:center;width:26px;height:24px;margin-right:6px;padding:0;vertical-align:middle;
+  border:1px solid transparent;border-radius:var(--r-1);background:transparent;color:var(--muted);cursor:pointer}
+table.grid.ev.picks td.rd .pk-rs .ic{width:14px;height:14px}
+table.grid.ev.picks td.rd .pk-rs:hover{color:var(--fg);border-color:var(--field-line);background:var(--panel)}
+table.grid.ev.picks td.rd .pk-rs:focus-visible{outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo);color:var(--fg)}
+table.grid.ev.picks td.rd .pk-rs[aria-expanded="true"]{color:var(--fg);border-color:var(--st-warn);background:color-mix(in srgb,var(--st-warn) 12%,var(--panel))}
+table.grid.ev.picks td.rd .pk-rs[aria-disabled="true"]{border:1px dashed var(--muted);cursor:not-allowed}
+table.grid.ev.picks td.rd .pk-rs[aria-disabled="true"][aria-expanded="true"]{border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 7%,var(--panel))}
+tr.pk-confirm .homo{max-width:min(660px,calc(100vw - 80px))}
+tr.pk-confirm .homo-btn.danger{color:var(--st-err-ink);border-color:var(--st-err)}
+tr.pk-confirm .homo-btn.danger:hover{background:color-mix(in srgb,var(--st-err) 10%,var(--panel))}
+tr.pk-confirm .homo-btn.ghost{font-weight:var(--w-reg)}
+tr.pk-confirm .homo-q>svg{color:var(--st-warn)}
+tr.pk-confirm .homo-key{margin:0}
+/* résumé de l'année : réinitialisation en attente (↺ --ink1, repère des saisies en attente) ou faite au dernier envoi (coche --st-ok) ; texte toujours présent */
+.pk-done{display:flex;gap:6px;align-items:flex-start;flex:1 1 100%;margin:4px 0 0;font-size:var(--fs-2);color:var(--fg)}
+.pk-done>svg{width:15px;height:15px;flex:none;margin-top:2px;color:var(--st-ok)}
+.pk-done.pend>svg{color:var(--ink1)}
 /* lignes libres « Autre choix » : intitulé discret, collé à gauche quand la grille défile */
 table.grid.ev.picks tr.grphead>th{height:auto;padding:10px 8px 4px;font-size:var(--fs-1);font-weight:var(--w-reg);color:var(--muted);white-space:normal;background:var(--panel);border-top:1px solid var(--line)}
 table.grid.ev.picks tr.grphead .pk-cap{position:sticky;left:8px;display:inline-block;max-width:min(110ch,calc(100vw - 160px))}

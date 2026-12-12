@@ -573,6 +573,11 @@
     'draft.top3': function (R, S) { return cnt(R.draft_top3, function (r) { return +r.draft_year === S + 1; }); },
     'draft.picks': function (R, S) { return cnt(R.draft_pick, function (r) { return +r.draft_year === S + 1 && r.status === 'selected'; }); }
   };
+  // Repêchage de fin de saison S (celui de S+1) fait : au moins une sélection enregistrée pour S+1 (draft_pick « selected ») OU le Top 3 de S+1 saisi
+  // (draft_top3). Seule règle (série du 2026-12-12, point 3) : panneau « Entre-saison » d'Effectif › Contrats et « Commencer la saison » de la barre
+  // d'état (connect/ft_shell.js). Les deux tables ne se remplissent qu'APRÈS le repêchage réel (la loterie, elle, le précède) ; la date du jeu
+  // (franchise.current_game_date) n'est pas tenue à jour pendant la saison, elle ne sert pas.
+  function afterDraft(R, S) { return S != null && !!R && (SENT['draft.picks'](R, S) > 0 || SENT['draft.top3'](R, S) > 0); }
   function sentCounts(R, S) { var o = {}; Object.keys(SENT).forEach(function (k) { var n = SENT[k](R, S); if (n) o[k] = n; }); return o; }
 
   // ---- Index des joueurs : k = 0 effectif actuel, 1 anciens (y = année du départ), 2 autres (avant la franchise) ----
@@ -612,7 +617,7 @@
     // dates de naissance manquantes des joueurs du mode franchise (pastille de Liste des joueurs et ligne de l'accueil ; décision de Gabriel du 2026-12-09) :
     // seulement si la colonne a été lue (sinon null : pas de pastille plutôt qu'un faux compte)
     var mine = (R.player || []).filter(function (p) { return p.origin === 'franchise'; }), nb = mine.length && mine.every(function (p) { return 'birth_date' in p; }) ? mine.filter(function (p) { return p.birth_date == null || p.birth_date === ''; }).length : null;
-    return { season: S, first: f.first_season_start_year == null ? null : +f.first_season_start_year, sent: sentCounts(R, S), next: nx, nobirth: nb, at: now == null ? Date.now() : now };
+    return { season: S, first: f.first_season_start_year == null ? null : +f.first_season_start_year, sent: sentCounts(R, S), next: nx, nobirth: nb, after_draft: afterDraft(R, S), at: now == null ? Date.now() : now };
   }
   function key(name, fid) { return 'ft_' + name + '_v1_f' + fid; }
   function save(store, fid, R, now) {
@@ -629,7 +634,7 @@
 
   var api = { current: current, label: label, defaultSeason: defaultSeason, SEASON_GROUPS: SEASON_GROUPS,
     isCurrent: isCurrent, playersIndex: playersIndex, find: find, norm: norm,
-    summary: summary, save: save, read: read, key: key, stepState: stepState };
+    summary: summary, save: save, read: read, key: key, stepState: stepState, afterDraft: afterDraft };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTSEASON = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -683,7 +688,7 @@
     var out = {}, add = function (k, n) { if (n) out[k] = (out[k] || 0) + n; };
     (o.mv || []).forEach(function (r) { add(r.move === 'injury' ? 'injuries' : 'moves', 1); });
     (o.mvx || []).forEach(function (r) { add(r.move === 'injury' || r.kind === 'inj' ? 'injuries' : 'moves', 1); });
-    add('trades', (o.trf || []).length); add('contracts', size(o.ct) + size(o.ctx)); add('offers', size(o.os)); add('positions', size(o.pc));
+    add('trades', (o.trf || []).length); add('contracts', size(o.ct) + size(o.ctx)); add('offers', size(o.os) + size(o.osx)); add('positions', size(o.pc));
     add('contracts', (o.np || []).length);   // anciennes lignes de Nouveau joueur : converties à l'ouverture d'Effectif (onglet Contrats par défaut)
     return out;
   }
@@ -797,6 +802,7 @@
     clock: '<circle cx="8" cy="8" r="6"/><path d="M8 4.6V8l2.3 1.5"/>',
     check: '<path d="m3 8.4 3.2 3.2L13 4.8"/>',
     dash: '<circle cx="8" cy="8" r="6" stroke-dasharray="2.2 2"/>',
+    plus: '<path d="M8 3v10M3 8h10"/>',   // « Ajouter un agent libre » (panneau Entre-saison d'Effectif › Contrats, série du 2026-12-12)
     warn: '<path d="M8 2 14.4 13.4H1.6z"/><path d="M8 6.4v3.2"/><circle cx="8" cy="11.6" r=".4" fill="currentColor"/>',
     go: '<path d="m6 3.5 4.5 4.5L6 12.5"/>',
     play: '<path d="M5 3.2v9.6L12.6 8z"/>',
@@ -1029,7 +1035,12 @@
   }
 
   // ---- barre d'état des grilles (connect/grid_input.js, revue 4g) : saisies en attente ailleurs (liens) et, au dernier onglet de saisie d'une étape de fin de saison, l'étape suivante ----
-  var END_STEPS = ['stats', 'results', 'honors', 'draft'];
+  // étapes de fin de saison (série du 2026-12-12, point 3) : Statistiques → Résultats → Honneurs → Repêchage → Effectif › Contrats → « Commencer la saison ».
+  // Un groupe seul : l'étape est son dernier onglet de saisie ; « groupe.onglet » : cet onglet (Contrats n'est pas le dernier onglet d'Effectif).
+  var END_STEPS = ['stats', 'results', 'honors', 'draft', 'roster.contracts'];
+  function stepOf(s) { var p = s.split('.'); return { g: p[0], t: p[1] || null }; }
+  // repêchage de fin de saison fait (FTSEASON.afterDraft, seule règle) : résumé écrit au chargement de chaque page connectée (FTSEASON.save)
+  function afterDraft() { var s = sumNow(); return !!(s && s.after_draft); }
   // bouton « Étape suivante » en deux temps (maquette docs/maquettes/etape_suivante.html, variante B approuvée le 2026-12-10) :
   // texte court de nav.next_step en petit, destination en grand ; nom accessible = texte long (« Étape suivante : Résultats »)
   function nextBtn(L, tag, attrs, dest, ic) {
@@ -1045,11 +1056,17 @@
         return '<a href="' + NAV.href(p.g) + qs + '#' + p.t + '" data-g="' + p.g + '" data-t="' + p.t + '">' + esc(lbl(L, 'nav.g.' + p.g) + ' › ' + lbl(L, 'nav.t.' + p.g + '.' + p.t, true)) + '</a>';
       }).join(', ') + '</span>';
     }
-    var i = END_STEPS.indexOf(gid), g = NAV.group(gid), ent = g ? g.tabs.filter(function (x) { return !x.soon && x.kind === 'enter'; }) : [];
-    if (i >= 0 && ent.length && ent[ent.length - 1].id === S.tab) {
-      if (i < END_STEPS.length - 1) { var nx = END_STEPS[i + 1], ft = NAV.firstDefault(NAV.group(nx)); out += nextBtn(L, 'a', 'href="' + NAV.href(nx) + qs + '#' + ft.id + '" data-g="' + nx + '"', lbl(L, 'nav.g.' + nx), 'go'); }
-      else { var cur = seasonNow(); if (cur != null && S.signed) out += nextBtn(L, 'button', 'type="button" data-season-advance="' + (cur + 1) + '"', fill(lbl(L, 'nav.season_start'), [sl(cur + 1)]), 'play'); }
+    var i = -1;
+    END_STEPS.forEach(function (x, k) {
+      var st = stepOf(x), g = st.g === gid ? NAV.group(gid) : null, ent = g ? g.tabs.filter(function (y) { return !y.soon && y.kind === 'enter'; }) : [];
+      if (g && ent.length && (st.t ? st.t === S.tab : ent[ent.length - 1].id === S.tab)) i = k;
+    });
+    if (i < 0) return out;
+    if (i < END_STEPS.length - 1) {
+      var nx = stepOf(END_STEPS[i + 1]), ft = nx.t ? NAV.tab(nx.g, nx.t) : NAV.firstDefault(NAV.group(nx.g));
+      out += nextBtn(L, 'a', 'href="' + NAV.href(nx.g) + qs + '#' + ft.id + '" data-g="' + nx.g + '"' + (nx.t ? ' data-t="' + nx.t + '"' : ''), lbl(L, 'nav.g.' + nx.g) + (nx.t ? ' › ' + lbl(L, 'nav.t.' + nx.g + '.' + nx.t) : ''), 'go');
     }
+    else { var cur = seasonNow(); if (cur != null && S.signed && afterDraft()) out += nextBtn(L, 'button', 'type="button" data-season-advance="' + (cur + 1) + '"', fill(lbl(L, 'nav.season_start'), [sl(cur + 1)]), 'play'); }   // seulement après le repêchage
     return out;
   }
   // ---- état de la page ----
@@ -1285,7 +1302,7 @@
     on(root, 'storage', function (e) { if (e.key && /^ft_(entries|events|pre|results|honors|draft)_v1/.test(e.key)) redraw(); });
   }
 
-  var api = { barExtra: barExtra, birthBdg: birthBdg, setPlayers: setPlayers, cardHref: cardHref, seasonPop: seasonPop, findBox: findBox, warnSeason: warnSeason, seasonNow: seasonNow, afterDraw: afterDraw, pop: pop, tabRow: tabRow, skipLink: skipLink, skipGrid: skipGrid, panel: panel, popAttrs: popAttrs, search: search, init: init, mount: mount, mountPane: mountPane, addHost: addHost, applyTo: applyTo, decorate: decorate, go: go, state: function () { return S; }, page: P,
+  var api = { barExtra: barExtra, afterDraft: afterDraft, END_STEPS: END_STEPS, birthBdg: birthBdg, setPlayers: setPlayers, cardHref: cardHref, seasonPop: seasonPop, findBox: findBox, warnSeason: warnSeason, seasonNow: seasonNow, afterDraw: afterDraw, pop: pop, tabRow: tabRow, skipLink: skipLink, skipGrid: skipGrid, panel: panel, popAttrs: popAttrs, search: search, init: init, mount: mount, mountPane: mountPane, addHost: addHost, applyTo: applyTo, decorate: decorate, go: go, state: function () { return S; }, page: P,
               side: side, secGroups: secGroups, isRo: isRo, roMark: roMark, foldState: foldState, pageTitle: pageTitle, wireMenu: wireMenu, menuButton: menuButton, menuApply: menuApply, TAB_IC: TAB_IC, icon: icon, CHEV: CHEV, soonMain: soonMain, pendBadge: pendBadge, footer: footer, IC: IC,
               pageHeader: pageHeader, seg: seg, sel: sel, segKey: segKey, pidParam: pidParam, readChoices: readChoices, saveChoices: saveChoices, keepChoices: keepChoices };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTSHELL = api;

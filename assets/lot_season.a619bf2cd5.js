@@ -654,6 +654,10 @@
     if (!r.event) out.push(A('event', 'err', 'val.required'));
     if (r.pid && isDate(r.date) && r.event === 'unmatched' && ctx.stints && !activeAt(ctx.stints, r.pid, r.date)) out.push(A('pid', 'err', 'val.player_not_active'));
     if (!r.comp) out.push(A('comp', 'err', 'val.required'));
+    // équipe de l'offre (migration 141, Gabriel 2026-12-12) : signée = équipe que le joueur quitte ; non alignée = équipe qui a signé ton joueur.
+    // Nouvelle offre : obligatoire (erreur). Offre déjà enregistrée sans équipe (r.saved, saisie avant 141) : avertissement, à compléter.
+    if (!r.partner) out.push(r.saved ? A('partner', 'warn', 'val.os_team_missing') : A('partner', 'err', 'val.os_team_required'));
+    else if (ctx && ctx.own && r.partner === ctx.own) out.push(A('partner', 'err', 'val.os_team_self'));   // jamais ton équipe (refus FT094 de la base)
     var any = false, seen = {};
     for (var k = 1; k <= 4; k++) {
       var t = r['p' + k + 't'], y = r['p' + k + 'y'], rd = r['p' + k + 'r'], has = [t, y, rd].some(function (v) { return v !== '' && v != null; });
@@ -691,6 +695,65 @@
     if (ret > 0 && r.type !== 'player') out.push(A('ret', 'err', 'val.retention_player_only'));
     if (ret > 0 && ctx && ctx.aavAt && r.pid && isDate(r.date)) { var aav = ctx.aavAt(r.pid, r.date); var full = r.dir === 'in' ? aav + ret : aav; if (aav && ret > full * 0.505) out.push(A('ret', 'warn', 'val.retention_over_half', [Math.round(full * 0.5)])); }
     return out;
+  }
+  // ---- choix de repêchage d'un échange : avertissements en temps réel (spécification de Gabriel du 2026-12-12, maquette serie_contrats_repechage, B1) ----
+  // Registre des choix : FTDRAFT.ledger (season/draft_core.js, chargé après ce fichier sur certaines pages : lu au moment de l'appel).
+  function DRF() { return root.FTDRAFT || (typeof require !== 'undefined' ? require('../season/draft_core.js') : null); }
+  // Échanges saisis dans les données (base.tr de la page) → trades de FTDRAFT.ledger : [[date, partenaire, in/out, année, ronde, équipe d'origine, id]],
+  // ordre de saisie (date, puis id). Garde le registre à jour après un enregistrement (la page relit base.tr, pas draft.trades).
+  function draftTrades(baseTr) {
+    var out = [];
+    (baseTr || []).slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.id - b.id; }).forEach(function (x) {
+      (x.assets || []).forEach(function (a) { if (a[1] === 'pick') out.push([x.date, x.partner || null, a[0], a[3], a[4], a[5] || null, x.id]); }); });
+    return out;
+  }
+  // Contexte : D = { franchise: { code, first }, draft: { initial, trades, offers }, base: { picks }, osName } ; cards = cartes d'échange en cours
+  // osName(id de l'offre) → nom du joueur de l'offre hostile (facultatif : message « en compensation pour l'offre hostile signée avec … »)
+  // [{ date, partner, editId (id de l'échange modifié, sinon null), picks: [[dir, année, ronde, équipe d'origine]] }] (index = ordre des cartes).
+  function pickContext(D, cards) {
+    var DR = DRF(); if (!DR || !D || !D.draft || !D.franchise) return null;   // page sans season/draft_core.js ou données sans registre : aucun avertissement
+    var L = DR.ledger(D), listed = {};
+    ((D.draft && D.draft.initial) || []).forEach(function (x) { listed[DR.pickKey(x[0], x[1], x[2])] = 1; });
+    return { DR: DR, L: L, X: DR.exercisedMap(D), code: D.franchise.code, first: D.franchise.first, listed: listed, cards: cards || [], osName: typeof D.osName === 'function' ? D.osName : null };
+  }
+  // Ordre de saisie d'un échange : son id s'il est enregistré (ou modifié) ; une carte pas encore envoyée vient après tous les échanges enregistrés,
+  // dans l'ordre des cartes. Compensation d'offre hostile le même jour : après les échanges (comme FTDRAFT.ledger).
+  var NEW_SEQ = 1e12, OS_SEQ = 2e12;
+  // Avertissement sur le choix (année, ronde, équipe d'origine) de la carte ti, côté dir ('out' cédé, 'in' reçu), ou null.
+  // État à la date T de la carte : choix de départ (ou règle par défaut), puis événements du registre AVANT T (même date : ordre de saisie), sans
+  // l'échange de cette carte (en cours de modification), avec les autres cartes pas encore envoyées (une carte qui modifie un échange le remplace).
+  //   Cédé : exercé (sélection enregistrée avec ce choix, statut selected) ; repêchage terminé (T ≥ 24 juin de l'année, sans sélection) ;
+  //          échangé (cédé avant T : date, équipe, id de l'échange) ; cédé en compensation d'une offre hostile signée (date, équipe de l'offre si
+  //          connue, joueur de l'offre ; why 'offer') ; jamais détenu. Reçu : seulement « exercé » (repêchage déjà fait).
+  // → { c: 'pick', level: 'warn', k, p, why, go, goOs } (go : id de l'échange qui a cédé le choix ; goOs : id de l'offre hostile)
+  function pickWarning(C, ti, dir, year, round, orig) {
+    var card = C && C.cards[ti], T = card && card.date, y = num(year), r = num(round);
+    if (!card || !isDate(T) || y === null || r === null || !orig) return null;
+    var DR = C.DR, k = DR.pickKey(y, r, orig), sel = C.X[k], used = !!sel && sel[4] === 'selected', over = DR.draftOver(y, T);
+    var seqOf = function (c, i) { return c.editId != null ? +c.editId : NEW_SEQ + i; }, cur = seqOf(card, ti), excl = {};
+    C.cards.forEach(function (c) { if (c.editId != null) excl[c.editId] = 1; });
+    var ev = (C.L.hist[k] || []).filter(function (e) { return !(e.via === 'trade' && excl[e.id]); })
+      .map(function (e) { return { on: e.on, seq: e.via === 'trade' ? +e.id : OS_SEQ, dir: e.dir, who: e.who, via: e.via, id: e.id }; });
+    C.cards.forEach(function (c, i) { if (i === ti || !isDate(c.date)) return; (c.picks || []).forEach(function (a) {
+      if (a[0] && num(a[1]) === y && num(a[2]) === r && a[3] === orig) ev.push({ on: c.date, seq: seqOf(c, i), dir: a[0], who: c.partner || null, via: 'trade', id: c.editId != null ? c.editId : null }); }); });
+    ev.sort(function (a, b) { return a.on < b.on ? -1 : a.on > b.on ? 1 : a.seq - b.seq; });
+    var before = function (e) { return e.on < T || (e.on === T && e.seq < cur); };
+    var name = used ? ((sel[5] + ' ' + sel[6]).trim() || sel[3] || '') : '';
+    var W = function (why, kk, p, go, goOs) { var a = A('pick', 'warn', kk, p); a.why = why; if (go != null) a.go = go; if (goOs != null) a.goOs = goOs; return a; };
+    if (dir === 'in') return used && over ? W('used', 'val.pick_used', [name, y]) : null;
+    if (dir !== 'out') return null;
+    // exercé : après le repêchage, ou cédé avant mais jamais récupéré ensuite (sinon la sélection contredit cet échange)
+    if (used && (over || !ev.some(function (e) { return !before(e) && e.dir === 'in'; }))) return W('used', 'val.pick_used', [name, y]);
+    if (over) return W('over', 'val.pick_draft_over', [y]);
+    var held = !!C.L.init[k] || (orig === C.code && y > C.first && !C.listed[k]), last = null;   // nos choix : règle par défaut, même au-delà du registre
+    ev.forEach(function (e) { if (!before(e)) return; if (e.dir === 'in') { held = true; last = null; } else { held = false; last = e; } });
+    if (held) return null;
+    if (last && last.via === 'offer_sheet') {   // « Choix cédé à {équipe} le {date} en compensation pour l'offre hostile signée avec {joueur} » (Gabriel, 2026-12-12)
+      var pl = (C.osName && last.id != null ? C.osName(last.id) : '') || '—';
+      return last.who ? W('offer', 'val.pick_offer_sheet', [last.on, last.who, pl], null, last.id) : W('offer', 'val.pick_offer_sheet_nt', [last.on, pl], null, last.id);
+    }
+    if (last) return W('traded', 'val.pick_traded', [last.on, last.who], last.via === 'trade' ? last.id : null);
+    return W('never', 'val.pick_never', [T]);
   }
   function validateTradeGroup(rows, idxs) {
     var out = [], o = idxs.filter(function (i) { return rows[i].dir === 'out'; }).length, n = idxs.filter(function (i) { return rows[i].dir === 'in'; }).length;
@@ -785,7 +848,7 @@
   function validateArrivalRating(oa) { return FSC.validateRatings([{ oa: oa }], { prevOa: function () { return null; } })[0]; }
 
   var api = { validateArrivalRating: validateArrivalRating, contractStart: contractStart, ageWarn: ageWarn, roundMax: roundMax, NP_ORDER: NP_ORDER, NP_REQ: NP_REQ, NP_DRAFT: NP_DRAFT, validateArrival: validateArrival, CHL_TYPES: CHL_TYPES, MAX_CONTRACTS: MAX_CONTRACTS, chlEligible: chlEligible, contractsIn: contractsIn, secondaryOptions: secondaryOptions, validateOffer: validateOffer, CLAUSES: CLAUSES, NO_TERMS: NO_TERMS, ACTIVE_ONLY: ACTIVE_ONLY, activeAt: activeAt, missedGames: missedGames, POS: POS, MOVES: MOVES, EVENTS: EVENTS, isDate: isDate, seasonOf: seasonOf, num: num, contractDerived: contractDerived,
-              validateMove: validateMove, validateContract: validateContract, tradeGroups: tradeGroups, validateTradeRow: validateTradeRow, validateTradeGroup: validateTradeGroup,
+              validateMove: validateMove, validateContract: validateContract, tradeGroups: tradeGroups, validateTradeRow: validateTradeRow, draftTrades: draftTrades, pickContext: pickContext, pickWarning: pickWarning, validateTradeGroup: validateTradeGroup,
               validatePosChange: validatePosChange, validateNewPlayer: validateNewPlayer };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTV = api;
 })(typeof window !== 'undefined' ? window : this);
@@ -801,6 +864,11 @@
 (function (root) {
   var FE = typeof module !== 'undefined' && module.exports ? require('../entry/entry_core.js') : root.FTE;   // goalieDerived (SV%, MBA)
   var SEASONS = 25, ROUNDS = 7, PLAYOFF_TEAMS = 16;   // durée d'une franchise (ft_private.franchise_seasons, db/78), rondes, équipes aux séries
+  // Repêchage terminé : une saisie datée du 24 juin de l'année du repêchage ou après (seule constante JS ; même coupure que la migration 140,
+  // ft_private.draft_reset_blockers : make_date(année, 6, 24)). Effectif › Transactions : avertissement val.pick_draft_over (FTV.pickWarning).
+  var DRAFT_DONE = '-06-24';
+  function draftDone(year) { return year + DRAFT_DONE; }
+  function draftOver(year, date) { return !!date && String(date) >= draftDone(year); }
 
   // Années de repêchage de la franchise : première saison + 1 à + 25 (DraftPicks!B5 ; ft_private.draft_years).
   function draftYears(first) { var a = []; for (var y = first + 1; y <= first + SEASONS; y++) a.push(y); return a; }
@@ -911,7 +979,7 @@
     for (var y = first + 1; y <= last; y++) for (var r = 1; r <= ROUNDS; r++) { var k0 = key(y, r, code); if (!held[k0] && !lost[k0]) { held[k0] = mk(y, r, code, { via: 'default', on: null, from: null }); init[k0] = 1; } }
     var ev = [];
     (dd.trades || []).forEach(function (t, i) { ev.push({ on: t[0], i: i, dir: t[2], y: t[3], r: t[4], t: t[5], via: 'trade', who: t[1], id: t[6] == null ? null : t[6] }); });
-    (dd.offers || []).forEach(function (o, i) { ev.push({ on: o[0], i: 10000 + i, dir: o[1] === 'unmatched' ? 'in' : 'out', y: o[2], r: o[3], t: o[4], via: 'offer_sheet', who: null, id: o[5] == null ? null : o[5] }); });
+    (dd.offers || []).forEach(function (o, i) { ev.push({ on: o[0], i: 10000 + i, dir: o[1] === 'unmatched' ? 'in' : 'out', y: o[2], r: o[3], t: o[4], via: 'offer_sheet', who: o[6] == null ? null : o[6], id: o[5] == null ? null : o[5] }); });   // o[6] : équipe de l'offre (141 ; null avant)
     ev.sort(function (a, b) { return a.on < b.on ? -1 : a.on > b.on ? 1 : a.i - b.i; });
     ev.forEach(function (e) {
       var k = key(e.y, e.r, e.t);
@@ -928,7 +996,7 @@
     return { held: Object.keys(held).map(function (k) { return held[k]; }).sort(sortP), lost: Object.keys(lost).map(function (k) { return lost[k]; }).sort(sortP), issues: issues, hist: hist, init: init };
   }
   // Détenteur d'un choix pour l'onglet Ordre : nous ; l'équipe à qui nous l'avons cédé ; null si cédé sans destinataire connu (offre
-  // hostile) ; sinon l'équipe d'origine (seuls les échanges de notre franchise sont saisis : ceux des autres équipes sont inconnus).
+  // hostile saisie sans équipe, avant la migration 141) ; sinon l'équipe d'origine (seuls les échanges de notre franchise sont saisis : ceux des autres équipes sont inconnus).
   function holderFn(D, L) {
     var h = {}, l = {}; L.held.forEach(function (p) { h[key(p.year, p.round, p.team)] = 1; }); L.lost.forEach(function (p) { l[key(p.year, p.round, p.team)] = p; });
     return function (y, r, t) { var k = key(y, r, t); if (h[k]) return { team: D.franchise.code, mine: true }; if (l[k]) return { team: l[k].to || null, mine: false }; return { team: t, mine: false }; };
@@ -1156,7 +1224,7 @@
              owned: owned, lost: L.lost, issues: issues, orders: ordersOut, values: values, board: { top3: (D.base && D.base.top3) || {}, picks: boardPicks(D) } };
   }
 
-  var api = { ROUNDS: ROUNDS, draftYears: draftYears, pickValueDefault: pickValueDefault, valueOf: valueOf, seriesWinner: seriesWinner, playoffRanks: playoffRanks, draftOrder: draftOrder, finalOrder: finalOrder, overallOf: overallOf, projectFn: projectFn, pickRank: pickRank, ledger: ledger, boardRows: boardRows, validateInitial: validateInitial, YOUNG: YOUNG, rateOf: rateOf, levelKey: levelKey, nestLevels: nestLevels, realizedValue: realizedValue, keyInversion: keyInversion, expectedValue: expectedValue, successPicks: successPicks, valueSeries: valueSeries, careerSummary: careerSummary, honorsSummary: honorsSummary, pickTimeline: pickTimeline, exercisedMap: exercisedMap, rankAnomaly: rankAnomaly, pickKey: key, assemble: assemble };
+  var api = { ROUNDS: ROUNDS, DRAFT_DONE: DRAFT_DONE, draftDone: draftDone, draftOver: draftOver, draftYears: draftYears, pickValueDefault: pickValueDefault, valueOf: valueOf, seriesWinner: seriesWinner, playoffRanks: playoffRanks, draftOrder: draftOrder, finalOrder: finalOrder, overallOf: overallOf, projectFn: projectFn, pickRank: pickRank, ledger: ledger, boardRows: boardRows, validateInitial: validateInitial, YOUNG: YOUNG, rateOf: rateOf, levelKey: levelKey, nestLevels: nestLevels, realizedValue: realizedValue, keyInversion: keyInversion, expectedValue: expectedValue, successPicks: successPicks, valueSeries: valueSeries, careerSummary: careerSummary, honorsSummary: honorsSummary, pickTimeline: pickTimeline, exercisedMap: exercisedMap, rankAnomaly: rankAnomaly, pickKey: key, assemble: assemble };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTDRAFT = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -2332,11 +2400,12 @@
   // À chaque focus, survol, défilement (fenêtre ET cadres .scroll, en capture) ou redimensionnement, chaque bulle affichée passe en position:fixed (.fx) :
   // - zone permise : du bas de l'en-tête collant (header.top) au haut de la barre d'état (.gbar), 4 px de marge ;
   // - SOUS la case si la bulle y tient, sinon AU-DESSUS si elle y tient, sinon du côté le plus grand (data-side="down|up") ;
-  // - à l'horizontale : centrée sur la case et gardée dans la fenêtre (8 px) ; la pointe vise le centre de la case (--tip-ax) ;
+  // - à l'horizontale : centrée sur la case et gardée dans la fenêtre (8 px) ; la pointe vise le centre de la case (--tip-ax) ; .al-start : alignée à gauche,
+  //   pointe à 22 px (bulle d'un groupe de champs : choix d'un échange) ; un lien dans la bulle (.tip-go) garde le focus du groupe, la bulle reste ouverte ;
   // - case cachée par son cadre qui défile (en-tête collant et colonnes collantes compris : moins de la moitié visible) : bulle cachée (data-out).
   // Le CSS décide seul QUAND une bulle est affichée (focus, survol, une seule à la fois) ; FTTIP décide seulement OÙ.
   var FTTIP = (function () {
-    var win = typeof window !== 'undefined' ? window : null, hosts = [], raf = 0, bound = false, GAP = 8, EDGE = 8;
+    var win = typeof window !== 'undefined' ? window : null, hosts = [], raf = 0, bound = false, GAP = 8, EDGE = 8, START_AX = 22;
     function css(el) { return win.getComputedStyle(el); }
     function band(doc) {
       var h = doc.querySelector('header.top'), g = doc.querySelector('.gbar'), top = 0, bot = win.innerHeight;
@@ -2398,7 +2467,8 @@
       var w = tip.offsetWidth, h = tip.offsetHeight, vw = doc.documentElement.clientWidth || win.innerWidth;
       var below = z.bot - r.bottom - GAP, above = r.top - z.top - GAP, down = below >= h || (above < h && below >= above);
       var y = Math.max(z.top, Math.min(down ? r.bottom + GAP : r.top - GAP - h, z.bot - h));
-      var cx = r.left + r.width / 2, x = Math.max(EDGE, Math.min(cx - w / 2, vw - EDGE - w));
+      // .al-start : bulle alignée sur le bord gauche de son groupe, pointe sur le premier champ (choix d'un échange, maquette serie_contrats_repechage B1)
+      var st = tip.classList.contains('al-start'), cx = st ? r.left + START_AX : r.left + r.width / 2, x = Math.max(EDGE, Math.min(st ? r.left : cx - w / 2, vw - EDGE - w));
       tip.style.setProperty('--tip-x', Math.round(x) + 'px'); tip.style.setProperty('--tip-y', Math.round(y) + 'px');
       tip.style.setProperty('--tip-ax', Math.round(Math.max(14, Math.min(cx - x, w - 14))) + 'px');
       tip.setAttribute('data-side', down ? 'down' : 'up');
@@ -3308,6 +3378,8 @@
         // grilles à plusieurs lignes (Effectif de départ : copie depuis l'historique) : lignes fusionnées, écriture ou retrait d'une ligne en attente
         rows: function () { return rows(tb); },
         putRow: function (i, o) { var e = entries[tb.k][sk] = entries[tb.k][sk] || {}; e[i] = Object.assign({}, e[i] || {}, o); persist(); },
+        // saisies rangées par clé de ligne (Repêchage › Sélections : « Réinitialiser la sélection », 2026-12-12) : la case (saison s, clé k) est remplacée
+        putKey: function (s, k, o) { var E = bucket(tb); E[s] = E[s] || {}; E[s][k] = o; persist(); },
         dropRow: function (i) { if (entries[tb.k][sk]) { delete entries[tb.k][sk][i]; persist(); } },
         // vue complète (tb.every) : lignes et alertes de toutes les saisons, saisies en attente de l'onglet (par saison), saison affichée
         season: seasonOf(tb), allRows: function () { return everyRows(tb); }, allAlerts: function () { return allAlerts(tb); }, pending: function () { return bucket(tb); } };
@@ -4775,6 +4847,7 @@
   var FS = root.FTSEASON || (typeof require !== 'undefined' ? require('../connect/ft_season.js') : null);   // libellé de saison
   var SH = root.FTSHELL || (typeof require !== 'undefined' ? require('../connect/ft_shell.js') : null);   // icônes
   var DR = root.FTDRAFT || (typeof require !== 'undefined' ? require('./draft_core.js') : null);   // choix détenus et ordre de sélection (Repêchage › Sélections)
+  var FE = root.FTERR || (typeof require !== 'undefined' ? require('../connect/ft_errors.js') : null);   // refus FTnnn et saisies qui closent le repêchage (FE.where, migration 140)
   var POSOPT = FP.POSITIONS.map(function (p) { return [p, 'pc.' + p]; });
   function pcode(t, c) { var k = 'pc.' + c, v = t ? t(k) : k; return v === k ? c : v; }   // code de poste affiché dans la langue (en français : A, AD, AG, DG, DD)
   var YN = [['yes', 'claimed.yes'], ['no', 'claimed.no']];
@@ -5077,6 +5150,12 @@
     // R6 COL, 165) : la base refuserait la sélection (FT088). Ce rang n'est pas pré-rempli (estimé) ; validate le signale (val.pick_dup).
     var taken = {}; ((B.picks || {})[sy] || []).forEach(function (x) { if (x[4] !== 'selected' && x[2] != null) (taken[x[2]] = taken[x[2]] || []).push(x[4] === 'pending' ? x[0] + '-' + x[1] : ''); });
     list.forEach(function (e) { var tk = taken[e.rk.overall]; if (!e.x && e.rk.basis === 'exact' && tk && tk.some(function (k) { return k !== e.round + '-' + e.team; })) e.unsure = true; });
+    // 2026-12-12 (migration 140) : rang du choix sans sa sélection, pour une réinitialisation en attente (la ligne redevient « choix détenu
+    // à saisir ») ; mêmes règles que ci-dessus (anomalie de l'année, rang pris par une ligne qui n'est pas une sélection)
+    list.forEach(function (e) {
+      if (!e.x) return; e.rk0 = DR.pickRank(null, order, project, e.round, e.team); var tk = taken[e.rk0.overall];
+      e.unsure0 = e.rk0.basis === 'exact' && (anomaly || !!(tk && tk.some(function (k) { return k !== e.round + '-' + e.team; })));
+    });
     Object.keys(sel).forEach(function (k) { if (!own[k]) list.push({ round: sel[k][0], team: sel[k][1], x: sel[k], stray: true }); });
     extra.forEach(function (x, n) { list.push({ round: x[0], team: x[1], x: x, stray: true, dup: n + 1 }); });
     var at = function (e) { return e.stray ? 1e6 + (e.x[2] != null ? e.x[2] : e.round * 1000) : e.rk.overall; };
@@ -5098,8 +5177,13 @@
   }
   function pickPos2(DATA) { var p2 = {}; ((DATA.draft && DATA.draft.board) || []).forEach(function (b) { if (b[16]) p2[b[0]] = b[16]; }); return p2; }
   // lignes d'une année : choix détenus et sélections enregistrées, puis « Autre choix » (et les lignes libres reprises de l'ancien format)
+  // Sélection enregistrée dont la réinitialisation est en attente (saisie { reset }, 2026-12-12) : ligne « choix détenu à saisir » (sans le
+  // joueur, rang calculé) jusqu'à l'envoi ; Ctrl+Z, × ou « Effacer mes saisies » la rendent telle quelle
   function pickRows(DATA, y, E, p2) {
-    var c = pkYear(DATA, y), rows = c.list.map(function (e) { return pkRow(DATA, y, e, c.own, p2 || pickPos2(DATA)); });
+    var Ey = (E || {})[String(y)] || {}, c = pkYear(DATA, y), rows = c.list.map(function (e) {
+      var q = Ey[pkKey(y, e)]; if (q && q.reset && e.x && !e.stray) e = Object.assign({}, e, { x: null, rk: e.rk0, unsure: e.unsure0 });
+      return pkRow(DATA, y, e, c.own, p2 || pickPos2(DATA));
+    });
     var b = pkBlank(y, y + '-other', 'other'); b._own = c.own; rows.push(b);
     rows.forEach(function (r) { r._taken = c.taken; });
     Object.keys((E || {})[String(y)] || {}).filter(function (k) { return /^\d+-other\d+$/.test(k); }).sort().forEach(function (k) { var o = pkBlank(y, k, 'other'); o._own = c.own; o._taken = c.taken; rows.push(o); });
@@ -5166,7 +5250,10 @@
     // anneau devant la ronde d'un choix détenu sans joueur (même marque que la bande)
     cellRO: function (def, r, i, rs, H, t) {
       var c = def[0]; if (r._kind !== 'gen' && r._kind !== 'saved') return null;
-      if (c === 'round') { var todo = r._kind === 'gen' && !pkTyped(r); return { html: (todo ? '<span class="o" aria-hidden="true"></span>' : '') + esc(r.round), cls: 'rd', title: todo && t ? t('pk.todo_tip') : '' }; }
+      if (c === 'round') {   // sélection enregistrée du repêchage en cours : bouton « Réinitialiser » (↺, ou cadenas si bloqué) à la place de l'anneau
+        var todo = r._kind === 'gen' && !pkTyped(r), rst = t ? pkrState(r, H && H.franchiseCurrent) : null;
+        return { html: (rst ? pkrButton(r, rst, t) : '') + (todo ? '<span class="o" aria-hidden="true"></span>' : '') + esc(r.round), cls: 'rd', title: todo && t ? t('pk.todo_tip') : '' };
+      }
       if (c === 'orig') return { html: t ? pkChip(r, H, t) : esc(r.orig), cls: 'og' };
       return null;
     },
@@ -5197,11 +5284,13 @@
     // joueur repêché homonyme d'un joueur connu (même groupe, historiques compris) : question « Même joueur ? » sous la ligne (maquette docs/maquettes/homonymes.html)
     homoCands: function (r, DATA) { return pickCands(r, DATA.homo); },
     rowAfter: function (r, i, DATA, t, esc_, cols) {
-      var hc = pickCands(r, DATA.homo); if (!hc.length) return '';
+      var cf = pkrConfirm(r, DATA, t, cols + 2), hc = pickCands(r, DATA.homo); if (!hc.length) return cf;
       var nm = (r.first + ' ' + r.last).trim(), st = HO.status(hc, r.homo), o = { ref: 'picks-' + i, name: nm, group: hc[0].position_group, cands: hc, answer: st === 'yes' ? r.homo : st === 'no' ? 'no' : null, jumpHint: st === 'ask' };
       homoBirthBox(o, st, hc, r, nm);
-      return '<tr class="homo-row" data-for="' + i + '"><td colspan="' + (cols + 2) + '">' + HO.boxHTML(o, esc_, t) + '</td></tr>';
+      return cf + '<tr class="homo-row" data-for="' + i + '"><td colspan="' + (cols + 2) + '">' + HO.boxHTML(o, esc_, t) + '</td></tr>';
     },
+    // ↺ (pick-reset-ask), « Réinitialiser la sélection » (pick-reset, data-vedit : saisie en attente, Ctrl+Z), « Garder » / « Fermer » (pick-reset-cancel)
+    act: function (vs, ds, c) { return pkrAct(ds, c); },
     // contrôles de la ligne (season_core) ; lignes libres : choix absent des choix détenus (avertissement) ; homonymes
     validate: function (rows, H) {
       // Sélections seulement (2026-12-10) : années de la franchise (première saison + 1 à + 25, comme ft_private.draft_years) ; Loterie et Top 3 gardent draftRange
@@ -5261,7 +5350,8 @@
     cardTop: function (ctx) {
       var y = ctx.season, c = pkYear(ctx.DATA, y), rs = ctx.rows(), todo = 0, saved = 0, est = 0;
       rs.forEach(function (r) { if (r._kind === 'gen') { todo++; if (r._est != null) est++; } else if (r._kind === 'saved' || r._kind === 'stray') saved++; });
-      var h = '<div class="pk-sum"><h2>' + esc(ctx.fmt('pk.sum_title', [y])) + '</h2><span class="k"><b>' + todo + '</b> ' + esc(ctx.t('pk.sum_todo')) + '</span><span class="k"><b>' + saved + '</b> ' + esc(ctx.t('pk.sum_saved')) + '</span><span class="k"><b>' + c.out + '</b> ' + esc(ctx.t('pk.sum_out')) + '</span></div>';
+      var h = '<div class="pk-sum"><h2>' + esc(ctx.fmt('pk.sum_title', [y])) + '</h2><span class="k"><b>' + todo + '</b> ' + esc(ctx.t('pk.sum_todo')) + '</span><span class="k"><b>' + saved + '</b> ' + esc(ctx.t('pk.sum_saved')) + '</span><span class="k"><b>' + c.out + '</b> ' + esc(ctx.t('pk.sum_out')) + '</span>' + pkrSummary(ctx, rs, y) + '</div>';
+      if (PKR.load) setTimeout(PKR.load, 0);   // état du bouton « Réinitialiser » (ft_draft_reset_status) : lu une fois à l'ouverture, connecté (picksBind)
       if (!est) return h;
       var q = typeof location !== 'undefined' && location.search ? location.search : '', lead = esc(ctx.fmt('pk.order_est_lead', [est]));
       if (c.status === 'none') return h + '<div class="ft-msg pk-order" role="note" data-kind="warn">' + PK_INFO + '<span><b>' + esc(ctx.fmt('dft.ord_empty_lead', [y])) + '</b> ' + esc(ctx.fmt('dft.ord_empty_body', [sl(y - 1)])) + ' ' + lead + '.</span><span><a class="btn small" data-go="standings" href="results.html' + esc(q) + '#standings">' + esc(ctx.t('pk.go_standings')) + '</a></span></div>';
@@ -5317,6 +5407,86 @@
   }
   // même erreur dans l'encadré de la question
   function homoBirthBox(o, st, hc, r, nm) { var be = st === 'no' ? homoBirthErr(hc, r, nm) : null; if (be) { o.birthErr = be[0]; o.birthErrP = be[1]; } }
+  // ---- Repêchage › Sélections : « Réinitialiser la sélection » (série du 2026-12-12, point 2 ; maquette docs/maquettes/serie_contrats_repechage.html,
+  // variante C approuvée par Gabriel ; migration 140). La règle (année du repêchage en cours, saisie datée du 24 juin ou après, joueur déjà
+  // utilisé ailleurs) n'est définie que dans la base : la page lit ft_draft_reset_status à l'ouverture de l'onglet (connecté) et après chaque
+  // envoi ou relecture (pull), et ne la recopie pas. Confirmer met la réinitialisation EN ATTENTE (saisie { reset } du choix : la ligne
+  // redevient « choix détenu à saisir », compte dans les saisies en attente, Ctrl+Z, × et « Effacer mes saisies » l'annulent) ; l'envoi appelle
+  // ft_reset_draft_selection pour chacune AVANT ft_save_draft_picks (plan), puis relit les choix et l'état (pull).
+  // PKR.st : état lu (objet), null (pas encore lu) ou false (lecture refusée, p. ex. migration 140 pas exécutée : aucun bouton) ; PKR.fid : sa
+  // franchise ; PKR.on() : franchise active si connecté et en ligne, sinon null (picksBind) ; PKR.ask : clé de la ligne dont l'encadré est
+  // ouvert ; PKR.done : réinitialisations faites au dernier envoi (message dans le résumé de l'année).
+  var PKR = { st: null, fid: null, ask: null, done: null, on: null, load: null, busy: false };
+  var PK_LOCK = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="3.2" y="7" width="9.6" height="6.8" rx="1.2"/><path d="M5.3 7V5.2a2.7 2.7 0 0 1 5.4 0V7"/></g></svg>';
+  var PK_ERR = '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';
+  async function pkrLoad(cl, fid) {
+    if (fid == null && cl && cl.franchiseId) fid = cl.franchiseId();
+    if (fid == null || !cl || !cl.rpc) return;
+    try { var st = await cl.rpc('ft_draft_reset_status', { p_franchise_id: fid }, { read: true }); PKR.st = st && typeof st === 'object' ? st : false; }
+    catch (e) { PKR.st = false; }   // fonction absente (PGRST202 / 42883) ou refus : pas de bouton (ordre de livraison de 140)
+    PKR.fid = fid;
+  }
+  // état du bouton d'une sélection enregistrée : null (pas de bouton : autre année, état pas encore lu, sélection absente de la base) ou
+  // { s: 'ok' | 'locked' (saisie datée du 24 juin ou après) | 'player' (joueur déjà utilisé ailleurs) | 'offline', sel } ; cur : saison en cours
+  function pkrState(r, cur) {
+    if (!r || r._kind !== 'saved') return null;
+    var fid = PKR.on ? PKR.on() : null;
+    if (fid == null) return cur != null && +r._sk === +cur + 1 ? { s: 'offline', sel: null } : null;   // hors connexion : repêchage en cours seulement, inactif
+    var st = PKR.st; if (!st || PKR.fid !== fid || st.draft_year == null || +r._sk !== +st.draft_year) return null;
+    var sel = (st.selections || []).filter(function (x) { return +x.round === +r.round && String(x.team || '').toUpperCase() === String(r.orig || '').toUpperCase(); })[0];
+    if (!sel) return null;
+    if (!st.allowed) return { s: 'locked', sel: sel };
+    return { s: sel.blockers && sel.blockers.length ? 'player' : 'ok', sel: sel };
+  }
+  function pkrName(r) { return ((r.first || '') + ' ' + (r.last || '')).trim(); }
+  function pkrLabel(t, round, ov) { return TX.fill(t('pk.reset_label'), [round, ov == null || ov === '' ? '–' : ov]); }
+  function pkrSel(k) { return '[data-vact="pick-reset-ask"][data-pk="' + k + '"]'; }
+  // bouton dans la case Ronde (à la place de l'anneau) : ↺ ; bloqué : cadenas ; inactif (bloqué, hors connexion) mais joignable : la raison s'ouvre sous la ligne
+  function pkrButton(r, st, t) {
+    var k = esc(r._k), lab = esc(TX.fill(t('pk.reset_row'), [pkrName(r)])), off = st.s !== 'ok';
+    return '<button type="button" class="pk-rs" data-vact="pick-reset-ask" data-pk="' + k + '" aria-expanded="' + (PKR.ask === r._k) + '" aria-controls="pk-confirm-' + k + '"' + (off ? ' aria-disabled="true"' : '') +
+      ' title="' + lab + '" aria-label="' + lab + '">' + (st.s === 'locked' || st.s === 'player' ? PK_LOCK : SH.icon('undo')) + '</button>';
+  }
+  // raison d'un bouton inactif (texte de la page ; FE : mêmes libellés que les refus de la base)
+  function pkrWhy(st, r, t) {
+    if (st.s === 'offline') return t('pk.reset_offline');
+    if (st.s === 'player') return TX.fill(t('val.draft_reset_player'), [pkrName(r), FE.blockers(st.sel.blockers, t)]);
+    var b = ((PKR.st && PKR.st.blockers) || [])[0] || {};
+    return TX.fill(t('val.draft_reset_locked'), [PKR.st && PKR.st.draft_year, FE.where(b.table, t), String(b.first_on || '').slice(0, 10)]);
+  }
+  // encadré sous la ligne (composant .homo, non modal) : focus dessus à l'ouverture, Tab vers les boutons, Échap ferme (picksBind)
+  function pkrConfirm(r, DATA, t, cols) {
+    if (!r || PKR.ask !== r._k) return ''; var st = pkrState(r, DATA.franchise.current); if (!st) return '';
+    var k = esc(r._k), nm = pkrName(r), body;
+    if (st.s === 'ok') {
+      var lab = pkrLabel(t, r.round, st.sel.overall != null ? st.sel.overall : r.overall);
+      body = '<p class="homo-q">' + SH.icon('warn') + '<span><b>' + esc(TX.fill(t('pk.reset_lead'), [nm])) + '</b> ' + esc(TX.fill(t(st.sel.mode === 'unlink' ? 'pk.reset_body_homo' : 'pk.reset_body_new'), [nm, lab])) + '</span></p>' +
+        '<div class="homo-foot"><button type="button" class="homo-btn danger" data-vact="pick-reset" data-vedit="1" data-pk="' + k + '">' + SH.icon('undo') + esc(t('pk.reset_ok')) + '</button>' +
+        '<button type="button" class="homo-btn ghost" data-vact="pick-reset-cancel" data-pk="' + k + '">' + esc(t('pk.reset_keep')) + '</button><p class="homo-key">' + esc(t('pk.reset_keys')) + '</p></div>';
+    } else body = '<p role="alert" class="homo-q">' + PK_ERR + '<span><b>' + esc(pkrWhy(st, r, t)) + '</b></span></p>' +
+      '<div class="homo-foot"><button type="button" class="homo-btn ghost" data-vact="pick-reset-cancel" data-pk="' + k + '">' + esc(t('pk.reset_close')) + '</button></div>';
+    return '<tr class="homo-row pk-confirm"><td colspan="' + cols + '"><div class="homo' + (st.s === 'ok' ? '' : ' bad') + '" id="pk-confirm-' + k + '" tabindex="-1" role="group" aria-label="' + esc(TX.fill(t('pk.reset_row'), [nm])) + '">' + body + '</div></td></tr>';
+  }
+  // actions des boutons (data-vact) : → sélecteur du champ qui reçoit le focus après le dessin
+  function pkrAct(ds, c) {
+    var a = ds.vact, k = ds.pk;
+    if (a === 'pick-reset-ask') { PKR.ask = PKR.ask === k ? null : k; PKR.done = null; return PKR.ask ? '#pk-confirm-' + k : pkrSel(k); }
+    if (a === 'pick-reset-cancel') { PKR.ask = null; return pkrSel(k); }
+    if (a === 'pick-reset') {
+      var r = c.rows().filter(function (x) { return x._k === k; })[0], st = r && pkrState(r, c.DATA.franchise.current); PKR.ask = null;
+      if (!st || st.s !== 'ok') return r ? pkrSel(k) : null;   // état changé entre l'ouverture et le clic : rien n'est mis en attente
+      c.putKey(r._sk, k, { reset: { n: pkrName(r), o: st.sel.overall != null ? st.sel.overall : filled(r.overall) ? +r.overall : null } });   // remplace les autres saisies de la ligne
+      return 'table.picks tr[data-pk="' + k + '"] .cell[data-c="first"]';
+    }
+    return false;
+  }
+  // résumé de l'année : réinitialisations en attente (point --ink1 des saisies en attente : icône ↺ en --ink1), puis celles faites au dernier envoi
+  function pkrSummary(ctx, rs, y) {
+    var h = '';
+    rs.forEach(function (r) { if (r.reset) h += '<p class="pk-done pend" role="status">' + SH.icon('undo') + '<span>' + esc(ctx.fmt('pk.reset_pending', [r.reset.n || '', pkrLabel(ctx.t, r.round, r.reset.o)])) + '</span></p>'; });
+    (PKR.done || []).forEach(function (d) { if (d.y === +y) h += '<p class="pk-done" role="status">' + SH.icon('check') + '<span>' + esc(ctx.fmt('pk.reset_done', [d.n, pkrLabel(ctx.t, d.r, d.o)])) + '</span></p>'; });
+    return h;
+  }
   function splitKey(k) { var m = /^([FDG]) - (.+)$/.exec(k || ''); return m ? [m[1], m[2]] : ['', k || '']; }
   var AWD_POS = [['F', 'pc.F'], ['D', 'pc.D'], ['G', 'pc.G']];
   var PL_GROUP = Object.assign({ F: 'F', D: 'D' }, FP.GROUP);   // poste (C, LW…) ou groupe (F, D, G) → groupe
@@ -5830,6 +6000,18 @@
     function liveSay(text) { var el = doc.getElementById('pk-live'); if (!el) { el = doc.createElement('p'); el.id = 'pk-live'; el.className = 'vh'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); doc.body.appendChild(el); } el.textContent = ''; setTimeout(function () { el.textContent = text; }, 60); }
     function fmt(k, p) { return TX.fill(app.t(k), p); }
     var FK = [];
+    // « Réinitialiser la sélection » : connexion (franchise active, en ligne), lecture de l'état à l'ouverture, Échap dans l'encadré
+    PKR.on = function () { var c = host.client; if (!c || !c.signedIn || !c.signedIn() || (typeof navigator !== 'undefined' && navigator.onLine === false)) return null; return c.franchiseId ? c.franchiseId() : null; };
+    PKR.load = function () {
+      var fid = PKR.on(); if (fid == null || PKR.busy || PKR.fid === fid || !here()) return; PKR.busy = true;
+      pkrLoad(host.client, fid).then(function () { PKR.busy = false; if (here() && PKR.st && (PKR.st.selections || []).length) host.draw(null); });
+    };
+    if (typeof window !== 'undefined' && window.addEventListener) ['online', 'offline'].forEach(function (ev) { window.addEventListener(ev, function () { if (here() && app.allRows) host.draw(null); }); });
+    if (doc.addEventListener) doc.addEventListener('keydown', function (e) {   // avant FTHOMO.bindKeys (qui enverrait le focus au Prénom) : Échap ferme et rend le focus au bouton
+      var el = e.target; if (e.key !== 'Escape' || !PKR.ask || !here() || !el || !el.closest || !rootEl.contains(el)) return;
+      var b = el.closest('.pk-rs'); if (!el.closest('.pk-confirm') && !(b && b.getAttribute('aria-expanded') === 'true')) return;
+      e.preventDefault(); e.stopPropagation(); var k = PKR.ask; PKR.ask = null; host.draw(pkrSel(k));
+    }, true);
     function drawList() {
       var inp = rootEl.querySelector('#pk-find'), L = rootEl.querySelector('#pk-find-list'); if (!inp || !L || !app.allRows) return;
       var v = vs(), res = picksFind(app.allRows(), v.find || '', v.act || 0, app.t, fmt); FK = res.keys; v.act = res.act || 0;
@@ -5944,7 +6126,16 @@
           rows.forEach(function (r) { if (+r._sk === y && (r.first || r.last)) keep.push(r); });
           pickRows(c.DATA, y, null, p2).forEach(function (r) { if ((r._kind === 'saved' || r._kind === 'stray') && !mine[r._sk + '|' + r._k]) keep.push(r); });   // enregistrées, inchangées
         });
+        // réinitialisations en attente (2026-12-12, migration 140) : AVANT l'enregistrement des sélections, une par choix ; une sélection déjà
+        // absente (FT026 : réinitialisation faite par un envoi précédent interrompu ensuite) est sautée ; tout autre refus arrête l'envoi
+        var resets = rows.filter(function (r) { return r.reset && filled(r.round) && r.orig; });
         return [{ op: 'custom', run: async function (client) {
+          var done = [];
+          for (var q = 0; q < resets.length; q++) {
+            var rr = resets[q];
+            try { await client.rpc('ft_reset_draft_selection', { p_franchise_id: c.fid, p_draft_year: +rr._sk, p_round: +rr.round, p_original_team_code: rr.orig }); done.push({ y: +rr._sk, n: rr.reset.n || '', r: +rr.round, o: rr.reset.o }); }
+            catch (e) { if (e && e.code === 'FT026') continue; throw e; }
+          }
           var nn = function (v) { return v === '' || v == null ? null : v; }, myCode = c.DATA.franchise.code, myTeam = (c.DATA.teams.filter(function (t) { return t.code === myCode; })[0] || { en: myCode }).en;
           var existing = {}; (await client.select('player', 'select=id,legacy_key&origin=eq.franchise')).forEach(function (p) { existing[p.legacy_key] = p.id; });
           var fields = function (r, key) {
@@ -5964,12 +6155,15 @@
             var og = r.orig || null;   // « Autre choix » sans équipe : refusé par la base (FT076), l'écran le signale avant
             return { player: player, pick: { draft_year: +r._sk, round: filled(r.round) ? +r.round : null, original_team_id: og ? c.lk.teamId[og] || null : null, original_team_code: og, overall_pick: filled(r.overall) ? +r.overall : null, selected_player_key: key } };
           }) });
+          PKR.done = done.length ? done : null;   // message « Sélection réinitialisée » dans le résumé de l'année
         } }];
       },
       pull: async function (cl, _s, c) {
         var r = await cl.select('draft_pick', 'select=draft_year,round,original_team_code,overall_pick,selected_player_id,selected_player_key,status&status=eq.selected&order=draft_year,overall_pick'), ids = r.map(function (x) { return x.selected_player_id; }).filter(Boolean), by = {};
         if (ids.length) (await cl.select('player', 'select=id,first_name,last_name,position_current,height_in,weight_lb,birth_date,handedness,country,player_type&id=in.(' + ids.join(',') + ')')).forEach(function (p) { by[p.id] = p; });
-        c.DATA.base.picks = {}; r.forEach(function (x) { (c.DATA.base.picks[String(x.draft_year)] = c.DATA.base.picks[String(x.draft_year)] || []).push(pickRowFromDb(x, by[x.selected_player_id])); }); return r.length;
+        c.DATA.base.picks = {}; r.forEach(function (x) { (c.DATA.base.picks[String(x.draft_year)] = c.DATA.base.picks[String(x.draft_year)] || []).push(pickRowFromDb(x, by[x.selected_player_id])); });
+        await pkrLoad(cl, c.fid);   // état du bouton « Réinitialiser » relu après chaque envoi et chaque relecture (migration 140)
+        return r.length;
       }
     },
     awards: {
@@ -6462,6 +6656,6 @@
   CFGS.start = part('ft_start_v1', 'nav.g.start', 'start', 'start.', [roster0, DV.picks0]);
   CFGS.start.help.common = ['start.help_c_flow', 'start.help_c_send', 'entry.help_c_numbers', 'entry.help_c_paste', 'entry.help_c_badge', 'entry.help_c_refused', 'pre.help_c_bar'];   // pas la saison morte (off.help_c_flow, off.help_c_season)
   CFGS.draft = part('ft_draft_v1', 'nav.g.draft', 'draft', 'dft.', [DV.owned, lottery, DV.ranks, top3, picks, DV.board]);
-  var api = { CFGS: CFGS, helpers: helpers, retireFind: retireFind, retireMigrate: retireMigrate, picksFind: picksFind };   // retireFind, retireMigrate, picksFind : tests (season/test_retire_ui.js, test_picks_year.js)
+  var api = { CFGS: CFGS, helpers: helpers, retireFind: retireFind, retireMigrate: retireMigrate, picksFind: picksFind, picksReset: { state: PKR, load: pkrLoad } };   // retireFind, retireMigrate, picksFind, picksReset : tests (season/test_retire_ui.js, test_picks_year.js, test_picks_reset.js)
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTCFG = api;
 })(typeof window !== 'undefined' ? window : this);

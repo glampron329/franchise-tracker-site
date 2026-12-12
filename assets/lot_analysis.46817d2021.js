@@ -655,6 +655,54 @@
     return y.ctype === 'one_way' ? Math.max(0, v - (ex || 0)) : 0;
   }
 
+  // ---------- Statut à l'échéance d'un contrat : UFA ou RFA deviné (Gabriel, 2026-12-12 ; seule définition, .claude/skills/ft-formules/formules.md,
+  // « Statut à l'échéance (RFA ou UFA deviné) ») ----------
+  // UFA groupe 3 : au moins 27 ans au 30 juin qui suit la fin du contrat (opts.ufaAge) OU au moins 7 saisons accumulées (saison régulière avec au moins
+  //   40 MJ dans la LNH, 30 pour un gardien) ;
+  // UFA groupe 6 : au moins 25 ans à la fin du contrat (même 30 juin) ET au moins 3 saisons professionnelles (saisons avec une entrée de statistiques)
+  //   ET moins de 80 MJ dans la LNH en carrière (28 pour un gardien) ;
+  // sinon RFA. Naissance inconnue : UFA groupe 3 si 7 saisons accumulées, sinon null (âge nécessaire aux autres règles).
+  // o : { birth, grp ('G' : gardien), last (dernière saison du contrat), gp : { saison: MJ en saison régulière } } ; les saisons après last sont ignorées.
+  // Retour : { status: 'ufa' | 'rfa' | null, group: 3 | 6 | null, why: 'age' | 'seasons' | null, age, accrued, pro, nhlGp }.
+  var FA_RULE = { g3Age: 27, g3Seasons: 7, accruedGp: 40, accruedGpG: 30, g6Age: 25, g6Pro: 3, g6Gp: 80, g6GpG: 28 };
+  function faStatus(o, opts) {
+    opts = opts || {}; var R = FA_RULE, gk = o.grp === 'G', ufa = opts.ufaAge == null ? R.g3Age : opts.ufaAge, gp = o.gp || {};
+    var age = stats().ageOn(o.birth, iso(o.last + 1, 6, 30)), accrued = 0, pro = 0, tot = 0;
+    Object.keys(gp).forEach(function (s) { if (+s > o.last) return; var n = +gp[s] || 0; pro++; tot += n; if (n >= (gk ? R.accruedGpG : R.accruedGp)) accrued++; });
+    var out = { status: null, group: null, why: null, age: age, accrued: accrued, pro: pro, nhlGp: tot };
+    if (age != null && age >= ufa) { out.status = 'ufa'; out.group = 3; out.why = 'age'; }
+    else if (accrued >= R.g3Seasons) { out.status = 'ufa'; out.group = 3; out.why = 'seasons'; }
+    else if (age == null) return out;
+    else if (age >= R.g6Age && pro >= R.g6Pro && tot < (gk ? R.g6GpG : R.g6Gp)) { out.status = 'ufa'; out.group = 6; }
+    else out.status = 'rfa';
+    return out;
+  }
+  // même statut, lu dans les tables de la portée S (FTROSTER.scope) : MJ par saison = lignes de skater_season_stats (gardien : goalie_season_stats)
+  // du joueur, telles que les pages les lisent (saison régulière ; matchs AVEC L'ÉQUIPE seulement : limite connue, formules.md)
+  function faStatusOf(S, pid, last, opts) {
+    var p = S.P[pid] || {}, gk = p.position_group === 'G', gp = {};
+    ((gk ? S.goalie_season_stats : S.skater_season_stats) || []).forEach(function (r) { if (r.player_id === pid && r.season != null) gp[r.season] = (gp[r.season] || 0) + (+r.gp || 0); });
+    return faStatus({ birth: p.birth_date, grp: gk ? 'G' : p.position_group, last: last, gp: gp }, opts);
+  }
+
+  // ---------- Effectif › Contrats, panneau « Entre-saison » (série du 2026-12-12, point 3) : contrats qui se terminent à la fin de la saison s0 ----------
+  // Joueurs avec l'équipe le 30 juin s0+1 (levelsAt : niveau à cette date) dont le contrat compté pour s0 (v_contract_year_level, le plus récent)
+  // finit en s0 (contractEnd : glissement d'un contrat d'entrée compris) ; mêmes joueurs que les « contrats qui se terminent » de nextSeason
+  // (Analyse › Contrats › Saison suivante), plus ceux déjà prolongés (contrat signé qui commence en s0+1 : nextSeason les compte dans « new »).
+  // Ordre de nextSeason : LNH, LAH, LCH, salaire décroissant, nom. Retour : [{ pid, name, first, last, pos, grp, level, aav, age (1er juillet),
+  // status, group, why }] (statut : faStatus).
+  function offseason(S, s0, opts) {
+    var d = iso(s0 + 1, 6, 30), CI = contractIndex(S), out = [], LO = { NHL: 0, AHL: 1, CHL: 2 };
+    levelsAt(S, d, { CI: CI }).forEach(function (r) {
+      var e = CI.bySeason[r.pid + '|' + s0]; if (!e || r.level === 'RIGHTS' || contractEnd(e.c) !== s0) return;
+      var p = S.P[r.pid] || {}, st = faStatusOf(S, r.pid, s0, opts);
+      out.push({ pid: r.pid, name: r.name, first: r.first, last: r.last, pos: r.pos, grp: r.grp, level: r.level, aav: e.c.aav == null ? null : +e.c.aav,
+        age: stats().ageOn(p.birth_date, iso(s0 + 1, 7, 1)), status: st.status, group: st.group, why: st.why });
+    });
+    out.sort(function (x, y) { return (LO[x.level] == null ? 3 : LO[x.level]) - (LO[y.level] == null ? 3 : LO[y.level]) || (y.aav || 0) - (x.aav || 0) || String(x.last || x.name || '').localeCompare(String(y.last || y.name || '')) || x.pid - y.pid; });
+    return out;
+  }
+
   // ---------- Analyse › Contrats : saison suivante (dette 22, variante 2 de docs/maquettes/dettes_26_22.html, approuvée par Gabriel le 2026-12-09) ----------
   // Pont de la masse LNH de la saison S0 (saison de la date de référence, C.s0) à S0+1, à partir d'une grille contractGrid qui contient S0 et S0+1.
   // Masse d'une saison = Σ payImpact des cases + cap mort (C.dead), exactement comme le Bilan. Décomposition, joueur par joueur (case S0 = a, case S0+1 = b) :
@@ -667,11 +715,11 @@
   //   dead     : cap mort(S0+1) − cap mort(S0)
   //   plan     : montants prévus (opts.plan, { pid: dollars }) des joueurs dont le contrat se termine ; comptés en entier dans la masse LNH
   // start + Σ étapes = engaged + plan = end (au dollar près). Plafond et plancher : ceux de S0+1 (capRow : dernière saison saisie reconduite, Gabriel, 2026-12-09).
-  // Statut à l'échéance estimé par l'âge (Gabriel, 2026-12-09) : UFA si l'âge au 30 juin S0+1 est d'au moins opts.ufaAge (27), sinon RFA ;
-  // naissance inconnue : null. Âge affiché : au 1er juillet S0+1.
+  // Statut à l'échéance deviné (faStatusOf, seule règle : âge au 30 juin S0+1 d'au moins opts.ufaAge (27) ou 7 saisons accumulées → UFA groupe 3 ;
+  // groupe 6 ; sinon RFA ; Gabriel, 2026-12-09 et 2026-12-12) ; group : 3, 6 ou null. Âge affiché : au 1er juillet S0+1.
   // Retour : null si la grille ne contient pas S0 et S0+1 ; sinon { season, next, start, engaged, plan, nPlan, end, cap, floor, capFrom, space, vsFloor, steps, expiring }.
   function nextSeason(S, C, opts) {
-    opts = opts || {}; var el = opts.el === 'cap' ? 'cap' : 'aav', plan = opts.plan || {}, ufa = opts.ufaAge == null ? 27 : opts.ufaAge;
+    opts = opts || {}; var el = opts.el === 'cap' ? 'cap' : 'aav', plan = opts.plan || {};
     var i = C.seasons.indexOf(C.s0); if (i < 0 || i + 1 >= C.seasons.length) return null;
     var s0 = C.seasons[i], s1 = s0 + 1, c0 = C.caps[i], c1 = C.caps[i + 1];
     var ex0 = c0 && c0.ahl_exemption != null ? +c0.ahl_exemption : 0, ex1 = c1 && c1.ahl_exemption != null ? +c1.ahl_exemption : 0;
@@ -683,9 +731,9 @@
       // (stats-validator, 2026-12-09) ; − impact(a), hors de la liste des contrats qui se terminent
       if (a && !b && a.last != null && a.last > s0) { B.left[0] -= ia; B.left[1]++; return; }
       if (a && !b) {
-        var birth = (S.P[g.pid] || {}).birth_date, age = stats().ageOn(birth, iso(s1, 7, 1)), a30 = stats().ageOn(birth, iso(s1, 6, 30)), pv = +plan[g.pid];
+        var birth = (S.P[g.pid] || {}).birth_date, age = stats().ageOn(birth, iso(s1, 7, 1)), fa = faStatusOf(S, g.pid, s0, opts), pv = +plan[g.pid];
         exp.push({ pid: g.pid, name: g.name, first: g.first, last: g.last, pos: g.pos, level: a.level, ctype: a.ctype, amount: (el === 'cap' ? a.cap_hit : a.aav), aav: a.aav,
-          impact: ia, age: age, status: a30 == null ? null : a30 >= ufa ? 'ufa' : 'rfa', plan: pv > 0 ? Math.round(pv) : null });
+          impact: ia, age: age, status: fa.status, group: fa.group, plan: pv > 0 ? Math.round(pv) : null });
         return;
       }
       var k = !a && b ? 'new' : !a || !b ? null : a.level !== 'NHL' && b.level === 'NHL' ? 'up' : a.level === 'NHL' && b.level !== 'NHL' ? 'down' : ib !== ia ? 'change' : null;
@@ -709,7 +757,7 @@
   }
 
   var api = { draftDay: draftDay, signed: signed, isZeroTxt: isZeroTxt, CONTRACT_MAX: CONTRACT_MAX, seasonOf: seasonOf, scope: scope, defaultDate: defaultDate,
-              payImpact: payImpact, nextSeason: nextSeason,
+              payImpact: payImpact, nextSeason: nextSeason, faStatus: faStatus, faStatusOf: faStatusOf, offseason: offseason, FA_RULE: FA_RULE,
               ratingsIndex: ratingsIndex, contractIndex: contractIndex, rightsYears: rightsYears,
               autoMode: autoMode, levelsAt: levelsAt, projection: projection, projectionChain: projectionChain, summary: summary, opening: opening, ratingParams: ratingParams,
               contractEnd: contractEnd, tradeSeason: tradeSeason, retainedFor: retainedFor, buyoutOf: buyoutOf, buyoutFor: buyoutFor, deadFor: deadFor, contractGrid: contractGrid, seasonLevels: seasonLevels, seasonBounds: seasonBounds, levelMap: levelMap, expand: expand, referenceDate: referenceDate };
@@ -845,6 +893,11 @@
 (function (root) {
   var FE = typeof module !== 'undefined' && module.exports ? require('../entry/entry_core.js') : root.FTE;   // goalieDerived (SV%, MBA)
   var SEASONS = 25, ROUNDS = 7, PLAYOFF_TEAMS = 16;   // durée d'une franchise (ft_private.franchise_seasons, db/78), rondes, équipes aux séries
+  // Repêchage terminé : une saisie datée du 24 juin de l'année du repêchage ou après (seule constante JS ; même coupure que la migration 140,
+  // ft_private.draft_reset_blockers : make_date(année, 6, 24)). Effectif › Transactions : avertissement val.pick_draft_over (FTV.pickWarning).
+  var DRAFT_DONE = '-06-24';
+  function draftDone(year) { return year + DRAFT_DONE; }
+  function draftOver(year, date) { return !!date && String(date) >= draftDone(year); }
 
   // Années de repêchage de la franchise : première saison + 1 à + 25 (DraftPicks!B5 ; ft_private.draft_years).
   function draftYears(first) { var a = []; for (var y = first + 1; y <= first + SEASONS; y++) a.push(y); return a; }
@@ -955,7 +1008,7 @@
     for (var y = first + 1; y <= last; y++) for (var r = 1; r <= ROUNDS; r++) { var k0 = key(y, r, code); if (!held[k0] && !lost[k0]) { held[k0] = mk(y, r, code, { via: 'default', on: null, from: null }); init[k0] = 1; } }
     var ev = [];
     (dd.trades || []).forEach(function (t, i) { ev.push({ on: t[0], i: i, dir: t[2], y: t[3], r: t[4], t: t[5], via: 'trade', who: t[1], id: t[6] == null ? null : t[6] }); });
-    (dd.offers || []).forEach(function (o, i) { ev.push({ on: o[0], i: 10000 + i, dir: o[1] === 'unmatched' ? 'in' : 'out', y: o[2], r: o[3], t: o[4], via: 'offer_sheet', who: null, id: o[5] == null ? null : o[5] }); });
+    (dd.offers || []).forEach(function (o, i) { ev.push({ on: o[0], i: 10000 + i, dir: o[1] === 'unmatched' ? 'in' : 'out', y: o[2], r: o[3], t: o[4], via: 'offer_sheet', who: o[6] == null ? null : o[6], id: o[5] == null ? null : o[5] }); });   // o[6] : équipe de l'offre (141 ; null avant)
     ev.sort(function (a, b) { return a.on < b.on ? -1 : a.on > b.on ? 1 : a.i - b.i; });
     ev.forEach(function (e) {
       var k = key(e.y, e.r, e.t);
@@ -972,7 +1025,7 @@
     return { held: Object.keys(held).map(function (k) { return held[k]; }).sort(sortP), lost: Object.keys(lost).map(function (k) { return lost[k]; }).sort(sortP), issues: issues, hist: hist, init: init };
   }
   // Détenteur d'un choix pour l'onglet Ordre : nous ; l'équipe à qui nous l'avons cédé ; null si cédé sans destinataire connu (offre
-  // hostile) ; sinon l'équipe d'origine (seuls les échanges de notre franchise sont saisis : ceux des autres équipes sont inconnus).
+  // hostile saisie sans équipe, avant la migration 141) ; sinon l'équipe d'origine (seuls les échanges de notre franchise sont saisis : ceux des autres équipes sont inconnus).
   function holderFn(D, L) {
     var h = {}, l = {}; L.held.forEach(function (p) { h[key(p.year, p.round, p.team)] = 1; }); L.lost.forEach(function (p) { l[key(p.year, p.round, p.team)] = p; });
     return function (y, r, t) { var k = key(y, r, t); if (h[k]) return { team: D.franchise.code, mine: true }; if (l[k]) return { team: l[k].to || null, mine: false }; return { team: t, mine: false }; };
@@ -1200,7 +1253,7 @@
              owned: owned, lost: L.lost, issues: issues, orders: ordersOut, values: values, board: { top3: (D.base && D.base.top3) || {}, picks: boardPicks(D) } };
   }
 
-  var api = { ROUNDS: ROUNDS, draftYears: draftYears, pickValueDefault: pickValueDefault, valueOf: valueOf, seriesWinner: seriesWinner, playoffRanks: playoffRanks, draftOrder: draftOrder, finalOrder: finalOrder, overallOf: overallOf, projectFn: projectFn, pickRank: pickRank, ledger: ledger, boardRows: boardRows, validateInitial: validateInitial, YOUNG: YOUNG, rateOf: rateOf, levelKey: levelKey, nestLevels: nestLevels, realizedValue: realizedValue, keyInversion: keyInversion, expectedValue: expectedValue, successPicks: successPicks, valueSeries: valueSeries, careerSummary: careerSummary, honorsSummary: honorsSummary, pickTimeline: pickTimeline, exercisedMap: exercisedMap, rankAnomaly: rankAnomaly, pickKey: key, assemble: assemble };
+  var api = { ROUNDS: ROUNDS, DRAFT_DONE: DRAFT_DONE, draftDone: draftDone, draftOver: draftOver, draftYears: draftYears, pickValueDefault: pickValueDefault, valueOf: valueOf, seriesWinner: seriesWinner, playoffRanks: playoffRanks, draftOrder: draftOrder, finalOrder: finalOrder, overallOf: overallOf, projectFn: projectFn, pickRank: pickRank, ledger: ledger, boardRows: boardRows, validateInitial: validateInitial, YOUNG: YOUNG, rateOf: rateOf, levelKey: levelKey, nestLevels: nestLevels, realizedValue: realizedValue, keyInversion: keyInversion, expectedValue: expectedValue, successPicks: successPicks, valueSeries: valueSeries, careerSummary: careerSummary, honorsSummary: honorsSummary, pickTimeline: pickTimeline, exercisedMap: exercisedMap, rankAnomaly: rankAnomaly, pickKey: key, assemble: assemble };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTDRAFT = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -1773,11 +1826,12 @@
   // À chaque focus, survol, défilement (fenêtre ET cadres .scroll, en capture) ou redimensionnement, chaque bulle affichée passe en position:fixed (.fx) :
   // - zone permise : du bas de l'en-tête collant (header.top) au haut de la barre d'état (.gbar), 4 px de marge ;
   // - SOUS la case si la bulle y tient, sinon AU-DESSUS si elle y tient, sinon du côté le plus grand (data-side="down|up") ;
-  // - à l'horizontale : centrée sur la case et gardée dans la fenêtre (8 px) ; la pointe vise le centre de la case (--tip-ax) ;
+  // - à l'horizontale : centrée sur la case et gardée dans la fenêtre (8 px) ; la pointe vise le centre de la case (--tip-ax) ; .al-start : alignée à gauche,
+  //   pointe à 22 px (bulle d'un groupe de champs : choix d'un échange) ; un lien dans la bulle (.tip-go) garde le focus du groupe, la bulle reste ouverte ;
   // - case cachée par son cadre qui défile (en-tête collant et colonnes collantes compris : moins de la moitié visible) : bulle cachée (data-out).
   // Le CSS décide seul QUAND une bulle est affichée (focus, survol, une seule à la fois) ; FTTIP décide seulement OÙ.
   var FTTIP = (function () {
-    var win = typeof window !== 'undefined' ? window : null, hosts = [], raf = 0, bound = false, GAP = 8, EDGE = 8;
+    var win = typeof window !== 'undefined' ? window : null, hosts = [], raf = 0, bound = false, GAP = 8, EDGE = 8, START_AX = 22;
     function css(el) { return win.getComputedStyle(el); }
     function band(doc) {
       var h = doc.querySelector('header.top'), g = doc.querySelector('.gbar'), top = 0, bot = win.innerHeight;
@@ -1839,7 +1893,8 @@
       var w = tip.offsetWidth, h = tip.offsetHeight, vw = doc.documentElement.clientWidth || win.innerWidth;
       var below = z.bot - r.bottom - GAP, above = r.top - z.top - GAP, down = below >= h || (above < h && below >= above);
       var y = Math.max(z.top, Math.min(down ? r.bottom + GAP : r.top - GAP - h, z.bot - h));
-      var cx = r.left + r.width / 2, x = Math.max(EDGE, Math.min(cx - w / 2, vw - EDGE - w));
+      // .al-start : bulle alignée sur le bord gauche de son groupe, pointe sur le premier champ (choix d'un échange, maquette serie_contrats_repechage B1)
+      var st = tip.classList.contains('al-start'), cx = st ? r.left + START_AX : r.left + r.width / 2, x = Math.max(EDGE, Math.min(st ? r.left : cx - w / 2, vw - EDGE - w));
       tip.style.setProperty('--tip-x', Math.round(x) + 'px'); tip.style.setProperty('--tip-y', Math.round(y) + 'px');
       tip.style.setProperty('--tip-ax', Math.round(Math.max(14, Math.min(cx - x, w - 14))) + 'px');
       tip.setAttribute('data-side', down ? 'down' : 'up');

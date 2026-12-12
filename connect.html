@@ -616,9 +616,10 @@ details.ret-ind .hofq-sub{margin-top:var(--sp-2)}
 /* Ronde, Choix et Équipe d'origine : trois premières colonnes, figées à gauche pour rester visibles à 900 px quand la grille défile */
 table.grid.ev.picks>thead>tr>th:nth-child(-n+3),table.grid.ev.picks>tbody>tr[data-row]>td:nth-child(-n+3){position:sticky;z-index:3;background:var(--panel)}
 table.grid.ev.picks>thead>tr>th:nth-child(-n+3){z-index:5}
-table.grid.ev.picks>thead>tr>th:nth-child(1),table.grid.ev.picks>tbody>tr[data-row]>td:nth-child(1){left:0;width:46px;min-width:46px}
-table.grid.ev.picks>thead>tr>th:nth-child(2),table.grid.ev.picks>tbody>tr[data-row]>td:nth-child(2){left:46px;width:62px;min-width:62px}
-table.grid.ev.picks>thead>tr>th:nth-child(3),table.grid.ev.picks>tbody>tr[data-row]>td:nth-child(3){left:108px;width:104px;min-width:104px;box-shadow:inset -1px 0 0 var(--line-strong)}
+/* Ronde : 62 px (bouton « Réinitialiser » de 26 px devant le numéro, maquette serie_contrats_repechage.html, variante C, 2026-12-12) */
+table.grid.ev.picks>thead>tr>th:nth-child(1),table.grid.ev.picks>tbody>tr[data-row]>td:nth-child(1){left:0;width:62px;min-width:62px}
+table.grid.ev.picks>thead>tr>th:nth-child(2),table.grid.ev.picks>tbody>tr[data-row]>td:nth-child(2){left:62px;width:62px;min-width:62px}
+table.grid.ev.picks>thead>tr>th:nth-child(3),table.grid.ev.picks>tbody>tr[data-row]>td:nth-child(3){left:124px;width:104px;min-width:104px;box-shadow:inset -1px 0 0 var(--line-strong)}
 table.grid.ev.picks>tbody>tr.found>td:nth-child(-n+3){background:var(--tint1)}
 table.grid.ev.picks>tbody>tr.found>td:first-child{box-shadow:inset 3px 0 0 var(--ink1)}
 table.grid.ev.picks td.ro.rd{text-align:right;padding:0 8px 0 4px;font-variant-numeric:tabular-nums;color:var(--fg);white-space:nowrap}
@@ -639,6 +640,29 @@ table.grid.ev.picks input.cell[data-est]::placeholder{color:var(--muted);opacity
 table.grid.ev.picks input.cell:not([data-est]):not(:focus)::placeholder{color:transparent}
 /* choix détenu sans joueur : anneau devant la ronde (même marque que la bande) */
 table.grid.ev.picks td.rd .o{display:inline-block;width:7px;height:7px;margin-right:6px;border-radius:50%;box-shadow:inset 0 0 0 1.6px var(--fg);vertical-align:1px}
+/* « Réinitialiser la sélection » (série du 2026-12-12, point 2 ; maquette docs/maquettes/serie_contrats_repechage.html, variante C approuvée ;
+   migration 140) : bouton ↺ dans la case Ronde d'une sélection enregistrée du repêchage en cours, à la place de l'anneau ; confirmation sous
+   la ligne avec le composant .homo de « Annuler la copie » (non modal) ; bloqué ou hors connexion : inactif mais joignable (DESIGN.md, Buttons),
+   contour pointillé, cadenas si bloqué, la raison s'ouvre au même endroit. Sélecteurs : td.rd button.pk-rs[data-vact=pick-reset-ask][data-pk],
+   tr.pk-confirm .homo#pk-confirm-<clé>, .homo-btn[data-vact=pick-reset], .homo-btn[data-vact=pick-reset-cancel], .pk-sum .pk-done(.pend) */
+table.grid.ev.picks td.rd .pk-rs{display:inline-flex;align-items:center;justify-content:center;width:26px;height:24px;margin-right:6px;padding:0;vertical-align:middle;
+  border:1px solid transparent;border-radius:var(--r-1);background:transparent;color:var(--muted);cursor:pointer}
+table.grid.ev.picks td.rd .pk-rs .ic{width:14px;height:14px}
+table.grid.ev.picks td.rd .pk-rs:hover{color:var(--fg);border-color:var(--field-line);background:var(--panel)}
+table.grid.ev.picks td.rd .pk-rs:focus-visible{outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo);color:var(--fg)}
+table.grid.ev.picks td.rd .pk-rs[aria-expanded="true"]{color:var(--fg);border-color:var(--st-warn);background:color-mix(in srgb,var(--st-warn) 12%,var(--panel))}
+table.grid.ev.picks td.rd .pk-rs[aria-disabled="true"]{border:1px dashed var(--muted);cursor:not-allowed}
+table.grid.ev.picks td.rd .pk-rs[aria-disabled="true"][aria-expanded="true"]{border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 7%,var(--panel))}
+tr.pk-confirm .homo{max-width:min(660px,calc(100vw - 80px))}
+tr.pk-confirm .homo-btn.danger{color:var(--st-err-ink);border-color:var(--st-err)}
+tr.pk-confirm .homo-btn.danger:hover{background:color-mix(in srgb,var(--st-err) 10%,var(--panel))}
+tr.pk-confirm .homo-btn.ghost{font-weight:var(--w-reg)}
+tr.pk-confirm .homo-q>svg{color:var(--st-warn)}
+tr.pk-confirm .homo-key{margin:0}
+/* résumé de l'année : réinitialisation en attente (↺ --ink1, repère des saisies en attente) ou faite au dernier envoi (coche --st-ok) ; texte toujours présent */
+.pk-done{display:flex;gap:6px;align-items:flex-start;flex:1 1 100%;margin:4px 0 0;font-size:var(--fs-2);color:var(--fg)}
+.pk-done>svg{width:15px;height:15px;flex:none;margin-top:2px;color:var(--st-ok)}
+.pk-done.pend>svg{color:var(--ink1)}
 /* lignes libres « Autre choix » : intitulé discret, collé à gauche quand la grille défile */
 table.grid.ev.picks tr.grphead>th{height:auto;padding:10px 8px 4px;font-size:var(--fs-1);font-weight:var(--w-reg);color:var(--muted);white-space:normal;background:var(--panel);border-top:1px solid var(--line)}
 table.grid.ev.picks tr.grphead .pk-cap{position:sticky;left:8px;display:inline-block;max-width:min(110ch,calc(100vw - 160px))}
@@ -3178,6 +3202,21 @@ table.trs2 .pk label.y input.cell{width:62px}table.trs2 .pk label.r select.cell{
 table.trs2 .lcell.err :is(input.cell,select.cell){border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 14%,var(--panel))}
 table.trs2 .lcell.warn :is(input.cell,select.cell){border-color:var(--st-warn);background:color-mix(in srgb,var(--st-warn) 14%,var(--panel))}
 table.trs2 .lcell.rej :is(input.cell,select.cell){font-style:italic}
+/* choix d'un échange en avertissement (maquette serie_contrats_repechage, variante B1 approuvée le 2026-12-12) : un choix = une alerte. Les trois champs
+   teintés, UN coin (sur Équipe, .lcell.warn), une bulle sous le groupe (.al-start : alignée à gauche par FTTIP, pointe à 22 px), ouverte au focus de l'un
+   des trois ou de son lien. Plus large que les 250 px communs : message de 3 lignes au lieu de 6, dates non coupées. */
+table.trs2 .pk{position:relative}
+table.trs2 .pk.pkw .lcell :is(input.cell,select.cell){border-color:var(--st-warn);background:color-mix(in srgb,var(--st-warn) 14%,var(--panel))}
+table.trs2 .pk.pkw>.al-tip{left:0;transform:none;top:calc(100% + 6px);max-width:min(340px,calc(100vw - 16px))}
+table.trs2 .pk.pkw>.al-tip:not(.fx)::before{left:22px}
+table.trs2 .pk.pkw>.al-tip.fx{left:var(--tip-x,0);top:var(--tip-y,0)}
+table.trs2 .pk.pkw:is(:focus-within,:hover)>.al-tip{display:block}
+main:has(.cell:focus) table.trs2 .pk.pkw:not(:focus-within):hover>.al-tip{display:none!important}   /* une seule bulle (règle commune) */
+table.trs2 .pk.pkw:hover::after{content:"";position:absolute;left:0;right:0;top:100%;height:10px}   /* pont de survol jusqu'à la bulle (8 px plus bas) : le lien reste cliquable à la souris */
+/* lien vers l'échange qui a cédé le choix (cas « échangé ») : dans la bulle, joignable au clavier (Tab depuis Ronde) */
+.al-tip .tip-go{display:inline-flex;align-items:center;gap:5px;margin-top:5px;color:var(--ink1);font-weight:var(--w-semi);text-decoration:underline;text-underline-offset:2px;border-radius:var(--r-1);white-space:nowrap}
+.al-tip .tip-go .ic{width:15px;height:15px;flex:none}
+.al-tip .tip-go:focus-visible{outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo)}
 /* bloc « nouveau joueur » et « Même joueur ? » : sous l'élément, dans son volet, aligné sur la colonne Type */
 table.trs2 tr.npx-row>td{height:auto;padding:2px 3px 8px 37px;border-bottom:1px solid var(--line);white-space:normal}
 table.trs2 .npf{position:static;max-width:none}
@@ -3362,6 +3401,8 @@ table.grid.ev.standings td.ro.own svg{width:11px;height:11px;flex:none;color:var
 /* phase 4d : colonne Poste secondaire dans Sélections ; les 13 colonnes tiennent dans la largeur */
 table.grid.ev.picks select.cell[data-c="pos"],table.grid.ev.picks select.cell[data-c="pos2"]{min-width:52px;max-width:60px}table.grid.ev.picks select.cell[data-c="ptype"],table.grid.ev.picks input.cell[data-c="ptype"]{min-width:140px;max-width:150px}table.grid.ev.picks th{white-space:normal;hyphens:auto}
 .trlist .trc.focus{outline:2px solid var(--ink1);outline-offset:2px}
+/* carte ouverte par le lien d'une bulle de choix : même repère que « Trouver » (tr.found) */
+.trc.found{background:var(--tint1);box-shadow:inset 3px 0 0 var(--ink1)}
 /* Onglet Étoiles : le logo noir et or des fiches (connect/ft_allstar.js) remplace le titre texte de chaque équipe ; texte alternatif sur le SVG (role=img).
    72 px de large (décision de Gabriel, révision 4e approuvée le 2026-11-27 ; maquette docs/maquettes/archives/4e_revision.css, section 6, à 60 px) */
 .lineup h4.as-logo{display:flex;justify-content:center;margin:0 0 10px;line-height:0}
@@ -3374,9 +3415,56 @@ table.grid.ev td.lg.d,table.grid.ev td.lg.ro{text-align:center}
 
 /* montants au format monétaire (2026-12-06) : « 12 500 000 $ » / « $12,500,000 » entiers dans la case (AAV des Contrats, salaire retenu des Transactions) */
 table.grid.ev.ct input.cell.money{width:100px}
+
+/* ---- Effectif › Contrats : panneau « Entre-saison » au-dessus de la grille (série du 2026-12-12, point 3 ; maquette docs/maquettes/serie_contrats_repechage.html,
+   section A, variante A2 approuvée par Gabriel le 2026-12-12 : liste en colonnes, repliable, état sur sa propre ligne sous chaque joueur).
+   section.card.wide.osn ; titre = bouton qui replie (button.osn-tg[aria-expanded][aria-controls=osn-b]) ; jetons existants seulement : neutres,
+   --ink1 (point « en attente »), --st-ok (coche « Prolongé », toujours avec le mot), --fs-*, --r-*, --sp-*. ---- */
+.osn{display:grid;gap:var(--sp-2)}
+.osn-h{display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--sp-2) var(--sp-4)}
+.osn-h h3{margin:0;font-size:var(--fs-3);font-weight:var(--w-bold)}
+.osn-h .sub{display:block;margin-top:2px;font-size:var(--fs-2);font-weight:var(--w-reg);color:var(--muted)}
+.osn-h .sub b{color:var(--fg);font-weight:var(--w-semi)}
+.osn-h .acts{margin-left:auto;display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.osn-tg{display:inline-flex;align-items:center;gap:6px;margin:0 0 0 -4px;padding:2px 6px 2px 4px;border:0;border-radius:var(--r-1);background:transparent;color:var(--fg);font:inherit;font-weight:var(--w-bold);cursor:pointer}
+.osn-tg:hover{background:var(--panel-2)}
+.osn-tg .osn-chev{width:14px;height:14px;flex:none;transition:transform .15s}
+.osn-tg[aria-expanded="true"] .osn-chev{transform:rotate(90deg)}
+@media (prefers-reduced-motion:reduce){.osn-tg .osn-chev{transition:none}}
+.osn-b{display:grid;gap:var(--sp-2)}.osn-b[hidden]{display:none}
+.osn-note{margin:0;max-width:96ch;font-size:var(--fs-2);color:var(--muted)}
+.osn .ic{width:14px;height:14px;flex:none}
+/* statut deviné : mot en gras + raison (groupe) en encre secondaire ; infobulle = règle complète (ct.os_status_tip) */
+.osn-st{display:inline-flex;align-items:baseline;gap:6px;white-space:nowrap}
+.osn-st>b{font-weight:var(--w-bold);color:var(--fg)}
+.osn-st>.why{font-size:var(--fs-1);color:var(--muted)}
+/* marque : Prolongé (coche --st-ok + mot) ; Non prolongé (cercle pointillé + mot, encre secondaire) ; point --ink1 = ligne en attente d'enregistrement */
+.osn-mk{display:inline-flex;align-items:center;gap:5px;white-space:nowrap;font-size:var(--fs-1)}
+.osn-mk.on{color:var(--fg);font-weight:var(--w-semi)}.osn-mk.on>.ic{color:var(--st-ok)}
+.osn-mk.off{color:var(--muted)}
+.osn-mk>.pd,.osn-key .pd{width:7px;height:7px;border-radius:50%;background:var(--ink1);flex:none}
+.osn-key{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0;font-size:var(--fs-1);color:var(--muted)}
+.osn-key>span{display:inline-flex;align-items:center;gap:5px}
+.osn .btn.small{white-space:nowrap}
+/* liste en colonnes (auto-fill), trois lignes par joueur : nom ; poste, âge, salaire et statut ; état de la prolongation. Bouton à droite sur les trois. */
+.osn-lv{margin:var(--sp-2) 0 0;padding:0 0 3px;font-size:var(--fs-1);font-weight:var(--w-semi);color:var(--fg);border-bottom:1px solid var(--line-strong)}
+ul.osn-l{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(285px,1fr));column-gap:var(--sp-5)}
+ul.osn-l>li{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto auto;column-gap:var(--sp-3);row-gap:1px;align-items:center;min-height:44px;padding:4px 0;border-bottom:1px solid var(--line)}
+ul.osn-l .who{min-width:0;font-size:var(--fs-2);font-weight:var(--w-semi);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ul.osn-l .meta{grid-column:1;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;font-size:var(--fs-1);color:var(--muted);font-variant-numeric:tabular-nums}
+ul.osn-l .osn-mk{grid-column:1}
+ul.osn-l .btn{grid-column:2;grid-row:1/4}
+/* Offres hostiles › « Déjà saisi » : case Équipe modifiable (migration 141, 2026-12-12) ; même coin et même bulle que td.ci des grilles ;
+   ligne modifiée comme une ligne modifiée des Contrats ; ligne ouverte par le lien d'une bulle de choix (found) ou par ?os= (focus) : même repère que tr.found */
+table.osb td.ci{position:relative;padding:1px 2px}
+table.osb input.cell{font:inherit;font-size:var(--fs-2);padding:3px 22px 3px 6px;border:1px solid var(--field-line);border-radius:var(--r-1);background:var(--panel);color:var(--fg)}
+table.osb td.ci.warn input.cell{border-color:var(--st-warn);background:color-mix(in srgb,var(--st-warn) 14%,var(--panel))}
+table.osb input.cell:focus{outline:2px solid var(--focus-ink);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo);position:relative;z-index:2}
+table.osb tr.edited>td{background:color-mix(in srgb,var(--st-warn) 11%,transparent)}
+table.osb tr:is(.found,.focus)>td{background:var(--tint1)}table.osb tr:is(.found,.focus)>td:first-child{box-shadow:inset 3px 0 0 var(--ink1)}
 .fld{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);margin:10px 0;max-width:520px}.fld input{font:inherit;font-size:15px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg)}.ok{color:#1e8449;font-weight:600}.bad{color:#c0392b;font-weight:600}tr.badrow td{background:color-mix(in srgb,#c0392b 12%,transparent)}main.entry{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}</style></head>
 <body><div id="app"></div>
-<script id="cfg" type="application/json">{"home": "index.html", "url": "https://zbvpzklmbvvodnrlhumi.supabase.co", "key": "sb_publishable_7fo7NGJa5V5Tq9jc5ABsPQ_RNzdhCt5", "expected": {"award": 14, "franchise": 1, "historical_award_counts": 14, "label": 6446, "league_season_hist": 0, "nhl_career_record_ref": 0, "player": 1257, "player_rating": 1554, "player_stint": 348, "position_change": 10, "record_threshold": 7, "ref_player_team_season": 0, "retirement": 384, "role_assignment": 648, "roster_move": 672, "salary_cap_season": 25, "schedule_game": 2050, "skater_season_stats": 5459, "stanley_cup_member": 575, "team": 39, "team_rating_param": 3, "team_rating_weight": 9, "team_season_stats": 50, "trade": 174, "trade_asset": 782, "all_star_selection": 300, "award_win": 337, "contract": 713, "contract_year": 1444, "cup_final_hist": 0, "data_issue": 604, "data_version": 0, "draft_lottery": 384, "draft_pick": 181, "draft_pick_initial": 182, "draft_pick_value": 224, "draft_success_rate": 11, "draft_top3": 72, "goalie_season_stats": 494, "hall_of_fame": 0, "historical_award_player": 471, "nhl_career_record": 357, "offer_sheet": 0, "offer_sheet_pick": 0, "playoff_series": 375, "standing": 800, "stanley_cup_result": 25}, "views": ["v_contract_year_level", "v_radar_thresholds_skater", "v_skater_season", "v_goalie_season", "v_team_season", "v_skater_career", "v_goalie_career", "v_team_career", "v_radar_goalie", "v_radar_thresholds_goalie"]}</script>
+<script id="cfg" type="application/json">{"home": "index.html", "url": "https://zbvpzklmbvvodnrlhumi.supabase.co", "key": "sb_publishable_7fo7NGJa5V5Tq9jc5ABsPQ_RNzdhCt5", "expected": {"award": 14, "franchise": 1, "historical_award_counts": 14, "label": 6552, "league_season_hist": 0, "nhl_career_record_ref": 0, "player": 1257, "player_rating": 1554, "player_stint": 348, "position_change": 10, "record_threshold": 7, "ref_player_team_season": 0, "retirement": 384, "role_assignment": 648, "roster_move": 672, "salary_cap_season": 25, "schedule_game": 2050, "skater_season_stats": 5459, "stanley_cup_member": 575, "team": 39, "team_rating_param": 3, "team_rating_weight": 9, "team_season_stats": 50, "trade": 174, "trade_asset": 782, "all_star_selection": 300, "award_win": 337, "contract": 713, "contract_year": 1444, "cup_final_hist": 0, "data_issue": 604, "data_version": 0, "draft_lottery": 384, "draft_pick": 181, "draft_pick_initial": 182, "draft_pick_value": 224, "draft_success_rate": 11, "draft_top3": 72, "goalie_season_stats": 494, "hall_of_fame": 0, "historical_award_player": 471, "nhl_career_record": 357, "offer_sheet": 0, "offer_sheet_pick": 0, "playoff_series": 375, "standing": 800, "stanley_cup_result": 25}, "views": ["v_contract_year_level", "v_radar_thresholds_skater", "v_skater_season", "v_goalie_season", "v_team_season", "v_skater_career", "v_goalie_career", "v_team_career", "v_radar_goalie", "v_radar_thresholds_goalie"]}</script>
 <script>/* Petit client Supabase sans dépendance : connexion par courriel, lecture, écriture, comptage. Utilise seulement fetch. */
 (function (root) {
   // Tables propres à une franchise : chaque lecture et chaque modification est filtrée sur la franchise active (franchise_id).
