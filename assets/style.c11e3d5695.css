@@ -1433,6 +1433,11 @@ table.ft-stats.suc2 tfoot .ft-pbar>span{background:var(--ink1)}
 .dft-drafted>header h2{margin:0;font-size:var(--fs-4);line-height:1.3}
 .dft-drafted>header .sub{margin:0;font-size:var(--fs-2);color:var(--muted);max-width:78ch}
 .dft-drafted>header .ft-filters{margin:0}
+/* bouton « Effacer les filtres » et nombre retenu (maquette repechage_effacer_filtres, 2026-12-12) */
+.ft-filters .btn.flt-clear{min-height:32px}
+.ft-filters .flt-count{align-self:center;font-size:var(--fs-2);color:var(--muted);font-variant-numeric:tabular-nums;margin-left:auto}
+.ft-filters .flt-count b{color:var(--fg);font-weight:var(--w-semi)}
+@media (max-width:900px){.ft-filters .flt-count{margin-left:0;flex-basis:100%}}
 .ft-cardhead .flt{margin:2px 0 0;font-size:var(--fs-1);color:var(--muted)}
 .ft-cardhead .flt b{color:var(--fg);font-weight:var(--w-semi)}
 /* Valeur attendue et réalisée : même cadre que les barres et le barème ; réalisée --ink1 plein, attendue --muted pointillé ; écart en teinte d'équipe

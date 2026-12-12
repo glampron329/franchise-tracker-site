@@ -1128,7 +1128,8 @@
      { saison : [[ronde, association, rang, équipe A, équipe B, victoires A, victoires B]] }.
    Entrée « joueurs » (Records de la ligue seulement, assembleLeagueRecords = records/build_league_data.py) : snap (nhl_career_record),
    ret (retirement, toute la ligue), pl / sk / gk (joueurs actifs de la franchise et leurs saisons régulières), base.awards / allstar /
-   cup_members / gk_career et hist_awards (mêmes structures que la Saison morte : honneurs par connect/honors_core.js, SV% de carrière), thr, scopes.
+   cup_members / gk_career et hist_awards (mêmes structures que la Saison morte : honneurs par connect/honors_core.js, SV% de carrière), thr, scopes,
+   lg_main (v_ref_player_main_team, migration 138 : équipe principale des joueurs historiques, { c: [nm, grp, team, ts] } ; facultative).
    Règles (ft-formules, « Historique du classement et Records de la ligue ») :
    - saison complète = autant d'équipes que la ligue de cette saison (league.teams actives cette saison, sinon league.size ; jamais 32
      en dur), chacune avec un rang et V + D + DP = franchise.games ; une saison incomplète est grisée et laissée hors des tris et des records ;
@@ -1408,7 +1409,10 @@
   function players(L) {
     L = L || {};
     var thr = (L.thr || {}).league_career, minGp = thr && thr[2] != null ? thr[2] : MIN_GP_DEFAULT;   // [season, playoffs, career_season, …] (REC_THR)
-    var P = { snap: table(L.snap), ret: table(L.ret), act: {}, minGp: minGp, home: (L.franchise || {}).code || null, gkc: (L.base || {}).gk_career || {} };
+    var P = { snap: table(L.snap), ret: table(L.ret), act: {}, minGp: minGp, home: (L.franchise || {}).code || null, gkc: (L.base || {}).gk_career || {}, main: {} };
+    // équipe principale des joueurs historiques (vue v_ref_player_main_team, migration 138 : seule définition de la règle) : groupe|nom simplifié
+    // → { team : code d'équipe d'époque, ts : saison du logo } ; absente (migration non exécutée) → index vide, replis inchangés
+    table(L.lg_main).forEach(function (r) { if (r.team) P.main[r.grp + '|' + r.nm] = { team: r.team, ts: r.ts == null ? null : r.ts }; });
     table(L.pl).forEach(function (p) { P.act[p.id] = { pid: p.id, name: p.name, grp: p.grp === 'G' ? 'G' : p.grp === 'D' ? 'D' : 'F', gk: false, rows: [] }; });
     table(L.sk).forEach(function (r) { var p = P.act[r.pid]; if (p) p.rows.push(r); });
     table(L.gk).forEach(function (r) { var p = P.act[r.pid]; if (p) { p.rows.push(r); p.gk = true; p.grp = 'G'; } });
@@ -1434,10 +1438,16 @@
     var rows = p.rows.filter(function (r) { return r.gp > 0; }).slice().sort(function (a, b) { return b.season - a.season; }).slice(0, PROJ_N); if (!rows.length) return null;
     var s = 0, n = 0; rows.forEach(function (r) { var v = seasonStat(r, cat, p.gk); if (v != null) { s += v; n++; } }); return n ? s / n : null;   // saison sans la statistique (+/- non suivi) : hors du numérateur et du dénominateur
   }
+  // équipe principale d'un joueur historique (v_ref_player_main_team, migration 138) : { team, ts } par groupe et nom simplifié, sinon null
+  function mainTeam(P, grp, name) { return (P.main && P.main[grp + '|' + norm(name)]) || null; }
   // classement fusionné d'un groupe (F, D, G) et d'une catégorie ; priorité : fiche de retraite > joueur actif > instantané réel
   function merged(P, grp, cat) {
     var by = {};
-    P.snap.forEach(function (r) { if (r.grp !== grp || r.cat !== cat || r.value == null || (+r.value === 0 && !SIGNED[cat])) return; by[norm(r.name)] = { name: r.name, v: +r.value, st: r.status === 'Active' ? 'active' : 'retired', snap: r.status === 'Active', team: null, pid: r.pid || null, src: 'snap' }; });
+    P.snap.forEach(function (r) {
+      if (r.grp !== grp || r.cat !== cat || r.value == null || (+r.value === 0 && !SIGNED[cat])) return;
+      var m = mainTeam(P, r.grp, r.name);   // équipe principale (138) et saison de son logo ; sans elle : « — » comme avant
+      by[norm(r.name)] = { name: r.name, v: +r.value, st: r.status === 'Active' ? 'active' : 'retired', snap: r.status === 'Active', team: m ? m.team : null, ts: m ? m.ts : null, pid: r.pid || null, src: 'snap' };
+    });
     P.ret.forEach(function (r) {
       if (grpOfPos(r.pos) !== grp) return;
       var k = norm(r.name), f = RET_F[cat], v = cat === 'pts' ? (grp === 'G' ? null : skPts(r.g, r.a)) : cat === 'sv_pct' ? retSv(P, r) : f ? r[f] : null;
@@ -1563,8 +1573,9 @@
   // index des honneurs (calculé une fois par jeu de données) : identités + statut et équipe de chacune
   //   joueur actif de ta franchise (P.act, par player_id, sinon par groupe et nom simplifié) → actif, ton équipe ;
   //   sinon statut de v_player_status (identité reliée, colonne st de lg_hon) ; sinon fiche de retraite → retraité ; sinon actif si l'instantané
-  //   nhl_career_record le dit actif ou s'il a un honneur des saisons de la franchise ; sinon retraité. Équipe : celle de la ligne d'honneur la plus
-  //   récente, sinon celle de la fiche de retraite.
+  //   nhl_career_record le dit actif ou s'il a un honneur des saisons de la franchise ; sinon retraité. Équipe : joueur historique (ni joueur actif,
+  //   ni fiche de retraite, aucun honneur des saisons de la franchise) : son équipe principale (v_ref_player_main_team, migration 138, recommandation 2
+  //   du 2026-12-12 : Gretzky = EDM partout) ; sinon, ou sans elle, celle de la ligne d'honneur la plus récente, sinon celle de la fiche de retraite.
   function honorIndex(L, P) {
     var actBy = {}, retBy = {}, retPid = {}, snapAct = {};
     Object.keys(P.act).forEach(function (id) { var p = P.act[id]; actBy[p.grp + '|' + norm(p.name)] = p; });
@@ -1573,8 +1584,10 @@
     return honorIdents(L).filter(function (o) { return o.grp === 'F' || o.grp === 'D' || o.grp === 'G'; }).map(function (o) {
       var id = o.grp + '|' + norm(o.name), a = o.pid != null ? P.act[o.pid] || null : actBy[id] || null, r = (o.pid != null && retPid[o.pid]) || retBy[id] || null;
       var st = a ? 'active' : o.st ? (o.st === 'active' ? 'active' : 'retired') : r ? 'retired' : snapAct[id] || o.fr > 0 ? 'active' : 'retired';
-      // ts : saison de la ligne d'honneur qui donne l'équipe (logo d'époque, 2026-12-12) ; équipe du mode franchise ou de la fiche de retraite : null
-      return { o: o, name: o.name, grp: o.grp, st: st, team: a ? P.home : (o.team || (r && r.team) || null), ts: !a && o.team && o.last != null ? o.last : null, pid: a ? a.pid : (o.pid != null ? o.pid : (r && r.pid) || null), src: a ? 'act' : r ? 'ret' : 'hist', act: a };
+      var m = !a && !r && !(o.fr > 0) ? mainTeam(P, o.grp, o.name) : null;   // joueur historique : équipe principale (138), repli sur l'équipe de l'honneur
+      // ts : saison du logo d'époque (équipe principale : saison médiane de son passage ; sinon saison de la ligne d'honneur qui donne l'équipe, 2026-12-12) ;
+      // équipe du mode franchise ou de la fiche de retraite : null
+      return { o: o, name: o.name, grp: o.grp, st: st, team: a ? P.home : m ? m.team : (o.team || (r && r.team) || null), ts: m ? m.ts : !a && o.team && o.last != null ? o.last : null, pid: a ? a.pid : (o.pid != null ? o.pid : (r && r.pid) || null), src: a ? 'act' : r ? 'ret' : 'hist', act: a };
     });
   }
   // classement d'un honneur pour un poste : nombre de fois > 0, du plus grand au plus petit, rang de compétition (1, 2, 2, 4)
@@ -1612,7 +1625,7 @@
   var api = { history: history, reach: reach, resKey: resKey, applies: applies, positions: positions, finalOrder: finalOrder, grid: grid, head: head, teamRows: teamRows, DIVS: DIVS, LOCKOUT: LOCKOUT,
     lineageOf: lineageOf, gone: gone, linEraName: linEraName, minGp: minGp, sizeRange: sizeRange,
     scopeSeasons: scopeSeasons, teamStats: teamStats, topK: topK, cupTable: cupTable, champions: champions,
-    CAT_SK: CAT_SK, CAT_GK: CAT_GK, PROJ_N: PROJ_N, MIN_GP_DEFAULT: MIN_GP_DEFAULT, players: players, merged: merged, pace: pace, norm: norm,
+    CAT_SK: CAT_SK, CAT_GK: CAT_GK, PROJ_N: PROJ_N, MIN_GP_DEFAULT: MIN_GP_DEFAULT, players: players, merged: merged, mainTeam: mainTeam, pace: pace, norm: norm,
     TROPHIES: TROPHIES, hof: hof, hofPre: hofPre,
     POSTS: POSTS, FAM: FAM, TOP: TOP, SHOW_OUT: SHOW_OUT, isHon: isHon, famCats: famCats, statList: statList, honorIdents: honorIdents, honTimes: honTimes, honorIndex: honorIndex, honorList: honorList, playerBoard: playerBoard };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTLG = api;
