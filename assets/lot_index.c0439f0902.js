@@ -1296,7 +1296,10 @@
    Équipe personnalisée → team.logo (image base 64) ; sinon logo LNH assets.nhle.com/logos/nhl/svg/{CODE}_light.svg (VEG → VGK) ;
    si l'image ne charge pas → disque aux deux couleurs de l'équipe (--o1, --o2).
    Exception (2026-12-06, option C de la maquette docs/maquettes/pastille_sombre.html, choix de Gabriel) : en thème SOMBRE, un logo LNH
-   posé sur le panneau prend {CODE}_dark.svg SANS pastille (classe « dk » sur .tl) ; repli : _dark → _light sur la pastille blanche → disque.
+   posé sur le panneau prend {CODE}_dark.svg SANS pastille (classe « dk » sur .tl) ; repli : _dark → _light → disque.
+   Précisé le 2026-12-12 (maquette docs/maquettes/logos_sombres.html, variante B choisie par Gabriel) : en sombre, un logo du panneau
+   resté en _light (pas de _dark dans l'index : 4 époques de Boston, NYI 2010-2017, WSH 1995-2007 ; ou _dark en erreur) n'a pas de
+   pastille non plus : classe « nd » sur .tl, contour clair de 1 px qui suit le dessin (--logo-edge, common/style.css).
    Posés sur les couleurs de l'équipe, l'en-tête (.crest.logo, FTLOGO.url) et le bandeau du champion (option onTeam) gardent _light sur
    pastille blanche dans les deux thèmes. Logo personnalisé : toujours sur pastille blanche.
    Thème affiché : data-theme="dark|light" sur <html>, sinon prefers-color-scheme. Au changement (bouton, ou réglage de l'ordinateur sans
@@ -1381,26 +1384,29 @@
     var live = !(custom && CUSTOM_RE.test(custom)) && !onTeam, k = live ? base(c, s) : code(c), v = live ? variant(k) : '';
     return '<img src="' + esc0(live ? src(k, v) : u) + '" alt="" loading="lazy" decoding="async"' + (live ? ' data-ft-logo="' + k + '" data-v="' + v + '"' : '') + ' onerror="FTLOGO.err(this)">';
   }
-  // repli : _dark → _light sur la pastille blanche ; sinon (ou image fixe) → disque aux couleurs
+  // repli : _dark → _light (sans pastille, classe nd : contour clair) ; sinon (ou image fixe) → disque aux couleurs
   function err(im) {
     var p = im.parentNode, k = im.getAttribute('data-ft-logo');
-    if (k && im.getAttribute('data-v') === 'dark') { NODARK[k] = 1; im.setAttribute('data-v', 'light'); if (p) p.classList.remove('dk'); im.src = src(k, 'light'); return; }
-    if (p) { p.classList.remove('logo'); p.classList.remove('dk'); }
+    if (k && im.getAttribute('data-v') === 'dark') { NODARK[k] = 1; im.setAttribute('data-v', 'light'); if (p) { p.classList.remove('dk'); p.classList.toggle('nd', dark()); } im.src = src(k, 'light'); return; }
+    if (p) { p.classList.remove('logo'); p.classList.remove('dk'); p.classList.remove('nd'); }
     im.remove();
   }
   // changement de thème : chaque logo LNH affiché sur le panneau prend la variante du thème
   function retheme() {
     var d = root.document; if (!d || !d.querySelectorAll) return;
     Array.prototype.forEach.call(d.querySelectorAll('img[data-ft-logo]'), function (im) {
-      var k = im.getAttribute('data-ft-logo'), v = variant(k); if (im.getAttribute('data-v') === v) return;
-      im.setAttribute('data-v', v); if (im.parentNode) im.parentNode.classList.toggle('dk', v === 'dark'); im.src = src(k, v);
+      var k = im.getAttribute('data-ft-logo'), v = variant(k), p = im.parentNode;
+      // classes à chaque bascule (un logo sans _dark garde _light dans les deux thèmes, mais perd ou prend « nd ») ; image seulement si la variante change
+      if (p) { p.classList.toggle('dk', v === 'dark'); p.classList.toggle('nd', v === 'light' && dark()); }
+      if (im.getAttribute('data-v') === v) return;
+      im.setAttribute('data-v', v); im.src = src(k, v);
     });
   }
   function chip(c, o) {
     o = o || {}; var e = o.esc || esc0, im = o.noImg ? '' : img(o.as || c, o.custom, o.onTeam, o.as ? null : o.season);   // as : code du logo, si ce n'est pas c
     // couleur absente : la variable n'est pas écrite (« --o1: » vide rendrait un disque transparent cerclé de noir) ; le CSS prend alors son repli neutre (--muted, --line)
     var st = (o.c1 ? '--o1:' + e(o.c1) + ';' : '') + (o.c2 ? '--o2:' + e(o.c2) : '');
-    return '<span class="ft-team' + (o.gone ? ' old' : '') + (o.cls ? ' ' + e(o.cls) : '') + '"' + (o.title ? ' title="' + e(o.title) + '"' : '') + '><span class="tl' + (im ? ' logo' : '') + (/ data-v="dark"/.test(im) ? ' dk' : '') + '"' + (st ? ' style="' + st + '"' : '') + '>' + im + '</span>' + (o.noCode ? '' : e(c || '?')) + '</span>';
+    return '<span class="ft-team' + (o.gone ? ' old' : '') + (o.cls ? ' ' + e(o.cls) : '') + '"' + (o.title ? ' title="' + e(o.title) + '"' : '') + '><span class="tl' + (im ? ' logo' : '') + (/ data-v="dark"/.test(im) ? ' dk' : / data-v="light"/.test(im) && dark() ? ' nd' : '') + '"' + (st ? ' style="' + st + '"' : '') + '>' + im + '</span>' + (o.noCode ? '' : e(c || '?')) + '</span>';
   }
   // code d'époque de la MÊME équipe que la lignée l (Gabriel, 2026-12-07 : logo de Vegas et des Ducks dans les champions) : même code, alias
   // (VEG → VGK) ou équipe de la table team rattachée à la lignée (MDA, CBH, PHX, ATF : team.franchise_code) ; une équipe déménagée (QUE,

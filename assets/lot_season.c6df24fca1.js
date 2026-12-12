@@ -847,16 +847,23 @@
     var n = leagueSize(D), np = n - PLAYOFF_TEAMS, season = String(year - 1);
     // Pas de blocage par la date du jeu (écart voulu avec DraftRanks!AH4, 2026-12-05) : le classement, les séries et la loterie ne sont
     // saisis qu'en fin de saison, donc l'ordre se calcule dès qu'ils existent ('partial' tant qu'il en manque).
-    var lot = (D.base && D.base.lottery && D.base.lottery[String(year)]) || [], byPick = {}, byPre = {};
-    lot.forEach(function (l) { if (l[2]) { byPick[l[0]] = l[2]; if (l[1] != null) byPre[l[1]] = l[2]; } });
+    var lot = (D.base && D.base.lottery && D.base.lottery[String(year)]) || [], byPick = {}, byPre = {}, owner = {};
     var dr = {}, rk = (D.ranks && D.ranks[season]) || {}; Object.keys(rk).forEach(function (t) { if (rk[t] != null) dr[rk[t]] = t; });
+    // équipe de la loterie (draft_lottery.team_code) = DÉTENTEUR du choix tiré (celle saisie s'il a été échangé, sinon l'équipe du rang
+    // tiré : écran Loterie, season/screens_cfg.js lotteryOwner). L'équipe d'ORIGINE est celle du rang avant la loterie (classement) :
+    // c'est elle qui fixe l'ordre des rondes 2 à 7 (Gabriel, 2026-12-12 : le 34e choix de San José revient à Calgary, pas à Montréal
+    // qui détenait le 1er choix de Calgary). Sans classement, repli sur l'équipe saisie (comportement d'avant).
+    lot.forEach(function (l) {
+      if (!l[2]) return; var o = (l[1] != null && dr[l[1]]) || l[2];
+      byPick[l[0]] = o; if (l[1] != null) byPre[l[1]] = o; if (o !== l[2]) owner[l[0]] = l[2];
+    });
     var pr = playoffRanks(D.draft && D.draft.po && D.draft.po[season], D.standings && D.standings[season]), poBy = {};
     if (pr) Object.keys(pr).forEach(function (t) { poBy[pr[t]] = t; });
     var picks = [], known = 0;
     for (var round = 1; round <= ROUNDS; round++) for (var r = 1; r <= n; r++) {
       var t = r <= np ? (round === 1 ? byPick[r] : byPre[r] || dr[r]) || null : poBy[n + 1 - r] || null;
       if (t) known++;
-      picks.push({ overall: (round - 1) * n + r, round: round, rank: r, team: t });
+      picks.push(Object.assign({ overall: (round - 1) * n + r, round: round, rank: r, team: t }, round === 1 && r <= np && owner[r] ? { owner: owner[r] } : {}));
     }
     return { year: year, size: n, status: known === picks.length ? 'final' : known ? 'partial' : 'none', picks: picks };
   }
@@ -874,7 +881,9 @@
     if (!pr) return null;
     var pos = {}; Object.keys(pr).forEach(function (t) { pos[t] = pr[t]; });
     var nq = st.filter(function (x) { return pos[x[0]] == null; }), lot = (D.base && D.base.lottery && D.base.lottery[String(season + 1)]) || [], byTeam = {}, rk = (D.ranks && D.ranks[s]) || {};
-    lot.forEach(function (l) { if (l[2] && l[1] != null) byTeam[l[2]] = l[1]; });   // [choix, rang avant la loterie, équipe]
+    var byRk = {}; Object.keys(rk).forEach(function (t) { if (rk[t] != null) byRk[rk[t]] = t; });
+    // [choix, rang avant la loterie, détenteur] : l'équipe d'origine est celle du rang avant la loterie (voir draftOrder)
+    lot.forEach(function (l) { if (l[2] && l[1] != null) byTeam[byRk[l[1]] || l[2]] = l[1]; });
     var all = function (f) { return nq.length && nq.every(function (x) { return f(x[0]) != null; }); };
     var basis = all(function (t) { return byTeam[t]; }) ? 'lottery' : all(function (t) { return rk[t]; }) ? 'draft_rank' : 'standing';
     var key = basis === 'lottery' ? function (x) { return -byTeam[x[0]]; } : basis === 'draft_rank' ? function (x) { return -rk[x[0]]; } : function (x) { return x[1] == null ? 99 : x[1]; };
@@ -1136,7 +1145,8 @@
       return Object.assign({}, p, { overall: rk.overall, basis: rk.basis, computed_overall: ov, value: val(rk.overall),
         status: x ? x[4] : null, player_id: x ? x[x.length - 1] : null });
     });
-    var ordersOut = {}; Object.keys(orders).forEach(function (y) { var o = orders[y]; ordersOut[y] = { status: o.status, picks: o.picks.map(function (p) { var h = p.team ? holder(+y, p.round, p.team) : { team: null, mine: false }; return { overall: p.overall, round: p.round, rank: p.rank, team: p.team, holder: h.team, mine: h.mine, value: val(p.overall) }; }) }; });
+    // 1re ronde : détenteur saisi à la loterie (p.owner), si nos échanges ne disent rien
+    var ordersOut = {}; Object.keys(orders).forEach(function (y) { var o = orders[y]; ordersOut[y] = { status: o.status, picks: o.picks.map(function (p) { var h = p.team ? holder(+y, p.round, p.team) : { team: null, mine: false }; if (p.owner && !h.mine && h.team === p.team) h = { team: p.owner, mine: false }; return { overall: p.overall, round: p.round, rank: p.rank, team: p.team, holder: h.team, mine: h.mine, value: val(p.overall) }; }) }; });
     var values = []; for (var p = 1; p <= ROUNDS * n; p++) values.push({ overall: p, value: val(p), standard: pickValueDefault(p) });
     return { years: draftYears(D.franchise.first), initial: ((D.draft && D.draft.initial) || []).map(function (x) { return { year: x[0], round: x[1], team: x[2], owned: !!x[3] }; }),
              owned: owned, lost: L.lost, issues: issues, orders: ordersOut, values: values, board: { top3: (D.base && D.base.top3) || {}, picks: boardPicks(D) } };
@@ -1346,9 +1356,9 @@
     h += '<div class="ft-stack"><div><h4 class="help-sh">' + c.esc(c.t('dft.ord_r1')) + '</h4><div class="ft-scroll" style="max-height:none"><table class="ft-stats" data-ord="r1"><thead><tr>' +
       TH('picks.col_overall') + TH('dft.ord_col_pre', 'num') + TH('dft.ord_col_move', 'num') + TH('dft.ord_col_orig', 'tl') + TH('lot.col_owner', 'tl') + TH('dft.ord_col_player', 'tl') + '</tr></thead><tbody>';
     for (var k = 1; k <= n; k++) {
-      var o = picks[k - 1].team, lx = lot[k], m = mine['1|' + o], g = o === code ? gone['1|' + code] : null, j = lx && lx.pre != null ? lx.pre - lx.pick : null;
+      var o = picks[k - 1].team, hd = picks[k - 1].holder, lx = lot[k], m = mine['1|' + o], g = o === code ? gone['1|' + code] : null, j = lx && lx.pre != null ? lx.pre - lx.pick : null;
       var mv = j == null ? '<span class="muted">—</span>' : j > 0 ? '<span class="mv up" title="' + c.esc(c.fmt('dft.ord_up', [j])) + '">' + IC.up + '+' + j + '<span class="vh">' + c.esc(c.fmt('dft.ord_up', [j])) + '</span></span>' : j < 0 ? '<span class="mv down" title="' + c.esc(c.fmt('dft.ord_down', [-j])) + '">' + IC.down + '−' + (-j) + '<span class="vh">' + c.esc(c.fmt('dft.ord_down', [-j])) + '</span></span>' : '<span class="muted">0</span>';
-      var holder = m ? '<span class="mk-mine">' + IC.mine + c.esc(code) + '<span class="vh">' + c.esc(c.t('dft.ord_mine')) + '</span></span>' : g ? '<span class="ft-hold"><b>' + c.esc(g) + '</b></span>' : '<span class="muted">—</span>';
+      var holder = m ? '<span class="mk-mine">' + IC.mine + c.esc(code) + '<span class="vh">' + c.esc(c.t('dft.ord_mine')) + '</span></span>' : g ? '<span class="ft-hold"><b>' + c.esc(g) + '</b></span>' : hd && hd !== o ? teamLogoChip(c, hd) : '<span class="muted">—</span>';
       var pl = m && m.used ? c.esc(m.player) + ' <span class="muted">' + c.esc(posL(c, m)) + '</span>' : top[k] ? c.esc(top[k].name) + (top[k].pos ? ' <span class="muted">' + c.esc(c.t('pc.' + top[k].pos, true)) + '</span>' : '') : '<span class="muted">—</span>';
       h += '<tr data-pick="' + k + '"' + (m ? ' class="mine"' : '') + '><td>' + k + '</td><td class="num">' + (lx && lx.pre != null ? lx.pre : '<span class="muted">—</span>') + '</td><td class="num">' + mv + '</td><td class="tl">' + (o ? teamLogoChip(c, o) : '<span class="muted">—</span>') + '</td><td class="tl">' + holder + '</td><td class="tl">' + pl + '</td></tr>';
     }

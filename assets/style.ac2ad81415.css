@@ -18,7 +18,9 @@
   --line-strong:#c5cbd6; /* séparateurs appuyés : total, colonne figée */
   --field-line:#8a93a4;  /* contour d'un champ ou d'une case : 3:1 et plus contre --panel (WCAG 1.4.11) */
   --hatch:color-mix(in srgb,var(--fg) 7%,transparent);   /* hachures d'une case qui ne s'applique pas */
-  --logo-bg:#fff;        /* pastille derrière les logos LNH (versions « _light ») ; en sombre, les logos du panneau (_dark, .tl.logo.dk) n'en ont pas */
+  --logo-bg:#fff;        /* pastille derrière les logos LNH (versions « _light ») ; en sombre, les logos du panneau (_dark .dk, ou _light .nd) n'en ont pas :
+                            elle reste à l'en-tête, au bandeau du champion et aux logos personnalisés */
+  --logo-edge:opacity(1); /* contour des logos sans pastille en sombre (.tl.logo.nd, .ft-team.old) : sans effet en clair */
   --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
   --fs-1:12px;--fs-2:13px;--fs-3:15px;--fs-4:19px;--fs-5:28px;--lh:1.45;
   --w-reg:400;--w-semi:600;--w-bold:700;
@@ -43,10 +45,12 @@
 @media (max-width:900px){:root{--pad-x:var(--sp-3)}}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
   --bg:#0e1116;--panel:#171b23;--panel-2:#1f242e;--fg:#eef0f5;--muted:#9ba4b5;--line:#2a303c;--line-strong:#3c4454;--field-line:#6f7990;
-  --hatch:color-mix(in srgb,var(--fg) 9%,transparent);--sh-1:0 1px 2px rgba(0,0,0,.5);--sh-2:0 10px 26px rgba(0,0,0,.55);color-scheme:dark}}
+  --hatch:color-mix(in srgb,var(--fg) 9%,transparent);--sh-1:0 1px 2px rgba(0,0,0,.5);--sh-2:0 10px 26px rgba(0,0,0,.55);color-scheme:dark;
+  --logo-edge:drop-shadow(1px 0 0 var(--fg)) drop-shadow(-1px 0 0 var(--fg)) drop-shadow(0 1px 0 var(--fg)) drop-shadow(0 -1px 0 var(--fg))}}
 :root[data-theme="dark"]{
   --bg:#0e1116;--panel:#171b23;--panel-2:#1f242e;--fg:#eef0f5;--muted:#9ba4b5;--line:#2a303c;--line-strong:#3c4454;--field-line:#6f7990;
-  --hatch:color-mix(in srgb,var(--fg) 9%,transparent);--sh-1:0 1px 2px rgba(0,0,0,.5);--sh-2:0 10px 26px rgba(0,0,0,.55);color-scheme:dark}
+  --hatch:color-mix(in srgb,var(--fg) 9%,transparent);--sh-1:0 1px 2px rgba(0,0,0,.5);--sh-2:0 10px 26px rgba(0,0,0,.55);color-scheme:dark;
+  --logo-edge:drop-shadow(1px 0 0 var(--fg)) drop-shadow(-1px 0 0 var(--fg)) drop-shadow(0 1px 0 var(--fg)) drop-shadow(0 -1px 0 var(--fg))}
 /* ---------- 2. Couleurs de l'équipe dérivées ----------
    --c1, --c2    : accents (remplissages, séries de graphique) ; éclaircis en sombre.
    --on-base1    : texte sur --base1 (en-tête, groupe actif, bouton principal) ; --on-c1 : texte sur --c1 (--on-c1-dark posé par le JS en sombre).
@@ -868,6 +872,9 @@ a.ft-hl:hover .nm{text-decoration:underline;text-underline-offset:3px}
 .ft-team .tl{width:22px;height:22px;flex:none;border-radius:50%;background:var(--o1,var(--muted));box-shadow:inset 0 0 0 3px var(--o2,var(--line)),0 0 0 1.5px var(--field-line)}   /* repli : anneau --field-line, 3:1 et plus contre le panneau en clair et en sombre (variante A, Gabriel 2026-12-06) */
 .ft-team .tl.logo{background:var(--logo-bg);padding:2px;box-shadow:0 0 0 1px var(--line)}.ft-team .tl img{width:100%;height:100%;object-fit:contain;display:block}
 .ft-team .tl.logo.dk{background:none;padding:0;box-shadow:none}   /* thème sombre : logo LNH {CODE}_dark.svg sans pastille, posé sur le panneau (option C, Gabriel 2026-12-06 ; classe posée par connect/ft_logo.js) */
+/* thème sombre, logo LNH du panneau sans _dark (resté en _light, classe nd posée par connect/ft_logo.js) : pas de pastille non plus, contour --fg de 1 px
+   qui suit le dessin (15,6:1 contre le panneau), comme les _dark officiels de la LNH (variante B de docs/maquettes/logos_sombres.html, Gabriel 2026-12-12) */
+.ft-team .tl.logo.nd{background:none;padding:1px;box-shadow:none}.ft-team .tl.logo.nd img{filter:var(--logo-edge)}
 .ft-team .code{font-size:var(--fs-1);color:var(--muted);font-weight:var(--w-reg)}
 /* Tableau de statistiques (consultation) : lignes de 30 px, chiffres tabulaires à droite, en-tête et 1re colonne collants, meilleure valeur sur fond --best-bg */
 .ft-scroll{position:relative;overflow:auto;max-height:420px;border:1px solid var(--line);border-radius:var(--r-2)}
@@ -2554,7 +2561,7 @@ table.lg-grid td.lg-gap{vertical-align:top}
 /* logos d'époque (2026-12-12, maquette docs/maquettes/logos_epoque.html, variante A) : franchise disparue = logo de l'époque en noir et blanc, plein
    contraste (.ft-team.old, posé par FTLOGO.chip option gone), sur la pastille habituelle (_light) ou sans pastille en sombre (_dark, .dk) ;
    la pastille neutre barrée ne reste que pour le repli (image absente : classe logo retirée par FTLOGO.err) */
-.ft-team.old .tl.logo img{filter:grayscale(1)}
+.ft-team.old .tl.logo img{filter:grayscale(1) var(--logo-edge)}   /* + contour en sombre (B+, Gabriel 2026-12-12 : Brooklyn, Hamilton se fondaient dans le panneau) */
 .lg-gone .ft-team .tl:not(.logo){background:linear-gradient(135deg,transparent 44%,var(--muted) 44% 56%,transparent 56%),var(--panel);box-shadow:inset 0 0 0 2px var(--muted),0 0 0 1px var(--line)}
 .lg-gone .ft-team{color:var(--muted)}
 .lg-sw.gone{box-shadow:none;width:auto;height:auto;line-height:0}
