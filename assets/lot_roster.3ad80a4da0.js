@@ -206,6 +206,10 @@
       // enregistrée non modifiée ou dont l'année n'a pas changé (données d'avant la règle ; même tolérance que db/132)
       var hofKept = r.id != null && r.id !== '' && hof !== null && num(r._hof0) === hof;   // année enregistrée inchangée : tolérée, comme le déclencheur 132
       if (hof !== null && !lenient && !hofKept && ctx.franchiseCurrent && hof > ctx.franchiseCurrent + 1) a.push(A('hof', 'err', 'val.hof_future', [ctx.franchiseCurrent + 1]));
+      // déjà intronisé dans la réalité avant la franchise (Gabriel, 2026-12-12) : à réintroniser seulement s'il a joué des matchs de plus dans le jeu ;
+      // l'intronisation du jeu remplace alors la réelle (règle in_game, migration 139). Saisie nouvelle ou année changée seulement.
+      var real = hof !== null && !hofKept && r.name && ctx.realHof ? ctx.realHof(r.name) : null;
+      if (real != null) a.push(A('hof', 'warn', 'val.hof_real_before', [real]));
       if (hof !== null && !lenient && !hofKept && hofN[hof] > HOF_MAX) a.push(A('hof', 'err', 'val.hof_year_full', [HOF_MAX, hof, hofN[hof]]));
       if (gp !== null && (gp < 1 || gp > 2500)) a.push(A('gp', 'warn', 'val.career_gp_range'));   // MJ de carrière : clé propre (val.gp_range attend un maximum {0})
       if (sv !== null && (sv < 0.8 || sv > 0.99)) a.push(A('svp', 'warn', 'val.svp_range'));

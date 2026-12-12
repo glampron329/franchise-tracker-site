@@ -156,12 +156,12 @@
     var anyThr = Object.keys(th).map(function (k) { return th[k]; })[0] || null;
     return { val: v, score: s, thr: th, minGp: v ? v.min_gp : anyThr ? anyThr.min_gp : (gt === 'PO' ? 10 : 50) };
   }
-  // vitrine : honneurs gagnés seulement, dans l'ordre fixé ; dernière année = année de fin de la saison (2048-49 → 2049)
+  // vitrine : honneurs gagnés seulement, dans l'ordre fixé ; dernière année = année de fin de la saison (2048-49 → 2049), Temple : année d'intronisation telle quelle
   function showcase(M, pid, scope) {
     var byCode = {}; rows(M, 'v_player_awards', pid).filter(function (r) { return r.scope === scope; }).forEach(function (r) { byCode[r.award_code] = r; });
     return HON_ORDER.filter(function (c) { var r = byCode[c]; return r && r.times_total > 0; }).map(function (c) {
       var r = byCode[c], last = r.last_season != null ? r.last_season : r.before_last_season;
-      return { code: c, n: r.times_total, before: r.times_before || 0, lastEnd: last == null ? null : last + 1 };
+      return { code: c, n: r.times_total, before: r.times_before || 0, lastEnd: last == null ? null : last + (c === 'hall_of_fame' ? 0 : 1) };   // Temple : année civile d'intronisation, affichée telle quelle (Excel PlayerHighlights_3_S!S17 = HallOfFame!B)
     });
   }
   function team(M, gt, scope) {
