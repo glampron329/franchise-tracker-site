@@ -1563,7 +1563,8 @@
     return honorIdents(L).filter(function (o) { return o.grp === 'F' || o.grp === 'D' || o.grp === 'G'; }).map(function (o) {
       var id = o.grp + '|' + norm(o.name), a = o.pid != null ? P.act[o.pid] || null : actBy[id] || null, r = (o.pid != null && retPid[o.pid]) || retBy[id] || null;
       var st = a ? 'active' : o.st ? (o.st === 'active' ? 'active' : 'retired') : r ? 'retired' : snapAct[id] || o.fr > 0 ? 'active' : 'retired';
-      return { o: o, name: o.name, grp: o.grp, st: st, team: a ? P.home : (o.team || (r && r.team) || null), pid: a ? a.pid : (o.pid != null ? o.pid : (r && r.pid) || null), src: a ? 'act' : r ? 'ret' : 'hist', act: a };
+      // ts : saison de la ligne d'honneur qui donne l'équipe (logo d'époque, 2026-12-12) ; équipe du mode franchise ou de la fiche de retraite : null
+      return { o: o, name: o.name, grp: o.grp, st: st, team: a ? P.home : (o.team || (r && r.team) || null), ts: !a && o.team && o.last != null ? o.last : null, pid: a ? a.pid : (o.pid != null ? o.pid : (r && r.pid) || null), src: a ? 'act' : r ? 'ret' : 'hist', act: a };
     });
   }
   // classement d'un honneur pour un poste : nombre de fois > 0, du plus grand au plus petit, rang de compétition (1, 2, 2, 4)
@@ -1575,7 +1576,7 @@
     groups.forEach(function (ix) {
       var M = ix.map(function (i) { return It[i]; }), v = M.reduce(function (s, x) { return s + honTimes(x.o, code); }, 0); if (!(v > 0)) return;
       var x = headOf(M, function (y) { return honTimes(y.o, code); });
-      L.push({ name: x.name, v: v, st: M.some(function (y) { return y.st === 'active'; }) ? 'active' : x.st, team: x.team, pid: x.pid, src: x.src, act: x.act, grp: x.grp });
+      L.push({ name: x.name, v: v, st: M.some(function (y) { return y.st === 'active'; }) ? 'active' : x.st, team: x.team, ts: x.ts, pid: x.pid, src: x.src, act: x.act, grp: x.grp });
     });
     L.sort(function (a, b) { return b.v - a.v || a.name.localeCompare(b.name); });
     return competition(L, function (x) { return x.v; });
@@ -1715,11 +1716,19 @@
     function linName(l) { return TEAMS[l] ? tname(l) : LG.linEraName(H, l); }
     function linSpan(l) { var L = H.lins[l]; return L ? t('ui.season_range', [sl(L.first), sl(L.last)]) : ''; }
     function tnameS(c, s) { var r = H.by[s] && H.by[s][c]; return r && r.hist && (c !== r.lin || gone(r.lin) || !TEAMS[c]) ? r.name : tname(c); }
-    function chipCode(c, l, title, noCode) {
-      if (gone(l)) return '<span class="lg-gone">' + LOGO.chip(c, { c1: '', c2: '', title: title, esc: esc, noCode: !!noCode, noImg: true }) + '</span>';
-      var x = TEAMS[l] || {}, same = LOGO.sameTeam(c, l, TEAMS); return LOGO.chip(c, { c1: x.c1, c2: x.c2, title: title, custom: same ? x.logo : null, as: same ? l : null, esc: esc, noCode: !!noCode, noImg: !same });
+    // pastille d'une équipe-saison ou d'une lignée : connect/ft_logo.js:lineChip (logos d'époque, 2026-12-12) ; saison d'avant la franchise seulement
+    function preS(s) { return s != null && (H.hist[s] || (H.first != null && s < H.first)) ? s : null; }
+    function chipCode(c, l, title, noCode, s) { return LOGO.lineChip(c, l, { teams: TEAMS, gone: gone(l), season: preS(s), title: title, esc: esc, noCode: !!noCode }); }
+    function chipTS(c, s, noCode) { var r = H.by[s] && H.by[s][c], l = r ? r.lin : LG.lineageOf(H, c); return chipCode(c, l, tnameS(c, s) + (gone(l) ? ' · ' + t('std.h.gone') : ''), noCode, s); }
+    // honneurs (Records › Joueurs) : équipe de la ligne d'honneur la plus récente, à sa saison ; lignée lue dans le classement réel (ligne de la
+    // saison, sinon une époque de la lignée qui porte ce code) ; code absent de l'historique chargé : disparue seulement selon l'index de la LNH
+    function chipHon(c, s) {
+      var r = H.by[s] && H.by[s][c], l = r ? r.lin : null;
+      if (!l) Object.keys(H.lins).some(function (k) { if (H.lins[k].eras[c]) { l = k; return true; } return false; });
+      if (!l) l = LG.lineageOf(H, c);
+      var known = !!(r || H.lins[l] || H.teams[l]), g = known ? gone(l) : LOGO.isGone(c);
+      return LOGO.lineChip(c, l, { teams: TEAMS, gone: g, season: preS(s), title: tnameS(c, s) + (g ? ' · ' + t('std.h.gone') : ''), esc: esc, noCode: true });
     }
-    function chipTS(c, s, noCode) { var r = H.by[s] && H.by[s][c], l = r ? r.lin : LG.lineageOf(H, c); return chipCode(c, l, tnameS(c, s) + (gone(l) ? ' · ' + t('std.h.gone') : ''), noCode); }
     function chipLin(l, noCode) { return chipCode(l, l, linName(l) + (gone(l) ? ' · ' + t('std.h.gone') + ' · ' + linSpan(l) : ''), noCode); }
     function fmtCat(cat, v) { return cat === 'sv_pct' ? d3(v) : cat === 'gaa' ? nf(v, 2) : cat === 'pm' ? sg(v) : nf(v); }
 
@@ -1754,7 +1763,7 @@
       var row = function (x, cls) {
         var v = esc(fmtCatH(cat, x.v)), me = x.pid === HL && HL != null;
         return '<tr class="' + (x.src === 'act' ? 'mine ' : '') + (me ? 'is-me ' : '') + (cls || '') + '" data-src="' + x.src + '"' + (me ? ' aria-current="true"' : '') + '><td class="rk">' + nf(x.rk) + '</td><td class="nm" title="' + esc(x.name) + '">' + plLink(x.pid, x.name, isG, true) + onMark(x) + v24(x) + '</td>' +
-          '<td class="tm">' + (x.team ? chip(x.team, true) : '<span class="lg-dash" title="' + esc(t('ui.dash_hint')) + '">—</span>') + '</td><td class="v ro">' + (rec && x.v === rec.v ? '<span class="best">' + v + '</span>' : v) + '</td></tr>';
+          '<td class="tm">' + (x.team ? (preS(x.ts) != null ? chipHon(x.team, x.ts) : chip(x.team, true)) : '<span class="lg-dash" title="' + esc(t('ui.dash_hint')) + '">—</span>') + '</td><td class="v ro">' + (rec && x.v === rec.v ? '<span class="best">' + v + '</span>' : v) + '</td></tr>';
       };
       var body = B.shown.map(function (x) { return row(x); }).join('') +
         (B.tie ? '<tr class="tie"><td colspan="4">' + esc(t('rec.lg.tie_more', [nf(B.tie), fmtCatH(cat, B.tieV)])) + '</td></tr>' : '') +

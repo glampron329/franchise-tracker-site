@@ -1527,14 +1527,15 @@
   }
 
   var KEY = { linked: 'ui.pl_state_linked', hist: 'ui.pl_state_hist', free: 'ui.pl_state_free', new: 'ui.pl_state_new', group: 'val.pl_group', homo: 'val.player_exists' };   // homo : nom exact d'un joueur connu, réponse à « Même joueur ? » attendue
-  function stateKey(res, unknownState) {
+  // nearKey (facultatif) : libellé du nom proche propre à l'écran (Analyse › Transactions : ah.tr.f_near, passé par ctx.near), sinon val.pl_near / val.pl_near_new
+  function stateKey(res, unknownState, nearKey) {
     if (!res || !res.st) return '';
-    if (res.st === 'near') return unknownState === 'new' ? 'val.pl_near_new' : 'val.pl_near';
+    if (res.st === 'near') return nearKey || (unknownState === 'new' ? 'val.pl_near_new' : 'val.pl_near');
     return KEY[res.st] || '';
   }
   // texte complet de l'état (infobulle, aria-describedby, message sous la grille)
-  function stateText(res, unknownState, t) {
-    var k = stateKey(res, unknownState); if (!k) return '';
+  function stateText(res, unknownState, t, nearKey) {
+    var k = stateKey(res, unknownState, nearKey); if (!k) return '';
     if (res.st === 'near') return fill(t(k), [res.near.name]);
     if (res.st === 'group') return fill(t(k), [res.p.name, t('pc.' + res.p.g)]);
     return t(k);
@@ -1555,7 +1556,7 @@
   // bouton « Lier à … » : button.pcb-sug[data-act="pcb-accept"][data-r][data-c][data-name][data-pid]
   function suggestionHTML(r, c, near, unknownState, esc, t) {
     if (!near) return '';
-    var txt = fill(t(unknownState === 'new' ? 'val.pl_near_new' : 'val.pl_near'), [near.name]);
+    var txt = fill(t(stateKey({ st: 'near' }, unknownState)), [near.name]);
     return '<button type="button" class="pcb-sug" data-act="pcb-accept" data-r="' + esc(r) + '" data-c="' + esc(c) + '" data-name="' + esc(near.name) + '"' + (near.id != null ? ' data-pid="' + esc(near.id) + '"' : '') +
       ' title="' + esc(txt) + '">' + esc(fill(t('ui.pl_link_to'), [near.name])) + '</button>';
   }
@@ -1598,6 +1599,9 @@
   //   Alignement et Statistiques « sous contrat » ; aucun joueur grisé), offKey (refus d'un joueur hors de only), t (libellés) }.
   //   kind 'card' (page Fiches, maquette fiches_choix_joueur approuvée le 2026-12-10) : { players, exclude (joueur affiché, case « Comparer avec »),
   //   meta(p) (période de la carrière), t } ; voir cardMatch et cardResolve.
+  //   Options du contexte 'card' (Analyse › Transactions, filtre Joueur, maquette echanges_filtre_joueur approuvée le 2026-12-12) :
+  //   enterKey (libellé de la touche Entrée au pied de la liste, sinon card.pick_keys_enter) ; near (clé du libellé du nom proche, {0} = nom) :
+  //   aucun nom ne correspond → les noms proches (nearOf), choisissables, sous l'en-tête court de cette clé.
   // Règle 1 (Gabriel) : actifs avec l'équipe à la date de la ligne (même règle qu'events_core.activeAt), sinon pendant la saison de l'onglet.
   function seasonLabel(y) { return y == null ? '' : y + '-' + String((+y + 1) % 100).padStart(2, '0'); }
   function activeAt(p, d) { return (p.st || []).some(function (s) { return s[0] <= d && (s[1] == null || s[1] >= d); }); }
@@ -1683,6 +1687,18 @@
     if (ctx.exclude != null && one.id === ctx.exclude) return { ok: false, k: 'card.pick_same', p: [one.name] };
     return { ok: true, pid: one.id };
   }
+  // noms proches d'un texte sans correspondance (contexte 'card' avec ctx.near) : 1 faute, 2 dès 10 lettres (même limite que resolve), comparé au nom
+  // complet et à chacun de ses mots ; 3 au plus, du plus proche au plus loin. → [{ p, h: { rank, marks: [] }, d }]
+  function nearOf(q, ctx) {
+    var n = norm(q); if (n.length < 3) return [];
+    var lim = nearLimit(n), out = [];
+    (ctx.players || []).forEach(function (p) {
+      if (ctx.exclude != null && p.id === ctx.exclude) return;
+      var fn = norm(p.name), d = [fn].concat(fn.split(/[\s-]+/)).reduce(function (m, w) { return Math.min(m, dist(n, w)); }, Infinity);
+      if (d <= lim) out.push({ p: p, h: { rank: 3, marks: [] }, d: d });
+    });
+    return out.sort(function (a, b) { return a.d - b.d || byName(a, b); }).slice(0, 3);
+  }
   function resolvePick(q, ctx) {
     var raw = String(q == null ? '' : q).trim(), t = ctx.t || function (k) { return k; }, n = norm(raw); if (!raw) return { ok: true, pid: null };
     if (ctx.kind === 'card') return cardResolve(raw, ctx);
@@ -1737,7 +1753,9 @@
         var nAll = m.fr.length + m.hi.length;
         if (nAll > 1 && act < 0) h += '<span class="stat" role="status">' + escH(f('ui.pl_count', [nAll])) + '</span>';
         h += grp('f', t('card.pick_grp_fr'), m.fr, MAX) + grp('h', t('card.pick_grp_hist'), m.hi, Math.max(3, MAX - Math.min(m.fr.length, MAX)));
-        if (!nAll) h += '<p class="none" role="status">' + escH(f('val.bad_player_list', [qt])) + '</p>';
+        var nr = !nAll && ctx.near ? nearOf(qt, ctx) : [];
+        if (nr.length) h += '<p class="none" role="status">' + escH(stateText({ st: 'near', near: nr[0].p }, 'free', t, ctx.near)) + '</p>' + grp('n', t(ctx.near, true), nr, 3);
+        else if (!nAll) h += '<p class="none" role="status">' + escH(f('val.bad_player_list', [qt])) + '</p>';
       }
     } else if (ctx.kind === 'open') {
       var old = m.on.filter(function (x) { return !isHist(x.p); }).slice(0, 5), hs = m.on.filter(function (x) { return isHist(x.p); }).slice(0, 4);
@@ -1759,7 +1777,7 @@
       if (m.off.length) h += '<div role="group" aria-labelledby="' + PRE + '-gx"><span class="gh" id="' + PRE + '-gx"><span>' + escH(ctx.date ? t('ui.pl_grp_off') : f('ui.pl_grp_off_season', [seasonLabel(ctx.season)])) + '</span></span>' +
         m.off.slice(0, 3).map(function (x) { return opt(x, true, x.why ? f(x.why.k, x.why.p) : f('ui.pl_grp_off_season', [seasonLabel(ctx.season)])); }).join('') + '</div>';
     }
-    h += '<p class="foot" aria-hidden="true"><span>' + escH(t('nav.find_keys')) + '</span><span>' + escH(t(ctx.kind === 'card' ? 'card.pick_keys_enter' : 'ui.pl_keys_enter')) + '</span><span>' + escH(t('ui.pl_keys_tab')) + '</span><span>' + escH(t('nav.find_esc')) + '</span>' + (ctx.kind === 'open' ? '' : '<span>' + escH(t('ui.pl_keys_all')) + '</span>') + '</p>';
+    h += '<p class="foot" aria-hidden="true"><span>' + escH(t('nav.find_keys')) + '</span><span>' + escH(t(ctx.enterKey || (ctx.kind === 'card' ? 'card.pick_keys_enter' : 'ui.pl_keys_enter'))) + '</span><span>' + escH(t('ui.pl_keys_tab')) + '</span><span>' + escH(t('nav.find_esc')) + '</span>' + (ctx.kind === 'open' ? '' : '<span>' + escH(t('ui.pl_keys_all')) + '</span>') + '</p>';
     return { html: h, ids: ids, count: m.on.length };
   }
   // annonce du nombre de joueurs proposés (lecteurs d'écran) ; 0 : le message « aucun joueur » de la liste
@@ -1767,7 +1785,7 @@
     var t = ctx.t || function (k) { return k; };
     if (n === 1) return t('ui.pl_count_one');
     if (n > 1) return fill(t('ui.pl_count'), [n]);
-    if (ctx.kind === 'card') return fill(t('val.bad_player_list'), [String(q || '').trim()]);
+    if (ctx.kind === 'card') { var nr = ctx.near ? nearOf(q, ctx) : []; return nr.length ? stateText({ st: 'near', near: nr[0].p }, 'free', t, ctx.near) : fill(t('val.bad_player_list'), [String(q || '').trim()]); }
     return ctx.kind === 'open' ? '' : fill(t(ctx.date && !ctx.only ? 'ui.pl_none_date' : 'ui.pl_none_season'), [ctx.date && !ctx.only ? ctx.date : seasonLabel(ctx.season), String(q || '').trim()]);
   }
   // Joueur proposé à partir des données d'une page : séjours [[arrivée, départ, numéro]] (stints : [pid, arrivée, départ, numéro]),
@@ -1790,7 +1808,7 @@
 
   var api = { norm: norm, dist: dist, complete: complete, resolve: resolve, stateKey: stateKey, stateText: stateText, isWarn: isWarn,
     cellHTML: cellHTML, datalistHTML: datalistHTML, legendHTML: legendHTML, suggestionHTML: suggestionHTML, fill: fill, IC: IC,
-    hit: hit, marked: marked, match: match, resolvePick: resolvePick, listHTML: listHTML, countText: countText, pickText: pickText, people: people, comboHTML: comboHTML,
+    hit: hit, marked: marked, match: match, nearOf: nearOf, resolvePick: resolvePick, listHTML: listHTML, countText: countText, pickText: pickText, people: people, comboHTML: comboHTML,
     activeAt: activeAt, activeIn: activeIn, whyOff: whyOff, seasonLabel: seasonLabel };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTPC = api;
 })(typeof window !== 'undefined' ? window : this);
@@ -2726,6 +2744,15 @@
   if (typeof window !== 'undefined' && root.FT_PAGE && root.document) init(root.FT_PAGE);
 })(typeof window !== 'undefined' ? window : this);
 
+;/* Généré par assets/make_era_logos.py (liste officielle de la LNH, records.nhl.com/site/api/logo) : ne pas modifier à la main.
+   Index des logos d'époque lu par connect/ft_logo.js (seule définition du logo d'équipe) ; images servies par assets.nhle.com.
+   eras[CODE] = [[1re saison, dernière saison (années de début), fichier sans CODE_ ni _light.svg ('' = logo actuel), variante _dark]] ;
+   names[nom anglais replié] = codes ; gone = codes d'une franchise disparue. */
+(function (root) {
+  var D = {"src":"records.nhl.com/site/api/logo","eras":{"AFM":[[1972,1979,"19721973-19791980",1]],"ANA":[[1993,1995,"19931994-19951996",1],[1996,2005,"19961997-20052006",1],[2006,2012,"20062007-20122013",1],[2013,2023,"20132014-20232024",1],[2024,2026,"",1]],"ARI":[[2014,2020,"20142015-20202021",1],[2020,2023,"20202021-20232024",1],[2021,2023,"20212022-20232024",1],[2021,2023,"",1]],"ATL":[[1999,2010,"19992000-20102011",1]],"BOS":[[1924,1925,"19241925-19251926",1],[1926,1931,"19261927-19311932",1],[1932,1933,"19321933-19331934",1],[1934,1939,"19341935-19391940",0],[1940,1947,"19401941-19471948",0],[1948,1948,"19481949",0],[1949,1994,"19491950-19941995",0],[1995,2006,"19951996-20062007",1],[2007,2007,"20072008",1],[2008,2022,"20082009-20222023",1],[2009,2022,"20092010-20222023",1],[2023,2023,"20232024",1],[2024,2024,"20242025-20242025",1],[2025,2026,"",1]],"BRK":[[1941,1941,"19411942",1]],"BUF":[[1970,1995,"19701971-19951996",1],[1996,1998,"19961997-19981999",1],[1999,2005,"19992000-20052006",1],[2006,2009,"20062007-20092010",1],[2010,2019,"20102011-20192020",1],[2020,2026,"",1]],"CAR":[[1997,1998,"19971998-19981999",1],[1999,2012,"19992000-20122013",1],[2013,2026,"",1]],"CBJ":[[2000,2006,"20002001-20062007",1],[2007,2026,"",1]],"CGS":[[1970,1973,"19701971-19731974",1],[1974,1975,"19741975-19751976",1],[1974,1976,"19741975-19761977",1]],"CGY":[[1980,1993,"19801981-19931994",1],[1994,2019,"19941995-20192020",1],[2020,2026,"",1]],"CHI":[[1926,1956,"19261927-19561957",1],[1957,1961,"19571958-19611962",1],[1962,1964,"19621963-19641965",1],[1965,1988,"19651966-19881989",1],[1989,1995,"19891990-19951996",1],[1996,1998,"19961997-19981999",1],[1998,2024,"19981999-20242025",1],[2025,2026,"",1]],"CLE":[[1976,1977,"19761977-19771978",1]],"CLR":[[1976,1981,"19761977-19811982",1]],"COL":[[1995,1998,"19951996-19981999",1],[1999,2026,"",1]],"DAL":[[1993,1993,"19931994",1],[1994,2012,"19941995-20122013",1],[2012,2020,"20122013-20202021",1],[2021,2026,"",1]],"DCG":[[1926,1929,"19261927-19291930",1]],"DET":[[1932,1947,"19321933-19471948",1],[1948,2026,"",1]],"DFL":[[1930,1931,"19301931-19311932",1]],"EDM":[[1979,1985,"19791980-19851986",1],[1986,1995,"19861987-19951996",1],[1996,1996,"19961997",1],[1997,2010,"19971998-20102011",1],[2011,2016,"20112012-20162017",1],[2017,2021,"20172018-20212022",1],[2022,2026,"",1]],"FLA":[[1993,1998,"19931994-19981999",1],[1999,2015,"19992000-20152016",1],[2016,2026,"",1]],"HAM":[[1920,1920,"19201921",1],[1921,1922,"19211922-19221923",1],[1923,1924,"19231924-19241925",1]],"HFD":[[1979,1991,"19791980-19911992",1],[1992,1996,"19921993-19961997",1]],"KCS":[[1974,1975,"19741975-19751976",1],[1974,1976,"19741975-19761977",1]],"LAK":[[1967,1974,"19671968-19741975",1],[1975,1986,"19751976-19861987",1],[1987,1987,"19871988",1],[1988,1997,"19881989-19971998",1],[1998,2001,"19981999-20012002",1],[2002,2009,"20022003-20092010",1],[2010,2010,"20102011",1],[2011,2018,"20112012-20182019",1],[2019,2023,"20192020-20232024",1],[2024,2026,"",1]],"MIN":[[2000,2012,"20002001-20122013",1],[2013,2026,"",1]],"MMR":[[1924,1924,"19241925",1],[1925,1934,"19251926-19341935",1],[1935,1937,"19351936-19371938",1]],"MNS":[[1967,1984,"19671968-19841985",1],[1985,1990,"19851986-19901991",1],[1991,1992,"19911992-19921993",1]],"MTL":[[1917,1918,"19171918-19181919",1],[1919,1920,"19191920-19201921",1],[1921,1921,"19211922",1],[1922,1924,"19221923-19241925",1],[1925,1931,"19251926-19311932",1],[1932,1946,"19321933-19461947",1],[1947,1955,"19471948-19551956",1],[1956,1998,"19561957-19981999",1],[1999,2026,"",1]],"MWN":[[1917,1917,"19171918",1]],"NJD":[[1982,1991,"19821983-19911992",1],[1992,1998,"19921993-19981999",1],[1999,2026,"",1]],"NSH":[[1998,2010,"19981999-20102011",1],[2011,2026,"",1]],"NYA":[[1925,1929,"19251926-19291930",1],[1930,1934,"19301931-19341935",1],[1935,1938,"19351936-19381939",1],[1939,1939,"19391940",1],[1940,1940,"19401941",1]],"NYI":[[1972,1994,"19721973-19941995",1],[1995,1996,"19951996-19961997",1],[1997,2009,"19971998-20092010",1],[2010,2016,"20102011-20162017",0],[2017,2026,"",1]],"NYR":[[1926,1934,"19261927-19341935",1],[1935,1946,"19351936-19461947",1],[1947,1951,"19471948-19511952",1],[1952,1966,"19521953-19661967",1],[1967,1970,"19671968-19701971",1],[1971,1977,"19711972-19771978",1],[1978,1998,"19781979-19981999",1],[1999,2026,"",1]],"OAK":[[1967,1969,"19671968-19691970",1]],"OTT":[[1992,1996,"19921993-19961997",1],[1997,2006,"19971998-20062007",1],[2007,2019,"20072008-20192020",1],[2020,2026,"",1]],"PHI":[[1967,1998,"19671968-19981999",1],[1999,2022,"19992000-20222023",1],[2023,2026,"",1]],"PHX":[[1996,1998,"19961997-19981999",1],[1999,1999,"19992000",1],[2000,2002,"20002001-20022003",1],[2003,2013,"20032004-20132014",1]],"PIR":[[1925,1927,"19251926-19271928",1],[1928,1928,"19281929",1],[1929,1929,"19291930",1]],"PIT":[[1967,1967,"19671968",1],[1968,1971,"19681969-19711972",1],[1972,1991,"19721973-19911992",1],[1992,1998,"19921993-19981999",1],[1999,2001,"19992000-20012002",1],[2002,2005,"20022003-20052006",1],[2006,2015,"20062007-20152016",1],[2016,2026,"",1]],"QBD":[[1919,1919,"19191920",1]],"QUA":[[1930,1930,"19301931",1]],"QUE":[[1979,1994,"19791980-19941995",1]],"SEA":[[2019,2026,"",1]],"SEN":[[1917,1933,"19171918-19331934",1]],"SJS":[[1991,1997,"19911992-19971998",1],[1998,2006,"19981999-20062007",1],[2007,2007,"20072008",1],[2008,2023,"20082009-20232024",1],[2024,2026,"",1]],"SLE":[[1934,1934,"19341935",1]],"STL":[[1967,1977,"19671968-19771978",1],[1978,1983,"19781979-19831984",1],[1984,1986,"19841985-19861987",1],[1987,1988,"19871988-19881989",1],[1989,1997,"19891990-19971998",1],[1998,1998,"19981999",1],[1999,1999,"19992000",1],[2000,2007,"20002001-20072008",1],[2008,2024,"20082009-20242025",1],[2025,2026,"",1]],"TAN":[[1917,1918,"19171918-19181919",1]],"TBL":[[1992,2000,"19921993-20002001",1],[2001,2006,"20012002-20062007",1],[2007,2010,"20072008-20102011",1],[2011,2026,"",1]],"TOR":[[1926,1926,"19261927",1],[1927,1937,"19271928-19371938",1],[1938,1962,"19381939-19621963",1],[1963,1966,"19631964-19661967",1],[1967,1969,"19671968-19691970",1],[1970,1981,"19701971-19811982",1],[1982,1986,"19821983-19861987",1],[1987,2015,"19871988-20152016",1],[2016,2026,"",1]],"TSP":[[1919,1921,"19191920-19211922",1],[1922,1924,"19221923-19241925",1],[1925,1925,"19251926",1],[1926,1926,"19261927",1]],"UTA":[[2024,2024,"20242025-20242025",1],[2024,2026,"",1]],"VAN":[[1970,1977,"19701971-19771978",1],[1978,1991,"19781979-19911992",1],[1992,1996,"19921993-19961997",1],[1997,2006,"19971998-20062007",1],[2007,2018,"20072008-20182019",1],[2019,2026,"",1]],"VGK":[[2017,2026,"",1]],"WIN":[[1979,1989,"19791980-19891990",1],[1990,1995,"19901991-19951996",1]],"WPG":[[2011,2026,"",1]],"WSH":[[1974,1994,"19741975-19941995",1],[1995,2006,"19951996-20062007",0],[2007,2026,"",1]]},"names":{"anaheim ducks":["ANA"],"arizona coyotes":["ARI"],"atlanta flames":["AFM"],"atlanta thrashers":["ATL"],"boston bruins":["BOS"],"brooklyn americans":["BRK"],"buffalo sabres":["BUF"],"calgary flames":["CGY"],"california golden seals":["CGS"],"carolina hurricanes":["CAR"],"chicago blackhawks":["CHI"],"cleveland barons":["CLE"],"colorado avalanche":["COL"],"colorado rockies":["CLR"],"columbus blue jackets":["CBJ"],"dallas stars":["DAL"],"detroit cougars":["DCG"],"detroit falcons":["DFL"],"detroit red wings":["DET"],"edmonton oilers":["EDM"],"florida panthers":["FLA"],"hamilton tigers":["HAM"],"hartford whalers":["HFD"],"kansas city scouts":["KCS"],"los angeles kings":["LAK"],"minnesota north stars":["MNS"],"minnesota wild":["MIN"],"montreal canadiens":["MTL"],"montreal maroons":["MMR"],"montreal wanderers":["MWN"],"nashville predators":["NSH"],"new jersey devils":["NJD"],"new york americans":["NYA"],"new york islanders":["NYI"],"new york rangers":["NYR"],"oakland seals":["OAK"],"ottawa senators":["OTT","SEN"],"philadelphia flyers":["PHI"],"philadelphia quakers":["QUA"],"phoenix coyotes":["PHX"],"pittsburgh penguins":["PIT"],"pittsburgh pirates":["PIR"],"quebec bulldogs":["QBD"],"quebec nordiques":["QUE"],"san jose sharks":["SJS"],"seattle kraken":["SEA"],"st. louis blues":["STL"],"st. louis eagles":["SLE"],"tampa bay lightning":["TBL"],"toronto arenas":["TAN"],"toronto maple leafs":["TOR"],"toronto st. patricks":["TSP"],"utah hockey club":["UTA"],"utah mammoth":["UTA"],"vancouver canucks":["VAN"],"vegas golden knights":["VGK"],"washington capitals":["WSH"],"winnipeg jets":["WIN","WPG"]},"gone":["ARI","BRK","CGS","CLE","HAM","MMR","MWN","NYA","OAK","PHX","PIR","QBD","QUA","SEN","SLE"]};
+  if (typeof module !== 'undefined' && module.exports) module.exports = D; else root.FTLOGO_ERAS = D;
+})(typeof window !== 'undefined' ? window : this);
+
 ;/* Logo d'une équipe : SEULE définition (2026-12-02, maquette v3 approuvée par Gabriel ; docs/CONVENTIONS.md, Interface > Logos).
    Équipe personnalisée → team.logo (image base 64) ; sinon logo LNH assets.nhle.com/logos/nhl/svg/{CODE}_light.svg (VEG → VGK) ;
    si l'image ne charge pas → disque aux deux couleurs de l'équipe (--o1, --o2).
@@ -2746,6 +2773,14 @@
    onTeam : logo posé sur les couleurs de l'équipe (bandeau du champion) : _light sur pastille blanche dans les deux thèmes.
    noImg (phase 4e.5) : disque aux couleurs sans demander d'image (code d'époque du classement réel : QUE, MNS… n'ont pas de logo du réseau de la LNH).
    as (2026-12-07) : code dont on montre le logo à la place de c (code d'époque de la même équipe : VEG, MDA, CBH, PHX → logo de la lignée ; sameTeam).
+   Logos d'époque (2026-12-12, maquette docs/maquettes/logos_epoque.html approuvée par Gabriel) : index connect/ft_logo_eras.js, généré par
+   assets/make_era_logos.py depuis la liste officielle de la LNH ; images toujours servies par assets.nhle.com. Code de l'outil (Hockey-Reference,
+   table team) → code de la liste de la LNH : ERA_ALIAS (HAR → HFD : le HAR de la LNH est le Wolf Pack de la LAH). Option season (saison
+   d'AVANT la franchise : l'appelant passe null pour une saison du mode franchise) → logo de l'époque qui la contient ; sans saison → dernier
+   logo du code (logo actuel d'une équipe actuelle : rien ne change pour elles). Option gone (franchise disparue) → classe « old » sur
+   .ft-team : logo en noir et blanc (variante A). Code absent de l'index (équipe personnalisée, code inconnu) : règle d'avant ({CODE}_light.svg).
+   lineChip(cd, l, o) : pastille d'une équipe-saison ou d'une lignée des records (records/league_ui.js, records/standings_hist.js).
+   byName(nom anglais, année) : code d'époque d'un nom (ligne de repêchage des fiches : « Hartford Whalers » 1981 → HFD) ; isGone(code).
    Aucun texte visible : le code d'équipe (3 lettres) est une valeur stockée ; le nom complet est en infobulle (title) fourni par l'appelant. */
 (function (root) {
   'use strict';
@@ -2754,6 +2789,40 @@
   var NODARK = {};   // codes dont la variante _dark n'a pas chargé dans cette page : _light directement
   var esc0 = TX.esc;   // échappement par défaut (o.esc absent)
   function code(c) { c = String(c || '').toUpperCase().replace(/[^A-Z]/g, ''); return c === 'VEG' ? 'VGK' : c; }
+  // ---- logos d'époque (index connect/ft_logo_eras.js ; absent → règle d'avant) ----
+  var ERA_ALIAS = { VEG: 'VGK', HAR: 'HFD', ATF: 'AFM', CBH: 'CHI', MDA: 'ANA', MTW: 'MWN', MTM: 'MMR', OTS: 'SEN', STE: 'SLE', PTP: 'PIR', PHQ: 'QUA', BRO: 'BRK', DTC: 'DCG', DTF: 'DFL' };
+  var IX0 = null;
+  function ix() {
+    if (root.FTLOGO_ERAS) return root.FTLOGO_ERAS;
+    if (IX0 === null) { IX0 = false; try { if (typeof require !== 'undefined') IX0 = require('./ft_logo_eras.js'); } catch (e) { IX0 = false; } }
+    return IX0 || null;
+  }
+  function nhl(c) { var k = code(c); return ERA_ALIAS[k] || k; }
+  function eras(c) { var I = ix(); return (I && I.eras[nhl(c)]) || null; }
+  function has(c) { return !!eras(c); }
+  function isGone(c) { var I = ix(); return !!(I && I.gone && I.gone.indexOf(nhl(c)) >= 0); }
+  // époque : saison dans une époque (début le plus récent si deux se chevauchent) ; sans saison ou après la dernière → dernier logo ;
+  // avant la première → premier ; dans un trou → époque précédente
+  function era(c, s) {
+    var L = eras(c); if (!L) return null;
+    if (s == null || s > L[L.length - 1][1]) return L[L.length - 1];
+    var hit = null, prev = L[0];
+    L.forEach(function (e) { if (e[0] <= s && s <= e[1] && (!hit || e[0] >= hit[0])) hit = e; if (e[0] <= s) prev = e; });
+    return hit || prev;
+  }
+  // nom de fichier sans variante : « CHI_19571958-19611962 », ou le code seul (logo actuel, ou code absent de l'index)
+  function base(c, s) {
+    var e = era(c, s); if (!e) return code(c);
+    var b = nhl(c) + (e[2] ? '_' + e[2] : ''); if (!e[3]) NODARK[b] = 1; return b;
+  }
+  function fold(n) { return String(n || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\(\d{4}\)/g, '').replace(/\s+/g, ' ').trim(); }
+  // code d'époque d'un nom anglais à une année (plusieurs codes : celui dont une époque contient l'année, sinon le plus proche avant)
+  function byName(n, y) {
+    var I = ix(), L = I && I.names[fold(n)]; if (!L || !L.length) return null; if (L.length === 1 || y == null) return L[L.length - 1];
+    var best = null, d0 = Infinity;
+    L.forEach(function (k) { (I.eras[k] || []).forEach(function (e) { var d = y < e[0] ? e[0] - y + 1000 : y > e[1] ? y - e[1] : 0; if (d < d0) { d0 = d; best = k; } }); });
+    return best;
+  }
   function src(k, v) { return 'https://assets.nhle.com/logos/nhl/svg/' + k + (v === 'dark' ? '_dark' : '_light') + '.svg'; }
   // thème affiché : data-theme l'emporte ; sans choix, réglage de l'ordinateur ; hors navigateur (tests Node) : clair
   function dark() {
@@ -2767,9 +2836,10 @@
   // source pour l'en-tête et les appelants qui veulent une adresse : toujours _light (pastille blanche)
   function url(c, custom) { if (custom && CUSTOM_RE.test(custom)) return custom; var k = code(c); return k ? src(k) : ''; }
   // image : logo LNH sur le panneau → data-ft-logo (code) et data-v (variante), lus par err et retheme ; personnalisé ou onTeam : adresse fixe
-  function img(c, custom, onTeam) {
+  // s : saison d'avant la franchise (logo d'époque) ; undefined ou null → dernier logo du code (logo actuel d'une équipe actuelle)
+  function img(c, custom, onTeam, s) {
     var u = url(c, custom); if (!u) return '';
-    var k = code(c), live = !(custom && CUSTOM_RE.test(custom)) && !onTeam, v = live ? variant(k) : '';
+    var live = !(custom && CUSTOM_RE.test(custom)) && !onTeam, k = live ? base(c, s) : code(c), v = live ? variant(k) : '';
     return '<img src="' + esc0(live ? src(k, v) : u) + '" alt="" loading="lazy" decoding="async"' + (live ? ' data-ft-logo="' + k + '" data-v="' + v + '"' : '') + ' onerror="FTLOGO.err(this)">';
   }
   // repli : _dark → _light sur la pastille blanche ; sinon (ou image fixe) → disque aux couleurs
@@ -2788,16 +2858,30 @@
     });
   }
   function chip(c, o) {
-    o = o || {}; var e = o.esc || esc0, im = o.noImg ? '' : img(o.as || c, o.custom, o.onTeam);   // as : code du logo, si ce n'est pas c
+    o = o || {}; var e = o.esc || esc0, im = o.noImg ? '' : img(o.as || c, o.custom, o.onTeam, o.as ? null : o.season);   // as : code du logo, si ce n'est pas c
     // couleur absente : la variable n'est pas écrite (« --o1: » vide rendrait un disque transparent cerclé de noir) ; le CSS prend alors son repli neutre (--muted, --line)
     var st = (o.c1 ? '--o1:' + e(o.c1) + ';' : '') + (o.c2 ? '--o2:' + e(o.c2) : '');
-    return '<span class="ft-team' + (o.cls ? ' ' + e(o.cls) : '') + '"' + (o.title ? ' title="' + e(o.title) + '"' : '') + '><span class="tl' + (im ? ' logo' : '') + (/ data-v="dark"/.test(im) ? ' dk' : '') + '"' + (st ? ' style="' + st + '"' : '') + '>' + im + '</span>' + (o.noCode ? '' : e(c || '?')) + '</span>';
+    return '<span class="ft-team' + (o.gone ? ' old' : '') + (o.cls ? ' ' + e(o.cls) : '') + '"' + (o.title ? ' title="' + e(o.title) + '"' : '') + '><span class="tl' + (im ? ' logo' : '') + (/ data-v="dark"/.test(im) ? ' dk' : '') + '"' + (st ? ' style="' + st + '"' : '') + '>' + im + '</span>' + (o.noCode ? '' : e(c || '?')) + '</span>';
   }
   // code d'époque de la MÊME équipe que la lignée l (Gabriel, 2026-12-07 : logo de Vegas et des Ducks dans les champions) : même code, alias
   // (VEG → VGK) ou équipe de la table team rattachée à la lignée (MDA, CBH, PHX, ATF : team.franchise_code) ; une équipe déménagée (QUE,
   // MNS, HFD…) n'est pas dans la table team : disque aux couleurs, comme avant. teams : { code: { fc } }.
   function sameTeam(c, l, teams) { var x = teams && teams[c]; return c === l || code(c) === l || !!(x && x.fc === l); }
-  var api = { sameTeam: sameTeam, code: code, url: url, img: img, chip: chip, src: src, dark: dark, err: err, retheme: retheme };
+  // pastille d'une équipe-saison ou d'une lignée (records) : cd = code de la ligne, l = lignée, o = { teams, season, gone, title, esc, noCode }.
+  // Disparue → logo d'époque en noir et blanc dans .lg-gone (repli : pastille neutre barrée) ; saison d'avant la franchise et code connu de
+  // l'index → logo de l'époque, couleurs de la lignée en repli ; même équipe (sameTeam) → logo de la lignée (logo personnalisé compris) ;
+  // autre code connu de l'index (QUE, MNS, HFD…) → son dernier logo ; sinon disque aux couleurs de la lignée.
+  function lineChip(cd, l, o) {
+    o = o || {}; var T = o.teams || {}, lt = T[l] || {}, s = o.season == null ? null : o.season, k = has(cd);
+    var b = { title: o.title, esc: o.esc, noCode: !!o.noCode };
+    function w(x) { for (var p in b) x[p] = b[p]; return x; }
+    if (o.gone) return '<span class="lg-gone">' + chip(cd, w({ c1: '', c2: '', gone: true, season: s, noImg: !k })) + '</span>';
+    if (s != null && k) return chip(cd, w({ c1: lt.c1, c2: lt.c2, season: s }));
+    if (sameTeam(cd, l, T)) return chip(cd, w({ c1: lt.c1, c2: lt.c2, custom: lt.logo, as: l }));
+    return chip(cd, w({ c1: lt.c1, c2: lt.c2, noImg: !k }));
+  }
+  var api = { sameTeam: sameTeam, code: code, url: url, img: img, chip: chip, src: src, dark: dark, err: err, retheme: retheme,
+    nhl: nhl, has: has, era: era, base: base, byName: byName, isGone: isGone, lineChip: lineChip, fold: fold };
   if (typeof module !== 'undefined' && module.exports) { module.exports = api; return; }
   root.FTLOGO = api;
   // bascule sans rechargement : bouton Clair/Sombre (data-theme) et réglage de l'ordinateur quand rien n'est choisi

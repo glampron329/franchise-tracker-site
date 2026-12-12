@@ -1202,8 +1202,13 @@
       // logo : pastille FTLOGO (logo perso, sinon LNH, sinon disque aux couleurs de l'équipe ; équipe absente de DATA.teams : disque neutre) ; le nom suit, d'où noCode.
       // Ton équipe (v_player_draft_result.drafted_by_team, db/115 : même lignée, nom d'époque compris) : couleurs de la franchise (--base1,
       // --base2) ; autre équipe : team.color_1, color_2 (c1, c2 de cards_data).
+      // Repêchage d'avant la franchise (logos d'époque, 2026-12-12) : logo de l'équipe à l'année du repêchage, d'après son nom d'époque
+      // (FTLOGO.byName : « Hartford Whalers » 1981 → HFD ; Winnipeg et Ottawa départagés par l'année) ; franchise disparue (Seals, Barons…) : noir et blanc.
+      // Repêchage du mode franchise, ou nom inconnu de l'index : règle d'avant (logo actuel de l'équipe).
       var x = TEAM_EN[dr.draft_team] || {}, fc = DATA.franchise || {}, own = +dr.drafted_by_team === 1 && fc.colors && fc.colors[0], sep = '<span class="sep" aria-hidden="true">|</span>';
-      var logo = FTLOGO.chip(x.code || '', { c1: own ? fc.colors[0] : x.c1, c2: own ? fc.colors[1] : x.c2, custom: x.logo, esc: esc, noCode: true, noImg: !x.code });
+      var pre = dr.draft_year != null && fc.first != null && +dr.draft_year < fc.first, ek = pre ? FTLOGO.byName(dr.draft_team, +dr.draft_year) : null;
+      var lk = ek || x.code || '', gone = !!ek && !x.code && FTLOGO.isGone(ek);
+      var logo = FTLOGO.chip(lk, { c1: own ? fc.colors[0] : x.c1, c2: own ? fc.colors[1] : x.c2, custom: ek ? null : x.logo, season: ek ? +dr.draft_year : null, gone: gone, esc: esc, noCode: true, noImg: !lk });
       return '<p class="fc-drline"><b>' + dr.draft_year + '</b>' + sep + '<span>' + esc(t('card.dr_round_v', [ordF(dr.draft_round)])) + '</span>' + sep + '<span title="' + esc(t('ui.pick')) + '">' + esc(ord(dr.draft_pick)) + '</span>' + sep +
         '<span class="tm">' + logo + esc(tname(dr.draft_team)) + '</span></p>';
     }
