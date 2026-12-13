@@ -2248,7 +2248,7 @@
   function result(x) {
     if (x === true || (x && x.ok === true)) return { ok: true };
     if (x === null || x === undefined) return { ok: null };
-    if (x && typeof x === 'object') { var o = { ok: false, k: x.k || 'val.bad_value', p: x.p || [] }; if (x.stay) o.stay = true; return o; }   // stay : case « Joueur », plusieurs joueurs possibles (Entrée garde le focus)
+    if (x && typeof x === 'object') { var o = { ok: false, k: x.k || 'val.bad_value', p: x.p || [] }; if (x.stay) o.stay = true; if (x.revert) o.revert = true; return o; }   // stay : case « Joueur », plusieurs joueurs possibles (Entrée garde le focus) ; revert : la case reprend sa valeur (grid_input.js)
     return { ok: false, k: 'val.bad_value', p: [] };
   }
 
@@ -2314,6 +2314,8 @@
 
    adapter (seul write est obligatoire) :
      write(r, c, raw, el)  → true (écrite) | false ou { ok: false, k, p } (refusée) | null (case non modifiable, ignorée)
+                             { ok: false, k, p, revert: true } : refus sans texte à garder (case obligatoire vidée) ; seul le message k est annoncé,
+                             sans « Valeur refusée : « … » » ni bulle, et la case reprend sa valeur d'avant, comme Échap (revue clavier 7, 2026-12-13)
      rows(c, el)           → lignes visibles dans l'ordre (Entrée, ↑/↓, collage) ; par défaut : l'ordre des cases de la colonne à l'écran
      grow                  → true si la grille ajoute des lignes en bas (journal : une ligne vide attend la saisie suivante)
      cols(c, el)           → colonnes dans l'ordre de l'écran, pour le collage (une colonne non modifiable prend sa valeur sans l'écrire)
@@ -2590,7 +2592,7 @@
     // valide la case ; → résultat du moteur ({ ok, k, p, stay }) ou null (rien de modifié). La case est marquée comme traitée.
     function commitOf(el, how) {
       if (!isCell(el)) return ad.plCommit ? ad.plCommit(el, how) || null : null;
-      var res = g.commit(el); if (res) { if (res.ok !== false) g.markCommitted(el); else el.dataset.giRaw = el.value; }
+      var res = g.commit(el); if (res) { if (res.ok !== false) g.markCommitted(el); else if (!res.revert) el.dataset.giRaw = el.value; }
       return res;
     }
     function stayMsg(w, raw) { return w === 'vl' ? TX.fill(t('ui.vl_many'), [String(raw).trim()]) : undefined; }
@@ -2672,6 +2674,7 @@
       info = info || {};
       if (kind === 'paste') live = info.bad ? { text: fmt('entry.pasted_rejected', [info.ok, info.bad]), bad: true, ic: 'warn', keys: info.keys || [] } : { text: fmt('entry.pasted', [info.ok]), bad: false, ic: 'ok' };
       else if (kind === 'undo') live = { text: t(info.none ? 'entry.undo_empty' : 'entry.undone'), bad: false, ic: info.none ? '' : 'undo' };
+      else if (kind === 'refused' && info.revert) live = { text: fmt(info.k, info.p), bad: true, ic: 'warn', revert: true };   // pas de case refusée : le message reste jusqu'à la prochaine annonce ou valeur acceptée
       else if (kind === 'refused') live = { text: fmt('entry.rejected_title', [info.raw]) + ' ' + fmt(info.k, info.p), bad: true, ic: 'warn', key: info.r + '|' + info.c };
       if (ad.announce) ad.announce(kind, info);
       refreshBar();
@@ -2701,8 +2704,12 @@
     function write(el, r, c, raw, before) {
       var res = C.result(ad.write(r, c, raw, el)), key = r + '|' + c;
       if (before !== undefined && before !== null && snap() !== before) undo.push(before);
-      if (res.ok === false) { refusedHere()[key] = { raw: String(raw), k: res.k, p: res.p }; announce('refused', { k: res.k, p: res.p, el: el, r: r, c: c, raw: String(raw) }); }
-      else delete refusedHere()[key];
+      if (res.ok === false && res.revert) {   // case obligatoire vidée : rien à garder, la case reprend sa valeur d'avant (comme Échap)
+        delete refusedHere()[key]; if (el && el.tagName !== 'SELECT' && !isChk(el)) { delete el.dataset.giRaw; el.value = el.defaultValue; }
+        announce('refused', { k: res.k, p: res.p, el: el, r: r, c: c, raw: String(raw), revert: true });
+      }
+      else if (res.ok === false) { refusedHere()[key] = { raw: String(raw), k: res.k, p: res.p }; announce('refused', { k: res.k, p: res.p, el: el, r: r, c: c, raw: String(raw) }); }
+      else { delete refusedHere()[key]; if (res.ok && live.revert) live = { text: '', bad: false, ic: '' }; }
       return res;
     }
     function commit(el) {
@@ -2762,7 +2769,7 @@
         if (ad.na && ad.na(x.r, x.c)) return;
         var res = C.result(ad.write(x.r, x.c, x.v, null)), key = x.r + '|' + x.c;
         if (res.ok && ad.redrawEach) host.draw(null);   // une case peut en ouvrir ou en hacher d'autres (blessure → retour) : na() lit l'écran à jour
-        if (res.ok) { ok++; delete refusedHere()[key]; } else if (res.ok === false) { bad++; badKeys.push(key); refusedHere()[key] = { raw: String(x.v), k: res.k, p: res.p }; if (!firstBad) firstBad = { r: x.r, c: x.c, k: res.k, p: res.p }; }
+        if (res.ok) { ok++; delete refusedHere()[key]; } else if (res.ok === false) { bad++; badKeys.push(key); if (res.revert) delete refusedHere()[key]; else refusedHere()[key] = { raw: String(x.v), k: res.k, p: res.p }; if (!firstBad) firstBad = { r: x.r, c: x.c, k: res.k, p: res.p }; }
       });
       if (before !== null && snap() !== before) undo.push(before);             // tout le bloc s'annule d'un seul Ctrl+Z
       redraw([cellSel(r, c)]);
@@ -5044,13 +5051,7 @@
   var AHL_DEFAULT = 1075000;   // exemption de la LAH suggérée
   function ahlOf(rows) { return rows && rows[0] && filled(rows[0].ahl) ? +rows[0].ahl : AHL_DEFAULT; }
   function rankTeamAt(DATA, year, rank) { var r = (DATA.ranks || {})[String(year - 1)]; if (!r || !rank) return null; for (var code in r) if (r[code] === rank) return code; return null; }
-  function heightStr(h) { return FU.ftinText(h); }
   var HANDOPT = [['L', 'hand.L'], ['R', 'hand.R']], POSGRP = FP.GROUP;
-  // une ligne de « Nos choix » à partir de la base : [ronde, équipe d'origine, choix, clé, statut, prénom, nom, poste, taille, poids, naissance, main, pays, type, id du joueur]
-  function pickRowFromDb(x, p) {
-    p = p || {};
-    return [x.round, x.original_team_code, x.overall_pick, x.selected_player_key, x.status, p.first_name || '', p.last_name || '', POSGRP[p.position_current] ? p.position_current : '', heightStr(p.height_in), p.weight_lb == null ? '' : p.weight_lb, p.birth_date || '', FP.handFromDb(p.handedness), p.country || '', p.player_type || '', x.selected_player_id == null ? null : x.selected_player_id];
-  }
 
   // ---- plafond salarial : toutes les saisons dans un seul tableau ----
   var cap = {
@@ -5452,14 +5453,16 @@
   function pkrLabel(t, round, ov) { return TX.fill(t('pk.reset_label'), [round, ov == null || ov === '' ? '–' : ov]); }
   function pkrSel(k) { return '[data-vact="pick-reset-ask"][data-pk="' + k + '"]'; }
   // bouton dans la case Ronde (à la place de l'anneau) : ↺ ; bloqué : cadenas ; inactif (bloqué, hors connexion) mais joignable : la raison s'ouvre sous la ligne
+  // aria-controls seulement quand l'encadré pk-confirm-<clé> existe (ouvert) : jamais d'identifiant absent de la page (revue clavier 7)
   function pkrButton(r, st, t) {
     var k = esc(r._k), lab = esc(TX.fill(t('pk.reset_row'), [pkrName(r)])), off = st.s !== 'ok';
-    return '<button type="button" class="pk-rs" data-vact="pick-reset-ask" data-pk="' + k + '" aria-expanded="' + (PKR.ask === r._k) + '" aria-controls="pk-confirm-' + k + '"' + (off ? ' aria-disabled="true"' : '') +
+    return '<button type="button" class="pk-rs" data-vact="pick-reset-ask" data-pk="' + k + '" aria-expanded="' + (PKR.ask === r._k) + '"' + (PKR.ask === r._k ? ' aria-controls="pk-confirm-' + k + '"' : '') + (off ? ' aria-disabled="true"' : '') +
       ' title="' + lab + '" aria-label="' + lab + '">' + (st.s === 'locked' || st.s === 'player' ? PK_LOCK : SH.icon('undo')) + '</button>';
   }
   // raison d'un bouton inactif (texte de la page ; FE : mêmes libellés que les refus de la base)
   function pkrWhy(st, r, t) {
-    if (st.s === 'offline') return t('pk.reset_offline');
+    // inactif : réseau coupé (navigator.onLine faux) ou pas connecté (revue clavier 7, ux-writer, 2026-12-13)
+    if (st.s === 'offline') return t(typeof navigator !== 'undefined' && navigator.onLine === false ? 'pk.reset_offline_net' : 'pk.reset_login');
     if (st.s === 'player') return TX.fill(t('val.draft_reset_player'), [pkrName(r), FE.blockers(st.sel.blockers, t)]);
     var b = ((PKR.st && PKR.st.blockers) || [])[0] || {};
     return TX.fill(t('val.draft_reset_locked'), [PKR.st && PKR.st.draft_year, FE.where(b.table, t), String(b.first_on || '').slice(0, 10)]);
@@ -6171,7 +6174,9 @@
       pull: async function (cl, _s, c) {
         var r = await cl.select('draft_pick', 'select=draft_year,round,original_team_code,overall_pick,selected_player_id,selected_player_key,status&status=eq.selected&order=draft_year,overall_pick'), ids = r.map(function (x) { return x.selected_player_id; }).filter(Boolean), by = {};
         if (ids.length) (await cl.select('player', 'select=id,first_name,last_name,position_current,height_in,weight_lb,birth_date,handedness,country,player_type&id=in.(' + ids.join(',') + ')')).forEach(function (p) { by[p.id] = p; });
-        c.DATA.base.picks = {}; r.forEach(function (x) { (c.DATA.base.picks[String(x.draft_year)] = c.DATA.base.picks[String(x.draft_year)] || []).push(pickRowFromDb(x, by[x.selected_player_id])); });
+        // ligne d'une sélection : connect/live_data.js:pickRow (seule définition, chargée avant ce fichier dans le lot commun ; 2026-12-13, E21)
+        var LV = root.FTLIVE || (typeof require !== 'undefined' ? require('../connect/live_data.js') : null);
+        c.DATA.base.picks = {}; r.forEach(function (x) { (c.DATA.base.picks[String(x.draft_year)] = c.DATA.base.picks[String(x.draft_year)] || []).push(LV.pickRow(x, by[x.selected_player_id])); });
         await pkrLoad(cl, c.fid);   // état du bouton « Réinitialiser » relu après chaque envoi et chaque relecture (migration 140)
         return r.length;
       }

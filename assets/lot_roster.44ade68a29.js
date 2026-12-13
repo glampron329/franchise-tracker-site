@@ -1821,7 +1821,7 @@
   function result(x) {
     if (x === true || (x && x.ok === true)) return { ok: true };
     if (x === null || x === undefined) return { ok: null };
-    if (x && typeof x === 'object') { var o = { ok: false, k: x.k || 'val.bad_value', p: x.p || [] }; if (x.stay) o.stay = true; return o; }   // stay : case « Joueur », plusieurs joueurs possibles (Entrée garde le focus)
+    if (x && typeof x === 'object') { var o = { ok: false, k: x.k || 'val.bad_value', p: x.p || [] }; if (x.stay) o.stay = true; if (x.revert) o.revert = true; return o; }   // stay : case « Joueur », plusieurs joueurs possibles (Entrée garde le focus) ; revert : la case reprend sa valeur (grid_input.js)
     return { ok: false, k: 'val.bad_value', p: [] };
   }
 
@@ -1887,6 +1887,8 @@
 
    adapter (seul write est obligatoire) :
      write(r, c, raw, el)  → true (écrite) | false ou { ok: false, k, p } (refusée) | null (case non modifiable, ignorée)
+                             { ok: false, k, p, revert: true } : refus sans texte à garder (case obligatoire vidée) ; seul le message k est annoncé,
+                             sans « Valeur refusée : « … » » ni bulle, et la case reprend sa valeur d'avant, comme Échap (revue clavier 7, 2026-12-13)
      rows(c, el)           → lignes visibles dans l'ordre (Entrée, ↑/↓, collage) ; par défaut : l'ordre des cases de la colonne à l'écran
      grow                  → true si la grille ajoute des lignes en bas (journal : une ligne vide attend la saisie suivante)
      cols(c, el)           → colonnes dans l'ordre de l'écran, pour le collage (une colonne non modifiable prend sa valeur sans l'écrire)
@@ -2163,7 +2165,7 @@
     // valide la case ; → résultat du moteur ({ ok, k, p, stay }) ou null (rien de modifié). La case est marquée comme traitée.
     function commitOf(el, how) {
       if (!isCell(el)) return ad.plCommit ? ad.plCommit(el, how) || null : null;
-      var res = g.commit(el); if (res) { if (res.ok !== false) g.markCommitted(el); else el.dataset.giRaw = el.value; }
+      var res = g.commit(el); if (res) { if (res.ok !== false) g.markCommitted(el); else if (!res.revert) el.dataset.giRaw = el.value; }
       return res;
     }
     function stayMsg(w, raw) { return w === 'vl' ? TX.fill(t('ui.vl_many'), [String(raw).trim()]) : undefined; }
@@ -2245,6 +2247,7 @@
       info = info || {};
       if (kind === 'paste') live = info.bad ? { text: fmt('entry.pasted_rejected', [info.ok, info.bad]), bad: true, ic: 'warn', keys: info.keys || [] } : { text: fmt('entry.pasted', [info.ok]), bad: false, ic: 'ok' };
       else if (kind === 'undo') live = { text: t(info.none ? 'entry.undo_empty' : 'entry.undone'), bad: false, ic: info.none ? '' : 'undo' };
+      else if (kind === 'refused' && info.revert) live = { text: fmt(info.k, info.p), bad: true, ic: 'warn', revert: true };   // pas de case refusée : le message reste jusqu'à la prochaine annonce ou valeur acceptée
       else if (kind === 'refused') live = { text: fmt('entry.rejected_title', [info.raw]) + ' ' + fmt(info.k, info.p), bad: true, ic: 'warn', key: info.r + '|' + info.c };
       if (ad.announce) ad.announce(kind, info);
       refreshBar();
@@ -2274,8 +2277,12 @@
     function write(el, r, c, raw, before) {
       var res = C.result(ad.write(r, c, raw, el)), key = r + '|' + c;
       if (before !== undefined && before !== null && snap() !== before) undo.push(before);
-      if (res.ok === false) { refusedHere()[key] = { raw: String(raw), k: res.k, p: res.p }; announce('refused', { k: res.k, p: res.p, el: el, r: r, c: c, raw: String(raw) }); }
-      else delete refusedHere()[key];
+      if (res.ok === false && res.revert) {   // case obligatoire vidée : rien à garder, la case reprend sa valeur d'avant (comme Échap)
+        delete refusedHere()[key]; if (el && el.tagName !== 'SELECT' && !isChk(el)) { delete el.dataset.giRaw; el.value = el.defaultValue; }
+        announce('refused', { k: res.k, p: res.p, el: el, r: r, c: c, raw: String(raw), revert: true });
+      }
+      else if (res.ok === false) { refusedHere()[key] = { raw: String(raw), k: res.k, p: res.p }; announce('refused', { k: res.k, p: res.p, el: el, r: r, c: c, raw: String(raw) }); }
+      else { delete refusedHere()[key]; if (res.ok && live.revert) live = { text: '', bad: false, ic: '' }; }
       return res;
     }
     function commit(el) {
@@ -2335,7 +2342,7 @@
         if (ad.na && ad.na(x.r, x.c)) return;
         var res = C.result(ad.write(x.r, x.c, x.v, null)), key = x.r + '|' + x.c;
         if (res.ok && ad.redrawEach) host.draw(null);   // une case peut en ouvrir ou en hacher d'autres (blessure → retour) : na() lit l'écran à jour
-        if (res.ok) { ok++; delete refusedHere()[key]; } else if (res.ok === false) { bad++; badKeys.push(key); refusedHere()[key] = { raw: String(x.v), k: res.k, p: res.p }; if (!firstBad) firstBad = { r: x.r, c: x.c, k: res.k, p: res.p }; }
+        if (res.ok) { ok++; delete refusedHere()[key]; } else if (res.ok === false) { bad++; badKeys.push(key); if (res.revert) delete refusedHere()[key]; else refusedHere()[key] = { raw: String(x.v), k: res.k, p: res.p }; if (!firstBad) firstBad = { r: x.r, c: x.c, k: res.k, p: res.p }; }
       });
       if (before !== null && snap() !== before) undo.push(before);             // tout le bloc s'annule d'un seul Ctrl+Z
       redraw([cellSel(r, c)]);
@@ -2594,10 +2601,19 @@
       var key = id + '|' + state.lang + '|' + state.season; if (EVK[key]) return EVK[key];
       var lg = (DATA.league || {}).teams, k = id === 'clause' ? VC.clauses(V.CLAUSES, state.lang, t) : id === 'country' ? VC.countries(state.lang, FTC)
         : id === 'teams' ? VC.teams('teams', DATA.teams, state.lang)
+        : id === 'self' ? VC.teams('self', DATA.teams.filter(function (x) { return x.code === DATA.franchise.code; }), state.lang)   // ta seule équipe (oppRes)
         : VC.teams(id, TC.leagueList(lg, DATA.teams, state.season, id === 'opp' ? DATA.franchise.code : undefined), state.lang, { all: DATA.teams });
       return (EVK[key] = k);
     }
     function teamRes(v, id, cur) { return VC.resolve(v, vk(id), cur); }
+    // équipe d'une offre hostile (liste opp, sans la tienne) : ton équipe, même tapée en partie (« Montr ») ou par son nom, est refusée par
+    // val.os_team_self (FT094) plutôt que par val.bad_team ; une saisie qui désigne une seule autre équipe ou plusieurs (ambiguë) garde sa réponse
+    function oppRes(v, cur) {
+      var res = teamRes(v, 'opp', cur), own = DATA.franchise.code;
+      if (res.ok) return res.v && res.v === own ? { ok: false, k: 'val.os_team_self', p: [] } : res;
+      if (res.stay) return res;
+      var me = teamRes(v, 'self', null); return me.ok && me.v === own ? { ok: false, k: 'val.os_team_self', p: [] } : res;
+    }
     function money(x) { return FU.money(x, state.lang, { empty: '' }); }   // 8 500 000 $ / $8,500,000 (connect/ft_units.js, seule définition, 2026-12-06)
     var sl = FS.label;
 
@@ -3193,8 +3209,11 @@
     var OS_FOLD_KEY = 'ft_ct_offseason_v1';   // '0' : panneau replié ; sinon déplié (docs/CONVENTIONS.md, clés localStorage)
     function osAfterDraft() { var f = DATA.franchise || {}; if (f.after_draft != null) return !!f.after_draft; var SH = root.FTSHELL; return !!(SH && SH.afterDraft && SH.afterDraft()); }
     function osShown() { return state.tab === 'ct' && state.season === DATA.franchise.current && !!DATA.t && !!FR && osAfterDraft(); }
-    function osOpen() { var v = null; try { v = store ? store.get(OS_FOLD_KEY) : null; } catch (e) { v = null; } return v !== '0'; }
-    function osFold() { var o = !osOpen(); try { if (store) store.set(OS_FOLD_KEY, o ? '1' : '0'); } catch (e) { /* stockage bloqué : l'état vaut pour la visite */ } return o; }
+    // Repli automatique (Gabriel, 2026-12-13) : quand tous les contrats qui se terminent sont prolongés, le panneau se replie, sauf si on l'a rouvert
+    // depuis (valeur 'a') ; '0' : replié par l'utilisateur ; '1' ou absent : déplié tant qu'il reste un contrat à traiter
+    function osFull(M) { M = M || (osShown() ? osModel() : null); return !!M && M.list.length > 0 && M.nOn === M.list.length; }
+    function osOpen(M) { var v = null; try { v = store ? store.get(OS_FOLD_KEY) : null; } catch (e) { v = null; } return osFull(M) ? v === 'a' : v !== '0'; }
+    function osFold() { var full = osFull(), o = !osOpen(); try { if (store) store.set(OS_FOLD_KEY, o ? (full ? 'a' : '1') : '0'); } catch (e) { /* stockage bloqué : l'état vaut pour la visite */ } return o; }
     // prolongation d'un joueur : contrat avec termes qui commence après s0 ; une saisie en attente l'emporte (point « non enregistré »)
     function osExtensions(s0) {
       var o = {};
@@ -3227,7 +3246,7 @@
       state.found_ct = x.kind === 'base' ? { kind: 'base', id: x.id } : { kind: 'new', i: x.i }; return osRow();
     }
     function osPanelHTML(M) {
-      var open = osOpen(), s1 = M.s0 + 1, n = M.list.length, b = function (x) { return '<b>' + esc(x) + '</b>'; };
+      var open = osOpen(M), s1 = M.s0 + 1, n = M.list.length, b = function (x) { return '<b>' + esc(x) + '</b>'; };
       var stH = function (e) {
         if (!e.status) return '<span class="osn-st" title="' + esc(t('ct.os_status_tip')) + '"><b>—</b></span>';
         var why = e.group === 3 ? t('ct.os_why_g3') : e.group === 6 ? t('ct.os_why_g6') : '';
@@ -3249,8 +3268,9 @@
       });
       if (lv !== null) body += '</ul>';
       var sub = n ? TX.fill(esc(t('ct.os_sub')), [b(n), s1, b(M.nOn), b(n - M.nOn)]) : esc(fmt('ct.os_none', [s1]));
-      return '<section class="card wide osn" aria-labelledby="osn-h"><div class="osn-h"><h3 id="osn-h"><button type="button" class="osn-tg" data-os-fold="1" aria-expanded="' + open + '" aria-controls="osn-b">' +
-        shIcon('go', 'osn-chev') + '<span>' + esc(fmt('ct.os_title', [s1])) + '</span></button><span class="sub">' + sub + '</span></h3>' +
+      // nom de la section : le titre seul (#osn-t), sans le sous-titre et ses comptes (revue clavier 7)
+      return '<section class="card wide osn" aria-labelledby="osn-t"><div class="osn-h"><h3 id="osn-h"><button type="button" class="osn-tg" data-os-fold="1" aria-expanded="' + open + '" aria-controls="osn-b">' +
+        shIcon('go', 'osn-chev') + '<span id="osn-t">' + esc(fmt('ct.os_title', [s1])) + '</span></button><span class="sub">' + sub + '</span></h3>' +
         '<div class="acts"><button type="button" class="btn" data-os-fa="1">' + shIcon('plus') + esc(t('ct.os_add_fa')) + '</button></div></div>' +
         '<div class="osn-b" id="osn-b"' + (open ? '' : ' hidden') + '>' + (n ? '<p class="osn-note">' + esc(t('ct.os_help')) + '</p>' + body +
         '<p class="osn-key"><span>' + shIcon('check') + esc(t('ct.os_on')) + '</span><span><span class="pd"></span>' + esc(t('ct.os_pending')) + '</span></p>' : '') + '</div></section>';
@@ -3271,9 +3291,11 @@
     }
     function offerTeamSet(i, raw) {
       var b = offerBase()[i]; if (!b) return false;
-      var res = teamRes(String(raw == null ? '' : raw).trim(), 'opp', b.partner); if (!res.ok) return res;
-      var v = res.v || ''; if (v && v === DATA.franchise.code) return { ok: false, k: 'val.os_team_self', p: [] };   // jamais ton équipe (FT094)
-      if (!v && b.o.partner) return { ok: false, k: 'val.os_team_required', p: [] };   // jamais vidée (migration 142, FT086)
+      var txt = String(raw == null ? '' : raw).trim();
+      // jamais vidée (migration 142, FT086) : seul le message, et la case reprend l'équipe enregistrée, comme Échap (revert : connect/grid_input.js)
+      if (!txt && b.o.partner) return { ok: false, k: 'val.os_team_required', p: [], revert: true };
+      var res = oppRes(txt, b.partner); if (!res.ok) return res;   // jamais ton équipe (FT094)
+      var v = res.v || '';
       entries.osx = entries.osx.filter(function (x) { return x.id !== b.o.id; });
       if (v !== (b.o.partner || '')) entries.osx.push({ id: b.o.id, partner: v });   // revenue à l'équipe enregistrée : plus rien à envoyer
       persist(); return true;
@@ -3297,7 +3319,7 @@
       if (c === 'oa') { var r1 = entries.os[ri]; if (!r1 || !oaArrival('os', r1)) return false; var oaRes = oaSet(raw, r1.pid, r1.date, function () { return r1; }); if (oaRes === true) persist(); return oaRes; }   // « OA début » : offre signée seulement
       if (c === 'pid') { var n = v === '' ? null : +v; v = n; }
       else if (def[2] === 'int' || def[2] === 'rsel') { if (v !== '' && isNaN(v)) return false; v = v === '' ? '' : Math.round(+v); }
-      else if (def[2] === 'team') { var tres = teamRes(v, c === 'partner' ? 'opp' : 'lg', (entries.os[ri] || {})[c]); if (!tres.ok) return tres; v = tres.v; if (c === 'partner' && v && v === DATA.franchise.code) return { ok: false, k: 'val.os_team_self', p: [] }; }   // équipe de l'offre : jamais ton équipe (FT094)
+      else if (def[2] === 'team') { var tres = c === 'partner' ? oppRes(v, (entries.os[ri] || {})[c]) : teamRes(v, 'lg', (entries.os[ri] || {})[c]); if (!tres.ok) return tres; v = tres.v; }   // équipe de l'offre : jamais ton équipe (FT094, oppRes)
       if (ri >= entries.os.length) { entries.os.push(blank('os')); ri = entries.os.length - 1; }
       var r = entries.os[ri]; r[c] = v; if (c === 'pid') { r.pname = v == null ? '' : nameOf(v); dropNew(r); }
       if (c === 'event' && v !== 'signed') { dropNew(r); delete r.oa; }   // nouveau joueur et « OA début » : offre signée seulement
@@ -3373,7 +3395,7 @@
     }
     // Registre des choix pour les avertissements d'un choix (FTV.pickContext) : choix de départ de la page (draft.initial) ; échanges et offres
     // hostiles enregistrés reconstruits de base.tr et base.os (FTV.draftTrades, FTV.draftOffers : à jour après un enregistrement ou « Recharger les
-    // données ») ; sélections (base.picks, relues par doPull dans Transactions) ; cartes en cours (entries.trf, ordre des cartes)
+    // données ») ; sélections (base.picks, relues par doPull et après un enregistrement dans Transactions) ; cartes en cours (entries.trf, ordre des cartes)
     function pickCtx() {
       if (!DATA.draft) return null;
       var cards = entries.trf.map(function (tr) { var p = []; TR_SIDES.forEach(function (side) { tr[side].forEach(function (sl) { if (sl.type === 'pick') p.push([side, sl.year, sl.round, sl.orig]); }); });
@@ -3507,6 +3529,7 @@
         entries.tr = rows; await pushTab(client, fid, 'tr'); entries.tr = [];
         entries.trf.splice(ti, 1); persist();
         if (V.isDate(date)) await pullTab(client, 'tr', V.seasonOf(date)); if (V.isDate(date) && V.seasonOf(date) !== state.season) await pullTab(client, 'tr', state.season);
+        if (DATA.draft) await pullPicks(client);   // sélections relues, comme après « Enregistrer » de l'onglet (doPush)
         say('ok', 'tr.saved_msg', [date, teamName(partner)]); state.npBirth = nb; return true;
       } catch (e) { entries.tr = []; tr.save = 'fail'; tr.msg = HO.errText(e, t) || codedError(e) || plainError(e.message); persist(); return false; }
       finally { if (tr.save === 'busy') tr.save = ''; }
@@ -3947,7 +3970,7 @@
       var body = L.map(function (b) { var o = b.o, td = function (x) { return '<td>' + esc(x) + '</td>'; };
         var team = tipTD('<td class="ci' + cellClass(b.a, 'xpartner') + '">' + VC.cellHTML({ kind: vk('opp'), r: b.i, c: 'xpartner', v: b.partner || '', cls: 'tcombo', label: t('os.team') }, esc, t) + '</td>', b.a, 'xpartner');
         return '<tr id="os-' + o.id + '" class="' + [b.edited ? 'edited' : '', o.id === state.found_os ? 'found' : '', o.id === state.focus_os ? 'focus' : ''].join(' ').trim() + '">' + td(o.date) + td(nameOf(o.pid)) + td(t('os.' + o.event)) + team + td(o.comp ? t('claimed.yes') : t('claimed.no')) +
-          td(o.picks.map(function (p) { return teamName(p[0]) + ' ' + p[1] + ' R' + p[2]; }).join(' · ')) + '</tr>'; }).join('');
+          td(o.picks.map(function (p) { return teamName(p[0]) + ' ' + p[1] + ' ' + TX.fill(t('dft.round_n', true), [p[2]]); }).join(' · ')) + '</tr>'; }).join('');
       return '<details class="base"' + (open ? ' open' : '') + '><summary>' + esc(t('ev.already')) + ' · ' + L.length + '</summary><div class="scroll"><table class="osb"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div></details>';
     }
 
@@ -4081,7 +4104,7 @@
     async function doPull(client, quiet) {
       sync.busy = true; try { var tab = dtab(), n = await pullTab(client, tab); if (tab === 'tr' && DATA.draft) await pullPicks(client); if (!quiet) say('ok', 'sb.pulled', [n]); } catch (e) { say('bad', 'sb.failed', [e.message]); } sync.busy = false;
     }
-    // sélections (draft_pick, tous statuts) relues avec « Recharger les données » dans Transactions : choix exercés des avertissements d'un choix
+    // sélections (draft_pick, tous statuts) relues avec « Recharger les données » et après chaque enregistrement réussi dans Transactions (doPush, saveTrade) : choix exercés des avertissements d'un choix
     // (FTV.pickWarning) ; même structure que le chargement de la page (connect/live_data.js:draftPicks) ; fiche des joueurs repêchés seulement
     async function pullPicks(client) {
       var LV = root.FTLIVE || (typeof require !== 'undefined' ? require('../connect/live_data.js') : null); if (!LV || !LV.draftPicks) return;
@@ -4103,6 +4126,7 @@
         if (tab === 'os') entries.osx.forEach(function (ed) { var o = (DATA.base.os || []).filter(function (x) { return x.id === ed.id; })[0]; if (o) touched[V.seasonOf(o.date)] = 1; });
         var nb = npNoBirth(tab), n = await pushTab(client, fid, tab); entries[tab] = []; if (tab === 'mv') entries.mvx = []; if (tab === 'ct') entries.ctx = []; if (tab === 'os') entries.osx = []; if (tab === 'tr') entries.trf = []; persist();
         var seasonsList = Object.keys(touched).map(Number); for (var si = 0; si < seasonsList.length; si++) await pullTab(client, tab, seasonsList[si]);
+        if (tab === 'tr' && DATA.draft) await pullPicks(client);   // un échange peut céder ou recevoir un choix : sélections relues (avertissements d'un choix à jour)
         say('ok', 'sb.pushed', [n]); state.npBirth = nb; sync.busy = false; return true;
       } catch (e) { var hm = HO.errText(e, t) || codedError(e); if (hm) { sync.level = 'bad'; sync.msg = hm; } else say('bad', 'sb.failed', [e.message]); sync.busy = false; return false; }
     }
@@ -4306,6 +4330,12 @@
       if (el.scrollIntoView) el.scrollIntoView({ block: 'center' }); el.focus(); if (el.select) el.select();
     }
     HO.bindKeys(rootEl);
+    // Espace sur un lien de bulle (a.tip-go) : le lien s'ouvre comme avec Entrée, la page ne défile pas (même schéma que connect/ft_shell.js)
+    rootEl.addEventListener('keydown', function (e) {
+      if (e.key !== ' ' || e.altKey || e.ctrlKey || e.metaKey) return;
+      var a = e.target && e.target.closest ? e.target.closest('a.tip-go') : null; if (!a) return;
+      e.preventDefault(); a.click();
+    });
     rootEl.addEventListener('click', function (e) {
       // bulle d'un choix « échangé » : ouvre l'échange qui l'a cédé (saison, « Déjà saisi » déplié, carte repérée), focus sur son bouton « Modifier »
       var go = e.target.closest('a.tip-go[data-act="trade-go"]');

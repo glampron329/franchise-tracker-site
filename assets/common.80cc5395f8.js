@@ -992,6 +992,8 @@
   function gt(v) { return v === 'RS' ? 0 : 1; }
   function labels(R) { var o = {}; R.label.forEach(function (l) { (o[l.key] = o[l.key] || {})[l.locale] = [l.text, l.short_text]; }); return o; }
   // une ligne de « Nos choix » : [ronde, équipe d'origine, choix, clé, statut, prénom, nom, poste, taille, poids, naissance, main, pays, type]
+  // ligne d'une sélection (draft_pick + fiche du joueur repêché) : [ronde, équipe d'origine, choix, clé, statut, prénom, nom, poste, taille, poids,
+  // naissance, main, pays, type, id du joueur] ; seule définition (2026-12-13, écart E21) : draftPicks ici, relecture de Repêchage › Sélections (season/screens_cfg.js)
   function pickRow(d, p) { p = p || {}; return [d.round, d.original_team_code, d.overall_pick, d.selected_player_key, d.status, p.first_name || '', p.last_name || '', POS.GROUP[p.position_current] ? p.position_current : '', UNITS.ftinText(p.height_in), p.weight_lb == null ? '' : p.weight_lb, p.birth_date || '', POS.handFromDb(p.handedness), p.country || '', p.player_type || '', d.selected_player_id == null ? null : d.selected_player_id]; }   // dernier élément : id du joueur repêché
   // ligue de la franchise (équipes personnalisées, remplacements) : si la table est remplie, elle décide quelles équipes sont « actives » ; sinon l'indicateur de la table team
   function isActive(t) { return t.is_active === true || t.is_active === 1; }
@@ -1282,7 +1284,8 @@
         pc: sortBy(R.position_change, function (p) { return [p.changed_on]; }).map(function (p) { return [p.changed_on, p.player_id, p.from_primary, p.from_secondary, p.to_primary, p.to_secondary]; }),
         picks: draftPicks(R)   // sélections par année (choix exercés : avertissements sur un choix, FTV.pickWarning)
       },
-      draft: draftLedger(R),   // registre des choix (FTDRAFT.ledger) : choix de départ, échanges, offres hostiles
+      // registre des choix (FTDRAFT.ledger) : choix de départ et échanges ; pas d'offers (2026-12-13) : la page les reconstruit de base.os (FTV.draftOffers)
+      draft: (function () { var L = draftLedger(R); return { initial: L.initial }; })(),   // échanges et offres : reconstruits par la page depuis base.tr et base.os (FTV.draftTrades, draftOffers)
       // tables de la règle de niveau (LV_TABLES) : avertissement LCH et limite de 50 (FTROSTER.levelMap, events_ui.js:rosterScope)
       t: rawTables(R, LV_TABLES).t,
       labels: labels(R) };
@@ -1344,7 +1347,7 @@
     return Object.keys(by).map(function (k) { return by[k]; }).sort(function (a, b) { return a[0] - b[0]; });
   }
   // Registre des choix (FTDRAFT.ledger) : choix de départ, choix des échanges, compensations des offres hostiles. Seule source de ces trois clés,
-  // pour Repêchage (draftData) et Effectif › Transactions (assembleEvents : avertissements sur un choix, 2026-12-12).
+  // pour Repêchage et Transactions d'Analyse (draftData, anDraft) et Effectif › Transactions (assembleEvents : initial et trades seulement, 2026-12-13).
   function draftLedger(R) {
     var tc = teamCode(R), trById = {}; R.trade.forEach(function (t) { trById[t.id] = t; });
     var osById = {}; (R.offer_sheet || []).forEach(function (o) { osById[o.id] = o; });
@@ -1465,7 +1468,7 @@
       })(), labels: labels(R) };
   }
 
-  var api = { loadParts: loadParts, PARTS: PARTS, PART_CFG: PART_CFG, CARD_GLOBAL: CARD_GLOBAL, CARD_TEAM: CARD_TEAM, CARD_LISTS: CARD_LISTS, cardKind: cardKind, startRoster: startRoster, startCopy: startCopy, homoPlayers: homoPlayers, loadVersions: loadVersions, VERSION_DEPS: VERSION_DEPS, activeFranchise: activeFranchise, tableDefs: tableDefs, OPTIONAL: OPTIONAL, leagueInfo: leagueInfo, leagueTeams: leagueTeams, assembleSetup: assembleSetup, assembleHistory: assembleHistory, HSK: HSK, HGK: HGK, TABLES: TABLES, loadAll: loadAll, assembleCards: assembleCards, CARD_VIEWS: CARD_VIEWS, assembleRecords: assembleRecords, assembleLeagueRecords: assembleLeagueRecords, assembleAnalysis: assembleAnalysis, AN_TABLES: AN_TABLES, LV_TABLES: LV_TABLES, rawTables: rawTables, assembleEntry: assembleEntry, assembleEvents: assembleEvents, assembleSeason: assembleSeason, draftPicks: draftPicks };
+  var api = { loadParts: loadParts, PARTS: PARTS, PART_CFG: PART_CFG, CARD_GLOBAL: CARD_GLOBAL, CARD_TEAM: CARD_TEAM, CARD_LISTS: CARD_LISTS, cardKind: cardKind, startRoster: startRoster, startCopy: startCopy, homoPlayers: homoPlayers, loadVersions: loadVersions, VERSION_DEPS: VERSION_DEPS, activeFranchise: activeFranchise, tableDefs: tableDefs, OPTIONAL: OPTIONAL, leagueInfo: leagueInfo, leagueTeams: leagueTeams, assembleSetup: assembleSetup, assembleHistory: assembleHistory, HSK: HSK, HGK: HGK, TABLES: TABLES, loadAll: loadAll, assembleCards: assembleCards, CARD_VIEWS: CARD_VIEWS, assembleRecords: assembleRecords, assembleLeagueRecords: assembleLeagueRecords, assembleAnalysis: assembleAnalysis, AN_TABLES: AN_TABLES, LV_TABLES: LV_TABLES, rawTables: rawTables, assembleEntry: assembleEntry, assembleEvents: assembleEvents, assembleSeason: assembleSeason, draftPicks: draftPicks, pickRow: pickRow };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTLIVE = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -1473,9 +1476,10 @@
 (function (root) {
   function panel(t, esc, sync, opts) {
     opts = opts || {};
+    if (sync.user && !sync.busy && sync.msg === t('sb.connected')) sync.msg = '';   // « Connecté » déjà dit par la ligne d'état : message vidé (revue clavier 7)
     var h = '<section class="card sb"><h3>' + esc(t('sb.title')) + '</h3>';
     if (sync.user) h += '<p class="ok">' + esc(t('sb.connected')) + ' : ' + esc(sync.user) + '</p><div class="acts left">' + (opts.noPush ? '' : '<button class="btn" data-sb="push"' + (sync.busy ? ' disabled' : '') + '>' + esc(t('sb.push')) + '</button>') + '<button class="btn" data-sb="pull"' + (sync.busy ? ' disabled' : '') + '>' + esc(t('sb.pull')) + '</button><button class="btn ghost" data-sb="logout">' + esc(t('sb.logout')) + '</button></div>';
-    else h += '<p class="muted">' + esc(t('sb.not_connected')) + '</p><div class="acts left"><input id="sb-email" type="email" placeholder="' + esc(t('sb.email')) + '" autocomplete="username"><input id="sb-pw" type="password" placeholder="' + esc(t('sb.password')) + '" autocomplete="current-password"><button class="btn" data-sb="login"' + (sync.busy ? ' disabled' : '') + '>' + esc(t('sb.login')) + '</button></div>';
+    else h += '<p class="muted">' + esc(t('sb.not_connected')) + '</p><div class="acts left"><input id="sb-email" name="email" type="email" placeholder="' + esc(t('sb.email')) + '" aria-label="' + esc(t('sb.email')) + '" autocomplete="username" spellcheck="false"><input id="sb-pw" name="password" type="password" placeholder="' + esc(t('sb.password')) + '" aria-label="' + esc(t('sb.password')) + '" autocomplete="current-password"><button class="btn" data-sb="login"' + (sync.busy ? ' disabled' : '') + '>' + esc(t('sb.login')) + '</button></div>';
     return h + (sync.busy ? '<p class="muted">' + esc(t('sb.busy')) + '</p>' : sync.msg ? '<p class="' + sync.level + '">' + esc(sync.msg) + '</p>' : '') + '</section>';
   }
   // Branche les boutons du panneau sur les fonctions de l'application (doLogin, doLogout, doPull, doPush) ; draw redessine la page
@@ -3086,7 +3090,7 @@
       return '<header class="top"><div class="brand"><span class="crest"></span><div><div class="fr">' + esc(T('sb.live_title')) + '</div><div class="sub">' + esc(T('sb.title')) + '</div></div></div>' +
         '<div class="ctl"><div class="seg" role="group"><button data-ulang="fr" aria-pressed="' + (ui.lang === 'fr') + '">FR</button><button data-ulang="en" aria-pressed="' + (ui.lang === 'en') + '">EN</button></div></div></header>' +
         '<main class="entry"><section class="card sb"><h3>' + esc(T('sb.title')) + '</h3>' + (retry ? '' : '<p class="muted">' + esc(T(client.expired && client.expired() ? 'sb.session_expired' : 'sb.login_needed')) + '</p>') +
-        (ui.busy ? '<p class="muted">' + esc(T('sb.loading', [ui.progress])) + '</p>' : retry ? '<div class="acts left"><button class="btn" data-sb="pull">' + esc(T('card.retry')) + '</button></div>' : '<div class="acts left"><input id="sb-email" type="email" placeholder="' + esc(T('sb.email')) + '" autocomplete="username"><input id="sb-pw" type="password" placeholder="' + esc(T('sb.password')) + '" autocomplete="current-password"><button class="btn" data-sb="login">' + esc(T('sb.login')) + '</button></div>') +
+        (ui.busy ? '<p class="muted">' + esc(T('sb.loading', [ui.progress])) + '</p>' : retry ? '<div class="acts left"><button class="btn" data-sb="pull">' + esc(T('card.retry')) + '</button></div>' : '<div class="acts left"><input id="sb-email" name="email" type="email" placeholder="' + esc(T('sb.email')) + '" aria-label="' + esc(T('sb.email')) + '" autocomplete="username" spellcheck="false"><input id="sb-pw" name="password" type="password" placeholder="' + esc(T('sb.password')) + '" aria-label="' + esc(T('sb.password')) + '" autocomplete="current-password"><button class="btn" data-sb="login">' + esc(T('sb.login')) + '</button></div>') +
         (ui.error ? '<p class="bad">' + esc(ui.error) + '</p>' : '') + '</section></main>';
     }
     // sélecteur stable de l'élément qui a le focus dans la page (id, ou attribut data-* d'un bouton de la coquille) ; rien si le focus est ailleurs

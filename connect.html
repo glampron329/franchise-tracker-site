@@ -3216,6 +3216,8 @@ table.trs2 .pk.pkw:hover::after{content:"";position:absolute;left:0;right:0;top:
 /* lien vers l'échange qui a cédé le choix (cas « échangé ») : dans la bulle, joignable au clavier (Tab depuis Ronde) */
 .al-tip .tip-go{display:inline-flex;align-items:center;gap:5px;margin-top:5px;color:var(--ink1);font-weight:var(--w-semi);text-decoration:underline;text-underline-offset:2px;border-radius:var(--r-1);white-space:nowrap}
 .al-tip .tip-go .ic{width:15px;height:15px;flex:none}
+/* survol (maquette revue7_visuel, variante 3B, Gabriel 2026-12-13) : fond neutre de « Trouver un joueur » ; avant :focus-visible (le double anneau l'emporte) */
+.al-tip .tip-go:hover{background:var(--panel-2);box-shadow:0 0 0 3px var(--panel-2);text-decoration-thickness:2px}
 .al-tip .tip-go:focus-visible{outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo)}
 /* bloc « nouveau joueur » et « Même joueur ? » : sous l'élément, dans son volet, aligné sur la colonne Type */
 table.trs2 tr.npx-row>td{height:auto;padding:2px 3px 8px 37px;border-bottom:1px solid var(--line);white-space:normal}
@@ -3446,25 +3448,29 @@ table.grid.ev.ct input.cell.money{width:100px}
 .osn-key{display:flex;flex-wrap:wrap;gap:4px 16px;margin:0;font-size:var(--fs-1);color:var(--muted)}
 .osn-key>span{display:inline-flex;align-items:center;gap:5px}
 .osn .btn.small{white-space:nowrap}
-/* liste en colonnes (auto-fill), trois lignes par joueur : nom ; poste, âge, salaire et statut ; état de la prolongation. Bouton à droite sur les trois. */
+/* liste en colonnes (auto-fill), trois lignes par joueur : nom et statut (à droite) ; poste, âge, salaire ; état de la prolongation. Bouton à droite
+   sur les lignes 2 et 3. Hauteur constante (maquette revue7_visuel, variante 2A, Gabriel 2026-12-13) : .meta en display:contents, ses deux enfants placés */
 .osn-lv{margin:var(--sp-2) 0 0;padding:0 0 3px;font-size:var(--fs-1);font-weight:var(--w-semi);color:var(--fg);border-bottom:1px solid var(--line-strong)}
 ul.osn-l{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(285px,1fr));column-gap:var(--sp-5)}
 ul.osn-l>li{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-rows:auto auto auto;column-gap:var(--sp-3);row-gap:1px;align-items:center;min-height:44px;padding:4px 0;border-bottom:1px solid var(--line)}
-ul.osn-l .who{min-width:0;font-size:var(--fs-2);font-weight:var(--w-semi);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-ul.osn-l .meta{grid-column:1;display:flex;flex-wrap:wrap;gap:2px 10px;align-items:baseline;font-size:var(--fs-1);color:var(--muted);font-variant-numeric:tabular-nums}
-ul.osn-l .osn-mk{grid-column:1}
-ul.osn-l .btn{grid-column:2;grid-row:1/4}
+ul.osn-l .who{display:block;margin:0;grid-column:1;grid-row:1;align-self:baseline;min-width:0;font-size:var(--fs-2);font-weight:var(--w-semi);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}   /* .who global (common/style.css) : pas de flex ni de marge ici */
+ul.osn-l .meta{display:contents;font-size:var(--fs-1);color:var(--muted);font-variant-numeric:tabular-nums}
+ul.osn-l .meta>span:first-child{grid-column:1;grid-row:2;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ul.osn-l .osn-st{grid-column:2;grid-row:1;justify-self:end;align-self:baseline}
+ul.osn-l .osn-mk{grid-column:1;grid-row:3}
+ul.osn-l .btn{grid-column:2;grid-row:2/4;justify-self:end;align-self:center}
 /* Offres hostiles › « Déjà saisi » : case Équipe modifiable (migration 141, 2026-12-12) ; même coin et même bulle que td.ci des grilles ;
    ligne modifiée comme une ligne modifiée des Contrats ; ligne ouverte par le lien d'une bulle de choix (found) ou par ?os= (focus) : même repère que tr.found */
 table.osb td.ci{position:relative;padding:1px 2px}
 table.osb input.cell{font:inherit;font-size:var(--fs-2);padding:3px 22px 3px 6px;border:1px solid var(--field-line);border-radius:var(--r-1);background:var(--panel);color:var(--fg)}
+table.osb td.ci .vcb input.cell.vcombo{width:100%;min-width:13.5rem}   /* champ = case ; flèche et coin sur le champ (maquette revue7_visuel, 1A) */
 table.osb td.ci.warn input.cell{border-color:var(--st-warn);background:color-mix(in srgb,var(--st-warn) 14%,var(--panel))}
 table.osb input.cell:focus{outline:2px solid var(--focus-ink);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo);position:relative;z-index:2}
 table.osb tr.edited>td{background:color-mix(in srgb,var(--st-warn) 11%,transparent)}
 table.osb tr:is(.found,.focus)>td{background:var(--tint1)}table.osb tr:is(.found,.focus)>td:first-child{box-shadow:inset 3px 0 0 var(--ink1)}
 .fld{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);margin:10px 0;max-width:520px}.fld input{font:inherit;font-size:15px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg)}.ok{color:#1e8449;font-weight:600}.bad{color:#c0392b;font-weight:600}tr.badrow td{background:color-mix(in srgb,#c0392b 12%,transparent)}main.entry{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}</style></head>
 <body><div id="app"></div>
-<script id="cfg" type="application/json">{"home": "index.html", "url": "https://zbvpzklmbvvodnrlhumi.supabase.co", "key": "sb_publishable_7fo7NGJa5V5Tq9jc5ABsPQ_RNzdhCt5", "expected": {"award": 14, "franchise": 1, "historical_award_counts": 14, "label": 6552, "league_season_hist": 0, "nhl_career_record_ref": 0, "player": 1257, "player_rating": 1554, "player_stint": 348, "position_change": 10, "record_threshold": 7, "ref_player_team_season": 0, "retirement": 384, "role_assignment": 648, "roster_move": 672, "salary_cap_season": 25, "schedule_game": 2050, "skater_season_stats": 5459, "stanley_cup_member": 575, "team": 39, "team_rating_param": 3, "team_rating_weight": 9, "team_season_stats": 50, "trade": 174, "trade_asset": 782, "all_star_selection": 300, "award_win": 337, "contract": 713, "contract_year": 1444, "cup_final_hist": 0, "data_issue": 604, "data_version": 0, "draft_lottery": 384, "draft_pick": 181, "draft_pick_initial": 182, "draft_pick_value": 224, "draft_success_rate": 11, "draft_top3": 72, "goalie_season_stats": 494, "hall_of_fame": 0, "historical_award_player": 471, "nhl_career_record": 357, "offer_sheet": 0, "offer_sheet_pick": 0, "playoff_series": 375, "standing": 800, "stanley_cup_result": 25}, "views": ["v_contract_year_level", "v_radar_thresholds_skater", "v_skater_season", "v_goalie_season", "v_team_season", "v_skater_career", "v_goalie_career", "v_team_career", "v_radar_goalie", "v_radar_thresholds_goalie"]}</script>
+<script id="cfg" type="application/json">{"home": "index.html", "url": "https://zbvpzklmbvvodnrlhumi.supabase.co", "key": "sb_publishable_7fo7NGJa5V5Tq9jc5ABsPQ_RNzdhCt5", "expected": {"award": 14, "franchise": 1, "historical_award_counts": 14, "label": 6554, "league_season_hist": 0, "nhl_career_record_ref": 0, "player": 1257, "player_rating": 1554, "player_stint": 348, "position_change": 10, "record_threshold": 7, "ref_player_team_season": 0, "retirement": 384, "role_assignment": 648, "roster_move": 672, "salary_cap_season": 25, "schedule_game": 2050, "skater_season_stats": 5459, "stanley_cup_member": 575, "team": 39, "team_rating_param": 3, "team_rating_weight": 9, "team_season_stats": 50, "trade": 174, "trade_asset": 782, "all_star_selection": 300, "award_win": 337, "contract": 713, "contract_year": 1444, "cup_final_hist": 0, "data_issue": 604, "data_version": 0, "draft_lottery": 384, "draft_pick": 181, "draft_pick_initial": 182, "draft_pick_value": 224, "draft_success_rate": 11, "draft_top3": 72, "goalie_season_stats": 494, "hall_of_fame": 0, "historical_award_player": 471, "nhl_career_record": 357, "offer_sheet": 0, "offer_sheet_pick": 0, "playoff_series": 375, "standing": 800, "stanley_cup_result": 25}, "views": ["v_contract_year_level", "v_radar_thresholds_skater", "v_skater_season", "v_goalie_season", "v_team_season", "v_skater_career", "v_goalie_career", "v_team_career", "v_radar_goalie", "v_radar_thresholds_goalie"]}</script>
 <script>/* Petit client Supabase sans dépendance : connexion par courriel, lecture, écriture, comptage. Utilise seulement fetch. */
 (function (root) {
   // Tables propres à une franchise : chaque lecture et chaque modification est filtrée sur la franchise active (franchise_id).
