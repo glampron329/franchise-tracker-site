@@ -346,7 +346,8 @@
   // clauses possibles pour chaque année d'un contrat à un volet : NMC, NTC, M-NTC-n, et les combinaisons NMC | M-NTC-n
   var CLAUSES = ['NMC', 'NTC'].concat(NTC_N.map(function (n) { return 'M-NTC-' + n; })).concat(NTC_N.map(function (n) { return 'NMC | M-NTC-' + n; }));
   var isDate = ST.isDate;
-  function seasonOf(d) { return ST.seasonOf(d); }   // connect/ft_stats.js, seule règle
+  // saison d'une date (frontière du 16 septembre ; first : 1re saison de la franchise) : connect/ft_stats.js, seule règle
+  function seasonOf(d, first) { return ST.seasonOf(d, first); }
   // ≠ FTSTATS.num : une chaîne de blancs donne 0 dans les saisies du mode franchise ; vide dans l'historique (hist_ui parse) — décision de Gabriel du 2026-12-08
   function num(v) { return v === null || v === undefined || v === '' || isNaN(v) ? null : +v; }
   function A(c, level, k, p) { return { c: c, level: level, k: k, p: p || [] }; }
@@ -383,14 +384,14 @@
       if (ctx.injuriesOf && r.pid && isDate(r.date)) { var end = isDate(r.ret) && r.ret >= r.date ? r.ret : '9999-12-31'; if (ctx.injuriesOf(r.pid, r.id).some(function (o) { return o.date <= end && (o.ret || '9999-12-31') >= r.date; })) out.push(A('date', 'err', 'val.injury_overlap')); }
       // matchs manqués : calculés d'après le calendrier de la saison
       if (isDate(r.date) && ctx.scheduleOf) {
-        var sc = ctx.scheduleOf(seasonOf(r.date)), n = ctx.gamesPerSeason || 82;
+        var sc = ctx.scheduleOf(seasonOf(r.date, ctx.first)), n = ctx.gamesPerSeason || 82;
         if (!sc || !sc.length) out.push(A('games', 'warn', 'val.schedule_missing'));
         else if (sc.length < n) out.push(A('games', 'warn', 'val.schedule_incomplete', [sc.length, n]));
         else if (isDate(r.ret) && r.ret > sc[sc.length - 1]) out.push(A('games', 'warn', 'val.return_after_season'));
-        if (isDate(r.ret) && isDate(r.date) && seasonOf(r.ret) !== seasonOf(r.date)) out.push(A('ret', 'warn', 'val.return_other_season'));
+        if (isDate(r.ret) && isDate(r.date) && seasonOf(r.ret, ctx.first) !== seasonOf(r.date, ctx.first)) out.push(A('ret', 'warn', 'val.return_other_season'));
       }
     }
-    if (isDate(r.date) && ctx.currentSeason !== undefined && Math.abs(seasonOf(r.date) - ctx.currentSeason) > 1) out.push(A('date', 'warn', 'val.date_far'));
+    if (isDate(r.date) && ctx.currentSeason !== undefined && Math.abs(seasonOf(r.date, ctx.first) - ctx.currentSeason) > 1) out.push(A('date', 'warn', 'val.date_far'));
     // rappel ou blessure d'un joueur actuellement en LCH (ctx.inChl : analysis/roster_core.js:levelMap) : avertissement seulement, le mouvement reste possible (décision du 2026-11-30)
     // (un admissible aligné en LNH dès l'ouverture n'est pas en LCH : pas d'avertissement)
     if ((r.move === 'call_up' || r.move === 'injury') && r.pid && isDate(r.date) && ctx.inChl && ctx.inChl(r.pid, r.date, r.id)) out.push(A('pid', 'warn', 'val.chl_recall'));
@@ -470,8 +471,9 @@
       if (c && c[2] && aav < c[2]) out.push(A('aav', lvl, 'val.aav_below_min', [c[2]]));
       if (c && c[3] && aav > c[3]) out.push(A('aav', lvl, 'val.aav_above_max', [c[3]]));
     }
+    // écart entre la 1re saison et l'année de contrat de la signature (1er juillet, inchangé le 2026-12-13 : délai d'un contrat)
     if (first !== null && isDate(r.date)) {
-      var diff = first - seasonOf(r.date), maxd = 1 + (r.event === 'entry_level' ? 1 : 0);
+      var diff = first - ST.contractYearOf(r.date), maxd = 1 + (r.event === 'entry_level' ? 1 : 0);
       if (diff < 0 || diff > maxd) out.push(A('first', 'warn', 'val.first_season_vs_date', [diff]));
     }
     if (r.pid && isDate(r.date) && first !== null && ctx.contractsOf) {
@@ -481,7 +483,7 @@
     }
     // limite de 50 contrats par saison (LNH + LAH, LCH exclus ; contractsIn, référence roster_core.js:summary) : avertissement à la saisie (r.entered), pour la 1re saison du contrat qui dépasse
     if (r.entered && ctx.countIn && first !== null && years !== null && years >= 1 && years <= 8) {
-      var key = r.pid != null && r.pid !== '' ? 'p' + r.pid : String(r.id), ds = isDate(r.date) ? seasonOf(r.date) : null;
+      var key = r.pid != null && r.pid !== '' ? 'p' + r.pid : String(r.id), ds = isDate(r.date) ? ST.contractYearOf(r.date) : null;   // année de contrat (ref = 1er juillet)
       for (var S = first; S < first + years; S++) {
         var ref = S === ds && r.date > S + '-07-01' ? r.date : S + '-07-01', cn = ctx.countIn(S, ref);
         if (cn.keys[key] && cn.n > MAX_CONTRACTS) { out.push(A('first', 'warn', 'val.contracts_over_50', [sl(S), cn.n])); break; }
@@ -506,7 +508,7 @@
       var t = r['p' + k + 't'], y = r['p' + k + 'y'], rd = r['p' + k + 'r'], has = [t, y, rd].some(function (v) { return v !== '' && v != null; });
       if (!has) continue; any = true;
       if (r.comp !== 'yes') { out.push(A('p' + k + 't', 'err', 'val.picks_need_comp')); continue; }
-      if (!t) out.push(A('p' + k + 't', 'err', 'val.required')); if (num(y) === null) out.push(A('p' + k + 'y', 'err', 'val.required')); else if (isDate(r.date) && num(y) < seasonOf(r.date)) out.push(A('p' + k + 'y', 'warn', 'val.pick_year_past'));
+      if (!t) out.push(A('p' + k + 't', 'err', 'val.required')); if (num(y) === null) out.push(A('p' + k + 'y', 'err', 'val.required')); else if (isDate(r.date) && num(y) < ST.contractYearOf(r.date)) out.push(A('p' + k + 'y', 'warn', 'val.pick_year_past'));   // repêchage de juin passé : année à partir du 1er juillet (inchangé le 2026-12-13)
       if (num(rd) === null || num(rd) < 1 || num(rd) > 7) out.push(A('p' + k + 'r', 'err', 'val.round_range', [7]));
       var key = t + '|' + y + '|' + rd; if (t && seen[key]) out.push(A('p' + k + 't', 'warn', 'val.comp_pick_dup')); seen[key] = 1;
     }
@@ -1096,7 +1098,9 @@
   var RIGHTS_YEARS = 3;                                 // droits de repêchage : 3 ans, jusqu'au 30 juin (année du repêchage + 3)
 
   // ---------- outils de dates (chaînes ISO 'AAAA-MM-JJ', comparables telles quelles) ----------
-  function seasonOf(d) { return stats().seasonOf(d); }   // saison = année de début (connect/ft_stats.js, seule règle)
+  // Année de CONTRAT d'une date (1er juillet ; connect/ft_stats.js:contractYearOf) : niveaux, masse, droits et salaire retenu suivent
+  // les contrats, pas la frontière de saisie du 16 septembre (décision du 2026-12-13).
+  function seasonOf(d) { return stats().contractYearOf(d); }
   function iso(y, m, dd) { return y + '-' + String(m).padStart(2, '0') + '-' + String(dd).padStart(2, '0'); }
   // jour du repêchage et de la loterie (23 juin) : seule définition en JS (l'équivalent côté base est dans la migration 79) ; aussi la date d'un séjour « Draft » sans date
   function draftDay(y) { return iso(y, 6, 23); }
@@ -2571,10 +2575,12 @@
     // tr : lignes d'échange construites à l'envoi ; np : ancien onglet Nouveau joueur, vidé par convertNp
     var entries = { mv: [], ct: [], tr: [], pc: [], np: [], mvx: [], ctx: [], os: [], osx: [], trf: [] };
     try { var sv = store && store.get(STORE_KEY); if (sv) entries = Object.assign(entries, JSON.parse(sv)); } catch (e) { /* stockage indisponible */ }
+    // saison d'une date : frontière du 16 septembre, 1re saison de la franchise pour les dates d'avant (connect/ft_stats.js:seasonOf, 2026-12-13)
+    function seasonOfD(d) { return ST.seasonOf(d, DATA.franchise.first); }
     var state = { lang: 'fr', tab: 'mv', season: DATA.franchise.current, plq: '', plpos: '', plst: '', plmiss: false, plbirth: false, npBirth: [], bt: { v: {}, save: '', msg: '', bad: null, done: {} } };   // npBirth, bt : gardés quand la page relit les données (state est recopié)
     // lien direct depuis Repêchage › Choix détenus (phase 4d) : ?tr=<id de la transaction> ou ?os=<id de l'offre hostile> ouvre sa saison
     (function () { var m = /[?&](tr|os)=(\d+)/.exec(typeof location !== 'undefined' ? location.search : ''); if (!m) return; var id = +m[2], l = m[1] === 'tr' ? DATA.base.tr || [] : DATA.base.os || [], x = l.filter(function (o) { return o.id === id; })[0];
-      if (x) { state.season = V.seasonOf(x.date); state['focus_' + m[1]] = id; } })();
+      if (x) { state.season = seasonOfD(x.date); state['focus_' + m[1]] = id; } })();
     var PLE = { open: null, d: null, o: null, save: 'idle', msg: '', just: null, live: '', liveCls: '' };   // panneau de modification (non gardé dans localStorage)
     var TEAMS = {}; DATA.teams.forEach(function (tm) { TEAMS[tm.code] = tm; }); DATA.teams.forEach(function (tm) { TEAMS[tm.en] = tm; });   // par code et par nom anglais
     var capBy = {}; DATA.cap.forEach(function (c) { capBy[c[0]] = c.slice(1); });
@@ -2608,6 +2614,7 @@
     function vk(id) {
       var key = id + '|' + state.lang + '|' + state.season; if (EVK[key]) return EVK[key];
       var lg = (DATA.league || {}).teams, k = id === 'clause' ? VC.clauses(V.CLAUSES, state.lang, t) : id === 'country' ? VC.countries(state.lang, FTC)
+        : id === 'first' ? (function (l) { return VC.simple('first', l.map(function (y) { return [y, sl(y)]; }), state.lang, { lb: 'ui.vl_lb_season', bad: 'val.bad_first_season', other: function (v) { return sl(+v); } }); })(firstSeasons())
         : id === 'teams' ? VC.teams('teams', DATA.teams, state.lang)
         : id === 'self' ? VC.teams('self', DATA.teams.filter(function (x) { return x.code === DATA.franchise.code; }), state.lang)   // ta seule équipe (oppRes)
         : VC.teams(id, TC.leagueList(lg, DATA.teams, state.season, id === 'opp' ? DATA.franchise.code : undefined), state.lang, { all: DATA.teams });
@@ -2672,7 +2679,7 @@
     // open = écrans exclus (agent libre, réclamation au ballottage, joueur reçu) : anciens joueurs et historiques, nouveau nom accepté
     function plCtxRow(row, open) {
       var d = row && V.isDate(row.date) ? row.date : null;
-      return { players: plPeople(), date: d, season: d ? V.seasonOf(d) : state.season, kind: open ? 'open' : 'closed', t: t };
+      return { players: plPeople(), date: d, season: d ? seasonOfD(d) : state.season, first: DATA.franchise.first, kind: open ? 'open' : 'closed', t: t };
     }
     function plCtx(r, c) {
       var tab = state.tab, it, p = String(c).split(':');
@@ -2967,7 +2974,7 @@
     // contexte de validation (contrats existants + nouveaux)
     function ctx() {
       var list = contractList(), cl = null, cc = {}, co = null, lv = rosterLevels();
-      return { cap: capBy, currentSeason: DATA.franchise.current, birthOf: birthOf, buyoutOf: buyoutLazy(), nameOf: nameOf,
+      return { cap: capBy, currentSeason: DATA.franchise.current, first: DATA.franchise.first, birthOf: birthOf, buyoutOf: buyoutLazy(), nameOf: nameOf,
                countIn: function (S, ref) { cl = cl || countList(); var k = S + '|' + ref; co = co || { inChl: lv.inChl }; return cc[k] || (cc[k] = V.contractsIn(cl, S, ref, co)); },
                contractsOf: function (pid, id) { return list.filter(function (o) { return o.pid === pid && o.id !== id; }); },
                aavAt: function (pid, d) { var c = list.filter(function (o) { return o.pid === pid && o.start <= d && o.end >= d; })[0]; return c ? c.aav : null; } };
@@ -2989,7 +2996,7 @@
       if (pid == null || pid === '' || !V.isDate(date)) return null;
       var src = (DATA.t || {}).player_rating;
       if (OA_IDX.src !== src) OA_IDX = { src: src, m: FR.ratingsIndex({ player_rating: src ? FR.expand({ player_rating: src }).player_rating : [], skater_season_stats: [], goalie_season_stats: [] }).start };
-      var v = OA_IDX.m[pid + '|' + V.seasonOf(date)]; return v == null ? null : +v;
+      var v = OA_IDX.m[pid + '|' + seasonOfD(date)]; return v == null ? null : +v;
     }
     function oaTyped(r) { return r ? V.num(r.oa) : null; }
     function oaOut(r, pid, date) { var v = oaTyped(r); if (v === null) return undefined; var ref = oaRef(pid, date); return ref !== null && v === ref ? undefined : v; }
@@ -3026,7 +3033,7 @@
     function oaTD(ri, c, r, arrival, pid, date, a) {
       if (!arrival) return '<td class="d ro na oa"><span class="vh">' + esc(t('ui.na_cell')) + '</span></td>';
       var ref = oaRef(pid, date), v = oaTyped(r), mine = ref !== null && v !== null && v !== ref, auto = ref !== null && !mine;
-      var al = a.filter(function (x) { return x.c === 'oa'; }), id = GIC.tipId(ri, c), S = V.isDate(date) ? sl(V.seasonOf(date)) : '', tp = GIC.cellTip(al, id, function (x) { return fmt(x.k, x.p); }, esc);
+      var al = a.filter(function (x) { return x.c === 'oa'; }), id = GIC.tipId(ri, c), S = V.isDate(date) ? sl(seasonOfD(date)) : '', tp = GIC.cellTip(al, id, function (x) { return fmt(x.k, x.p); }, esc);
       var at = tp.attrs, tip = tp.tip, rv = '', ttl = auto ? ' title="' + esc(fmt('ev.oa_auto', [S])) + '"' : '';
       if (mine) {
         if (!tip) { at = ' aria-describedby="' + id + '"'; tip = '<span class="al-tip src" id="' + id + '" role="tooltip">' + shIcon('clockBack', 'tip-ic') + TX.fill(esc(t('ev.oa_mine')), ['<b>' + ref + '</b>', esc(S), '<kbd>' + esc(t('ui.key_esc')) + '</kbd>']) + '</span>'; }
@@ -3042,7 +3049,7 @@
     function scheduleOf(season) { return (DATA.schedule || {})[String(season)] || []; }
     function mvEdit(id) { return entries.mvx.filter(function (x) { return x.id === id; })[0]; }
     function claimedOf(v) { return v === 1 || v === true ? 'yes' : v === 0 || v === false ? 'no' : ''; }
-    function gamesOfRow(r) { return r.move === 'injury' && V.isDate(r.date) && V.isDate(r.ret) ? V.missedGames(scheduleOf(V.seasonOf(r.date)), r.date, r.ret) : null; }
+    function gamesOfRow(r) { return r.move === 'injury' && V.isDate(r.date) && V.isDate(r.ret) ? V.missedGames(scheduleOf(seasonOfD(r.date)), r.date, r.ret) : null; }
     // lignes de la table : événements enregistrés de la saison (avec les modifications en attente), puis les nouvelles lignes
     function mvItems() { var inj = state.tab === 'inj'; return mvAll().filter(function (it) { return (it.r.move === 'injury') === inj; }); }   // lignes de l'onglet affiché
     function mvAll() {
@@ -3083,7 +3090,7 @@
       return cx;
     }
     function mvAlerts(all) {   // all : les deux onglets (envoi commun) ; sinon les lignes de l'onglet affiché
-      var cx = mvCtx(); return (all ? mvAll() : mvItems()).map(function (it) { var a = V.validateMove(Object.assign({}, it.r, { id: it.kind === 'base' ? it.id : 'n' + it.i }), cx); if (it.r.pid == null && it.r.pname && !a.some(function (x) { return x.c === 'pid'; })) a.push({ c: 'pid', level: 'err', k: 'val.player_missing', p: [] }); if (V.isDate(it.r.date) && V.seasonOf(it.r.date) !== state.season) a.push({ c: 'date', level: 'warn', k: 'val.date_other_season', p: [] }); if (oaArrival('mv', it.r)) a = oaAlerts(it.r, a); return newCap('mv', it) ? npAlerts(it.r, a, newList(it.r)) : pickHint('mv', it, a); });
+      var cx = mvCtx(); return (all ? mvAll() : mvItems()).map(function (it) { var a = V.validateMove(Object.assign({}, it.r, { id: it.kind === 'base' ? it.id : 'n' + it.i }), cx); if (it.r.pid == null && it.r.pname && !a.some(function (x) { return x.c === 'pid'; })) a.push({ c: 'pid', level: 'err', k: 'val.player_missing', p: [] }); if (V.isDate(it.r.date) && seasonOfD(it.r.date) !== state.season) a.push({ c: 'date', level: 'warn', k: 'val.date_other_season', p: [] }); if (oaArrival('mv', it.r)) a = oaAlerts(it.r, a); return newCap('mv', it) ? npAlerts(it.r, a, newList(it.r)) : pickHint('mv', it, a); });
     }
     // joueurs actifs avec l'équipe à la date de l'événement (le joueur déjà choisi reste affiché pour pouvoir le corriger)
     function mvPlayers(date, current) {
@@ -3134,7 +3141,10 @@
 
 
     // ---- contrats : tous les événements de la saison, modifiables ; clauses par année ; offres hostiles ----
-    function firstSeasons() { var l = [], a = DATA.franchise.first - 8, z = DATA.franchise.first + 25; for (var y = a; y <= z; y++) l.push(y); return l; }
+    // Première saison d'un contrat (décisions de Gabriel du 2026-12-13) : la saison affichée et les deux suivantes (S+2 : prolongation signée en
+    // juillet, pendant la saison morte de S, pour la saison qui suit la prochaine) ; pendant la 1re saison du mode franchise, de 8 saisons avant
+    // jusqu'à S+2. Case à liste avec saisie libre (vk('first')) ; une valeur enregistrée hors de la liste est gardée.
+    function firstSeasons() { var f = DATA.franchise.first, S = state.season, l = [], a = S === f ? f - 8 : S; for (var y = a; y <= S + 2; y++) l.push(y); return l; }
     function ctEdit(id) { return entries.ctx.filter(function (x) { return x.id === id; })[0]; }
     function ctRowOf(c) {
       var ed = ctEdit(c[0]), g = function (k, d) { return ed && ed[k] != null ? ed[k] : d; }, r = { id: c[0], date: g('date', c[1]), pid: g('pid', c[2]), event: g('event', c[3]), ctype: g('ctype', c[4] || ''), years: g('years', c[5] == null ? '' : c[5]), first: g('first', c[7] == null ? '' : c[7]), aav: g('aav', c[6] == null ? '' : c[6]), chl: g('chl', c[12] ? 1 : 0), oa: g('oa', '') };
@@ -3159,7 +3169,9 @@
       }
       if (c === 'pid') { var pk = plPick(v, it ? it.r : null); if (!pk.ok) return pk; v = pk.pid; }
       else if (c === 'aav') { v = FU.parseMoney(v, state.lang); if (v !== '' && isNaN(v)) return false; }   // 8500000, 8 500 000 $, $8,500,000, 8,500,000 (FU.parseMoney)
-      else if (c === 'years' || c === 'first') { if (v !== '' && isNaN(v)) return false; v = v === '' ? '' : +v; }
+      else if (c === 'years') { if (v !== '' && isNaN(v)) return false; v = v === '' ? '' : +v; }
+      else if (c === 'first') { var fl = firstSeasons(), fres = VC.resolve(v, vk('first'), it && it.r.first !== '' && it.r.first != null ? String(it.r.first) : '');   // « 2025-26 », « 2025 »
+        if (!fres.ok) return fres.k === 'val.bad_first_season' ? { ok: false, k: fres.k, p: [v, sl(fl[0]), sl(fl[fl.length - 1])] } : fres; v = fres.v === '' ? '' : +fres.v; }
       else if (/^cl\d$/.test(c)) { var cres = VC.resolve(v, vk('clause'), it ? it.r[c] : ''); if (!cres.ok) return cres; v = cres.v; }   // CNM, CNÉ-M-8, M-NTC-8, NMC | M-NTC-8…
       else if (c === 'chl') { v = chlOn(v); if (v && it && !chlAllowed(it.r)) chlRefK = chlRefusalKey(it.r); if (v === null || (v && it && !chlAllowed(it.r))) return false; }   // case refusée si le type ne la permet pas (val.chl_type) ou tant que le contrat n'est pas à deux volets (val.chl_one_way)
       if (!it) { entries.ct.push(blank('ct')); it = { kind: 'new', i: entries.ct.length - 1, r: entries.ct[entries.ct.length - 1] }; }
@@ -3178,7 +3190,7 @@
       var cx = ctx(); cx.stints = DATA.stints || null;
       return ctItems().map(function (it) { var a = ctAlert0(it, cx); if (oaArrival('ct', it.r)) a = oaAlerts(it.r, a); return newCap('ct', it) ? npAlerts(it.r, a, newList(it.r)) : pickHint('ct', it, a); });
     }
-    function ctAlert0(it, cx) { var a = V.validateContract(Object.assign({}, it.r, { id: it.kind === 'base' ? 'b' + it.id : 'n' + it.i, entered: it.kind === 'new' || !!it.edited }), cx); if (it.r.pid == null && it.r.pname && !a.some(function (x) { return x.c === 'pid'; })) a.push({ c: 'pid', level: 'err', k: 'val.player_missing', p: [] }); if (V.isDate(it.r.date) && V.seasonOf(it.r.date) !== state.season && !it.r.osn) a.push({ c: 'date', level: 'warn', k: 'val.date_other_season', p: [] }); return a; }   // osn : ligne créée par le panneau Saison morte (Gabriel, 2026-12-12)
+    function ctAlert0(it, cx) { var a = V.validateContract(Object.assign({}, it.r, { id: it.kind === 'base' ? 'b' + it.id : 'n' + it.i, entered: it.kind === 'new' || !!it.edited }), cx); if (it.r.pid == null && it.r.pname && !a.some(function (x) { return x.c === 'pid'; })) a.push({ c: 'pid', level: 'err', k: 'val.player_missing', p: [] }); if (V.isDate(it.r.date) && seasonOfD(it.r.date) !== state.season) a.push({ c: 'date', level: 'warn', k: 'val.date_other_season', p: [] }); return a; }   // osn : ligne créée par le panneau Saison morte (Gabriel, 2026-12-12)
     function ctPlayers(date, current, event) { return V.ACTIVE_ONLY.indexOf(event) >= 0 ? mvPlayers(date, current) : allPlayers().sort(function (a, b) { return a.name.localeCompare(b.name, state.lang); }); }
     // nom accessible « Colonne, Joueur » des cases de Contrats (ROWN : joueur de la ligne en cours de rendu, posé par ctGridHTML)
     var ROWN = '';
@@ -3194,15 +3206,14 @@
       return '<td class="d ro cellRO buyout" colspan="5" data-buyout="' + (b && b.amount ? b.amount : 0) + '" title="' + esc(t('ev.buyout_dead_tip')) + '"><span class="vh">' + esc(t('col.buyout_dead')) + ' : </span>' + esc(v) + '</td>';   // titre visible retiré (Gabriel, 2026-12-01) ; gardé pour les lecteurs d'écran
     }
     function ctGridHTML() {
-      var items = ctItems(), al = ctAlerts(), bo = buyoutLazy(), body = '', total = 0, sc = SCHEMA.ct, def = function (c) { return sc.filter(function (d) { return d[0] === c; })[0]; }, na = '<td class="d ro na"></td>', yrsOpts = [1, 2, 3, 4, 5, 6, 7, 8].map(function (y) { return [y, y]; }), fsOpts = firstSeasons().map(function (y) { return [y, sl(y)]; });
+      var items = ctItems(), al = ctAlerts(), bo = buyoutLazy(), body = '', total = 0, sc = SCHEMA.ct, def = function (c) { return sc.filter(function (d) { return d[0] === c; })[0]; }, na = '<td class="d ro na"></td>', yrsOpts = [1, 2, 3, 4, 5, 6, 7, 8].map(function (y) { return [y, y]; });
       for (var i = 0; i <= items.length; i++) {
-        var it = items[i], r = it ? it.r : blank('ct'), a = al[i] || [], terms = V.NO_TERMS.indexOf(r.event) < 0, one = terms && r.ctype === 'one_way', yrs = +r.years || 0, k, fo = fsOpts.slice();
-        if (r.first !== '' && r.first != null && !fo.some(function (o) { return +o[0] === +r.first; })) fo.push([r.first, sl(+r.first)]);
+        var it = items[i], r = it ? it.r : blank('ct'), a = al[i] || [], terms = V.NO_TERMS.indexOf(r.event) < 0, one = terms && r.ctype === 'one_way', yrs = +r.years || 0, k;
         total += a.length; ROWN = (r.pname != null ? r.pname : r.pid ? nameOf(r.pid) : '') || fmt('ui.row_blank', [i + 1]);
         // case à cocher dans un label qui remplit la cellule : toute la cellule est cliquable (revue web-design-guidelines, 2026-12-13)
         var chlTD = chlAllowed(r) ? tipTD('<td class="ci chk' + cellClass(a, 'chl') + '"><label class="chkc"><input type="checkbox" class="cell" data-r="' + i + '" data-c="chl"' + (+r.chl ? ' checked' : '') + ' aria-label="' + esc(t('col.chl_contract') + (ROWN ? ', ' + ROWN : '')) + '"></label></td>', a, 'chl') : na;
         var d = it && terms ? derived('ct', r) : ['—', '—'], row = '<tr data-row="' + i + '"' + ((function (cl) { return cl ? ' class="' + cl + '"' : ''; })((it && it.kind === 'base' ? 'saved' + (it.edited ? ' edited' : '') : '') + (osFound(it) ? (it.kind === 'base' ? ' ' : '') + 'found' : ''))) + '>' + cellHTML(def('date'), r, i, a) + (freeCell('ct', it) ? newPidCell('ct', i, r, a) : plComboTD(i, 'pid', r, a)) + cellHTML(def('event'), r, i, a) + oaTD(i, 'oa', r, !!it && oaArrival('ct', r), r.pid, r.date, a) +
-          (r.event === 'buy_out' && it ? buyoutTD(bo(r)) : (terms ? cellHTML(def('ctype'), r, i, a) : na) + chlTD + (terms ? selTD('years', i, a, yrsOpts, r.years) : na) + (terms ? selTD('first', i, a, fo, r.first) : na) + (terms ? cellHTML(def('aav'), r, i, a) : na));
+          (r.event === 'buy_out' && it ? buyoutTD(bo(r)) : (terms ? cellHTML(def('ctype'), r, i, a) : na) + chlTD + (terms ? selTD('years', i, a, yrsOpts, r.years) : na) + (terms ? vcTD('first', i, a, vk('first'), r.first == null ? '' : String(r.first)) : na) + (terms ? cellHTML(def('aav'), r, i, a) : na));
         for (k = 1; k <= 8; k++) row += one && k <= yrs ? vcTD('cl' + k, i, a, vk('clause'), r['cl' + k]) : na;
         body += row + d.map(function (x, n) { return '<td class="num d" data-d="' + n + '">' + esc(x) + '</td>'; }).join('') + alertTD(a, it && (it.kind === 'new' || it.edited), t(it && it.kind === 'new' ? 'ev.remove' : 'ev.undo_edit')).replace('data-rm="@"', 'data-rm="' + i + '"') + '</tr>' +
           (newCap('ct', it) ? newRowHTML('ct', i, r, a, sc.length + 4) : '');
@@ -3216,7 +3227,7 @@
     // Contrats › Saison suivante : avec l'équipe le 30 juin S+1, glissement compris, déjà prolongés compris) ; statut RFA ou UFA deviné (FTROSTER.faStatusOf). « Prolonger » : ligne de grille pré-remplie (joueur, rfa_extension ou
     // ufa_extension selon le statut, 30 juin S+1, 1re saison S+1) ; « Ajouter un agent libre » : ligne vide, free_agent, 1er juillet S+1. Tout reste
     // modifiable dans la grille ; les lignes créées sont des saisies en attente ordinaires (Ctrl+Z, Effacer mes saisies, Enregistrer les modifications),
-    // marquées osn (numéro) : pas d'avertissement val.date_other_season (Gabriel). Affiché seulement après le repêchage de fin de saison
+    // marquées osn (numéro) ; leurs dates tombent dans la saison S (frontière du 16 septembre, 2026-12-13). Affiché seulement après le repêchage de fin de saison
     // (FTSEASON.afterDraft, lu par la coquille : FTSHELL.afterDraft ; DATA.franchise.after_draft le remplace dans les tests) et pour la saison S.
     var OS_FOLD_KEY = 'ft_ct_offseason_v1';   // '0' : panneau replié ; sinon déplié (docs/CONVENTIONS.md, clés localStorage)
     function osAfterDraft() { var f = DATA.franchise || {}; if (f.after_draft != null) return !!f.after_draft; var SH = root.FTSHELL; return !!(SH && SH.afterDraft && SH.afterDraft()); }
@@ -3242,19 +3253,35 @@
     function osRow(f) { var items = ctItems(); for (var i = 0; i < items.length; i++) if (osFound(items[i])) return i; return -1; }
     function osMark() { var n = 0; entries.ct.forEach(function (r) { if (+r.osn > n) n = +r.osn; }); return n + 1; }
     // « Prolonger » : nouvelle ligne repérée (tr.found) ; retour = rang de la ligne dans la grille (focus sur sa case Type, page)
+    // Date proposée (décision de Gabriel du 2026-12-13), fixée au clic : prolongation = le plus tard du 25 juin S+1 et de la date de la plus récente
+    // prolongation créée par ce panneau et pas encore envoyée (osn, RFA ou UFA), jamais après le 30 juin S+1 ; agent libre = le plus tard du
+    // 1er juillet S+1 et de la date du plus récent contrat signé (pas un rachat ni une libération), de la plus récente transaction ou offre hostile (enregistrés ou en attente),
+    // jamais après le 15 septembre S+1 (fin de la saison S).
+    function osExtDate(s0) {
+      var lo = (s0 + 1) + '-06-25', hi = (s0 + 1) + '-06-30', d = lo;
+      entries.ct.forEach(function (r) { if (r.osn && /_extension$/.test(r.event || '') && V.isDate(r.date) && r.date > d) d = r.date; });
+      return d > hi ? hi : d;
+    }
+    function osFaDate(s0) {
+      var lo = (s0 + 1) + '-07-01', hi = (s0 + 1) + '-09-15', d = lo, see = function (x) { if (V.isDate(x) && x > d) d = x; };
+      DATA.base.ct.forEach(function (c) { var ed = ctEdit(c[0]), ev = ed && ed.event != null ? ed.event : c[3]; if (V.NO_TERMS.indexOf(ev) < 0) see(ed && ed.date != null ? ed.date : c[1]); });   // signatures : pas les rachats ni les libérations
+      (DATA.base.tr || []).forEach(function (x) { see(x.date); }); (DATA.base.os || []).forEach(function (x) { see(x.date); });
+      entries.ct.forEach(function (r) { if (V.NO_TERMS.indexOf(r.event) < 0) see(r.date); }); entries.trf.forEach(function (r) { see(r.date); }); entries.os.forEach(function (r) { see(r.date); });
+      return d > hi ? hi : d;
+    }
     function osExtend(pid) {
       var s0 = DATA.franchise.current, st = FR.faStatusOf(rosterScope(), +pid, s0);
-      entries.ct.push({ date: (s0 + 1) + '-06-30', pid: +pid, pname: nameOf(+pid), event: st.status === 'ufa' ? 'ufa_extension' : 'rfa_extension', first: s0 + 1, osn: osMark() });
+      entries.ct.push({ date: osExtDate(s0), pid: +pid, pname: nameOf(+pid), event: st.status === 'ufa' ? 'ufa_extension' : 'rfa_extension', first: s0 + 1, osn: osMark() });
       persist(); state.found_ct = { kind: 'new', i: entries.ct.length - 1 }; return osRow();
     }
     function osAddFa() {
-      entries.ct.push({ date: (DATA.franchise.current + 1) + '-07-01', event: 'free_agent', osn: osMark() });
+      entries.ct.push({ date: osFaDate(DATA.franchise.current), event: 'free_agent', osn: osMark() });
       persist(); state.found_ct = { kind: 'new', i: entries.ct.length - 1 }; return osRow();
     }
     // « Voir la ligne » : ligne de la prolongation (saison de sa date si elle est enregistrée dans une autre saison)
     function osGoto(pid) {
       var x = osExtensions(DATA.franchise.current)[+pid]; if (!x) return -1;
-      if (x.kind === 'base' && V.isDate(x.date) && !inSeason(x.date)) state.season = V.seasonOf(x.date);
+      if (x.kind === 'base' && V.isDate(x.date) && !inSeason(x.date)) state.season = seasonOfD(x.date);
       state.found_ct = x.kind === 'base' ? { kind: 'base', id: x.id } : { kind: 'new', i: x.i }; return osRow();
     }
     function osPanelHTML(M) {
@@ -3316,7 +3343,7 @@
     // ligne repérée (.found) ; le focus va sur sa case Équipe (page)
     function openOffer(id) {
       var x = (DATA.base.os || []).filter(function (o) { return o.id === id; })[0]; if (!x) return false;
-      state.tab = 'os'; state.season = V.seasonOf(x.date); state.found_os = id; return true;
+      state.tab = 'os'; state.season = seasonOfD(x.date); state.found_os = id; return true;
     }
     function osAlerts() {
       var cx = { stints: DATA.stints || null, own: DATA.franchise.code };
@@ -3509,7 +3536,7 @@
     // lien « Ouvrir la transaction du … » : saison de l'échange, « Déjà saisi » déplié, carte repérée (.found) ; le focus va sur son bouton « Modifier » (page)
     function openTrade(id) {
       var x = (DATA.base.tr || []).filter(function (o) { return o.id === id; })[0]; if (!x) return false;
-      state.season = V.seasonOf(x.date); state.found_tr = id; return true;
+      state.season = seasonOfD(x.date); state.found_tr = id; return true;
     }
     // ---- bouton « Enregistrer » d'une carte d'échange (maquette approuvée) : un seul échange par appel ----
     function trCardErrors(m, ti) { var n = (m.head[ti] || []).filter(function (x) { return x.level === 'err'; }).length; m.meta.forEach(function (x, i) { if (x.t === ti) n += m.alerts[i].filter(function (a) { return a.level === 'err'; }).length; }); return n; }
@@ -3540,7 +3567,7 @@
         var date = tr.date, partner = tr.partner, nb = npNoBirth('tr', ti); state.npBirth = [];
         entries.tr = rows; await pushTab(client, fid, 'tr'); entries.tr = [];
         entries.trf.splice(ti, 1); persist();
-        if (V.isDate(date)) await pullTab(client, 'tr', V.seasonOf(date)); if (V.isDate(date) && V.seasonOf(date) !== state.season) await pullTab(client, 'tr', state.season);
+        if (V.isDate(date)) await pullTab(client, 'tr', seasonOfD(date)); if (V.isDate(date) && seasonOfD(date) !== state.season) await pullTab(client, 'tr', state.season);
         if (DATA.draft) await pullPicks(client);   // sélections relues, comme après « Enregistrer » de l'onglet (doPush)
         say('ok', 'tr.saved_msg', [date, teamName(partner)]); state.npBirth = nb; return true;
       } catch (e) { entries.tr = []; tr.save = 'fail'; tr.msg = HO.errText(e, t) || codedError(e) || plainError(e.message); persist(); return false; }
@@ -3633,7 +3660,7 @@
       var foot = al.filter(function (x) { return !x.f && x.k !== 'val.pl_near_new'; }).map(function (x) { var er = x.level === 'err'; return '<li class="' + (er ? 'er' : 'wn') + '">' + IC(er ? 'err' : 'warn') + '<span>' + esc(PC.fill(t(x.k), x.p || [])) + '</span></li>'; });
       if (v.birth && hst !== 'no') foot.push('<li class="in">' + NP_IC.info + '<span>' + npGame(esc(fmt('val.np_birth_unknown', [t('nav.t.roster.players')]))) + '</span></li>');
       // « OA début » vide (maquette oa_arrivee) : il ne comptera pas dans les cotes moyennes de la saison d'arrivée ; la case est sur la ligne de l'événement
-      var oaNone = oaTyped(o.sl) === null ? '<li class="in">' + NP_IC.info + '<span>' + esc(fmt('ev.oa_none', [sl(V.isDate(o.on) ? V.seasonOf(o.on) : state.season)])) + '</span></li>' : '';
+      var oaNone = oaTyped(o.sl) === null ? '<li class="in">' + NP_IC.info + '<span>' + esc(fmt('ev.oa_none', [sl(V.isDate(o.on) ? seasonOfD(o.on) : state.season)])) + '</span></li>' : '';
       if (v.opt.length) foot.push('<li class="in">' + NP_IC.info + '<span>' + esc(fmt('ui.np_without', [v.opt.map(function (f) { return npLabel(f, f === 'height' || f === 'weight').toLocaleLowerCase(state.lang); }).join(', '), t('nav.t.roster.players')])) + '</span></li>');
       if (oaNone) foot.push(oaNone);
       var keys = '<p class="npf-keys"><span>' + esc(t('ui.np_req_legend')) + '</span><span>' + esc(t('ui.np_keys_enter')).replace(/^([^:]+?)(\s*:)/, '<kbd>$1</kbd>$2') + '</span><span>' + esc(t('ui.np_keys_list')) + '</span><span>' + esc(t('ui.np_keys_paste')) + '</span></p>';
@@ -3964,7 +3991,7 @@
     }
 
     // ---- événements déjà saisis pour la saison (lecture seule) ----
-    function inSeason(d) { return d && V.seasonOf(d) === state.season; }
+    function inSeason(d) { return d && seasonOfD(d) === state.season; }
     function baseHTML() {
       var tab = state.tab, rows = [], head = [];
       if (tab === 'mv' || tab === 'inj' || tab === 'ct' || tab === 'pl') return '';
@@ -4010,7 +4037,8 @@
     // ---- synchronisation avec Supabase ----
     var sync = { user: null, busy: false, msg: '', level: '' }, lk = null;
     function say(level, k, p) { sync.level = level; sync.msg = fmt(k, p); state.npBirth = []; }
-    function window_(season) { return { from: season + '-07-01', to: (season + 1) + '-06-30' }; }
+    // dates d'une saison pour la lecture (FTSTATS.seasonWindow : 16 septembre au 15 septembre ; 1re saison de la franchise : sans début)
+    function window_(season) { var w = ST.seasonWindow(season, DATA.franchise.first); return { from: w.from || '1000-01-01', to: w.to }; }
     async function lookups(client) {
       var teams = await client.select('team', 'select=id,code'); lk = { idByCode: {}, codeById: {} };
       teams.forEach(function (t_) { lk.idByCode[t_.code] = t_.id; lk.codeById[t_.id] = t_.code; }); return lk;
@@ -4038,7 +4066,7 @@
       var saveRated = async function (kind, items) { await client.rpc('ft_save_events_rated', { p_franchise_id: fid, p_kind: kind, p_items: items }); if (nOa) await pullRatings(client); };
       if (tab === 'mv') {
         var wc = function (r) { return r.move !== 'send_down' ? null : r.claimed === 'yes' ? true : r.claimed === 'no' ? false : null; };
-        var mvBody = function (r, g0) { var g = gamesOfRow(r); return { season: V.seasonOf(r.date), moved_on: r.date, player_id: r.pid, move: r.move, injury_return_on: r.move === 'injury' ? nn(r.ret) : null, games_missed: r.move === 'injury' ? (g != null ? g : nn(g0)) : null, waiver_claimed: wc(r) }; };
+        var mvBody = function (r, g0) { var g = gamesOfRow(r); return { season: seasonOfD(r.date), moved_on: r.date, player_id: r.pid, move: r.move, injury_return_on: r.move === 'injury' ? nn(r.ret) : null, games_missed: r.move === 'injury' ? (g != null ? g : nn(g0)) : null, waiver_claimed: wc(r) }; };
         // un seul appel transactionnel (ft_save_roster_moves, migration 77) : ajouts, modifications et joueurs réclamés créés réussissent ou échouent ensemble
         var moves = rows.map(function (r) { var o = mvBody(r, r.games); if (r.np && r.pid == null && r.move === 'waiver_claim') { delete o.player_id; o.new_player = newPlayerPayload(r); } return withOa(o, r, 'mv'); });
         for (var ei = 0; ei < entries.mvx.length; ei++) { var ed = entries.mvx[ei], it0 = mvAll().filter(function (x) { return x.kind === 'base' && x.id === ed.id; })[0], b0 = DATA.base.mv.filter(function (x) { return x[7] === ed.id; })[0]; if (it0 && b0) moves.push(withOa(Object.assign({ id: ed.id }, mvBody(it0.r, b0[5])), it0.r, 'mv')); }
@@ -4094,21 +4122,21 @@
       if (tab === 'mv') { var m = await client.select('roster_move', 'select=id,season,moved_on,player_id,move,injury_return_on,games_missed,waiver_claimed&season=eq.' + S + '&order=moved_on');
         DATA.base.mv = DATA.base.mv.filter(function (r) { return r[0] !== S; }).concat(m.map(function (r) { return [r.season, r.moved_on, r.player_id, r.move, r.injury_return_on, r.games_missed, r.waiver_claimed, r.id]; })); n = m.length; }
       if (tab === 'pc') { var p = await client.select('position_change', 'select=changed_on,player_id,from_primary,from_secondary,to_primary,to_secondary&changed_on=gte.' + w.from + '&changed_on=lte.' + w.to + '&order=changed_on');
-        DATA.base.pc = DATA.base.pc.filter(function (r) { return V.seasonOf(r[0]) !== S; }).concat(p.map(function (r) { return [r.changed_on, r.player_id, r.from_primary, r.from_secondary, r.to_primary, r.to_secondary]; })); n = p.length; }
+        DATA.base.pc = DATA.base.pc.filter(function (r) { return seasonOfD(r[0]) !== S; }).concat(p.map(function (r) { return [r.changed_on, r.player_id, r.from_primary, r.from_secondary, r.to_primary, r.to_secondary]; })); n = p.length; }
       if (tab === 'ct') {
         var c = await client.select('contract', 'select=id,signed_on,player_id,event_type,contract_type,years,aav,first_season,start_on,end_on,chl_contract,planned_end_on&signed_on=gte.' + w.from + '&signed_on=lte.' + w.to + '&order=signed_on'), cy = {};
         if (c.length) (await client.select('contract_year', 'select=contract_id,season,clause&contract_id=in.(' + c.map(function (x) { return x.id; }).join(',') + ')')).forEach(function (y) { (cy[y.contract_id] = cy[y.contract_id] || {})[y.season] = y.clause || ''; });
-        DATA.base.ct = DATA.base.ct.filter(function (r) { return V.seasonOf(r[1]) !== S; }).concat(c.map(function (r) { var arr = r.years && r.first_season != null ? Array.apply(null, Array(+r.years)).map(function (_, k) { return (cy[r.id] || {})[r.first_season + k] || ''; }) : []; return [r.id, r.signed_on, r.player_id, r.event_type, r.contract_type, r.years, r.aav, r.first_season, r.start_on, r.end_on, arr[0] || null, arr, r.chl_contract ? 1 : 0, r.planned_end_on || null]; })); n = c.length;
+        DATA.base.ct = DATA.base.ct.filter(function (r) { return seasonOfD(r[1]) !== S; }).concat(c.map(function (r) { var arr = r.years && r.first_season != null ? Array.apply(null, Array(+r.years)).map(function (_, k) { return (cy[r.id] || {})[r.first_season + k] || ''; }) : []; return [r.id, r.signed_on, r.player_id, r.event_type, r.contract_type, r.years, r.aav, r.first_season, r.start_on, r.end_on, arr[0] || null, arr, r.chl_contract ? 1 : 0, r.planned_end_on || null]; })); n = c.length;
       }
       if (tab === 'os') {
         var os_ = await client.select('offer_sheet', 'select=id,signed_on,player_id,event_type,compensation,partner_team_code&signed_on=gte.' + w.from + '&signed_on=lte.' + w.to + '&order=signed_on,id'), pks = [];
         if (os_.length) pks = await client.select('offer_sheet_pick', 'select=offer_sheet_id,slot,team_code,pick_year,pick_round&offer_sheet_id=in.(' + os_.map(function (x) { return x.id; }).join(',') + ')&order=offer_sheet_id,slot');
-        DATA.base.os = (DATA.base.os || []).filter(function (o) { return V.seasonOf(o.date) !== S; }).concat(os_.map(function (o) { return { id: o.id, date: o.signed_on, pid: o.player_id, event: o.event_type, comp: o.compensation ? 1 : 0, partner: o.partner_team_code == null ? null : o.partner_team_code, picks: pks.filter(function (x) { return x.offer_sheet_id === o.id; }).map(function (x) { return [x.team_code, x.pick_year, x.pick_round]; }) }; })); n = os_.length;
+        DATA.base.os = (DATA.base.os || []).filter(function (o) { return seasonOfD(o.date) !== S; }).concat(os_.map(function (o) { return { id: o.id, date: o.signed_on, pid: o.player_id, event: o.event_type, comp: o.compensation ? 1 : 0, partner: o.partner_team_code == null ? null : o.partner_team_code, picks: pks.filter(function (x) { return x.offer_sheet_id === o.id; }).map(function (x) { return [x.team_code, x.pick_year, x.pick_round]; }) }; })); n = os_.length;
       }
       if (tab === 'tr') { if (!lk) await lookups(client);
         var t_ = await client.select('trade', 'select=id,traded_on,partner_team_code&traded_on=gte.' + w.from + '&traded_on=lte.' + w.to + '&order=traded_on'), as = [];
         if (t_.length) as = await client.select('trade_asset', 'select=trade_id,direction,asset_type,player_id,pick_year,pick_round,pick_original_team_id,retained_salary,retained_years&trade_id=in.(' + t_.map(function (x) { return x.id; }).join(',') + ')&order=trade_id');
-        DATA.base.tr = DATA.base.tr.filter(function (x) { return V.seasonOf(x.date) !== S; }).concat(t_.map(function (x) { return { id: x.id, date: x.traded_on, partner: x.partner_team_code, assets: as.filter(function (a) { return a.trade_id === x.id; }).map(function (a) { return [a.direction, a.asset_type, a.player_id, a.pick_year, a.pick_round, lk.codeById[a.pick_original_team_id] || null, a.retained_salary, a.retained_years]; }) }; })); n = t_.length; }
+        DATA.base.tr = DATA.base.tr.filter(function (x) { return seasonOfD(x.date) !== S; }).concat(t_.map(function (x) { return { id: x.id, date: x.traded_on, partner: x.partner_team_code, assets: as.filter(function (a) { return a.trade_id === x.id; }).map(function (a) { return [a.direction, a.asset_type, a.player_id, a.pick_year, a.pick_round, lk.codeById[a.pick_original_team_id] || null, a.retained_salary, a.retained_years]; }) }; })); n = t_.length; }
       // un événement modifié qui change de saison ne doit pas rester en double dans l'ancienne : on garde la dernière copie de chaque identifiant
       var dd = function (list, idf) { var seen = {}, out = []; for (var q = list.length - 1; q >= 0; q--) { var k = idf(list[q]); if (k != null) { if (seen[k]) continue; seen[k] = 1; } out.unshift(list[q]); } return out; };
       DATA.base.tr = dd(DATA.base.tr, function (x) { return x.id; }); DATA.base.ct = dd(DATA.base.ct, function (x) { return x[0]; }); DATA.base.mv = dd(DATA.base.mv, function (x) { return x[7]; });
@@ -4177,8 +4205,8 @@
         if (tab === 'tr') entries.tr = trModel().rows;
         if (!entries[tab].length && !(tab === 'mv' && entries.mvx.length) && !(tab === 'ct' && entries.ctx.length) && !(tab === 'os' && entries.osx.length)) { say('warn', 'sb.nothing'); sync.busy = false; return false; }
         var bl = blockedBy(tab); if (bl) { say('bad', bl); sync.busy = false; return false; }
-        var touched = {}; entries[tab].forEach(function (r) { if (V.isDate(r.date)) touched[V.seasonOf(r.date)] = 1; }); touched[state.season] = 1;
-        if (tab === 'os') entries.osx.forEach(function (ed) { var o = (DATA.base.os || []).filter(function (x) { return x.id === ed.id; })[0]; if (o) touched[V.seasonOf(o.date)] = 1; });
+        var touched = {}; entries[tab].forEach(function (r) { if (V.isDate(r.date)) touched[seasonOfD(r.date)] = 1; }); touched[state.season] = 1;
+        if (tab === 'os') entries.osx.forEach(function (ed) { var o = (DATA.base.os || []).filter(function (x) { return x.id === ed.id; })[0]; if (o) touched[seasonOfD(o.date)] = 1; });
         var nb = npNoBirth(tab), n;
         if (unsure && unsure.tab === tab) {   // envoi précédent coupé par le réseau : base relue avant de renvoyer
           var ss = Object.keys(touched).map(Number); for (var ui = 0; ui < ss.length; ui++) await pullTab(client, tab, ss[ui]);
@@ -4200,7 +4228,7 @@
       if (state.tab === 'tr') entries.tr = trModel().rows;
       var tab = dtab(), rows = entries[tab], out = [], head;
       if (tab === 'pl') { head = PL_COLS.map(function (c) { return c[1]; }).join(','); plRows().forEach(function (r, i) { out.push(PL_COLS.map(function (c) { return plCell(r, c[1], i + 1); }).map(q).join(',')); }); }
-      if (tab === 'mv') { head = 'franchise_id,id,season,moved_on,player_id,move,injury_return_on,games_missed,waiver_claimed'; mvAll().forEach(function (it) { if (it.kind === 'new' || it.edited) { var r = it.r, g = gamesOfRow(r); out.push([fid, it.kind === 'base' ? it.id : '', V.isDate(r.date) ? V.seasonOf(r.date) : '', r.date, r.pid, r.move, r.move === 'injury' ? r.ret : '', g == null ? '' : g, r.move === 'send_down' ? (r.claimed === 'yes' ? 1 : r.claimed === 'no' ? 0 : '') : ''].map(q).join(',')); } }); }
+      if (tab === 'mv') { head = 'franchise_id,id,season,moved_on,player_id,move,injury_return_on,games_missed,waiver_claimed'; mvAll().forEach(function (it) { if (it.kind === 'new' || it.edited) { var r = it.r, g = gamesOfRow(r); out.push([fid, it.kind === 'base' ? it.id : '', V.isDate(r.date) ? seasonOfD(r.date) : '', r.date, r.pid, r.move, r.move === 'injury' ? r.ret : '', g == null ? '' : g, r.move === 'send_down' ? (r.claimed === 'yes' ? 1 : r.claimed === 'no' ? 0 : '') : ''].map(q).join(',')); } }); }
       if (tab === 'ct') { head = 'franchise_id,id,player_id,signed_on,event_type,contract_type,first_season,years,aav,end_on,clause_y1,clause_y2,clause_y3,clause_y4,clause_y5,clause_y6,clause_y7,clause_y8,chl_contract'; ctItems().forEach(function (it) { if (it.kind === 'new' || it.edited) { var r = it.r, terms = V.NO_TERMS.indexOf(r.event) < 0; out.push([fid, it.kind === 'base' ? it.id : '', r.pid, r.date, r.event, terms ? r.ctype : '', terms ? r.first : '', terms ? r.years : '', terms ? r.aav : '', terms ? V.contractDerived(r, ctSaved(r)).end : ''].concat([1, 2, 3, 4, 5, 6, 7, 8].map(function (k) { return terms ? r['cl' + k] : ''; })).concat([+r.chl && V.CHL_TYPES.indexOf(r.event) >= 0 && r.ctype === 'two_way' ? 'true' : 'false']).map(q).join(',')); } }); }
       if (tab === 'os') { head = 'franchise_id,signed_on,player_id,event_type,partner_team_code,compensation,p1_team,p1_year,p1_round,p2_team,p2_year,p2_round,p3_team,p3_year,p3_round,p4_team,p4_year,p4_round'; rows.forEach(function (r) { out.push([fid, r.date, r.pid, r.event, r.partner || '', r.comp === 'yes' ? 1 : 0].concat([1, 2, 3, 4].reduce(function (a, k) { return a.concat([r['p' + k + 't'], r['p' + k + 'y'], r['p' + k + 'r']]); }, [])).map(q).join(',')); }); }
       if (tab === 'tr') { head = 'traded_on,partner_team_code,group,direction,asset_type,player_id,pick_year,pick_round,pick_original_team_code,retained_salary,retained_years'; rows.forEach(function (r) { out.push([r.date, r.partner, r.grp, r.dir, r.type, r.type === 'player' ? r.pid : '', r.type === 'pick' ? r.year : '', r.type === 'pick' ? r.round : '', r.type === 'pick' ? r.orig : '', r.ret, r.ryears].map(q).join(',')); }); }

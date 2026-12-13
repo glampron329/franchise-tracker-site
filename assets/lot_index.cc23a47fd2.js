@@ -129,15 +129,24 @@
   // (décision du 2026-11-16, unifiée le 2026-12-01). first : date du premier match du calendrier (AAAA-MM-JJ) ou null.
   // Seule définition : Début de saison (season/screens_cfg.js:refDate) et Contrats (analysis/roster_core.js:contractGrid().nFirst).
   function contractRefDate(y, first) { var d = y + '-10-15'; return first && first < d ? first : d; }
-  // Saison d'une date (année de début) : l'année à partir du 1er juillet, sinon l'année précédente. Seule règle en JS
-  // (jumelle SQL : ft_private.season_of, migration 106).
-  function seasonOf(d) { if (!d) return null; var s = String(d), y = +s.slice(0, 4); return +s.slice(5, 7) >= 7 ? y : y - 1; }
+  // Saison d'une date (année de début) : l'année à partir du 16 septembre, sinon l'année précédente (décision du 2026-12-13 :
+  // la saison 2024-25 va du 2024-09-16 au 2025-09-15 — saison, séries, repêchage, saison morte). first : 1re saison de la
+  // franchise ; une date d'avant le 16 septembre de cette saison y est classée. Seule règle en JS (jumelle SQL : ft_private.season_of).
+  function seasonOf(d, first) {
+    if (!d) return null; var s = String(d), y = +s.slice(0, 4), r = s.slice(5, 10) >= '09-16' ? y : y - 1, f = num(first);
+    return f !== null && r < f ? f : r;
+  }
+  // Bornes de la saison y : { from, to } (AAAA-MM-JJ). first : 1re saison de la franchise (from = null, sans borne de début).
+  function seasonWindow(y, first) { var f = num(first); return { from: f !== null && +y <= f ? null : y + '-09-16', to: (+y + 1) + '-09-15' }; }
+  // Année de contrat d'une date : l'année à partir du 1er juillet, sinon l'année précédente (contrats : début, échéance, droits ;
+  // inchangée le 2026-12-13). Jumelle SQL : ft_private.contract_year_of.
+  function contractYearOf(d) { if (!d) return null; var s = String(d), y = +s.slice(0, 4); return +s.slice(5, 7) >= 7 ? y : y - 1; }
   // Dernière saison d'un contrat = échéance, glissement d'un contrat d'entrée compris : saison de planned_end_on si connue,
   // sinon 1re saison + années − 1 (saisie, glissement décidé plus tard). Non bornée au départ du joueur (≠ ft_private.contract_end_on).
   // c : { first_season, years, planned_end_on }. Seule règle en JS ; jumelle SQL : ft_private.contract_last_season (migration 106).
   function contractEnd(c) {
     if (!c) return null;
-    if (c.planned_end_on) return seasonOf(c.planned_end_on);
+    if (c.planned_end_on) return contractYearOf(c.planned_end_on);
     var f = num(c.first_season), y = num(c.years);
     return f === null || y === null ? null : f + y - 1;
   }
@@ -167,7 +176,7 @@
     var end = contractEndOn(stints, c.signed_on, c.planned_end_on), arr = contractArrival(stints, c.signed_on, end);
     return contractSeasons(c).filter(function (s) { return seasonCounted(end, arr, s); });
   }
-  var api = { num: num, isDate: isDate, okDate: okDate, seasonOf: seasonOf, contractEnd: contractEnd, contractSeasons: contractSeasons, seasonCounted: seasonCounted, contractTeamSeasons: contractTeamSeasons, ageAtDec31: ageAtDec31, ageOn: ageOn, contractRefDate: contractRefDate, svPct: svPct, careerSvPct: careerSvPct, fmtSvPct: fmtSvPct, parseSvPct: parseSvPct };
+  var api = { num: num, isDate: isDate, okDate: okDate, seasonOf: seasonOf, seasonWindow: seasonWindow, contractYearOf: contractYearOf, contractEnd: contractEnd, contractSeasons: contractSeasons, seasonCounted: seasonCounted, contractTeamSeasons: contractTeamSeasons, ageAtDec31: ageAtDec31, ageOn: ageOn, contractRefDate: contractRefDate, svPct: svPct, careerSvPct: careerSvPct, fmtSvPct: fmtSvPct, parseSvPct: parseSvPct };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTSTATS = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -316,8 +325,10 @@
   // Règle 1 (Gabriel) : actifs avec l'équipe à la date de la ligne (même règle qu'events_core.activeAt), sinon pendant la saison de l'onglet.
   function seasonLabel(y) { return y == null ? '' : y + '-' + String((+y + 1) % 100).padStart(2, '0'); }
   function activeAt(p, d) { return (p.st || []).some(function (s) { return s[0] <= d && (s[1] == null || s[1] >= d); }); }
-  function activeIn(p, y) { var a = y + '-07-01', b = (+y + 1) + '-06-30'; return (p.st || []).some(function (s) { return s[0] <= b && (s[1] == null || s[1] >= a); }); }
-  function eligible(p, ctx) { if (ctx.only) return !!ctx.only[p.id]; if (ctx.date) return activeAt(p, ctx.date); return ctx.season != null ? activeIn(p, ctx.season) : true; }
+  // pendant la saison y : FTSTATS.seasonWindow (16 septembre au 15 septembre, 2026-12-13) ; first : 1re saison de la franchise (sans début)
+  function win(y, first) { var ST = root.FTSTATS || (typeof require === 'function' ? require('./ft_stats.js') : null), w = ST.seasonWindow(y, first); return { a: w.from || '', b: w.to }; }
+  function activeIn(p, y, first) { var w = win(y, first); return (p.st || []).some(function (s) { return s[0] <= w.b && (s[1] == null || s[1] >= w.a); }); }
+  function eligible(p, ctx) { if (ctx.only) return !!ctx.only[p.id]; if (ctx.date) return activeAt(p, ctx.date); return ctx.season != null ? activeIn(p, ctx.season, ctx.first) : true; }
   // mots du nom replié (espaces et traits d'union : « Harvey-Pinard » → harvey, pinard), avec leur position dans le nom replié
   function words(fn) { var out = [], re = /[^\s-]+/g, m; while ((m = re.exec(fn))) out.push({ w: m[0], i: m.index }); return out; }
   // Correspondance d'un texte replié n avec un joueur : début du nom complet, ou chaque mot tapé = début d'un mot différent du nom, dans
@@ -349,7 +360,7 @@
   }
   // numéro du joueur : celui du séjour à la date (ou du dernier séjour de la saison), sinon p.no
   function numberOf(p, ctx) {
-    var st = (p.st || []).filter(function (s) { return s[2] != null && (ctx.date ? s[0] <= ctx.date && (s[1] == null || s[1] >= ctx.date) : ctx.season == null || (s[0] <= (+ctx.season + 1) + '-06-30' && (s[1] == null || s[1] >= ctx.season + '-07-01'))); });
+    var st = (p.st || []).filter(function (s) { return s[2] != null && (ctx.date ? s[0] <= ctx.date && (s[1] == null || s[1] >= ctx.date) : ctx.season == null || (function (w) { return s[0] <= w.b && (s[1] == null || s[1] >= w.a); })(win(ctx.season, ctx.first))); });
     return st.length ? st[st.length - 1][2] : p.no != null ? p.no : null;
   }
   // → { n, on: [{ p, h }], off: [{ p, h, why }] } : on = choisissables, triés (nom exact, nom de famille, alphabétique) ; off = joueurs de la
@@ -377,7 +388,7 @@
       if (isHist(p)) return;
       var h = n ? hit(p, n) : { rank: 3, marks: [] }; if (!h) return;
       if (eligible(p, ctx)) on.push({ p: p, h: h });
-      else if (n && !ctx.only && ctx.date && ctx.season != null && activeIn(p, ctx.season)) off.push({ p: p, h: h, why: whyOff(p, ctx) });
+      else if (n && !ctx.only && ctx.date && ctx.season != null && activeIn(p, ctx.season, ctx.first)) off.push({ p: p, h: h, why: whyOff(p, ctx) });
     });
     on.sort(function (a, b) { return a.h.rank - b.h.rank || byName(a, b); }); off.sort(function (a, b) { return a.h.rank - b.h.rank || byName(a, b); });
     return { n: n, on: on, off: off };
@@ -526,13 +537,15 @@
 
 ;/* Saison en cours commune, résumé de la saison pour l'accueil et index de recherche des joueurs (revue 4g, 2026-12-05).
  * Conception : db-architect (docs/CONVENTIONS.md, « Saison en cours »). Testable avec Node (connect/test_season.js).
- * Saison en cours S = franchise.current_season_start_year (cycle du jeu du 1er juillet S au 30 juin S+1) ; elle ne change
- * que par le bouton « Commencer la saison S+1 » (live_mount.js : advanceSeason). Le repêchage de fin de saison S est celui de S+1. */
+ * Saison en cours S = franchise.current_season_start_year (du 16 septembre S au 15 septembre S+1 depuis le 2026-12-13 : saison, séries,
+ * repêchage, saison morte) ; elle change par le bouton « Commencer la saison S+1 » ou à l'envoi d'une saisie datée du 16 septembre S+1 ou après
+ * (live_mount.js : advanceSeason ; started ci-dessous). Le repêchage de fin de saison S est celui de S+1. */
 (function (root) {
   var ST = root.FTSTATS || (typeof require === 'function' ? require('./ft_stats.js') : null);
   var NM = root.FTNAMES || (typeof require === 'function' ? require('./ft_names.js') : null);
   var PC = root.FTPC || (typeof require === 'function' ? require('./player_combo.js') : null);   // correspondance d'un nom (FTPC.hit), chargé avant (page_builder.py)
-  function seasonOf(d) { return ST.seasonOf(d); }
+  // saison d'une date (connect/ft_stats.js:seasonOf, seule règle) ; R : tables lues, pour la 1re saison de la franchise active
+  function firstOf(R) { var A = root.FTLIVE || (typeof require === 'function' ? require('./live_data.js') : null), f = R && A ? A.activeFranchise(R) : null; return f ? f.first_season_start_year : null; }
 
   function current(F) { return !F ? null : F.current != null ? +F.current : F.first != null ? +F.first : null; }
   // libellé d'une saison (année de début) : 2048 → « 2048-49 » ; sans saison (null, undefined) : empty, « — » par défaut
@@ -556,10 +569,10 @@
     'preseason.schedule': function (R, S) { return cnt(R.schedule_game, function (r) { return +r.season === S; }); },
     'roster.injuries': function (R, S) { return cnt(R.roster_move, function (r) { return +r.season === S && r.move === 'injury'; }); },
     'roster.moves': function (R, S) { return cnt(R.roster_move, function (r) { return +r.season === S && r.move !== 'injury'; }); },
-    'roster.trades': function (R, S) { return cnt(R.trade, function (r) { return seasonOf(r.traded_on) === S; }); },
-    'roster.contracts': function (R, S) { return cnt(R.contract, function (r) { return seasonOf(r.signed_on) === S; }); },
-    'roster.offers': function (R, S) { return cnt(R.offer_sheet, function (r) { return seasonOf(r.signed_on) === S; }); },
-    'roster.positions': function (R, S) { return cnt(R.position_change, function (r) { return seasonOf(r.changed_on) === S; }); },
+    'roster.trades': function (R, S) { var F = firstOf(R); return cnt(R.trade, function (r) { return ST.seasonOf(r.traded_on, F) === S; }); },
+    'roster.contracts': function (R, S) { var F = firstOf(R); return cnt(R.contract, function (r) { return ST.seasonOf(r.signed_on, F) === S; }); },
+    'roster.offers': function (R, S) { var F = firstOf(R); return cnt(R.offer_sheet, function (r) { return ST.seasonOf(r.signed_on, F) === S; }); },
+    'roster.positions': function (R, S) { var F = firstOf(R); return cnt(R.position_change, function (r) { return ST.seasonOf(r.changed_on, F) === S; }); },
     'stats.skaters': function (R, S) { return distinct(R.skater_season_stats, function (r) { return +r.season === S && r.origin === 'franchise'; }); },
     'stats.goalies': function (R, S) { return distinct(R.goalie_season_stats, function (r) { return +r.season === S && r.origin === 'franchise'; }); },
     'stats.team': function (R, S) { return cnt(R.team_season_stats, function (r) { return +r.season === S; }); },
@@ -578,6 +591,10 @@
   // d'état (connect/ft_shell.js). Les deux tables ne se remplissent qu'APRÈS le repêchage réel (la loterie, elle, le précède) ; la date du jeu
   // (franchise.current_game_date) n'est pas tenue à jour pendant la saison, elle ne sert pas.
   function afterDraft(R, S) { return S != null && !!R && (SENT['draft.picks'](R, S) > 0 || SENT['draft.top3'](R, S) > 0); }
+  // Saison S+1 commencée dans les saisies : au moins une saisie d'Effectif datée du 16 septembre S+1 ou après (transaction, contrat,
+  // offre hostile, changement de poste, mouvement ou blessure de la saison S+1). Le bouton « Commencer la saison S+1 » disparaît et
+  // live_mount.js fait passer la franchise à S+1 après l'envoi (décision de Gabriel du 2026-12-13).
+  function started(R, S) { return S != null && !!R && ['roster.trades', 'roster.contracts', 'roster.offers', 'roster.positions', 'roster.moves', 'roster.injuries'].some(function (k) { return SENT[k](R, S + 1) > 0; }); }
   function sentCounts(R, S) { var o = {}; Object.keys(SENT).forEach(function (k) { var n = SENT[k](R, S); if (n) o[k] = n; }); return o; }
 
   // ---- Index des joueurs : k = 0 effectif actuel, 1 anciens (y = année du départ), 2 autres (avant la franchise) ----
@@ -617,7 +634,7 @@
     // dates de naissance manquantes des joueurs du mode franchise (pastille de Liste des joueurs et ligne de l'accueil ; décision de Gabriel du 2026-12-09) :
     // seulement si la colonne a été lue (sinon null : pas de pastille plutôt qu'un faux compte)
     var mine = (R.player || []).filter(function (p) { return p.origin === 'franchise'; }), nb = mine.length && mine.every(function (p) { return 'birth_date' in p; }) ? mine.filter(function (p) { return p.birth_date == null || p.birth_date === ''; }).length : null;
-    return { season: S, first: f.first_season_start_year == null ? null : +f.first_season_start_year, sent: sentCounts(R, S), next: nx, nobirth: nb, after_draft: afterDraft(R, S), at: now == null ? Date.now() : now };
+    return { season: S, first: f.first_season_start_year == null ? null : +f.first_season_start_year, sent: sentCounts(R, S), next: nx, nobirth: nb, after_draft: afterDraft(R, S), started: started(R, S), at: now == null ? Date.now() : now };
   }
   function key(name, fid) { return 'ft_' + name + '_v1_f' + fid; }
   function save(store, fid, R, now) {
@@ -634,7 +651,7 @@
 
   var api = { current: current, label: label, defaultSeason: defaultSeason, SEASON_GROUPS: SEASON_GROUPS,
     isCurrent: isCurrent, playersIndex: playersIndex, find: find, norm: norm,
-    summary: summary, save: save, read: read, key: key, stepState: stepState, afterDraft: afterDraft };
+    summary: summary, save: save, read: read, key: key, stepState: stepState, afterDraft: afterDraft, started: started };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTSEASON = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -980,7 +997,7 @@
     if (cur == null) return '';
     var nx = sl(cur + 1), m = S.seasonMsg;
     var body = '<p class="ft-panel-h">' + esc(lbl(L, 'nav.season_pop')) + ' : ' + sl(cur) + '</p><p>' + esc(fill(lbl(L, 'nav.season_body'), [sl(cur)])) + '</p><p class="muted">' + esc(fill(lbl(L, 'nav.season_next'), [sl(cur), nx])) + '</p>' +
-      (signed == null ? '' : '<p class="acts">') + (signed == null ? '' : signed ? '<button type="button" class="btn" data-season-advance="' + (cur + 1) + '">' + icon('play') + esc(fill(lbl(L, 'nav.season_start'), [nx])) + '</button>' : '<span class="muted">' + esc(lbl(L, 'nav.season_login')) + '</span>') + (signed == null ? '' : '</p>') +
+      (signed == null || started() ? '' : '<p class="acts">') + (signed == null || started() ? '' : signed ? '<button type="button" class="btn" data-season-advance="' + (cur + 1) + '">' + icon('play') + esc(fill(lbl(L, 'nav.season_start'), [nx])) + '</button>' : '<span class="muted">' + esc(lbl(L, 'nav.season_login')) + '</span>') + (signed == null || started() ? '' : '</p>') +
       (m ? '<p role="status" class="' + (m.ok ? 'ok' : 'bad') + '">' + esc(m.text) + '</p>' : '') +
       (S.page ? '<p><a class="ft-xlink" href="' + esc(S.page.index || 'index.html') + '">' + esc(lbl(L, 'nav.season_see')) + icon('go') + '</a></p>' : '');
     var t = esc(fill(lbl(L, 'nav.season_cur'), ['\u0000'])).split('\u0000');
@@ -1042,6 +1059,8 @@
   function stepOf(s) { var p = s.split('.'); return { g: p[0], t: p[1] || null }; }
   // repêchage de fin de saison fait (FTSEASON.afterDraft, seule règle) : résumé écrit au chargement de chaque page connectée (FTSEASON.save)
   function afterDraft() { var s = sumNow(); return !!(s && s.after_draft); }
+  // saisie datée du 16 septembre S+1 ou après (FTSEASON.started) : « Commencer la saison S+1 » disparaît (décision du 2026-12-13)
+  function started() { var s = sumNow(); return !!(s && s.started); }
   // bouton « Étape suivante » en deux temps (maquette docs/maquettes/etape_suivante.html, variante B approuvée le 2026-12-10) :
   // texte court de nav.next_step en petit, destination en grand ; nom accessible = texte long (« Étape suivante : Résultats »)
   function nextBtn(L, tag, attrs, dest, ic) {
@@ -1069,7 +1088,7 @@
       var nx = stepOf(END_STEPS[i + 1]), ft = nx.t ? NAV.tab(nx.g, nx.t) : NAV.firstDefault(NAV.group(nx.g));
       out += nextBtn(L, 'a', 'href="' + NAV.href(nx.g) + qs + '#' + ft.id + '" data-g="' + nx.g + '"' + (nx.t ? ' data-t="' + nx.t + '"' : ''), lbl(L, 'nav.g.' + nx.g) + (nx.t ? ' › ' + lbl(L, 'nav.t.' + nx.g + '.' + nx.t) : ''), 'go');
     }
-    else { var cur = seasonNow(); if (cur != null && S.signed && afterDraft()) out += nextBtn(L, 'button', 'type="button" data-season-advance="' + (cur + 1) + '"', fill(lbl(L, 'nav.season_start'), [sl(cur + 1)]), 'play'); }   // seulement après le repêchage
+    else { var cur = seasonNow(); if (cur != null && S.signed && afterDraft() && !started()) out += nextBtn(L, 'button', 'type="button" data-season-advance="' + (cur + 1) + '"', fill(lbl(L, 'nav.season_start'), [sl(cur + 1)]), 'play'); }   // seulement après le repêchage
     return out;
   }
   // ---- état de la page ----
@@ -2123,9 +2142,10 @@
     }
     // après un envoi : les triggers ont changé la version des tables touchées ; seules celles-ci sont relues, le cache suit
     // « Commencer la saison S+1 » (revue 4g) : une ligne de franchise, filtrée sur l'ancienne saison (deux onglets ouverts : un seul passage)
+    var ADV = false;   // passage automatique à S+1 en cours (afterPush)
     async function advanceSeason() {
       var fid = client.franchiseId(), S = ui.season; if (fid == null || S == null || !client.signedIn()) return false;
-      var d0 = ((FTLIVE.activeFranchise(RAW || {}) || {}).current_game_date) || '', d1 = (S + 1) + '-07-01';
+      var d0 = ((FTLIVE.activeFranchise(RAW || {}) || {}).current_game_date) || '', d1 = (S + 1) + '-09-16';   // début de la saison S+1 (frontière du 16 septembre, 2026-12-13)
       try { await client.patch('franchise', 'id=eq.' + fid + '&current_season_start_year=eq.' + S, { current_season_start_year: S + 1, current_game_date: d0 > d1 ? d0 : d1 }); await afterPush(); }
       catch (e) { return false; }
       return ui.season === S + 1;
@@ -2136,6 +2156,10 @@
       // par « cache mis à jour » (campagne de tests 2026-12-13, parcours de bout en bout)
       var keep = app && app.sync.msg ? { msg: app.sync.msg, level: app.sync.level } : null;
       try { await refresh(fid, await versions(fid), pageName() + ' (après envoi)'); } catch (e) { /* l'envoi a réussi : le prochain chargement relira la base */ }
+      // saisie envoyée datée du 16 septembre S+1 ou après : la franchise passe à S+1 sans clic (FTSEASON.started ; décision du 2026-12-13).
+      // Seulement après un envoi : une simple navigation n'écrit jamais dans la base.
+      // un seul passage par envoi (ADV) : advanceSeason relit la base par afterPush ; une relecture en échec ne relance pas de passage
+      var FSN = root.FTSEASON; if (!ADV && FSN && FSN.started && ui.season != null && client.signedIn() && FSN.started(RAW, ui.season)) { ADV = true; try { await advanceSeason(); } finally { ADV = false; } }
       if (keep && app && app.sync.level !== 'bad') { app.sync.msg = keep.msg; app.sync.level = keep.level; app.sync.busy = false; draw(); }
     }
     function fail(e) { ui.error = e && e.code === 'FT_SESSION_EXPIRED' ? T('sb.session_expired') : T('sb.failed', [e.message]); if (app) { app.sync.msg = ui.error; app.sync.level = 'bad'; app.sync.busy = false; } draw(); }

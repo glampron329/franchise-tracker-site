@@ -503,7 +503,8 @@
   // clauses possibles pour chaque année d'un contrat à un volet : NMC, NTC, M-NTC-n, et les combinaisons NMC | M-NTC-n
   var CLAUSES = ['NMC', 'NTC'].concat(NTC_N.map(function (n) { return 'M-NTC-' + n; })).concat(NTC_N.map(function (n) { return 'NMC | M-NTC-' + n; }));
   var isDate = ST.isDate;
-  function seasonOf(d) { return ST.seasonOf(d); }   // connect/ft_stats.js, seule règle
+  // saison d'une date (frontière du 16 septembre ; first : 1re saison de la franchise) : connect/ft_stats.js, seule règle
+  function seasonOf(d, first) { return ST.seasonOf(d, first); }
   // ≠ FTSTATS.num : une chaîne de blancs donne 0 dans les saisies du mode franchise ; vide dans l'historique (hist_ui parse) — décision de Gabriel du 2026-12-08
   function num(v) { return v === null || v === undefined || v === '' || isNaN(v) ? null : +v; }
   function A(c, level, k, p) { return { c: c, level: level, k: k, p: p || [] }; }
@@ -540,14 +541,14 @@
       if (ctx.injuriesOf && r.pid && isDate(r.date)) { var end = isDate(r.ret) && r.ret >= r.date ? r.ret : '9999-12-31'; if (ctx.injuriesOf(r.pid, r.id).some(function (o) { return o.date <= end && (o.ret || '9999-12-31') >= r.date; })) out.push(A('date', 'err', 'val.injury_overlap')); }
       // matchs manqués : calculés d'après le calendrier de la saison
       if (isDate(r.date) && ctx.scheduleOf) {
-        var sc = ctx.scheduleOf(seasonOf(r.date)), n = ctx.gamesPerSeason || 82;
+        var sc = ctx.scheduleOf(seasonOf(r.date, ctx.first)), n = ctx.gamesPerSeason || 82;
         if (!sc || !sc.length) out.push(A('games', 'warn', 'val.schedule_missing'));
         else if (sc.length < n) out.push(A('games', 'warn', 'val.schedule_incomplete', [sc.length, n]));
         else if (isDate(r.ret) && r.ret > sc[sc.length - 1]) out.push(A('games', 'warn', 'val.return_after_season'));
-        if (isDate(r.ret) && isDate(r.date) && seasonOf(r.ret) !== seasonOf(r.date)) out.push(A('ret', 'warn', 'val.return_other_season'));
+        if (isDate(r.ret) && isDate(r.date) && seasonOf(r.ret, ctx.first) !== seasonOf(r.date, ctx.first)) out.push(A('ret', 'warn', 'val.return_other_season'));
       }
     }
-    if (isDate(r.date) && ctx.currentSeason !== undefined && Math.abs(seasonOf(r.date) - ctx.currentSeason) > 1) out.push(A('date', 'warn', 'val.date_far'));
+    if (isDate(r.date) && ctx.currentSeason !== undefined && Math.abs(seasonOf(r.date, ctx.first) - ctx.currentSeason) > 1) out.push(A('date', 'warn', 'val.date_far'));
     // rappel ou blessure d'un joueur actuellement en LCH (ctx.inChl : analysis/roster_core.js:levelMap) : avertissement seulement, le mouvement reste possible (décision du 2026-11-30)
     // (un admissible aligné en LNH dès l'ouverture n'est pas en LCH : pas d'avertissement)
     if ((r.move === 'call_up' || r.move === 'injury') && r.pid && isDate(r.date) && ctx.inChl && ctx.inChl(r.pid, r.date, r.id)) out.push(A('pid', 'warn', 'val.chl_recall'));
@@ -627,8 +628,9 @@
       if (c && c[2] && aav < c[2]) out.push(A('aav', lvl, 'val.aav_below_min', [c[2]]));
       if (c && c[3] && aav > c[3]) out.push(A('aav', lvl, 'val.aav_above_max', [c[3]]));
     }
+    // écart entre la 1re saison et l'année de contrat de la signature (1er juillet, inchangé le 2026-12-13 : délai d'un contrat)
     if (first !== null && isDate(r.date)) {
-      var diff = first - seasonOf(r.date), maxd = 1 + (r.event === 'entry_level' ? 1 : 0);
+      var diff = first - ST.contractYearOf(r.date), maxd = 1 + (r.event === 'entry_level' ? 1 : 0);
       if (diff < 0 || diff > maxd) out.push(A('first', 'warn', 'val.first_season_vs_date', [diff]));
     }
     if (r.pid && isDate(r.date) && first !== null && ctx.contractsOf) {
@@ -638,7 +640,7 @@
     }
     // limite de 50 contrats par saison (LNH + LAH, LCH exclus ; contractsIn, référence roster_core.js:summary) : avertissement à la saisie (r.entered), pour la 1re saison du contrat qui dépasse
     if (r.entered && ctx.countIn && first !== null && years !== null && years >= 1 && years <= 8) {
-      var key = r.pid != null && r.pid !== '' ? 'p' + r.pid : String(r.id), ds = isDate(r.date) ? seasonOf(r.date) : null;
+      var key = r.pid != null && r.pid !== '' ? 'p' + r.pid : String(r.id), ds = isDate(r.date) ? ST.contractYearOf(r.date) : null;   // année de contrat (ref = 1er juillet)
       for (var S = first; S < first + years; S++) {
         var ref = S === ds && r.date > S + '-07-01' ? r.date : S + '-07-01', cn = ctx.countIn(S, ref);
         if (cn.keys[key] && cn.n > MAX_CONTRACTS) { out.push(A('first', 'warn', 'val.contracts_over_50', [sl(S), cn.n])); break; }
@@ -663,7 +665,7 @@
       var t = r['p' + k + 't'], y = r['p' + k + 'y'], rd = r['p' + k + 'r'], has = [t, y, rd].some(function (v) { return v !== '' && v != null; });
       if (!has) continue; any = true;
       if (r.comp !== 'yes') { out.push(A('p' + k + 't', 'err', 'val.picks_need_comp')); continue; }
-      if (!t) out.push(A('p' + k + 't', 'err', 'val.required')); if (num(y) === null) out.push(A('p' + k + 'y', 'err', 'val.required')); else if (isDate(r.date) && num(y) < seasonOf(r.date)) out.push(A('p' + k + 'y', 'warn', 'val.pick_year_past'));
+      if (!t) out.push(A('p' + k + 't', 'err', 'val.required')); if (num(y) === null) out.push(A('p' + k + 'y', 'err', 'val.required')); else if (isDate(r.date) && num(y) < ST.contractYearOf(r.date)) out.push(A('p' + k + 'y', 'warn', 'val.pick_year_past'));   // repêchage de juin passé : année à partir du 1er juillet (inchangé le 2026-12-13)
       if (num(rd) === null || num(rd) < 1 || num(rd) > 7) out.push(A('p' + k + 'r', 'err', 'val.round_range', [7]));
       var key = t + '|' + y + '|' + rd; if (t && seen[key]) out.push(A('p' + k + 't', 'warn', 'val.comp_pick_dup')); seen[key] = 1;
     }
@@ -3075,7 +3077,7 @@
     function plCtx(r, c) {
       var tb = tab(), def = colDef(tb, c); if (!def || def[2] !== 'player' || !tb.plOnly) return null;
       var row = rows(tb)[r] || {}, only = tb.plOnly(row, H());
-      return { players: plPeople(), only: only, show: tb.plShow ? tb.plShow(row, H()) : null, date: null, season: seasonOf(tb), kind: 'closed', offKey: 'val.pl_inactive_season', t: t };
+      return { players: plPeople(), only: only, show: tb.plShow ? tb.plShow(row, H()) : null, date: null, season: seasonOf(tb), first: DATA.franchise.first, kind: 'closed', offKey: 'val.pl_inactive_season', t: t };
     }
     // tb.lock : colonnes affichées mais saisies dans un autre onglet (Retraites : l'année d'intronisation se saisit dans Intronisation)
     function locked(tb, c) { return !!(tb.lock && tb.lock[c]); }

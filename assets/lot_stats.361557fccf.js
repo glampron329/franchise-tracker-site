@@ -131,7 +131,9 @@
   var RIGHTS_YEARS = 3;                                 // droits de repêchage : 3 ans, jusqu'au 30 juin (année du repêchage + 3)
 
   // ---------- outils de dates (chaînes ISO 'AAAA-MM-JJ', comparables telles quelles) ----------
-  function seasonOf(d) { return stats().seasonOf(d); }   // saison = année de début (connect/ft_stats.js, seule règle)
+  // Année de CONTRAT d'une date (1er juillet ; connect/ft_stats.js:contractYearOf) : niveaux, masse, droits et salaire retenu suivent
+  // les contrats, pas la frontière de saisie du 16 septembre (décision du 2026-12-13).
+  function seasonOf(d) { return stats().contractYearOf(d); }
   function iso(y, m, dd) { return y + '-' + String(m).padStart(2, '0') + '-' + String(dd).padStart(2, '0'); }
   // jour du repêchage et de la loterie (23 juin) : seule définition en JS (l'équivalent côté base est dans la migration 79) ; aussi la date d'un séjour « Draft » sans date
   function draftDay(y) { return iso(y, 6, 23); }

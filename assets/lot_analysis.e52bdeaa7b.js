@@ -162,7 +162,9 @@
   var RIGHTS_YEARS = 3;                                 // droits de repêchage : 3 ans, jusqu'au 30 juin (année du repêchage + 3)
 
   // ---------- outils de dates (chaînes ISO 'AAAA-MM-JJ', comparables telles quelles) ----------
-  function seasonOf(d) { return stats().seasonOf(d); }   // saison = année de début (connect/ft_stats.js, seule règle)
+  // Année de CONTRAT d'une date (1er juillet ; connect/ft_stats.js:contractYearOf) : niveaux, masse, droits et salaire retenu suivent
+  // les contrats, pas la frontière de saisie du 16 septembre (décision du 2026-12-13).
+  function seasonOf(d) { return stats().contractYearOf(d); }
   function iso(y, m, dd) { return y + '-' + String(m).padStart(2, '0') + '-' + String(dd).padStart(2, '0'); }
   // jour du repêchage et de la loterie (23 juin) : seule définition en JS (l'équivalent côté base est dans la migration 79) ; aussi la date d'un séjour « Draft » sans date
   function draftDay(y) { return iso(y, 6, 23); }
@@ -1425,7 +1427,8 @@
    comptent pas), saisons du contrat de first_season à roster_core.contractEnd (planned_end_on : glissement d'un contrat d'entrée
    compris), saison complète (pas de prorata), de la saison de la transaction jusqu'à la dernière saison avec un montant, 8 saisons au plus.
    Saison d'une transaction : roster_core.tradeSeason (la SUIVANTE si elle est faite après le dernier match de la saison régulière ; décision
-   de Gabriel du 2026-12-01) : résumé, impact, saison affichée et salaire retenu, comme l'onglet Contrats. Un joueur reçu dont le contrat
+   de Gabriel du 2026-12-01) : résumé, impact et salaire retenu, comme l'onglet Contrats. Saison où elle est classée et affichée (shown) :
+   connect/ft_stats.js:seasonOf, frontière du 16 septembre (décision du 2026-12-13). Un joueur reçu dont le contrat
    commence la saison suivante n'a aucun salaire pour la saison de la transaction (voulu, DECISIONS.md).
    Un joueur reçu avec retenue : contrat saisi pour notre part seulement (décision du 2026-11-30), affiché tel quel ; un joueur cédé avec retenue :
    la retenue est un coût pour nous pendant retained_years.
@@ -1445,6 +1448,7 @@
   function build(R, fid, D, teamIds) {
     var f = mine(fid), code = {}; (teamIds || []).forEach(function (x) { code[x[0]] = x[1]; });
     var S = FR.scope(R, fid);   // portée de la franchise pour roster_core (calendrier, contrats, saisons comptées)
+    var FIRST = D && D.franchise ? D.franchise.first : null;   // 1re saison de la franchise : saison affichée (shown)
     var TRADES = (R.trade || []).filter(f).slice().sort(byDate), TBY = {}, NO = {};
     TRADES.forEach(function (t, i) { TBY[t.id] = t; NO[t.id] = i + 1; });
     var ASSETS = (R.trade_asset || []).filter(function (a) { return TBY[a.trade_id]; }), AOF = {};
@@ -1504,7 +1508,7 @@
         var team = code[a.pick_original_team_id] || null, pi = pickInfo(a.pick_year, a.pick_round, team), sel = PLAYER_OF['k' + pickKey(a.pick_year, a.pick_round, team)];
         return { aid: aid, dir: a.direction, kind: 'pick', year: a.pick_year, round: a.pick_round, team: team, overall: pi.overall, basis: pi.basis, value: pi.value, player: sel ? lite(sel.pid) : null };
       });
-      return { id: t.id, no: NO[t.id], on: t.traded_on, season: s0, partner: t.partner_team_code || null, assets: assets };
+      return { id: t.id, no: NO[t.id], on: t.traded_on, season: s0, shown: FS.seasonOf(t.traded_on, FIRST), partner: t.partner_team_code || null, assets: assets };
     });
     var BY = {}; LIST.forEach(function (x) { BY[x.id] = x; });
 
@@ -2661,9 +2665,9 @@
     }
     function listView(list, cur) {
       var X = TX(), T = targets(), h = '<div class="ah-tl-wrap"><div class="ah-tl-scroll" tabindex="-1"><ol class="ah-tl" aria-label="' + esc(t('ah.tr.list')) + '">', last = null, by = {};
-      list.forEach(function (tr) { by[tr.season] = (by[tr.season] || 0) + 1; });
+      list.forEach(function (tr) { by[tr.shown] = (by[tr.shown] || 0) + 1; });   // classement : frontière du 16 septembre (trades_core, shown)
       list.forEach(function (tr) {
-        if (tr.season !== last) { h += '<li class="sep" aria-hidden="true"><b>' + sl(tr.season) + '</b><span>' + esc(pl('ah.tr.sep', by[tr.season], [by[tr.season]])) + '</span></li>'; last = tr.season; }
+        if (tr.shown !== last) { h += '<li class="sep" aria-hidden="true"><b>' + sl(tr.shown) + '</b><span>' + esc(pl('ah.tr.sep', by[tr.shown], [by[tr.shown]])) + '</span></li>'; last = tr.shown; }
         var dv = X.pickValue(tr, 'in') - X.pickValue(tr, 'out');
         h += '<li><button type="button" data-tr="' + tr.id + '" aria-current="' + (cur && cur.id === tr.id) + '"><span class="no">' + tr.no + '</span><span class="hd">' + teamChip(tr.partner) + '<span class="d">' + esc(dshort(tr.on)) + '</span></span>' +
           (X.hasPicks(tr) ? '<span class="val" title="' + esc(t('ah.tr.val_tip')) + '">' + esc(sgn(dv, 1)) + '</span>' : '<span class="val"></span>') +
@@ -2758,7 +2762,7 @@
       var X = TX(), i = list.indexOf(tr), older = list[i + 1], newer = list[i - 1], C = X.cap(tr), pay = C.net(tr.season) || 0, val = X.pickValue(tr, 'in') - X.pickValue(tr, 'out');
       var allOpen = tr.assets.every(function (a) { return S.open[a.aid]; });
       return '<article class="ah-td" aria-labelledby="h-td" data-trade="' + tr.id + '"><div class="ah-td-head"><h2 class="ah-td-no" id="h-td"><span>' + esc(t('ah.tr.no')) + '</span><b>' + tr.no + '</b></h2>' +
-        '<div class="ah-td-meta"><span>' + esc(t('ah.tr.date_season', [dlong(tr.on), sl(tr.season)])) + '</span>' + fixLink(tr) + '</div>' +
+        '<div class="ah-td-meta"><span>' + esc(t('ah.tr.date_season', [dlong(tr.on), sl(tr.shown)])) + '</span>' + fixLink(tr) + '</div>' +
         '<div class="ah-td-nav"><button type="button" class="btn" data-ctl="paths" data-v="' + (allOpen ? 'close' : 'open') + '">' + esc(t(allOpen ? 'ah.tr.paths_close' : 'ah.tr.paths_open')) + '</button><span class="sp"></span>' +
         '<button type="button" class="btn" data-ctl="trnav" data-v="older"' + (older ? '' : ' aria-disabled="true"') + '>' + esc(t('ah.tr.prev')) + '</button><button type="button" class="btn" data-ctl="trnav" data-v="newer"' + (newer ? '' : ' aria-disabled="true"') + '>' + esc(t('ah.tr.next')) + '</button></div></div>' +
         '<div class="ah-sum">' + teamBlock(tr, true, pay, val) + teamBlock(tr, false, -pay, -val) + '</div>' + capTable(tr) + '</article>';
