@@ -1238,9 +1238,12 @@
     function snap() { return ad.snapshot ? ad.snapshot() : null; }
 
     // redessine puis donne le focus à la première case trouvée parmi les sélecteurs
+    // focus() ne fait défiler que si la case est entièrement hors de l'écran : une case à moitié sous la barre d'état collante (.gbar) restait
+    // cachée. scrollIntoView({ block: 'nearest' }) respecte scroll-padding (revue web-design-guidelines du 2026-12-13)
+    function reveal(el) { if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) { /* ancien navigateur */ } } }
     function redraw(sels) {
       host.draw(null);
-      for (var i = 0; i < (sels || []).length; i++) { var el = sels[i] && rootEl.querySelector(sels[i]); if (el) { el.focus(); if (el.select) el.select(); return el; } }
+      for (var i = 0; i < (sels || []).length; i++) { var el = sels[i] && rootEl.querySelector(sels[i]); if (el) { el.focus(); reveal(el); if (el.select) el.select(); return el; } }
       return null;
     }
     // sélecteur de l'élément qui a le focus, pour le retrouver après un redessin
@@ -1282,7 +1285,7 @@
     function afterTab(r0, c0, dir) {
       var s = activeSel(), got = redraw(s ? [s] : []), ae = doc.activeElement; if (got || !dir || (ae && ae !== doc.body && rootEl.contains(ae))) return;
       var cells = [].filter.call(rootEl.querySelectorAll('.cell'), function (x) { return isCell(x) && !x.disabled && x.offsetParent !== null; }), from = rootEl.querySelector(cellSel(r0, c0)), i = cells.indexOf(from), nx = i < 0 ? null : cells[i + dir];
-      if (nx) { nx.focus(); if (nx.select) nx.select(); }
+      if (nx) { nx.focus(); reveal(nx); if (nx.select) nx.select(); }
     }
     var tabDir = 0;   // sens du dernier Tab (1, −1), 0 pour toute autre touche
     on(rootEl, 'keydown', function (e) { tabDir = e.key === 'Tab' ? (e.shiftKey ? -1 : 1) : 0; }, true);
@@ -1544,7 +1547,7 @@
     function fmt(k, p) { return TX.fill(t(k), p); }
     function nf(x, d) { return UN.nf(x, d, state.lang); }
     function pct(x) { return x == null ? '—' : nf(x * 100, 1) + ' %'; }
-    function mmss(x) { if (x == null) return '—'; var m = Math.floor(x), s = Math.round((x - m) * 60); if (s === 60) { m++; s = 0; } return m + ':' + (s < 10 ? '0' : '') + s; }
+    function mmss(x) { return UN.mmss(x); }   // connect/ft_units.js (seule définition, 2026-12-13)
     function tn(en) { var tm = TEAMS[en]; return tm ? (state.lang === 'fr' && tm.fr ? tm.fr : tm.en) : en; }
     function key() { return state.season + '|' + state.mode; }
     function cols() { return state.tab === 'sk' ? E.SK : state.tab === 'gk' ? E.GK : (state.mode ? E.TM_PO : E.TM_RS); }
@@ -1749,7 +1752,7 @@
 
     function inputCell(r, c, val, al) {
       var shown = val == null ? '' : String(val), tp = cellTip(al, c, r);
-      return '<td class="ci' + cellClass(al, c) + '"><input class="cell" inputmode="decimal" data-r="' + r + '" data-c="' + c + '" value="' + esc(shown) + '" aria-label="' + esc(t(E.LBL[c] || c)) + '"' + tp.attrs + '>' + tp.tip + '</td>';
+      return '<td class="ci' + cellClass(al, c) + '"><input class="cell" inputmode="decimal" autocomplete="off" data-r="' + r + '" data-c="' + c + '" value="' + esc(shown) + '" aria-label="' + esc(t(E.LBL[c] || c)) + '"' + tp.attrs + '>' + tp.tip + '</td>';
     }
     var HOME = ['hw', 'hl', 'ho'];
     function groupRow(lay) {          // onglet Équipe : « DOMICILE » et « ÉTRANGER » au-dessus de leurs trois colonnes

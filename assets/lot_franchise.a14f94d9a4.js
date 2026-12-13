@@ -667,9 +667,12 @@
     function snap() { return ad.snapshot ? ad.snapshot() : null; }
 
     // redessine puis donne le focus à la première case trouvée parmi les sélecteurs
+    // focus() ne fait défiler que si la case est entièrement hors de l'écran : une case à moitié sous la barre d'état collante (.gbar) restait
+    // cachée. scrollIntoView({ block: 'nearest' }) respecte scroll-padding (revue web-design-guidelines du 2026-12-13)
+    function reveal(el) { if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) { /* ancien navigateur */ } } }
     function redraw(sels) {
       host.draw(null);
-      for (var i = 0; i < (sels || []).length; i++) { var el = sels[i] && rootEl.querySelector(sels[i]); if (el) { el.focus(); if (el.select) el.select(); return el; } }
+      for (var i = 0; i < (sels || []).length; i++) { var el = sels[i] && rootEl.querySelector(sels[i]); if (el) { el.focus(); reveal(el); if (el.select) el.select(); return el; } }
       return null;
     }
     // sélecteur de l'élément qui a le focus, pour le retrouver après un redessin
@@ -711,7 +714,7 @@
     function afterTab(r0, c0, dir) {
       var s = activeSel(), got = redraw(s ? [s] : []), ae = doc.activeElement; if (got || !dir || (ae && ae !== doc.body && rootEl.contains(ae))) return;
       var cells = [].filter.call(rootEl.querySelectorAll('.cell'), function (x) { return isCell(x) && !x.disabled && x.offsetParent !== null; }), from = rootEl.querySelector(cellSel(r0, c0)), i = cells.indexOf(from), nx = i < 0 ? null : cells[i + dir];
-      if (nx) { nx.focus(); if (nx.select) nx.select(); }
+      if (nx) { nx.focus(); reveal(nx); if (nx.select) nx.select(); }
     }
     var tabDir = 0;   // sens du dernier Tab (1, −1), 0 pour toute autre touche
     on(rootEl, 'keydown', function (e) { tabDir = e.key === 'Tab' ? (e.shiftKey ? -1 : 1) : 0; }, true);
@@ -1188,7 +1191,7 @@
         (def.length ? ' <label><input type="radio" name="cf-hist" data-cf="history" value="franchise"' + (f.history === 'franchise' ? ' checked' : '') + '> ' + esc(t('setup.cu_hist_franchise')) + '</label>' : '<p class="note muted">' + esc(t('setup.cu_hist_no_defunct')) + '</p>');
       if (f.history === 'franchise') h += '<label class="fld">' + esc(t('setup.cu_franchise')) + VC.cellHTML({ kind: teamKind('cf-franchise', def), v: f.franchise || '', ph: t('setup.team_ph'), attrs: ' data-cf="franchise"' }, esc, t) + '</label>';
       h += '<p class="note muted">' + esc(t('setup.cu_hist_note')) + '</p></fieldset>';
-      h += '<div class="cust-grid">' + inp('name_fr', 'setup.cu_name_fr') + inp('name_en', 'setup.cu_name_en') + inp('city_fr', 'setup.cu_city_fr') + inp('city_en', 'setup.cu_city_en') + inp('code', 'setup.cu_code', ' maxlength="3" style="text-transform:uppercase"') + col('color_1', 'setup.cu_color1') + col('color_2', 'setup.cu_color2') + col('color_3', 'setup.cu_color3', true) + '</div>';
+      h += '<div class="cust-grid">' + inp('name_fr', 'setup.cu_name_fr') + inp('name_en', 'setup.cu_name_en') + inp('city_fr', 'setup.cu_city_fr') + inp('city_en', 'setup.cu_city_en') + inp('code', 'setup.cu_code', ' maxlength="3" style="text-transform:uppercase" spellcheck="false" autocapitalize="characters"') + col('color_1', 'setup.cu_color1') + col('color_2', 'setup.cu_color2') + col('color_3', 'setup.cu_color3', true) + '</div>';
       h += '<p class="cu-c3hint note muted" id="cu-c3-hint">' + esc(t('setup.cu_color3_hint')) + '</p>' + prev;
       h += '<p class="note muted">' + esc(t('setup.cu_names_note')) + '</p>';
       h += '<div class="cust-grid"><label class="fld">' + esc(t('setup.cu_logo')) + '<input type="file" id="cust-logo" accept="image/png,image/jpeg,image/webp,image/svg+xml"></label>' + (f.logo ? '<span class="logo-prev"><img src="' + esc(f.logo) + '" alt=""></span>' : '') +

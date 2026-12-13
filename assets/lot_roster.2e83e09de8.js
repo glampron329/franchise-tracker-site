@@ -2261,9 +2261,12 @@
     function snap() { return ad.snapshot ? ad.snapshot() : null; }
 
     // redessine puis donne le focus à la première case trouvée parmi les sélecteurs
+    // focus() ne fait défiler que si la case est entièrement hors de l'écran : une case à moitié sous la barre d'état collante (.gbar) restait
+    // cachée. scrollIntoView({ block: 'nearest' }) respecte scroll-padding (revue web-design-guidelines du 2026-12-13)
+    function reveal(el) { if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) { /* ancien navigateur */ } } }
     function redraw(sels) {
       host.draw(null);
-      for (var i = 0; i < (sels || []).length; i++) { var el = sels[i] && rootEl.querySelector(sels[i]); if (el) { el.focus(); if (el.select) el.select(); return el; } }
+      for (var i = 0; i < (sels || []).length; i++) { var el = sels[i] && rootEl.querySelector(sels[i]); if (el) { el.focus(); reveal(el); if (el.select) el.select(); return el; } }
       return null;
     }
     // sélecteur de l'élément qui a le focus, pour le retrouver après un redessin
@@ -2305,7 +2308,7 @@
     function afterTab(r0, c0, dir) {
       var s = activeSel(), got = redraw(s ? [s] : []), ae = doc.activeElement; if (got || !dir || (ae && ae !== doc.body && rootEl.contains(ae))) return;
       var cells = [].filter.call(rootEl.querySelectorAll('.cell'), function (x) { return isCell(x) && !x.disabled && x.offsetParent !== null; }), from = rootEl.querySelector(cellSel(r0, c0)), i = cells.indexOf(from), nx = i < 0 ? null : cells[i + dir];
-      if (nx) { nx.focus(); if (nx.select) nx.select(); }
+      if (nx) { nx.focus(); reveal(nx); if (nx.select) nx.select(); }
     }
     var tabDir = 0;   // sens du dernier Tab (1, −1), 0 pour toute autre touche
     on(rootEl, 'keydown', function (e) { tabDir = e.key === 'Tab' ? (e.shiftKey ? -1 : 1) : 0; }, true);
@@ -3092,7 +3095,7 @@
           (freeCell('mv', it) && !isInj ? newPidCell('mv', i, r, a) : plComboTD(i, 'pid', r, a)) +
           (isInj ? cellHTML(def('ret'), r, i, a) + '<td class="num d' + cellClass(a, 'games') + '"' + cellTitle(a, 'games') + '>' + (g == null ? '—' : g) + '</td>'
                  : cellHTML(def('move'), r, i, a) + oaTD(i, 'oa', r, oaArrival('mv', r), r.pid, r.date, a) + (sd ? cellHTML(def('claimed'), r, i, a) : na)) +
-          '<td class="al" title="' + esc(alertsText(a)) + '">' + (a.length ? '<span class="badge' + (a.some(function (x) { return x.level === 'err'; }) ? ' bad' : '') + '">' + a.length + '</span>' : '') + '</td><td>' + (it && (it.kind === 'new' || it.edited) ? '<button class="x" data-rm="' + i + '" title="' + esc(t(it.kind === 'new' ? 'ev.remove' : 'ev.undo_edit')) + '">×</button>' : '') + '</td></tr>' + (newCap('mv', it) ? newRowHTML('mv', i, r, a, sc.length + 2) : '');
+          '<td class="al" title="' + esc(alertsText(a)) + '">' + (a.length ? '<span class="badge' + (a.some(function (x) { return x.level === 'err'; }) ? ' bad' : '') + '">' + a.length + '</span>' : '') + '</td><td>' + (it && (it.kind === 'new' || it.edited) ? '<button class="x" data-rm="' + i + '" title="' + esc(t(it.kind === 'new' ? 'ev.remove' : 'ev.undo_edit')) + '" aria-label="' + esc(t(it.kind === 'new' ? 'ev.remove' : 'ev.undo_edit')) + '">×</button>' : '') + '</td></tr>' + (newCap('mv', it) ? newRowHTML('mv', i, r, a, sc.length + 2) : '');
       }
       var head = '<tr>' + sc.map(headTH).join('') + '<th></th><th></th></tr>';
       return { html: '<div class="scroll' + (items.length > 16 ? ' vs' : '') + '"><table class="grid ev mv' + (isInj ? ' inj' : '') + '" id="grid"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>', alerts: total };
@@ -3176,7 +3179,7 @@
     function selTD(c, ri, a, opts, val) { return tipTD('<td class="ci' + cellClass(a, c) + '"><select class="cell" data-r="' + ri + '" data-c="' + c + '" aria-label="' + esc(t((SCHEMA[state.tab].filter(function (d) { return d[0] === c; })[0] || [0, c])[1])) + '"><option value=""></option>' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(val) === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></td>', a, c); }
     // case à liste d'une grille (clauses, équipes) : <td class="ci"> + .vcb ; sélecteur stable input.vcombo[data-r][data-c]
     function vcTD(c, ri, a, kind, val, cls) { return tipTD('<td class="ci' + cellClass(a, c) + '">' + VC.cellHTML({ kind: kind, r: ri, c: c, v: val, cls: cls, label: t((SCHEMA[state.tab].filter(function (d) { return d[0] === c; })[0] || [0, c])[1]) }, esc, t) + '</td>', a, c); }
-    function alertTD(a, removable, label) { return '<td class="al" title="' + esc(alertsText(a)) + '">' + (a.length ? '<span class="badge' + (a.some(function (x) { return x.level === 'err'; }) ? ' bad' : '') + '">' + a.length + '</span>' : '') + '</td><td>' + (removable ? '<button class="x" data-rm="@" title="' + esc(label) + '">×</button>' : '') + '</td>'; }
+    function alertTD(a, removable, label) { return '<td class="al" title="' + esc(alertsText(a)) + '">' + (a.length ? '<span class="badge' + (a.some(function (x) { return x.level === 'err'; }) ? ' bad' : '') + '">' + a.length + '</span>' : '') + '</td><td>' + (removable ? '<button class="x" data-rm="@" title="' + esc(label) + '" aria-label="' + esc(label) + '">×</button>' : '') + '</td>'; }
     // ligne de rachat : cap mort par saison en lecture seule (cellRO) sur les cinq cellules sans objet (type, LCH, années, 1re saison, AAV) ;
     // calcul : FTROSTER.buyoutOf (décision 6a de Gabriel du 2026-12-01). « — » sans montant (naissance ou contrat manquant : avertissement de la ligne).
     function buyoutTD(b) {
@@ -3482,7 +3485,7 @@
       var html = '<section class="tcard' + (tr.editId ? ' editing' : '') + '" data-ti="' + ti + '"><header class="tch"><label>' + esc(t('col.date')) + '<input class="cell date' + cellClass(hdA, 'date') + '" data-r="' + ti + '" data-c="date" value="' + esc(tr.date) + '"></label>' +
         '<label>' + esc(t('col.partner')) + VC.cellHTML({ kind: vk('opp'), r: ti, c: 'partner', v: tr.partner || '', cls: 'tcombo' + cellClass(hpA, 'partner') }, esc, t) + '</label>' + teamLogo(tr.partner) +
         (tr.editId ? '<span class="tedit">' + esc(fmt('tr.editing', [tr.date])) + '</span>' : '') + (total ? '<span class="badge' + (all.some(function (x) { return x.level === 'err'; }) ? ' bad' : '') + '" title="' + esc(alertsText(all)) + '">' + total + '</span>' : '') +
-        (entries.trf[ti] ? saveBtnHTML(tr, ti, trCardErrors(m, ti)) + '<button class="x" data-rm="' + ti + '" title="' + esc(t(tr.editId ? 'tr.undo' : 'ev.remove')) + '">×</button>' : '') + '</header>' +
+        (entries.trf[ti] ? saveBtnHTML(tr, ti, trCardErrors(m, ti)) + '<button class="x" data-rm="' + ti + '" title="' + esc(t(tr.editId ? 'tr.undo' : 'ev.remove')) + '" aria-label="' + esc(t(tr.editId ? 'tr.undo' : 'ev.remove')) + '">×</button>' : '') + '</header>' +
         (entries.trf[ti] ? saveMsgHTML(tr, ti, trCardErrors(m, ti)) : '') +
         '<div class="tsides">' + vOut + vIn + '</div></section>';
       return { html: html, alerts: total };
@@ -3932,7 +3935,7 @@
       if (type === 'team') return tipTD('<td class="' + cls + '">' + VC.cellHTML({ kind: vk(c === 'partner' ? 'opp' : 'lg'), r: ri, c: c, v: val || '', cls: 'tcombo', label: t(def[1]) }, esc, t) + '</td>', al, c);
       if (type === 'money') return tipTD('<td class="' + cls + '"><input class="cell int money" data-r="' + ri + '" data-c="' + c + '" value="' + esc(money(val)) + '" inputmode="numeric" autocomplete="off"' + lbl + '></td>', al, c);   // 8 500 000 $ / $8,500,000 ; largeur des cases int
       if (type === 'player' && state.tab === 'pc') return plComboTD(ri, c, r, al, c);   // case « Joueur » unique (2026-12-08)
-      return tipTD('<td class="' + cls + '"><input class="cell ' + type + '" data-r="' + ri + '" data-c="' + c + '" value="' + esc(val == null ? '' : val) + '"' + (type === 'player' ? ' list="plist"' : '') + (type === 'date' ? ' placeholder="' + esc(t('ui.date_ph')) + '"' : '') + ' autocomplete="off"' + lbl + '></td>', al, c);
+      return tipTD('<td class="' + cls + '"><input class="cell ' + type + '"' + (type === 'int' ? ' inputmode="numeric"' : type === 'num' || type === 'dec3' ? ' inputmode="decimal"' : '') + ' data-r="' + ri + '" data-c="' + c + '" value="' + esc(val == null ? '' : val) + '"' + (type === 'player' ? ' list="plist"' : '') + (type === 'date' ? ' placeholder="' + esc(t('ui.date_ph')) + '"' : '') + ' autocomplete="off"' + lbl + '></td>', al, c);
     }
     function gridHTML() {
       if (state.tab === 'pl') return plGridHTML();
@@ -3944,7 +3947,7 @@
         var r = rows[i] || {}, a = al[i] || [];
         total += a.length;
         body += '<tr data-row="' + i + '">' + sc.map(function (def) { return cellHTML(def, r, i, a); }).join('') +
-          '<td class="al" title="' + esc(alertsText(a)) + '">' + (a.length ? '<span class="badge' + (a.some(function (x) { return x.level === 'err'; }) ? ' bad' : '') + '">' + a.length + '</span>' : '') + '</td><td>' + (rows[i] ? '<button class="x" data-rm="' + i + '" title="' + esc(t('ev.remove')) + '">×</button>' : '') + '</td></tr>';
+          '<td class="al" title="' + esc(alertsText(a)) + '">' + (a.length ? '<span class="badge' + (a.some(function (x) { return x.level === 'err'; }) ? ' bad' : '') + '">' + a.length + '</span>' : '') + '</td><td>' + (rows[i] ? '<button class="x" data-rm="' + i + '" title="' + esc(t('ev.remove')) + '" aria-label="' + esc(t('ev.remove')) + '">×</button>' : '') + '</td></tr>';
       }
       var head = '<tr>' + sc.map(headTH).join('') + '<th></th><th></th></tr>';
       return { html: '<div class="scroll"><table class="grid ev ' + state.tab + '" id="grid"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>', alerts: total };
@@ -4020,7 +4023,7 @@
     // équipe d'une offre enregistrée (entries.osx) : { id, partner_team_code } seul ; le reste de l'offre est gardé (ft_save_offer_sheets, 141)
     function osxItems() { return entries.osx.filter(function (ed) { return (DATA.base.os || []).some(function (o) { return o.id === ed.id; }); }).map(function (ed) { return { id: ed.id, partner_team_code: ed.partner || null }; }); }
     async function pushTab(client, fid, tab) {
-      var rows = entries[tab], nOa = 0;
+      var rows = entries[tab], nOa = 0, sent = null;   // sent : lignes envoyées, modifications comprises (mv, ct)
       var withOa = function (o, r, k) { var x = oaArrival(k, r) ? oaOut(r, r.pid, r.date) : undefined; if (x !== undefined) { o.oa = x; nOa++; } return o; };
       var saveRated = async function (kind, items) { await client.rpc('ft_save_events_rated', { p_franchise_id: fid, p_kind: kind, p_items: items }); if (nOa) await pullRatings(client); };
       if (tab === 'mv') {
@@ -4030,6 +4033,7 @@
         var moves = rows.map(function (r) { var o = mvBody(r, r.games); if (r.np && r.pid == null && r.move === 'waiver_claim') { delete o.player_id; o.new_player = newPlayerPayload(r); } return withOa(o, r, 'mv'); });
         for (var ei = 0; ei < entries.mvx.length; ei++) { var ed = entries.mvx[ei], it0 = mvAll().filter(function (x) { return x.kind === 'base' && x.id === ed.id; })[0], b0 = DATA.base.mv.filter(function (x) { return x[7] === ed.id; })[0]; if (it0 && b0) moves.push(withOa(Object.assign({ id: ed.id }, mvBody(it0.r, b0[5])), it0.r, 'mv')); }
         if (moves.length) await saveRated('roster_moves', moves);
+        sent = moves.length;
       } else if (tab === 'pc') {
         await client.insert('position_change', rows.map(function (r) { return { franchise_id: fid, player_id: r.pid, changed_on: r.date, from_primary: fromOf(r.pid, r.date, entries.pc.indexOf(r))[0] || null, from_secondary: nn(fromOf(r.pid, r.date, entries.pc.indexOf(r))[1]), to_primary: r.tp, to_secondary: nn(r.ts) }; }));
       } else if (tab === 'ct') {
@@ -4052,6 +4056,7 @@
           for (var k = 1; k <= +r.years; k++) it.clauses.push({ season: +r.first + k - 1, clause: r.ctype === 'one_way' ? nn(r['cl' + k]) : null });
           ctItems.push(withOa(it, r, 'ct')); });
         if (ctItems.length) await saveRated('contracts', ctItems);
+        sent = ctItems.length;
       } else if (tab === 'os') {
         if (rows.length) await saveRated('offer_sheets', rows.map(function (r) { var pk = []; for (var k = 1; k <= 4; k++) if (r['p' + k + 't']) pk.push({ slot: k, team_code: r['p' + k + 't'], pick_year: +r['p' + k + 'y'], pick_round: +r['p' + k + 'r'] }); var o = { signed_on: r.date, player_id: r.pid, event_type: r.event, compensation: r.comp === 'yes', picks: pk };
           if ('partner' in r) o.partner_team_code = r.partner || null;   // équipe de l'offre (migration 141) : seulement si la case a été remplie ou vidée
@@ -4069,7 +4074,8 @@
         var trItems = g.order.map(function (k) { var f = rows[g.g[k][0]]; return { id: entries.trf[tiOf(k)].editId || null, traded_on: f.date, partner_team_id: lk.idByCode[f.partner], partner_team_code: f.partner, assets: g.g[k].map(function (i) { return assetOf(rows[i]); }) }; });
         if (trItems.length) await saveRated('trades', trItems);
       }
-      return rows.length;
+      // « n ligne(s) enregistrée(s) » compte aussi les modifications (0 affiché après une modification seule : campagne de tests 2026-12-13)
+      return sent != null ? sent : rows.length;
     }
     async function pullTab(client, tab, seasonArg) {
       var pl = await client.select('player', 'select=id,full_name,position_group,position_original&origin=eq.franchise&order=full_name'); setPlayers(pl);
@@ -4115,6 +4121,44 @@
       var pl = Object.keys(ids).length ? await client.select('player', 'select=id,first_name,last_name,position_current,height_in,weight_lb,birth_date,handedness,country,player_type&id=in.(' + Object.keys(ids).join(',') + ')') : [];
       DATA.base.picks = LV.draftPicks({ draft_pick: dp, player: pl });
     }
+    // ---- envoi interrompu par le réseau (campagne de tests du 2026-12-13) ----
+    // ft_save_events_rated est atomique : une coupure pendant l'envoi laisse soit rien, soit tout l'envoi dans la base. Si la base a tout fait et que
+    // seule la réponse s'est perdue, renvoyer les nouvelles lignes (sans identifiant) les créerait une seconde fois (aucune contrainte unique sur
+    // roster_move, contract, position_change, trade, offer_sheet). À l'échec réseau, on note combien de lignes de la base ont déjà la signature
+    // de chaque nouvelle ligne (unsure) ; au nouvel envoi, la base est relue : si chaque signature a gagné au moins ses lignes, l'envoi
+    // précédent est fait et les nouvelles lignes ne repartent pas (les modifications par identifiant, elles, se renvoient sans risque).
+    function nk(pid, pname) { return pid != null && pid !== '' ? 'id:' + pid : 'nm:' + String(pname || '').trim().toLowerCase(); }
+    function newSigs(tab) {
+      var out = [];
+      if (tab === 'mv') entries.mv.forEach(function (r) { out.push(['mv', r.date, r.move, nk(r.pid, r.pname)].join('|')); });
+      if (tab === 'ct') entries.ct.forEach(function (r) { out.push(['ct', r.date, r.event, nk(r.pid, r.pname)].join('|')); });
+      if (tab === 'pc') entries.pc.forEach(function (r) { out.push(['pc', r.date, r.tp, nk(r.pid, r.pname)].join('|')); });
+      if (tab === 'os') entries.os.forEach(function (r) { out.push(['os', r.date, r.event, nk(r.pid, r.pname)].join('|')); });
+      if (tab === 'tr') entries.trf.forEach(function (f) { if (!f.editId) out.push(['tr', f.date, f.partner].join('|')); });
+      return out;
+    }
+    function baseCount(sig) {
+      var x = sig.split('|'), k = x[0], who = x[3] || '', hit = function (pid) { return who.indexOf('id:') === 0 ? String(pid) === who.slice(3) : String(nameOf(pid) || '').trim().toLowerCase() === who.slice(3); };
+      var B = DATA.base || {};
+      if (k === 'mv') return (B.mv || []).filter(function (r) { return r[1] === x[1] && r[3] === x[2] && hit(r[2]); }).length;
+      if (k === 'ct') return (B.ct || []).filter(function (r) { return r[1] === x[1] && r[3] === x[2] && hit(r[2]); }).length;
+      if (k === 'pc') return (B.pc || []).filter(function (r) { return r[0] === x[1] && r[4] === x[2] && hit(r[1]); }).length;
+      if (k === 'os') return (B.os || []).filter(function (o) { return o.date === x[1] && o.event === x[2] && hit(o.pid); }).length;
+      if (k === 'tr') return (B.tr || []).filter(function (o) { return o.date === x[1] && o.partner === x[2]; }).length;
+      return 0;
+    }
+    // gardé à part des saisies (clé <saisies>_unsure) : ni compté, ni exporté, ni annulé par Ctrl+Z
+    var UNSURE_KEY = STORE_KEY + '_unsure', unsure = null; try { unsure = JSON.parse((store && store.get(UNSURE_KEY)) || 'null'); } catch (e) { unsure = null; }
+    function setUnsure(v) { unsure = v; try { store && store.set(UNSURE_KEY, v ? JSON.stringify(v) : ''); } catch (e) { /* stockage plein : sans effet sur l'envoi */ } }
+    function markUnsure(tab) { var sig = {}; newSigs(tab).forEach(function (g) { if (!(g in sig)) sig[g] = baseCount(g); }); setUnsure({ tab: tab, sig: sig }); }
+    // vrai : la base a déjà les nouvelles lignes de l'envoi interrompu (relue avant l'appel)
+    function alreadySaved(tab) {
+      var u = unsure, need = {}; if (!u || u.tab !== tab) return false;
+      var sigs = newSigs(tab); if (!sigs.length) return false; sigs.forEach(function (g) { need[g] = (need[g] || 0) + 1; });
+      return Object.keys(need).every(function (g) { return g in u.sig && baseCount(g) >= u.sig[g] + need[g]; });
+    }
+    function isNetErr(e) { return !!e && !e.status && !e.code && !HO.errText(e, t); }
+
     async function doPush(client) {
       sync.busy = true; state.npBirth = [];
       try {
@@ -4125,11 +4169,18 @@
         var bl = blockedBy(tab); if (bl) { say('bad', bl); sync.busy = false; return false; }
         var touched = {}; entries[tab].forEach(function (r) { if (V.isDate(r.date)) touched[V.seasonOf(r.date)] = 1; }); touched[state.season] = 1;
         if (tab === 'os') entries.osx.forEach(function (ed) { var o = (DATA.base.os || []).filter(function (x) { return x.id === ed.id; })[0]; if (o) touched[V.seasonOf(o.date)] = 1; });
-        var nb = npNoBirth(tab), n = await pushTab(client, fid, tab); entries[tab] = []; if (tab === 'mv') entries.mvx = []; if (tab === 'ct') entries.ctx = []; if (tab === 'os') entries.osx = []; if (tab === 'tr') entries.trf = []; persist();
+        var nb = npNoBirth(tab), n;
+        if (unsure && unsure.tab === tab) {   // envoi précédent coupé par le réseau : base relue avant de renvoyer
+          var ss = Object.keys(touched).map(Number); for (var ui = 0; ui < ss.length; ui++) await pullTab(client, tab, ss[ui]);
+          if (alreadySaved(tab)) { n = newSigs(tab).length; entries[tab] = []; if (tab === 'tr') entries.trf = entries.trf.filter(function (f) { return f.editId; }); }
+        }
+        var rest = tab === 'tr' ? entries.trf.length : entries[tab].length + (tab === 'mv' ? entries.mvx.length : tab === 'ct' ? entries.ctx.length : tab === 'os' ? entries.osx.length : 0);
+        if (tab === 'tr') entries.tr = trModel().rows;
+        n = (n || 0) + (rest ? await pushTab(client, fid, tab) : 0); if (unsure) setUnsure(null); entries[tab] = []; if (tab === 'mv') entries.mvx = []; if (tab === 'ct') entries.ctx = []; if (tab === 'os') entries.osx = []; if (tab === 'tr') entries.trf = []; persist();
         var seasonsList = Object.keys(touched).map(Number); for (var si = 0; si < seasonsList.length; si++) await pullTab(client, tab, seasonsList[si]);
         if (tab === 'tr' && DATA.draft) await pullPicks(client);   // un échange peut céder ou recevoir un choix : sélections relues (avertissements d'un choix à jour)
         say('ok', 'sb.pushed', [n]); state.npBirth = nb; sync.busy = false; return true;
-      } catch (e) { var hm = HO.errText(e, t) || codedError(e); if (hm) { sync.level = 'bad'; sync.msg = hm; } else say('bad', 'sb.failed', [e.message]); sync.busy = false; return false; }
+      } catch (e) { if (isNetErr(e)) markUnsure(dtab()); var hm = HO.errText(e, t) || codedError(e); if (hm) { sync.level = 'bad'; sync.msg = hm; } else say('bad', 'sb.failed', [e.message]); sync.busy = false; return false; }
     }
 
     // ---- exports ----

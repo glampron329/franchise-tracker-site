@@ -704,9 +704,12 @@
     function snap() { return ad.snapshot ? ad.snapshot() : null; }
 
     // redessine puis donne le focus à la première case trouvée parmi les sélecteurs
+    // focus() ne fait défiler que si la case est entièrement hors de l'écran : une case à moitié sous la barre d'état collante (.gbar) restait
+    // cachée. scrollIntoView({ block: 'nearest' }) respecte scroll-padding (revue web-design-guidelines du 2026-12-13)
+    function reveal(el) { if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) { /* ancien navigateur */ } } }
     function redraw(sels) {
       host.draw(null);
-      for (var i = 0; i < (sels || []).length; i++) { var el = sels[i] && rootEl.querySelector(sels[i]); if (el) { el.focus(); if (el.select) el.select(); return el; } }
+      for (var i = 0; i < (sels || []).length; i++) { var el = sels[i] && rootEl.querySelector(sels[i]); if (el) { el.focus(); reveal(el); if (el.select) el.select(); return el; } }
       return null;
     }
     // sélecteur de l'élément qui a le focus, pour le retrouver après un redessin
@@ -748,7 +751,7 @@
     function afterTab(r0, c0, dir) {
       var s = activeSel(), got = redraw(s ? [s] : []), ae = doc.activeElement; if (got || !dir || (ae && ae !== doc.body && rootEl.contains(ae))) return;
       var cells = [].filter.call(rootEl.querySelectorAll('.cell'), function (x) { return isCell(x) && !x.disabled && x.offsetParent !== null; }), from = rootEl.querySelector(cellSel(r0, c0)), i = cells.indexOf(from), nx = i < 0 ? null : cells[i + dir];
-      if (nx) { nx.focus(); if (nx.select) nx.select(); }
+      if (nx) { nx.focus(); reveal(nx); if (nx.select) nx.select(); }
     }
     var tabDir = 0;   // sens du dernier Tab (1, −1), 0 pour toute autre touche
     on(rootEl, 'keydown', function (e) { tabDir = e.key === 'Tab' ? (e.shiftKey ? -1 : 1) : 0; }, true);
@@ -1072,7 +1075,7 @@
     function money(x) { return FU.money(x, state.lang); }
     function moneyM(x) { return FU.money(x, state.lang, { abbr: true }); }
     function sg(x, d) { return x == null ? '—' : (x > 0 ? '+' : x < 0 ? '−' : '') + nf(Math.abs(x), d); }
-    function mmss(x) { if (x == null) return '—'; var m = Math.floor(x), s = Math.round((x - m) * 60); if (s === 60) { m++; s = 0; } return m + ':' + (s < 10 ? '0' : '') + s; }
+    function mmss(x) { return FU.mmss(x); }   // connect/ft_units.js (seule définition, 2026-12-13)
     function sl(y) { return FS.label(y); }
     function sls(y) { return '’' + String(y).slice(2); }
     function ord(n) { var k = state.lang === 'en' ? (n % 100 >= 11 && n % 100 <= 13 ? 'n' : n % 10 === 1 ? 1 : n % 10 === 2 ? 2 : n % 10 === 3 ? 3 : 'n') : (n === 1 ? 1 : 'n'); return t('ui.ord_' + k, [n]); }

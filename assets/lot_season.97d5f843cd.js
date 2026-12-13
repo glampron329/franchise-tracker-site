@@ -2688,9 +2688,12 @@
     function snap() { return ad.snapshot ? ad.snapshot() : null; }
 
     // redessine puis donne le focus à la première case trouvée parmi les sélecteurs
+    // focus() ne fait défiler que si la case est entièrement hors de l'écran : une case à moitié sous la barre d'état collante (.gbar) restait
+    // cachée. scrollIntoView({ block: 'nearest' }) respecte scroll-padding (revue web-design-guidelines du 2026-12-13)
+    function reveal(el) { if (el && el.scrollIntoView) { try { el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); } catch (e) { /* ancien navigateur */ } } }
     function redraw(sels) {
       host.draw(null);
-      for (var i = 0; i < (sels || []).length; i++) { var el = sels[i] && rootEl.querySelector(sels[i]); if (el) { el.focus(); if (el.select) el.select(); return el; } }
+      for (var i = 0; i < (sels || []).length; i++) { var el = sels[i] && rootEl.querySelector(sels[i]); if (el) { el.focus(); reveal(el); if (el.select) el.select(); return el; } }
       return null;
     }
     // sélecteur de l'élément qui a le focus, pour le retrouver après un redessin
@@ -2732,7 +2735,7 @@
     function afterTab(r0, c0, dir) {
       var s = activeSel(), got = redraw(s ? [s] : []), ae = doc.activeElement; if (got || !dir || (ae && ae !== doc.body && rootEl.contains(ae))) return;
       var cells = [].filter.call(rootEl.querySelectorAll('.cell'), function (x) { return isCell(x) && !x.disabled && x.offsetParent !== null; }), from = rootEl.querySelector(cellSel(r0, c0)), i = cells.indexOf(from), nx = i < 0 ? null : cells[i + dir];
-      if (nx) { nx.focus(); if (nx.select) nx.select(); }
+      if (nx) { nx.focus(); reveal(nx); if (nx.select) nx.select(); }
     }
     var tabDir = 0;   // sens du dernier Tab (1, −1), 0 pour toute autre touche
     on(rootEl, 'keydown', function (e) { tabDir = e.key === 'Tab' ? (e.shiftKey ? -1 : 1) : 0; }, true);
@@ -6151,7 +6154,9 @@
             catch (e) { if (e && e.code === 'FT026') continue; throw e; }
           }
           var nn = function (v) { return v === '' || v == null ? null : v; }, myCode = c.DATA.franchise.code, myTeam = (c.DATA.teams.filter(function (t) { return t.code === myCode; })[0] || { en: myCode }).en;
-          var existing = {}; (await client.select('player', 'select=id,legacy_key&origin=eq.franchise')).forEach(function (p) { existing[p.legacy_key] = p.id; });
+          // drafted : joueur déjà créé par ce même choix (même clé, même année et même ronde), lors d'un envoi fait par la base mais dont la réponse
+          // s'est perdue (coupure réseau, campagne de tests du 2026-12-13) : relié au lieu d'être créé une seconde fois (homonyme FT002)
+          var existing = {}, drafted = {}; (await client.select('player', 'select=id,legacy_key,draft_year,draft_round&origin=eq.franchise')).forEach(function (p) { existing[p.legacy_key] = p.id; if (p.draft_year != null) drafted[String(p.legacy_key).toLowerCase() + '|' + p.draft_year + '|' + p.draft_round] = p.id; });
           var fields = function (r, key) {
             var o = { first_name: r.first, last_name: r.last, full_name: (r.first + ' ' + r.last).trim(), legacy_key: key, birth_date: nn(r.birth), height_in: filled(r.height) ? Math.round(+r.height) : null, weight_lb: filled(r.weight) ? Math.round(+r.weight) : null, handedness: FP.HAND_DB[r.hand] || null, player_type: nn(r.ptype), country: nn(r.country), draft_year: +r._sk, draft_round: filled(r.round) ? +r.round : null, draft_pick: filled(r.overall) ? +r.overall : null, draft_team: myTeam };
             if (r.pos) { o.position_original = r.pos; o.position_current = r.pos; } if (r.pos2 && r.pos !== 'G') o.position_secondary_original = r.pos2; return o;   // statut Recrue et 0 match : posés par la base (79)
@@ -6160,7 +6165,7 @@
           await client.rpc('ft_save_draft_picks', { p_franchise_id: c.fid, p_years: years, p_rows: keep.map(function (r) {
             // joueur déjà repêché : par son id ; « Oui, c'est lui » : le joueur existant (sans toucher à son nom ni à sa clé) ; sinon création
             // (un homonyme est demandé à l'écran, migration 71 ; la base calcule la clé d'un homonyme confirmé)
-            var key = !r._edited && r.key ? r.key : keyOf(r), hc = pickCands(r, c.DATA.homo), hs = HO.status(hc, r.homo), id = r.pid || (r.key && existing[r.key]) || (hs === 'yes' ? r.homo.yes : null), f = fields(r, key), player;
+            var key = !r._edited && r.key ? r.key : keyOf(r), hc = pickCands(r, c.DATA.homo), hs = HO.status(hc, r.homo), id = r.pid || (r.key && existing[r.key]) || (hs === 'yes' ? r.homo.yes : null) || (!r.key && hs !== 'no' && filled(r.round) ? drafted[key.toLowerCase() + '|' + r._sk + '|' + r.round] || null : null), f = fields(r, key), player;
             if (id && !r._edited) player = { id: id };   // sélection enregistrée inchangée : le joueur n'est pas touché
             else if (id) { player = { id: id }; Object.keys(f).forEach(function (k) { if (f[k] !== null && f[k] !== '' && f[k] !== undefined && (r.pid || ['first_name', 'last_name', 'full_name', 'legacy_key'].indexOf(k) < 0)) player[k] = f[k]; }); if (!r.pid) player.origin = 'franchise'; }
             else { player = Object.assign({}, f, { origin: 'franchise' }); if (!r.pos) player.position_original = null; if (hs === 'no') { player.distinct_from = r.homo.no; delete player.legacy_key; } }
@@ -6232,7 +6237,18 @@
       plan: function (rows, _s, c) {
         var ok = rows.filter(function (r) { return r.name && String(r.name).trim() && filled(r.season) && r.pos; }), mk = function (r) { var k = S.retireKey(r.pos, r.name), nn = function (v) { return filled(v) ? +v : null; }; return { franchise_id: c.fid, retired_season: +r.season, player_key: k, team_code: r.team || null, position: r.pos, hof_nominee: r.nominee === 'yes' || filled(r.hof), hof_year: nn(r.hof), gp: nn(r.gp), g: r.pos === 'G' ? null : nn(r.g), a: r.pos === 'G' ? null : nn(r.a), plus_minus: r.pos === 'G' ? null : nn(r.pm), w: r.pos === 'G' ? nn(r.w) : null, so: r.pos === 'G' ? nn(r.so) : null, sv_pct: r.pos === 'G' ? nn(r.svp) : null, gaa: r.pos === 'G' ? nn(r.gaa) : null, ms_g05: r.pos === 'G' ? null : nn(r.m05), ms_a075: r.pos === 'G' ? null : nn(r.m075), ms_p1: r.pos === 'G' ? null : nn(r.mp1), ms_20g: r.pos === 'G' ? null : nn(r.m20g), ms_30g: r.pos === 'G' ? null : nn(r.m30g), ms_50g: r.pos === 'G' ? null : nn(r.m50g), ms_50p: r.pos === 'G' ? null : nn(r.m50p), ms_75p: r.pos === 'G' ? null : nn(r.m75p), ms_100p: r.pos === 'G' ? null : nn(r.m100p), ms_20w: r.pos === 'G' ? nn(r.m20w) : null, ms_30w: r.pos === 'G' ? nn(r.m30w) : null, ms_c30w: r.pos === 'G' ? nn(r.mc30w) : null, ms_40w: r.pos === 'G' ? nn(r.m40w) : null, ms_wins: r.pos === 'G' ? nn(r.mwins) : null }; };
         var ups = ok.filter(function (r) { return r.id != null && r.id !== ''; }).map(function (r) { return Object.assign({ id: r.id }, mk(r)); }), news = ok.filter(function (r) { return r.id == null || r.id === ''; }).map(mk), ops = [];
-        if (ups.length) ops.push({ op: 'upsert', table: 'retirement', conflict: 'id', rows: ups }); if (news.length) ops.push({ op: 'insert', table: 'retirement', rows: news }); return ops;
+        if (!news.length) { if (ups.length) ops.push({ op: 'upsert', table: 'retirement', conflict: 'id', rows: ups }); return ops; }
+        // envoi précédent fait par la base mais réponse perdue (coupure réseau, campagne de tests du 2026-12-13) : une nouvelle ligne dont la retraite
+        // (saison, clé) existe déjà dans la base sans être connue de la page est la même retraite ; elle est mise à jour par son id au lieu d'être
+        // ajoutée une seconde fois (refus retirement_uniq, 57). Une retraite déjà affichée n'est jamais prise : le doublon reste refusé par la base.
+        return [{ op: 'custom', run: async function (client) {
+          var known = {}; Object.keys(c.DATA.base.retire || {}).forEach(function (y) { (c.DATA.base.retire[y] || []).forEach(function (x) { known[x[5]] = 1; }); });
+          var ys = {}, db = {}; news.forEach(function (x) { ys[x.retired_season] = 1; });
+          (await client.select('retirement', 'select=id,retired_season,player_key&retired_season=in.(' + Object.keys(ys).join(',') + ')')).forEach(function (x) { if (!known[x.id]) db[x.retired_season + '|' + String(x.player_key).toLowerCase()] = x.id; });
+          var fresh = news.filter(function (x) { var id = db[x.retired_season + '|' + String(x.player_key).toLowerCase()]; if (id == null) return true; ups.push(Object.assign({ id: id }, x)); return false; }), o = [];
+          if (ups.length) o.push({ op: 'upsert', table: 'retirement', conflict: 'id', rows: ups }); if (fresh.length) o.push({ op: 'insert', table: 'retirement', rows: fresh });
+          await client.rpc('ft_apply_batch', { p_franchise_id: c.fid, p_ops: o });
+        } }];
       },
       pull: async function (cl, _s, c) { var r = await cl.select('retirement', 'select=id,retired_season,team_code,position,player_key,hof_nominee,hof_year,gp,g,a,plus_minus,w,so,sv_pct,gaa,ms_g05,ms_a075,ms_p1,ms_20g,ms_30g,ms_50g,ms_50p,ms_75p,ms_100p,ms_20w,ms_30w,ms_c30w,ms_40w,ms_wins&order=retired_season,id'); c.DATA.base.retire = {}; r.forEach(function (x) { (c.DATA.base.retire[String(x.retired_season)] = c.DATA.base.retire[String(x.retired_season)] || []).push([x.team_code, x.position, x.player_key, x.hof_nominee ? 1 : 0, x.hof_year, x.id, x.gp, x.g, x.a, x.plus_minus, x.w, x.so, x.sv_pct, x.gaa, x.ms_g05, x.ms_a075, x.ms_p1, x.ms_20g, x.ms_30g, x.ms_50g, x.ms_50p, x.ms_75p, x.ms_100p, x.ms_20w, x.ms_30w, x.ms_c30w, x.ms_40w, x.ms_wins]); });
         // honneurs d'avant la franchise (vue de la migration 131) : relus avec les retraites ; vue absente → repli sur hist_awards

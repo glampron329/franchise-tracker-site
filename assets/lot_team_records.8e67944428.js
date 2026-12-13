@@ -355,7 +355,7 @@
     function nf(x, d) { return UN.nf(x, d, state.lang); }
     function pf(x, d) { return x == null || isNaN(x) ? '—' : new Intl.NumberFormat(loc(), { style: 'percent', minimumFractionDigits: d == null ? 1 : d, maximumFractionDigits: d == null ? 1 : d }).format(x); }
     function sg(x) { return x == null ? '—' : (x > 0 ? '+' : x < 0 ? '−' : '') + nf(Math.abs(x)); }
-    function mmss(m) { if (m == null || isNaN(m)) return '—'; var s = Math.round(m * 60); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }   // minutes → m:ss (affichage)
+    function mmss(m) { return UN.mmss(m); }   // minutes → m:ss (affichage) : connect/ft_units.js (seule définition, 2026-12-13)
     function sl(y) { return FS.label(y); }
     function ab(k) { return '<abbr title="' + esc(t(k)) + '">' + esc(t(k, true)) + '</abbr>'; }
     var TEAMS = {}; (DATA.teams || []).forEach(function (x) { TEAMS[x.code] = x; });
