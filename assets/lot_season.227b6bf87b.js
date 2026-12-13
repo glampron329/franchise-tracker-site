@@ -2410,7 +2410,7 @@
 
   // ---- FTTIP : placement des bulles de case (.al-tip : message de la case ; .gi-tip : valeur refusée), maquette 4j ----
   // À chaque focus, survol, défilement (fenêtre ET cadres .scroll, en capture) ou redimensionnement, chaque bulle affichée passe en position:fixed (.fx) :
-  // - zone permise : du bas de l'en-tête collant (header.top) au haut de la barre d'état (.gbar), 4 px de marge ;
+  // - zone permise : du bas de l'en-tête collant (header.top), ou de la rangée d'onglets collée (.ft-tabs) quand elle est dessous, au haut de la barre d'état (.gbar), 4 px de marge ;
   // - SOUS la case si la bulle y tient, sinon AU-DESSUS si elle y tient, sinon du côté le plus grand (data-side="down|up") ;
   // - à l'horizontale : centrée sur la case et gardée dans la fenêtre (8 px) ; la pointe vise le centre de la case (--tip-ax) ; .al-start : alignée à gauche,
   //   pointe à 22 px (bulle d'un groupe de champs : choix d'un échange) ; un lien dans la bulle (.tip-go) garde le focus du groupe, la bulle reste ouverte ;
@@ -2422,6 +2422,7 @@
     function band(doc) {
       var h = doc.querySelector('header.top'), g = doc.querySelector('.gbar'), top = 0, bot = win.innerHeight;
       if (h) top = Math.max(0, h.getBoundingClientRect().bottom);
+      var tb = doc.querySelector('.ft-tabs'); if (tb) { var rt = tb.getBoundingClientRect(); if (rt.height && rt.bottom > top) top = rt.bottom; }   // rangée d'onglets collée sous l'en-tête (1500 px et moins ; maquette effets_visuels, 2026-12-13)
       if (g) { var r = g.getBoundingClientRect(); if (r.height && r.top < bot && r.bottom > 0) bot = r.top; }
       return { top: top + 4, bot: bot - 4 };
     }

@@ -1047,7 +1047,9 @@
     return '<span class="ft-next"><' + tag + ' class="btn primary nx" ' + attrs + ' aria-label="' + esc(fill(lbl(L, 'nav.next_step'), [dest])) + '">' +
       '<span class="nx-k">' + esc(lbl(L, 'nav.next_step', true)) + '</span><span class="nx-d">' + esc(dest) + '</span>' + icon(ic) + '</' + tag + '></span>';
   }
-  function barExtra() {
+  // barre d'état de la saisie : « n ailleurs », « Étape suivante », puis le bouton « Retour en haut » (FTFX.barButton, maquette effets_visuels, 2026-12-13)
+  function barExtra() { return barExtra0() + (S.page && root.FTFX ? root.FTFX.barButton() : ''); }
+  function barExtra0() {
     if (!S.page || !S.L) return ''; var L = S.L, gid = S.page.group, qs = q(), out = '';
     var els = pendItems(pendNow()).filter(function (p) { return p.g !== gid; });
     if (els.length) {
@@ -1172,8 +1174,24 @@
     var el = doc.getElementById('ft-live'); if (!el) { el = doc.createElement('div'); el.id = 'ft-live'; el.className = 'vh'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); doc.body.appendChild(el); }   // hors de #app : jamais recréée
     return el;
   }
-  function afterDraw(title) {
+  // effets visuels communs (connect/ft_fx.js, maquette effets_visuels approuvée le 2026-12-13) : halo et bouton « Retour en haut » installés une fois
+  // (hors de #app) ; rangée d'onglets collée réarmée à chaque dessin (titre et rangée recréés) ; apparition au défilement au PREMIER dessin d'un onglet
+  // de consultation seulement (accueil compris), jamais après un redessin du même onglet (filtre, tri, deux temps des Fiches). Lf : libellés de l'accueil.
+  function fx(Lf) {
+    var F = root.FTFX, doc = root.document; if (!F || !doc || !doc.body || !root.matchMedia) return;
+    if (Lf) S.fxL = Lf;
+    F.spotlight(doc, root);
+    F.toTop(doc, root, function (k) { var f = S.fxL || S.L; return f ? lbl(f, k) : k; });
+    F.stickyTabs(doc, root);
+    var x = S.page && !S.soon ? NAV.tab(S.page.group, S.tab) : null, key = S.page ? (x ? S.page.group + '.' + x.id : null) : 'index';
+    if (!key || S.fxKey === key) return;
+    if (S.page && x.kind !== 'view') { S.fxKey = key; return; }
+    var scope = S.page ? (paneEl(S.pane) || doc.getElementById('app')) : doc.getElementById('app');
+    if (F.reveal(scope, root) !== 0) S.fxKey = key;   // 0 bloc : l'onglet n'est pas encore dessiné (chargement), on réessaiera au prochain dessin
+  }
+  function afterDraw(title, Lf) {
     var doc = root.document; if (!doc || typeof doc.querySelector !== 'function') return;
+    fx(Lf);
     var t = title || S.docTitle; if (t) doc.title = t;
     if (S.focusAfter) { var el = doc.querySelector(S.focusAfter); S.focusAfter = null; if (el) { try { el.focus({ preventScroll: el.id === 'ft-h1' ? false : true }); } catch (x) { el.focus(); } } }
     if (S.announce && S.L && S.page) { var lv = liveEl(), id = S.announce; S.announce = null; if (lv) { lv.textContent = ''; setTimeout(function () { lv.textContent = fill(lbl(S.L, 'nav.tab_shown'), [lbl(S.L, 'nav.t.' + S.page.group + '.' + id)]); }, 60); } }
@@ -1308,6 +1326,205 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTSHELL = api;
   if (typeof window !== 'undefined' && root.FT_PAGE && root.document) init(root.FT_PAGE);
 })(typeof window !== 'undefined' ? window : this);
+
+;/* Effets visuels communs (maquette docs/maquettes/effets_visuels.html, approuvée par Gabriel le 2026-12-13) : global FTFX.
+   1. halo qui suit la souris (thème sombre, souris seulement, fond de la page seulement : div.ft-spot sous les panneaux) ;
+   2. apparition des blocs de consultation au défilement, une fois par bloc, au premier dessin d'un onglet (appelée par FTSHELL.afterDraw) ;
+   3. rangée d'onglets collée : ombre quand le titre est passé sous l'en-tête (html.ft-stuck), hauteur publiée dans --ft-tabs-h ;
+   4. (CSS seulement : survol et état pressé des boutons ; --base1-hv posé par theme() de connect/live_mount.js avec hoverOn) ;
+   5. bouton « Retour en haut » : flottant en bas à droite hors saisie ; dans la barre d'état (.gbar, FTSHELL.barExtra → barButton) en saisie.
+   CSS : common/style.css, bloc « Effets visuels ». Partie pure (couleurs) testable sous Node (connect/test_ft_fx.js) ; partie DOM sans effet hors navigateur.
+   Aucun texte en dur : le nom du bouton est t('nav.to_top'). */
+(function (root) {
+  'use strict';
+
+  /* ---------- Couleurs (pur) ---------- */
+  var HEX = /^#[0-9a-f]{6}$/i;
+  function rgb(h) { return [1, 3, 5].map(function (i) { return parseInt(h.slice(i, i + 2), 16) / 255; }); }
+  function hex(c) { return '#' + c.map(function (x) { var v = Math.round(Math.max(0, Math.min(1, x)) * 255).toString(16); return v.length < 2 ? '0' + v : v; }).join('').toUpperCase(); }
+  function lin(c) { return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }
+  function delin(c) { return c <= 0.0031308 ? 12.92 * c : 1.055 * Math.pow(c, 1 / 2.4) - 0.055; }
+  // luminance relative et contraste WCAG 2.x (même calcul que onColor de connect/live_mount.js)
+  function lum(c) { var l = c.map(lin); return 0.2126 * l[0] + 0.7152 * l[1] + 0.0722 * l[2]; }
+  function contrast(a, b) { var x = lum(typeof a === 'string' ? rgb(a) : a), y = lum(typeof b === 'string' ? rgb(b) : b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  function cbrt(x) { return x < 0 ? -Math.pow(-x, 1 / 3) : Math.pow(x, 1 / 3); }
+  function toOklch(c) {
+    var r = lin(c[0]), g = lin(c[1]), b = lin(c[2]);
+    var l = cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b), m = cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b), s = cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    var L = 0.2104542553 * l + 0.7936177850 * m - 0.0040720468 * s, A = 1.9779984951 * l - 2.4285922050 * m + 0.4505937099 * s, B = 0.0259040371 * l + 0.7827717662 * m - 0.8086757660 * s;
+    return [L, Math.sqrt(A * A + B * B), Math.atan2(B, A)];
+  }
+  function fromOklch(L, C, H) {
+    var A = C * Math.cos(H), B = C * Math.sin(H);
+    var l = Math.pow(L + 0.3963377774 * A + 0.2158037573 * B, 3), m = Math.pow(L - 0.1055613458 * A - 0.0638541728 * B, 3), s = Math.pow(L - 0.0894841775 * A - 1.2914855480 * B, 3);
+    return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.7076147010 * s]
+      .map(function (x) { return delin(Math.max(0, Math.min(1, x))); });
+  }
+  function mix(a, b, p) { return a.map(function (x, i) { return p * x + (1 - p) * b[i]; }); }   // p de a, dans l'espace sRGB (comme color-mix in srgb)
+
+  /* 1. Couleur du halo (règle R1, Gabriel, 2026-12-13) : entre --base1 et --base2, la plus contrastée avec --bg (thème sombre), parmi les couleurs
+     chromatiques (chroma oklch ≥ 0,04) quand il y en a une (sinon le blanc ou le gris de TOR, TBL, DET, DAL l'emporterait) ; 'R0' = sans ce filtre.
+     Puis encre d'équipe du thème sombre (même formule que --ink1 : clarté oklch ≥ 0,75, chroma ≤ 0,12) ; opacité calculée pour un contraste de 1,07:1
+     au centre contre --bg (un panneau fait 1,10:1 : le halo reste plus discret qu'une surface), bornée entre minA et maxA. */
+  var SPOT = { target: 1.07, minA: 0.03, maxA: 0.09, inkL: 0.75, inkC: 0.12, chroma: 0.04 };
+  function spotPick(c1, c2, bg, rule) {
+    var cs = [c1, c2].filter(function (c) { return HEX.test(c || ''); }), B = rgb(HEX.test(bg || '') ? bg : '#0e1116');
+    if (!cs.length) return null;
+    var info = cs.map(function (c, i) { var o = toOklch(rgb(c)); return { i: i, src: c.toUpperCase(), cr: contrast(c, B), C: o[1], L: o[0], H: o[2] }; });
+    var pool = info;
+    if (rule !== 'R0') { var chrom = info.filter(function (x) { return x.C >= SPOT.chroma; }); if (chrom.length) pool = chrom; }
+    var best = pool.reduce(function (a, b) { return b.cr > a.cr ? b : a; });
+    var ink = fromOklch(Math.max(best.L, SPOT.inkL), Math.min(best.C, SPOT.inkC), best.H);
+    var lo = 0, hi = 1, k;
+    for (k = 0; k < 30; k++) { var m = (lo + hi) / 2; if (contrast(mix(ink, B, m), B) < SPOT.target) lo = m; else hi = m; }
+    var a = Math.max(SPOT.minA, Math.min(SPOT.maxA, hi));
+    return { which: best.i === 0 ? 'base1' : 'base2', src: best.src, cr: best.cr, color: hex(ink), crInk: contrast(ink, B), a: a, crCenter: contrast(mix(ink, B, a), B) };
+  }
+
+  /* 4. Survol du bouton principal (--base1-hv) : 18 % vers la couleur du texte tant que le texte garde 4,5:1, sinon 18 % à l'opposé
+     (vers le noir si le texte est plus clair que le fond, vers le blanc sinon). Remplace le mélange à 86 % vers le texte (sous 4,5:1 pour MIN, OTT, ANA). */
+  function hoverOn(base, text) {
+    if (!HEX.test(base || '') || !HEX.test(text || '')) return null;
+    var b = rgb(base), t = rgb(text), toward = mix(t, b, 0.18);
+    if (contrast(toward, t) >= 4.5) return { color: hex(toward), dir: 'toward', cr: contrast(toward, t) };
+    var away = mix(lum(t) > lum(b) ? [0, 0, 0] : [1, 1, 1], b, 0.18);
+    return { color: hex(away), dir: 'away', cr: contrast(away, t) };
+  }
+
+  /* ---------- DOM ---------- */
+  function mq(win, q) { return win.matchMedia ? win.matchMedia(q) : { matches: false }; }
+  function listen(m, fn) { if (m.addEventListener) m.addEventListener('change', fn); else if (m.addListener) m.addListener(fn); }
+  function reduced(win) { return mq(win, '(prefers-reduced-motion: reduce)').matches; }
+  function isDark(doc, win) { var t = doc.documentElement.getAttribute('data-theme'); return t === 'dark' || (t !== 'light' && mq(win, '(prefers-color-scheme: dark)').matches); }
+  function cssVar(doc, win, k) { return (win.getComputedStyle(doc.documentElement).getPropertyValue(k) || '').trim(); }
+
+  /* 1. Halo. Élément vide dédié (div.ft-spot, premier enfant de body, hors de #app : jamais recréé par les dessins), fixe, z-index -1.
+     Les variables --mx/--my sont posées sur lui seul (sur :root, chaque case des grands tableaux recalculerait son style à chaque image) ;
+     transform composité, une fois par image (requestAnimationFrame). Couleur relue par refresh() (theme() de live_mount.js) et au changement de thème. */
+  var SP = null;
+  function spotlight(doc, win, opt) {
+    if (SP || !doc || !doc.body || !win.requestAnimationFrame) return SP;
+    opt = opt || {};
+    var el = doc.createElement('div'), x = 0, y = 0, raf = 0, on = false, shown = false;
+    el.className = 'ft-spot'; el.setAttribute('aria-hidden', 'true'); doc.body.insertBefore(el, doc.body.firstChild);
+    var mDark = mq(win, '(prefers-color-scheme: dark)'), mCoarse = mq(win, '(pointer: coarse)'), mRed = mq(win, '(prefers-reduced-motion: reduce)');
+    function paint() { raf = 0; el.style.setProperty('--mx', x + 'px'); el.style.setProperty('--my', y + 'px'); if (!shown) { shown = true; el.classList.add('on'); } }
+    function move(e) { if (e.pointerType && e.pointerType !== 'mouse') return; x = e.clientX; y = e.clientY; if (!raf) raf = win.requestAnimationFrame(paint); }
+    function hide() { shown = false; el.classList.remove('on'); }
+    function out(e) { if (!e.relatedTarget) hide(); }
+    function color() {
+      var p = spotPick(cssVar(doc, win, '--base1'), cssVar(doc, win, '--base2'), cssVar(doc, win, '--bg'), opt.rule || 'R1');
+      if (!p) { el.style.removeProperty('--spot'); el.style.removeProperty('--spot-mid'); return; }
+      var r = rgb(p.color).map(function (v) { return Math.round(v * 255); }).join(',');
+      el.style.setProperty('--spot', 'rgba(' + r + ',' + p.a.toFixed(3) + ')');
+      el.style.setProperty('--spot-mid', 'rgba(' + r + ',' + (p.a * 0.45).toFixed(3) + ')');
+      el.setAttribute('data-src', p.which);
+    }
+    function sync() {
+      var want = isDark(doc, win) && !mCoarse.matches && !mRed.matches;
+      if (want) color();
+      if (want === on) return; on = want;
+      doc.documentElement.classList.toggle('ft-spot-ok', on);
+      if (on) { doc.addEventListener('pointermove', move, { passive: true }); doc.addEventListener('pointerout', out); win.addEventListener('blur', hide); }
+      else { doc.removeEventListener('pointermove', move); doc.removeEventListener('pointerout', out); win.removeEventListener('blur', hide); hide(); }
+    }
+    [mDark, mCoarse, mRed].forEach(function (m) { listen(m, sync); });
+    if (win.MutationObserver) new win.MutationObserver(sync).observe(doc.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    sync();
+    SP = { el: el, refresh: function () { if (on) color(); }, at: function (px, py) { x = px; y = py; paint(); } };
+    return SP;
+  }
+  function refresh() { if (SP) SP.refresh(); }
+
+  /* 2. Apparition au défilement. Ce qui est à l'écran (ou au-dessus) n'est pas touché : aucun clignotement. Sans IntersectionObserver ou avec
+     la réduction des animations : rien (le contenu est visible par défaut, seule cette fonction pose la classe cachée). Bloc qui contient une case
+     de saisie : exclu. Classes retirées à la fin de la transition (aucun transform laissé). Rend le nombre de blocs reconnus (-1 : rien fait). */
+  var REVEAL = '.card, .rc-board, .rc-tcard, .ae-sec, .ae-grp, .ah-card, .ft-now, .ft-col, .ft-plan';
+  function reveal(scope, win, sel) {
+    if (!scope || !win.IntersectionObserver || reduced(win)) return -1;
+    var vh = win.innerHeight, all = scope.querySelectorAll(sel || REVEAL);
+    function done(el) { el.classList.remove('ft-rv', 'ft-rv-in'); }
+    var io = new win.IntersectionObserver(function (es) {
+      es.forEach(function (e) {
+        if (!e.isIntersecting) return; var el = e.target; io.unobserve(el);
+        el.classList.add('ft-rv-in');
+        var tm = win.setTimeout(function () { done(el); }, 260);
+        el.addEventListener('transitionend', function f(ev) { if (ev.target !== el) return; el.removeEventListener('transitionend', f); win.clearTimeout(tm); done(el); });
+      });
+    }, { rootMargin: '0px 0px -24px 0px' });
+    [].forEach.call(all, function (el) {
+      if (el.parentElement && el.parentElement.closest(sel || REVEAL)) return;            // un seul niveau : pas de bloc dans un bloc
+      if (el.querySelector('input, select, textarea')) return;                            // jamais un bloc qui contient des cases
+      var r = el.getBoundingClientRect(); if (!r.height || r.top < vh) return;           // à l'écran, au-dessus ou masqué : intouché
+      el.classList.add('ft-rv'); io.observe(el);
+    });
+    return all.length;
+  }
+
+  /* 3. Rangée d'onglets collée. Sentinelle = le titre (.ft-ptitle, juste avant la rangée) : passé sous l'en-tête → html.ft-stuck (ombre).
+     Aucun écouteur de défilement. À rappeler après chaque dessin (la coquille remplace le titre et la rangée par innerHTML). */
+  var ST = { io: null, ro: null, top: -1, title: null };
+  function stickyTabs(doc, win) {
+    if (!doc || !win.IntersectionObserver) return;
+    var de = doc.documentElement, tabs = doc.querySelector('.ft-tabs'), title = doc.querySelector('.ft-ptitle');
+    var t = Math.round(parseFloat(cssVar(doc, win, '--ft-top-h')) || 0), h = tabs ? tabs.offsetHeight : 0;
+    de.style.setProperty('--ft-tabs-h', h + 'px');
+    if (!tabs || !title) { if (ST.io) ST.io.disconnect(); ST.io = null; ST.title = null; de.classList.remove('ft-stuck'); return; }
+    if (ST.io && ST.title === title && ST.top === t) return;
+    if (ST.io) ST.io.disconnect(); ST.top = t; ST.title = title;
+    ST.io = new win.IntersectionObserver(function (es) {
+      var e = es[es.length - 1], tb = doc.querySelector('.ft-tabs');
+      de.classList.toggle('ft-stuck', !e.isIntersecting && e.boundingClientRect.top < ST.top + 1 && !!tb && tb.offsetHeight > 0);
+    }, { rootMargin: '-' + (t + 1) + 'px 0px 0px 0px', threshold: 0 });
+    ST.io.observe(title);
+    if (win.ResizeObserver) { if (ST.ro) ST.ro.disconnect(); ST.ro = new win.ResizeObserver(function () { var tb = doc.querySelector('.ft-tabs'); de.style.setProperty('--ft-tabs-h', (tb ? tb.offsetHeight : 0) + 'px'); }); ST.ro.observe(tabs); }
+  }
+
+  /* 5. Retour en haut. Zone : #scrollmain s'il défile de plus de 2 hauteurs (grilles de Statistiques), sinon la page si elle défile de plus de 2 hauteurs.
+     Le bouton paraît après 1 hauteur défilée de la zone. Un seul écouteur de défilement, en capture, passif, une lecture par image (il survit au
+     remplacement de #scrollmain). Clic (délégué : le bouton de la barre d'état est recréé à chaque mise à jour de la barre) : focus sur #ft-h1,
+     défilement doux (instantané avec la réduction des animations). Bouton flottant (consultation) créé une fois, hors de #app ; en saisie, celui de la
+     barre (barButton, par FTSHELL.barExtra) le remplace (CSS : html:has(.gbar) .ft-totop:not(.in-bar) masqué). */
+  var TT = { t: null, on: false, raf: 0, el: null, doc: null, win: null };
+  var ICON = '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path d="M8 13V3.5M3.5 8 8 3.5 12.5 8" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+  function ttLabel() { var s = TT.t ? TT.t('nav.to_top') : 'nav.to_top'; return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+  function barButton() { return TT.doc ? '<button type="button" class="btn ft-totop in-bar" data-totop aria-label="' + ttLabel() + '" title="' + ttLabel() + '">' + ICON + '</button>' : ''; }
+  function zone() {
+    var doc = TT.doc, win = TT.win, de = doc.documentElement, sm = doc.getElementById('scrollmain');
+    if (sm && sm.scrollHeight - sm.clientHeight > 2 * sm.clientHeight) return { el: sm, y: sm.scrollTop, h: sm.clientHeight };
+    var h = win.innerHeight; if (de.scrollHeight - h > 2 * h) return { el: null, y: win.scrollY || de.scrollTop, h: h };
+    return null;
+  }
+  function ttCheck(force) {
+    TT.raf = 0; if (!TT.doc) return; var z = zone(), on = !!(z && z.y > z.h);
+    if (on === TT.on && force !== true) return; TT.on = on;
+    TT.doc.documentElement.classList.toggle('ft-top-on', on);   // état sur <html> : la barre d'état peut recréer son bouton (refreshBar compare son HTML) sans le perdre ni détruire le bouton qui a le focus
+  }
+  function toTop(doc, win, t) {
+    if (t) TT.t = t;
+    if (!doc || !doc.body || !win.requestAnimationFrame) return;
+    if (!TT.el) {
+      TT.doc = doc; TT.win = win;
+      var b = doc.createElement('button'); b.type = 'button'; b.className = 'btn ft-totop'; b.setAttribute('data-totop', ''); b.innerHTML = ICON; doc.body.appendChild(b); TT.el = b;
+      doc.addEventListener('scroll', function () { if (!TT.raf) TT.raf = win.requestAnimationFrame(ttCheck); }, { capture: true, passive: true });
+      win.addEventListener('resize', function () { if (!TT.raf) TT.raf = win.requestAnimationFrame(ttCheck); });
+      doc.addEventListener('click', function (e) {
+        var bt = e.target && e.target.closest ? e.target.closest('[data-totop]') : null; if (!bt) return;
+        var how = reduced(win) ? 'auto' : 'smooth', z = zone(), h1 = doc.getElementById('ft-h1');
+        if (h1) { try { h1.focus({ preventScroll: true }); } catch (x) { h1.focus(); } }
+        if (z && z.el) z.el.scrollTo({ top: 0, behavior: how });
+        win.scrollTo({ top: 0, behavior: how });
+      });
+    }
+    TT.el.setAttribute('aria-label', ttLabel().replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')); TT.el.title = TT.el.getAttribute('aria-label');
+    ttCheck(true);      // remet l'état sur les boutons recréés (barre d'état)
+  }
+
+  var api = { SPOT: SPOT, REVEAL: REVEAL, contrast: contrast, toOklch: function (h) { return toOklch(rgb(h)); }, spotPick: spotPick, hoverOn: hoverOn,
+    spotlight: spotlight, refresh: refresh, reveal: reveal, stickyTabs: stickyTabs, toTop: toTop, barButton: barButton };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+  root.FTFX = api;
+})(typeof window !== 'undefined' ? window : globalThis);
 
 ;/* Logo d'une équipe : SEULE définition (2026-12-02, maquette v3 approuvée par Gabriel ; docs/CONVENTIONS.md, Interface > Logos).
    Équipe personnalisée → team.logo (image base 64) ; sinon logo LNH assets.nhle.com/logos/nhl/svg/{CODE}_light.svg (VEG → VGK) ;
@@ -1555,9 +1772,13 @@
       // sans couleurs (page hébergée avant la connexion) : celles mémorisées par la dernière page (ft_colors), sinon le repli gris neutre du CSS (phase 4b)
       var c = (d && d.franchise && d.franchise.colors) || null, st = document.documentElement.style;
       if (!c) { try { c = JSON.parse(store.get('ft_colors') || 'null'); } catch (e) { c = null; } }
-      if (!c || !HEX.test(c[0] || '')) { ['--base1', '--base2', '--on-base1', '--on-c1-dark'].forEach(function (k) { st.removeProperty(k); }); return; }
-      var b1 = c[0]; st.setProperty('--base1', b1); st.setProperty('--base2', HEX.test(c[1] || '') ? c[1] : b1);
-      st.setProperty('--on-base1', onColor(b1, c[2])); st.setProperty('--on-c1-dark', onColor(mixHex(b1, '#FFFFFF', 0.72), c[2]));   // --c1 sombre = color-mix(base1 72 %, #fff)
+      var FX = root.FTFX;
+      if (!c || !HEX.test(c[0] || '')) { ['--base1', '--base2', '--on-base1', '--on-c1-dark', '--base1-hv'].forEach(function (k) { st.removeProperty(k); }); if (FX) FX.refresh(); return; }
+      var b1 = c[0], on1 = onColor(b1, c[2]); st.setProperty('--base1', b1); st.setProperty('--base2', HEX.test(c[1] || '') ? c[1] : b1);
+      st.setProperty('--on-base1', on1); st.setProperty('--on-c1-dark', onColor(mixHex(b1, '#FFFFFF', 0.72), c[2]));   // --c1 sombre = color-mix(base1 72 %, #fff)
+      // survol du bouton principal (texte à 4,5:1 et plus) et couleur du halo (thème sombre) : connect/ft_fx.js, maquette effets_visuels (2026-12-13)
+      var hv = FX && FX.hoverOn(b1, on1); if (hv) st.setProperty('--base1-hv', hv.color); else st.removeProperty('--base1-hv');
+      if (FX) FX.refresh();
       if (!noPersist && d && d.franchise && d.franchise.colors) sset('ft_colors', JSON.stringify([c[0], c[1], c[2] == null ? null : c[2]]));
     }
     // ---- libellés d'une page hébergée : ceux de la base (cache local, table label) ; repli : fichier partagé labels.js (cfg.labels) ----
@@ -1786,7 +2007,7 @@
     function anchor() {
       var doc = root.document, none = function () {};
       if (!doc || !rootEl.querySelectorAll || !root.getComputedStyle || !(root.scrollY >= 50)) return none;
-      var top = parseFloat(root.getComputedStyle(doc.documentElement).getPropertyValue('--ft-top-h')) || 0;
+      var cs = root.getComputedStyle(doc.documentElement), top = (parseFloat(cs.getPropertyValue('--ft-top-h')) || 0) + (parseFloat(cs.getPropertyValue('--ft-tabs-h')) || 0);   // sous l'en-tête et la rangée d'onglets collée
       var h = [].slice.call(rootEl.querySelectorAll('h2[id]')).filter(function (x) { return x.getBoundingClientRect().top >= top; })[0]; if (!h) return none;
       var id = h.id, y = h.getBoundingClientRect().top;
       return function () { var n = doc.getElementById(id); if (!n) return; var d = n.getBoundingClientRect().top - y; if (Math.abs(d) >= 1) root.scrollBy(0, d); };
@@ -1964,7 +2185,10 @@
     try {
       var c = JSON.parse(g('ft_colors') || 'null'), st = D.documentElement.style; if (!c) return;
       st.setProperty('--base1', c[0]); st.setProperty('--base2', c[1]);
-      if (LM.HEX.test(c[0] || '')) { st.setProperty('--on-base1', LM.onColor(c[0], c[2])); st.setProperty('--on-c1-dark', LM.onColor(LM.mixHex(c[0], '#FFFFFF', 0.72), c[2])); }
+      if (LM.HEX.test(c[0] || '')) {
+        var on1 = LM.onColor(c[0], c[2]), hv = root.FTFX && root.FTFX.hoverOn(c[0], on1);   // --base1-hv : survol du bouton principal (connect/ft_fx.js, 2026-12-13)
+        st.setProperty('--on-base1', on1); st.setProperty('--on-c1-dark', LM.onColor(LM.mixHex(c[0], '#FFFFFF', 0.72), c[2])); if (hv) st.setProperty('--base1-hv', hv.color);
+      }
     } catch (e) { /* ignore */ }
   }
   // Accueil en bento (décision du 2026-11-27, maquette docs/maquettes/archives/4e_revision.js) : une boîte Saisir, une boîte Consulter ; une sous-boîte par groupe,
@@ -2087,7 +2311,7 @@
     var a = D.activeElement, sel = a && a !== D.body ? (a.id ? '#' + a.id : a.hasAttribute('data-conn') ? '[data-conn]' : a.hasAttribute('data-conn-go') ? '[data-conn-go]' : a.getAttribute('data-lang') ? '[data-lang="' + a.getAttribute('data-lang') + '"]' : a.getAttribute('data-pop') ? '[data-pop="' + a.getAttribute('data-pop') + '"]' : a.hasAttribute('data-theme-set') ? '.ft-theme' : null) : null;
     D.documentElement.lang = lang; D.getElementById('app').innerHTML = view();
     if (sel) { var el = D.querySelector(sel) || (sel === '[data-conn-go]' ? D.querySelector('[data-conn]') : null); if (el) el.focus(); }   // revue 4g : le focus ne retombe pas sur <body>
-    SH.afterDraw(L('nav.index') + ' · Franchise Tracker');
+    SH.afterDraw(L('nav.index') + ' · Franchise Tracker', L);   // L : libellés de l'accueil pour les effets visuels (FTFX, nom du bouton « Retour en haut »)
   }
   D.addEventListener('click', function (e) {
     var b = e.target.closest && e.target.closest('button'); if (!b) return;

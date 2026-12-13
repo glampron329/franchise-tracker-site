@@ -160,7 +160,7 @@ tr.me td{background:var(--tint1);font-weight:600}
 .btn:hover{background:var(--panel-2)}.btn.ghost{color:var(--muted);font-weight:var(--w-reg)}.btn:disabled{opacity:.55;cursor:default}.btn:disabled:hover{background:var(--panel)}
 .btn.small{min-height:28px;padding:0 10px;font-size:var(--fs-1)}
 .btn.primary{background:var(--base1);color:var(--on-base1);border-color:var(--ink1)}
-.btn.primary:hover{background:color-mix(in srgb,var(--base1) 86%,var(--on-base1))}
+.btn.primary:hover{background:var(--base1-hv,color-mix(in srgb,var(--base1) 86%,var(--on-base1)))}   /* --base1-hv : theme() (connect/live_mount.js, FTFX.hoverOn), texte à 4,5:1 et plus pour les 32 équipes (maquette effets_visuels, 2026-12-13) */
 .btn.quiet{border-color:transparent;background:transparent;color:var(--ink1);padding:0 8px}.btn.quiet:hover{background:var(--panel-2)}
 .btn.danger{color:var(--st-err-ink);border-color:var(--st-err)}.btn.danger:hover{background:color-mix(in srgb,var(--st-err) 10%,var(--panel))}
 .btn.two{min-height:0;padding:5px 14px}
@@ -2908,3 +2908,66 @@ header.top :is(.ft-panel,.ft-sugg) :is(a,button,input,[role=option]):focus-visib
 .ft-stats tr.is-me>td{background:var(--nav-on-bg);font-weight:var(--w-bold)}
 .ft-stats tr.is-me>td:first-child{box-shadow:inset 3px 0 0 var(--nav-on-ink)}
 .ft-stats tr.is-me.lg-out>td{border-top:2px dashed var(--line-strong)}
+
+/* =====================================================================================================
+   Effets visuels (maquette docs/maquettes/effets_visuels.html, approuvée par Gabriel le 2026-12-13). JS : connect/ft_fx.js (FTFX), appelé par la coquille.
+   Aucune couleur d'équipe en dur, aucune nouvelle taille ni nouveau rayon ; --base1-hv posée par theme() (live_mount.js), --ft-tabs-h par FTFX.stickyTabs.
+   ===================================================================================================== */
+/* 1. Halo qui suit la souris (thème sombre, souris, fond de page seulement). div.ft-spot : premier enfant de body, fixe, z-index -1 : au-dessus du fond
+   de page (porté par le canevas) et SOUS tout bloc qui a un fond (panneaux, tableaux, grilles, barre verticale, en-tête). --spot / --spot-mid : couleur
+   et opacité de FTFX.spotPick (règle R1 : --base1 ou --base2, la plus contrastée avec --bg parmi les couleurs chromatiques ; encre sombre ; 1,07:1 au centre).
+   Déplacement : transform seulement (composité), variables posées sur cet élément sans enfant, une fois par image. */
+.ft-spot{display:none}
+html.ft-spot-ok .ft-spot{display:block;position:fixed;left:0;top:0;z-index:-1;width:800px;height:800px;margin:-400px 0 0 -400px;pointer-events:none;
+  background:radial-gradient(closest-side,var(--spot,transparent),var(--spot-mid,transparent) 45%,transparent);
+  transform:translate3d(var(--mx,-999px),var(--my,-999px),0);opacity:0;transition:opacity .3s ease-out;will-change:transform}
+html.ft-spot-ok .ft-spot.on{opacity:1}
+:root[data-theme="light"] .ft-spot{display:none!important}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]) .ft-spot{display:none!important}}
+@media (pointer:coarse),(prefers-reduced-motion:reduce),print{.ft-spot{display:none!important}}
+
+/* 2. Apparition des blocs de consultation au défilement (fondu + 6 px, 180 ms, une fois). Classe posée par FTFX.reveal seulement (blocs encore sous
+   l'écran au premier dessin d'un onglet de consultation), retirée à la fin de la transition. Sans JS ou avec la réduction des animations : rien n'est caché. */
+.ft-rv{opacity:0;transform:translateY(6px)}
+.ft-rv.ft-rv-in{opacity:1;transform:none;transition:opacity .18s ease-out,transform .18s cubic-bezier(.2,.7,.3,1)}
+@media (prefers-reduced-motion:reduce),print{.ft-rv{opacity:1!important;transform:none!important}}
+
+/* 3. Rangée d'onglets collée sous l'en-tête (1500 px et moins). Même construction que .fc-tools (fond de page, déborde dans les marges --pad-x).
+   z-index 41 : au-dessus de .fc-tools (40) et des en-têtes collants des tableaux (2 à 9) ; sous les bulles des cases (45), .pl-list (46), .gbar (50),
+   le voile et la barre du menu (54, 55) et l'en-tête (60). Ombre --sh-1 quand le titre est passé sous l'en-tête (html.ft-stuck), sur la barre la plus
+   basse de la pile : .fc-tools quand la page en a une. */
+@media (max-width:1500px){
+  .ft-tabs{position:sticky;top:var(--ft-top-h,0px);z-index:41;margin-left:calc(-1 * var(--pad-x));margin-right:calc(-1 * var(--pad-x));padding:0 var(--pad-x);background:var(--bg)}
+  html.ft-stuck .ft-tabs{box-shadow:var(--sh-1)}
+  html.ft-stuck:has(.fc-tools) .ft-tabs{box-shadow:none}
+  html.ft-stuck .fc-tools{box-shadow:var(--sh-1)}
+  .fc-tools{top:calc(var(--ft-top-h,0px) + var(--ft-tabs-h,0px))}
+  table.ft-ledger thead th{top:calc(var(--ft-top-h,0px) + var(--ft-tabs-h,0px))}
+  html{scroll-padding-top:calc(var(--ft-top-h,64px) + var(--ft-tabs-h,0px) + 8px)}
+}
+@container (min-width:1120px){@media (max-width:1500px){.ah-tl-wrap{top:calc(var(--ft-top-h,0px) + var(--ft-tabs-h,0px) + var(--ah-tools-h,120px))}}}
+
+/* 4. Survol et état pressé des boutons : 120 ms sur le fond, le contour et la couleur ; ni ombre ni soulèvement. Pressé : 1 px vers le bas (boutons),
+   fond plus marqué (liens de la barre verticale, qui ne bougent pas). :disabled et aria-disabled : règles d'avant, exclus ici. :where() garde la
+   spécificité des règles d'avant (.btn:hover = 0,2,0) : les survols propres à une page (.btn.fra-add:hover…) l'emportent toujours. */
+.btn,a.ft-side-t,.ft-side-gb{transition:background-color .12s ease-out,border-color .12s ease-out,color .12s ease-out}
+.btn:where(:not(:disabled,[aria-disabled="true"])):hover{background:var(--panel-2);border-color:var(--muted)}
+.btn.primary:where(:not(:disabled,[aria-disabled="true"])):hover{background:var(--base1-hv,color-mix(in srgb,var(--base1) 86%,var(--on-base1)));border-color:var(--ink1)}
+.btn.quiet:where(:not(:disabled,[aria-disabled="true"])):hover{background:var(--panel-2);border-color:transparent}
+.btn.danger:where(:not(:disabled,[aria-disabled="true"])):hover{background:color-mix(in srgb,var(--st-err) 14%,var(--panel));border-color:var(--st-err-ink)}
+.btn:where(:not(:disabled,[aria-disabled="true"])):active{transform:translateY(1px)}
+.btn:where(:not(.primary,.danger)):where(:not(:disabled,[aria-disabled="true"])):active{background:color-mix(in srgb,var(--fg) 10%,var(--panel))}
+a.ft-side-t:where(:not([aria-disabled="true"])):active,.ft-side-gb:active{background:color-mix(in srgb,var(--fg) 10%,var(--panel))}
+
+/* 5. Bouton « Retour en haut » (button.ft-totop[data-totop], nom t('nav.to_top')) : vrai .btn, carré de 40 px, icône seule ; caché (visibility, donc
+   hors de l'ordre de tabulation) tant que la zone n'a pas défilé d'une hauteur. Consultation : flottant en bas à droite, z-index 44 (sous les bulles 45
+   et la barre d'état 50). Saisie (page avec .gbar) : celui de la barre d'état (.in-bar, FTSHELL.barExtra), en dernier, 34 px ; le flottant est masqué. */
+.ft-totop{position:fixed;right:var(--sp-4);bottom:var(--sp-4);z-index:44;width:40px;min-height:40px;height:40px;padding:0;box-shadow:var(--sh-1);
+  opacity:0;visibility:hidden;transform:translateY(4px);transition:opacity .12s ease-out,transform .12s ease-out,visibility 0s linear .12s,background-color .12s ease-out,border-color .12s ease-out}
+html.ft-top-on .ft-totop{opacity:1;visibility:visible;transform:none;transition:opacity .12s ease-out,transform .12s ease-out,background-color .12s ease-out,border-color .12s ease-out}
+.ft-totop .ic{width:18px;height:18px}
+html.ft-top-on .ft-totop:not(:disabled):active{transform:translateY(1px)}
+html:has(.gbar) .ft-totop:not(.in-bar){display:none}
+.gbar .ft-totop.in-bar{position:static;order:99;width:34px;height:34px;min-height:34px;box-shadow:none;transform:none}
+html.ft-top-on .gbar .ft-totop.in-bar:active{transform:translateY(1px)}
+@media print{.ft-totop{display:none}}
