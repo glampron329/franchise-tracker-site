@@ -498,8 +498,8 @@
     if (r.pid && isDate(r.date) && r.event === 'unmatched' && ctx.stints && !activeAt(ctx.stints, r.pid, r.date)) out.push(A('pid', 'err', 'val.player_not_active'));
     if (!r.comp) out.push(A('comp', 'err', 'val.required'));
     // équipe de l'offre (migration 141, Gabriel 2026-12-12) : signée = équipe que le joueur quitte ; non alignée = équipe qui a signé ton joueur.
-    // Nouvelle offre : obligatoire (erreur). Offre déjà enregistrée sans équipe (r.saved, saisie avant 141) : avertissement, à compléter.
-    if (!r.partner) out.push(r.saved ? A('partner', 'warn', 'val.os_team_missing') : A('partner', 'err', 'val.os_team_required'));
+    // Toujours obligatoire (erreur), offre nouvelle ou déjà enregistrée : la base refuse une offre sans équipe depuis la migration 142 (FT086).
+    if (!r.partner) out.push(A('partner', 'err', 'val.os_team_required'));
     else if (ctx && ctx.own && r.partner === ctx.own) out.push(A('partner', 'err', 'val.os_team_self'));   // jamais ton équipe (refus FT094 de la base)
     var any = false, seen = {};
     for (var k = 1; k <= 4; k++) {
@@ -548,6 +548,16 @@
     var out = [];
     (baseTr || []).slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.id - b.id; }).forEach(function (x) {
       (x.assets || []).forEach(function (a) { if (a[1] === 'pick') out.push([x.date, x.partner || null, a[0], a[3], a[4], a[5] || null, x.id]); }); });
+    return out;
+  }
+  // Offres hostiles saisies dans les données (base.os de la page : { id, date, event, comp, partner, picks: [[équipe d'origine, année, ronde]] })
+  // → offers de FTDRAFT.ledger : [[date, 'signed' | 'unmatched', année, ronde, équipe d'origine, id de l'offre, équipe de l'offre]], choix de
+  // compensation seulement (comp), ordre date, id, case (même ordre que connect/live_data.js:draftLedger). Garde le registre à jour après un
+  // enregistrement ou une relecture des offres hostiles (la page relit base.os, pas draft.offers ; 2026-12-12, point 4).
+  function draftOffers(baseOs) {
+    var out = [];
+    (baseOs || []).filter(function (o) { return o.comp === 1 || o.comp === true; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.id - b.id; })
+      .forEach(function (o) { (o.picks || []).forEach(function (x) { out.push([o.date, o.event, x[1], x[2], x[0], o.id, o.partner == null ? null : o.partner]); }); });
     return out;
   }
   // Contexte : D = { franchise: { code, first }, draft: { initial, trades, offers }, base: { picks }, osName } ; cards = cartes d'échange en cours
@@ -691,7 +701,7 @@
   function validateArrivalRating(oa) { return FSC.validateRatings([{ oa: oa }], { prevOa: function () { return null; } })[0]; }
 
   var api = { validateArrivalRating: validateArrivalRating, contractStart: contractStart, ageWarn: ageWarn, roundMax: roundMax, NP_ORDER: NP_ORDER, NP_REQ: NP_REQ, NP_DRAFT: NP_DRAFT, validateArrival: validateArrival, CHL_TYPES: CHL_TYPES, MAX_CONTRACTS: MAX_CONTRACTS, chlEligible: chlEligible, contractsIn: contractsIn, secondaryOptions: secondaryOptions, validateOffer: validateOffer, CLAUSES: CLAUSES, NO_TERMS: NO_TERMS, ACTIVE_ONLY: ACTIVE_ONLY, activeAt: activeAt, missedGames: missedGames, POS: POS, MOVES: MOVES, EVENTS: EVENTS, isDate: isDate, seasonOf: seasonOf, num: num, contractDerived: contractDerived,
-              validateMove: validateMove, validateContract: validateContract, tradeGroups: tradeGroups, validateTradeRow: validateTradeRow, draftTrades: draftTrades, pickContext: pickContext, pickWarning: pickWarning, validateTradeGroup: validateTradeGroup,
+              validateMove: validateMove, validateContract: validateContract, tradeGroups: tradeGroups, validateTradeRow: validateTradeRow, draftTrades: draftTrades, draftOffers: draftOffers, pickContext: pickContext, pickWarning: pickWarning, validateTradeGroup: validateTradeGroup,
               validatePosChange: validatePosChange, validateNewPlayer: validateNewPlayer };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTV = api;
 })(typeof window !== 'undefined' ? window : this);
@@ -1588,9 +1598,11 @@
   // sinon RFA. Naissance inconnue : UFA groupe 3 si 7 saisons accumulées, sinon null (âge nécessaire aux autres règles).
   // o : { birth, grp ('G' : gardien), last (dernière saison du contrat), gp : { saison: MJ en saison régulière } } ; les saisons après last sont ignorées.
   // Retour : { status: 'ufa' | 'rfa' | null, group: 3 | 6 | null, why: 'age' | 'seasons' | null, age, accrued, pro, nhlGp }.
+  // opts.ufaAge : remplace SEULEMENT le seuil d'âge du groupe 3 (27 ans) ; les saisons accumulées (7 × 40 MJ, 30 pour un gardien) et toutes les
+  // conditions du groupe 6 (25 ans, 3 saisons, moins de 80 ou 28 MJ) restent celles de FA_RULE. Valeur absente, vide ou non numérique : 27.
   var FA_RULE = { g3Age: 27, g3Seasons: 7, accruedGp: 40, accruedGpG: 30, g6Age: 25, g6Pro: 3, g6Gp: 80, g6GpG: 28 };
   function faStatus(o, opts) {
-    opts = opts || {}; var R = FA_RULE, gk = o.grp === 'G', ufa = opts.ufaAge == null ? R.g3Age : opts.ufaAge, gp = o.gp || {};
+    opts = opts || {}; var R = FA_RULE, gk = o.grp === 'G', ua = typeof opts.ufaAge === 'number' || (typeof opts.ufaAge === 'string' && /^\s*\d+(\.\d+)?\s*$/.test(opts.ufaAge)) ? +opts.ufaAge : NaN, ufa = isFinite(ua) ? ua : R.g3Age, gp = o.gp || {};
     var age = stats().ageOn(o.birth, iso(o.last + 1, 6, 30)), accrued = 0, pro = 0, tot = 0;
     Object.keys(gp).forEach(function (s) { if (+s > o.last) return; var n = +gp[s] || 0; pro++; tot += n; if (n >= (gk ? R.accruedGpG : R.accruedGp)) accrued++; });
     var out = { status: null, group: null, why: null, age: age, accrued: accrued, pro: pro, nhlGp: tot };
@@ -1602,36 +1614,55 @@
     return out;
   }
   // même statut, lu dans les tables de la portée S (FTROSTER.scope) : MJ par saison = lignes de skater_season_stats (gardien : goalie_season_stats)
-  // du joueur, telles que les pages les lisent (saison régulière ; matchs AVEC L'ÉQUIPE seulement : limite connue, formules.md)
+  // du joueur. La fonction filtre elle-même (2026-12-12, point 8) : saison régulière seulement (game_type vide, 'RS' ou 'regular', comme ratingsIndex)
+  // et lignes de la franchise seulement (origin vide ou 'franchise' : pas les saisons d'avant la franchise, origin = 'historical') ; des tables
+  // brutes (séries comprises) donnent donc le même statut. Matchs AVEC L'ÉQUIPE seulement : limite connue, formules.md.
   function faStatusOf(S, pid, last, opts) {
     var p = S.P[pid] || {}, gk = p.position_group === 'G', gp = {};
-    ((gk ? S.goalie_season_stats : S.skater_season_stats) || []).forEach(function (r) { if (r.player_id === pid && r.season != null) gp[r.season] = (gp[r.season] || 0) + (+r.gp || 0); });
+    ((gk ? S.goalie_season_stats : S.skater_season_stats) || []).forEach(function (r) {
+      if (r.player_id !== pid || r.season == null) return;
+      if (r.game_type && r.game_type !== 'RS' && r.game_type !== 'regular') return;
+      if (r.origin && r.origin !== 'franchise') return;
+      gp[r.season] = (gp[r.season] || 0) + (+r.gp || 0);
+    });
     return faStatus({ birth: p.birth_date, grp: gk ? 'G' : p.position_group, last: last, gp: gp }, opts);
   }
 
-  // ---------- Effectif › Contrats, panneau « Entre-saison » (série du 2026-12-12, point 3) : contrats qui se terminent à la fin de la saison s0 ----------
-  // Joueurs avec l'équipe le 30 juin s0+1 (levelsAt : niveau à cette date) dont le contrat compté pour s0 (v_contract_year_level, le plus récent)
-  // finit en s0 (contractEnd : glissement d'un contrat d'entrée compris) ; mêmes joueurs que les « contrats qui se terminent » de nextSeason
-  // (Analyse › Contrats › Saison suivante), plus ceux déjà prolongés (contrat signé qui commence en s0+1 : nextSeason les compte dans « new »).
-  // Ordre de nextSeason : LNH, LAH, LCH, salaire décroissant, nom. Retour : [{ pid, name, first, last, pos, grp, level, aav, age (1er juillet),
-  // status, group, why }] (statut : faStatus).
-  function offseason(S, s0, opts) {
-    var d = iso(s0 + 1, 6, 30), CI = contractIndex(S), out = [], LO = { NHL: 0, AHL: 1, CHL: 2 };
-    levelsAt(S, d, { CI: CI }).forEach(function (r) {
-      var e = CI.bySeason[r.pid + '|' + s0]; if (!e || r.level === 'RIGHTS' || contractEnd(e.c) !== s0) return;
-      var p = S.P[r.pid] || {}, st = faStatusOf(S, r.pid, s0, opts);
-      out.push({ pid: r.pid, name: r.name, first: r.first, last: r.last, pos: r.pos, grp: r.grp, level: r.level, aav: e.c.aav == null ? null : +e.c.aav,
-        age: stats().ageOn(p.birth_date, iso(s0 + 1, 7, 1)), status: st.status, group: st.group, why: st.why });
+  // ---------- Contrats qui se terminent à la fin de la saison s0 : SEULE définition (2026-12-12, point 7 ; formules.md, « Contrats qui se terminent ») ----------
+  // Lue par offseason (panneau « Saison morte » d'Effectif › Contrats) et nextSeason (Analyse › Contrats › Saison suivante).
+  // Joueurs avec l'équipe le 30 juin s0+1, DERNIER jour de la saison de contrat, ce jour compris (atExpiry : un joueur libéré à l'échéance, séjour
+  // terminé le 30 juin par Release, est encore là ; échangé ce jour-là : non ; un joueur parti avant le 30 juin, échangé ou libéré, n'y est pas), dont le contrat compté pour s0
+  // (v_contract_year_level, le plus récent : contractIndex) finit en s0 (contractEnd : glissement d'un contrat d'entrée compris). Hors droits de
+  // signature (pas de contrat). Les joueurs déjà prolongés (contrat signé qui commence en s0+1) en font partie.
+  // Niveau : celui du 30 juin (levelMap) ; âge : au 1er juillet s0+1 (seul calcul de cet âge) ; statut : faStatusOf (âge au 30 juin s0+1).
+  // Ordre : LNH, LAH, LCH, salaire annuel décroissant, nom (expiringOrder). Retour : [{ pid, name, first, last, pos, grp, level, aav, age, status, group, why }].
+  // avec l'équipe le 30 juin d : présent (activeAt) ou libéré à l'échéance ce jour-là (départ le 30 juin, motif Release) ; un joueur ÉCHANGÉ le 30 juin
+  // n'y est plus (convention d'activeAt : un joueur cédé quitte la vue le jour de son départ ; stats-validator, 2026-12-12)
+  function atExpiry(S, pid, d) { return activeAt(S, pid, d) || (index(S).st[pid] || []).some(function (s) { return s.departed_on === d && s.departed_via === 'Release' && (!s.acquired_on || s.acquired_on <= d); }); }
+  function expiringContracts(S, s0, opts) {
+    opts = opts || {};
+    var d = iso(s0 + 1, 6, 30), CI = opts.CI || contractIndex(S), RI = opts.RI || ratingsIndex(S), lv = levelMap(S, d, { CI: CI }), out = [];
+    Object.keys(CI.bySeason).forEach(function (k) {
+      var pid = +k.split('|')[0], e = CI.bySeason[k]; if (+k.split('|')[1] !== s0 || contractEnd(e.c) !== s0 || !atExpiry(S, pid, d)) return;
+      var r = row(S, CI, RI, pid, d, s0, lv[pid] || null, e), st = faStatusOf(S, pid, s0, opts);
+      out.push({ pid: pid, name: r.name, first: r.first, last: r.last, pos: r.pos, grp: r.grp, level: r.level, aav: e.c.aav == null ? null : +e.c.aav,
+        age: stats().ageOn((S.P[pid] || {}).birth_date, iso(s0 + 1, 7, 1)), status: st.status, group: st.group, why: st.why });
     });
-    out.sort(function (x, y) { return (LO[x.level] == null ? 3 : LO[x.level]) - (LO[y.level] == null ? 3 : LO[y.level]) || (y.aav || 0) - (x.aav || 0) || String(x.last || x.name || '').localeCompare(String(y.last || y.name || '')) || x.pid - y.pid; });
-    return out;
+    return out.sort(expiringOrder('aav'));
   }
+  // ordre des contrats qui se terminent : LNH, LAH, LCH, montant (clé k) décroissant, nom de famille, id
+  function expiringOrder(k) {
+    var LO = { NHL: 0, AHL: 1, CHL: 2 }, lo = function (x) { return LO[x.level] == null ? 3 : LO[x.level]; };
+    return function (x, y) { return lo(x) - lo(y) || (y[k] || 0) - (x[k] || 0) || String(x.last || x.name || '').localeCompare(String(y.last || y.name || '')) || x.pid - y.pid; };
+  }
+  // Effectif › Contrats, panneau « Saison morte » (série du 2026-12-12, point 3) : les contrats qui se terminent (expiringContracts), tels quels
+  function offseason(S, s0, opts) { return expiringContracts(S, s0, opts); }
 
   // ---------- Analyse › Contrats : saison suivante (dette 22, variante 2 de docs/maquettes/dettes_26_22.html, approuvée par Gabriel le 2026-12-09) ----------
   // Pont de la masse LNH de la saison S0 (saison de la date de référence, C.s0) à S0+1, à partir d'une grille contractGrid qui contient S0 et S0+1.
   // Masse d'une saison = Σ payImpact des cases + cap mort (C.dead), exactement comme le Bilan. Décomposition, joueur par joueur (case S0 = a, case S0+1 = b) :
-  //   expiring : a sans b (contrat qui se termine le 30 juin S0+1, sans contrat déjà signé pour S0+1)   → − impact(a)
-//   left     : a sans b, contrat qui continue après S0 (joueur parti après la date de référence)          → − impact(a)
+  //   expiring : a sans b, joueur de expiringContracts (contrat qui finit en S0, avec l'équipe le 30 juin S0+1), sans contrat signé pour S0+1 → − impact(a)
+  //   left     : a sans b, autre cas : contrat qui continue après S0, ou joueur parti entre la date de référence et le 30 juin S0+1  → − impact(a)
   //   up       : a et b, niveau hors LNH en S0, LNH en S0+1 (projection)                                  → impact(b) − impact(a)
   //   down     : a et b, LNH en S0, hors LNH en S0+1                                                      → impact(b) − impact(a)
   //   change   : a et b, autre écart (montant d'un nouveau contrat déjà signé, exemption LAH)             → impact(b) − impact(a)
@@ -1639,8 +1670,7 @@
   //   dead     : cap mort(S0+1) − cap mort(S0)
   //   plan     : montants prévus (opts.plan, { pid: dollars }) des joueurs dont le contrat se termine ; comptés en entier dans la masse LNH
   // start + Σ étapes = engaged + plan = end (au dollar près). Plafond et plancher : ceux de S0+1 (capRow : dernière saison saisie reconduite, Gabriel, 2026-12-09).
-  // Statut à l'échéance deviné (faStatusOf, seule règle : âge au 30 juin S0+1 d'au moins opts.ufaAge (27) ou 7 saisons accumulées → UFA groupe 3 ;
-  // groupe 6 ; sinon RFA ; Gabriel, 2026-12-09 et 2026-12-12) ; group : 3, 6 ou null. Âge affiché : au 1er juillet S0+1.
+  // Âge (1er juillet S0+1) et statut à l'échéance deviné (faStatusOf ; opts.ufaAge : seuil d'âge du groupe 3 seulement) : ceux de expiringContracts.
   // Retour : null si la grille ne contient pas S0 et S0+1 ; sinon { season, next, start, engaged, plan, nPlan, end, cap, floor, capFrom, space, vsFloor, steps, expiring }.
   function nextSeason(S, C, opts) {
     opts = opts || {}; var el = opts.el === 'cap' ? 'cap' : 'aav', plan = opts.plan || {};
@@ -1648,23 +1678,23 @@
     var s0 = C.seasons[i], s1 = s0 + 1, c0 = C.caps[i], c1 = C.caps[i + 1];
     var ex0 = c0 && c0.ahl_exemption != null ? +c0.ahl_exemption : 0, ex1 = c1 && c1.ahl_exemption != null ? +c1.ahl_exemption : 0;
     var pay0 = C.dead[i] || 0, pay1 = C.dead[i + 1] || 0, exp = [], B = { left: [0, 0], up: [0, 0], down: [0, 0], change: [0, 0], 'new': [0, 0] };
+    var XP = {}; expiringContracts(S, s0, opts).forEach(function (x) { XP[x.pid] = x; });
     C.grid.forEach(function (g) {
       var a = g.years[i], b = g.years[i + 1], ia = payImpact(a, el, ex0), ib = payImpact(b, el, ex1);
       pay0 += ia; pay1 += ib;
-      // contrat qui continue après S0 mais joueur parti (transaction, libération datées après la date de référence) : départ, pas une fin de contrat
-      // (stats-validator, 2026-12-09) ; − impact(a), hors de la liste des contrats qui se terminent
-      if (a && !b && a.last != null && a.last > s0) { B.left[0] -= ia; B.left[1]++; return; }
+      // a sans b : contrat qui se termine (joueur de expiringContracts, seule définition) ; sinon départ (stats-validator, 2026-12-09) : contrat qui
+      // continue après S0, ou joueur parti (transaction, libération) entre la date de référence et le 30 juin S0+1 → − impact(a) dans « partis »
       if (a && !b) {
-        var birth = (S.P[g.pid] || {}).birth_date, age = stats().ageOn(birth, iso(s1, 7, 1)), fa = faStatusOf(S, g.pid, s0, opts), pv = +plan[g.pid];
+        var x = XP[g.pid]; if (!x) { B.left[0] -= ia; B.left[1]++; return; }
+        var pv = +plan[g.pid];
         exp.push({ pid: g.pid, name: g.name, first: g.first, last: g.last, pos: g.pos, level: a.level, ctype: a.ctype, amount: (el === 'cap' ? a.cap_hit : a.aav), aav: a.aav,
-          impact: ia, age: age, status: fa.status, group: fa.group, plan: pv > 0 ? Math.round(pv) : null });
+          impact: ia, age: x.age, status: x.status, group: x.group, plan: pv > 0 ? Math.round(pv) : null });
         return;
       }
       var k = !a && b ? 'new' : !a || !b ? null : a.level !== 'NHL' && b.level === 'NHL' ? 'up' : a.level === 'NHL' && b.level !== 'NHL' ? 'down' : ib !== ia ? 'change' : null;
       if (k) { B[k][0] += ib - ia; B[k][1]++; }
     });
-    var LO = { NHL: 0, AHL: 1, CHL: 2 };
-    exp.sort(function (x, y) { return (LO[x.level] == null ? 3 : LO[x.level]) - (LO[y.level] == null ? 3 : LO[y.level]) || (y.amount || 0) - (x.amount || 0) || String(x.last || x.name || '').localeCompare(String(y.last || y.name || '')) || x.pid - y.pid; });
+    exp.sort(expiringOrder('amount'));
     var planned = exp.filter(function (e) { return e.plan; }), pTot = planned.reduce(function (s, e) { return s + e.plan; }, 0), dDead = (C.dead[i + 1] || 0) - (C.dead[i] || 0);
     var steps = [{ k: 'start', v: pay0 }, { k: 'expiring', v: -exp.reduce(function (s, e) { return s + e.impact; }, 0), n: exp.length }, ];
     if (B.left[1]) steps.push({ k: 'left', v: B.left[0], n: B.left[1] });
@@ -1681,7 +1711,7 @@
   }
 
   var api = { draftDay: draftDay, signed: signed, isZeroTxt: isZeroTxt, CONTRACT_MAX: CONTRACT_MAX, seasonOf: seasonOf, scope: scope, defaultDate: defaultDate,
-              payImpact: payImpact, nextSeason: nextSeason, faStatus: faStatus, faStatusOf: faStatusOf, offseason: offseason, FA_RULE: FA_RULE,
+              payImpact: payImpact, nextSeason: nextSeason, faStatus: faStatus, faStatusOf: faStatusOf, offseason: offseason, expiringContracts: expiringContracts, FA_RULE: FA_RULE,
               ratingsIndex: ratingsIndex, contractIndex: contractIndex, rightsYears: rightsYears,
               autoMode: autoMode, levelsAt: levelsAt, projection: projection, projectionChain: projectionChain, summary: summary, opening: opening, ratingParams: ratingParams,
               contractEnd: contractEnd, tradeSeason: tradeSeason, retainedFor: retainedFor, buyoutOf: buyoutOf, buyoutFor: buyoutFor, deadFor: deadFor, contractGrid: contractGrid, seasonLevels: seasonLevels, seasonBounds: seasonBounds, levelMap: levelMap, expand: expand, referenceDate: referenceDate };
@@ -3124,7 +3154,7 @@
       var cx = ctx(); cx.stints = DATA.stints || null;
       return ctItems().map(function (it) { var a = ctAlert0(it, cx); if (oaArrival('ct', it.r)) a = oaAlerts(it.r, a); return newCap('ct', it) ? npAlerts(it.r, a, newList(it.r)) : pickHint('ct', it, a); });
     }
-    function ctAlert0(it, cx) { var a = V.validateContract(Object.assign({}, it.r, { id: it.kind === 'base' ? 'b' + it.id : 'n' + it.i, entered: it.kind === 'new' || !!it.edited }), cx); if (it.r.pid == null && it.r.pname && !a.some(function (x) { return x.c === 'pid'; })) a.push({ c: 'pid', level: 'err', k: 'val.player_missing', p: [] }); if (V.isDate(it.r.date) && V.seasonOf(it.r.date) !== state.season && !it.r.osn) a.push({ c: 'date', level: 'warn', k: 'val.date_other_season', p: [] }); return a; }   // osn : ligne créée par le panneau Entre-saison (Gabriel, 2026-12-12)
+    function ctAlert0(it, cx) { var a = V.validateContract(Object.assign({}, it.r, { id: it.kind === 'base' ? 'b' + it.id : 'n' + it.i, entered: it.kind === 'new' || !!it.edited }), cx); if (it.r.pid == null && it.r.pname && !a.some(function (x) { return x.c === 'pid'; })) a.push({ c: 'pid', level: 'err', k: 'val.player_missing', p: [] }); if (V.isDate(it.r.date) && V.seasonOf(it.r.date) !== state.season && !it.r.osn) a.push({ c: 'date', level: 'warn', k: 'val.date_other_season', p: [] }); return a; }   // osn : ligne créée par le panneau Saison morte (Gabriel, 2026-12-12)
     function ctPlayers(date, current, event) { return V.ACTIVE_ONLY.indexOf(event) >= 0 ? mvPlayers(date, current) : allPlayers().sort(function (a, b) { return a.name.localeCompare(b.name, state.lang); }); }
     function selTD(c, ri, a, opts, val) { return tipTD('<td class="ci' + cellClass(a, c) + '"><select class="cell" data-r="' + ri + '" data-c="' + c + '" aria-label="' + esc(t((SCHEMA[state.tab].filter(function (d) { return d[0] === c; })[0] || [0, c])[1])) + '"><option value=""></option>' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(val) === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></td>', a, c); }
     // case à liste d'une grille (clauses, équipes) : <td class="ci"> + .vcb ; sélecteur stable input.vcombo[data-r][data-c]
@@ -3152,10 +3182,10 @@
       var head = '<tr>' + sc.map(headTH).join('') + '<th class="d">' + esc(t('col.last_season')) + '</th><th class="d">' + esc(t('col.end_date')) + '</th><th></th><th></th></tr>';
       return { html: '<div class="scroll' + (items.length > 14 ? ' vs' : '') + '"><table class="grid ev ct" id="grid"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>', alerts: total };
     }
-    // ---- panneau « Entre-saison » d'Effectif › Contrats (série du 2026-12-12, point 3 ; maquette docs/maquettes/serie_contrats_repechage.html, section A,
+    // ---- panneau « Saison morte » d'Effectif › Contrats (série du 2026-12-12, point 3 ; maquette docs/maquettes/serie_contrats_repechage.html, section A,
     // variante A2 approuvée par Gabriel le 2026-12-12 : liste en colonnes, repliable, état sur une ligne à part sous chaque joueur) ----
-    // Contrats qui se terminent à la saison en cours S (FTROSTER.offseason : mêmes joueurs que Analyse › Contrats › Saison suivante, glissement compris,
-    // et ceux déjà prolongés) ; statut RFA ou UFA deviné (FTROSTER.faStatus). « Prolonger » : ligne de grille pré-remplie (joueur, rfa_extension ou
+    // Contrats qui se terminent à la saison en cours S (FTROSTER.offseason = FTROSTER.expiringContracts, seule définition, aussi lue par Analyse ›
+    // Contrats › Saison suivante : avec l'équipe le 30 juin S+1, glissement compris, déjà prolongés compris) ; statut RFA ou UFA deviné (FTROSTER.faStatusOf). « Prolonger » : ligne de grille pré-remplie (joueur, rfa_extension ou
     // ufa_extension selon le statut, 30 juin S+1, 1re saison S+1) ; « Ajouter un agent libre » : ligne vide, free_agent, 1er juillet S+1. Tout reste
     // modifiable dans la grille ; les lignes créées sont des saisies en attente ordinaires (Ctrl+Z, Effacer mes saisies, Enregistrer les modifications),
     // marquées osn (numéro) : pas d'avertissement val.date_other_season (Gabriel). Affiché seulement après le repêchage de fin de saison
@@ -3229,8 +3259,8 @@
     // toutes les lignes sont nouvelles (les offres enregistrées sont listées dans « Déjà saisi ») ; offre signée : le joueur arrive chez toi et peut
     // se créer sur la ligne (fiche d'arrivée, migration 125, décision de Gabriel du 2026-12-09)
     function osItems() { return entries.os.map(function (r, i) { return { kind: 'new', i: i, r: r }; }); }
-    // Offres déjà enregistrées de la saison (« Déjà saisi ») : seule l'équipe (migration 141) se modifie, pour compléter les offres saisies avant 141
-    // (avertissement val.os_team_missing). Modification gardée dans entries.osx ({ id, partner } ; partner '' = équipe vidée), envoyée avec les offres.
+    // Offres déjà enregistrées de la saison (« Déjà saisi ») : seule l'équipe (migration 141) se modifie ; elle ne se vide pas (obligatoire depuis la
+    // migration 142, refus FT086). Modification gardée dans entries.osx ({ id, partner }), envoyée avec les offres.
     function offerEdit(id) { return entries.osx.filter(function (x) { return x.id === id; })[0]; }
     function offerBase() {
       return (DATA.base.os || []).filter(function (o) { return inSeason(o.date); }).map(function (o, i) {
@@ -3243,6 +3273,7 @@
       var b = offerBase()[i]; if (!b) return false;
       var res = teamRes(String(raw == null ? '' : raw).trim(), 'opp', b.partner); if (!res.ok) return res;
       var v = res.v || ''; if (v && v === DATA.franchise.code) return { ok: false, k: 'val.os_team_self', p: [] };   // jamais ton équipe (FT094)
+      if (!v && b.o.partner) return { ok: false, k: 'val.os_team_required', p: [] };   // jamais vidée (migration 142, FT086)
       entries.osx = entries.osx.filter(function (x) { return x.id !== b.o.id; });
       if (v !== (b.o.partner || '')) entries.osx.push({ id: b.o.id, partner: v });   // revenue à l'équipe enregistrée : plus rien à envoyer
       persist(); return true;
@@ -3340,14 +3371,15 @@
       if (!sl.np || (np.first + ' ' + np.last).trim() === '') { np.first = w[0] || ''; np.last = w.slice(1).join(' '); }
       sl.np = np;
     }
-    // Registre des choix pour les avertissements d'un choix (FTV.pickContext) : choix de départ et offres hostiles de la page (draft), échanges
-    // enregistrés relus de base.tr (à jour après un enregistrement), sélections (base.picks), cartes en cours (entries.trf, ordre des cartes)
+    // Registre des choix pour les avertissements d'un choix (FTV.pickContext) : choix de départ de la page (draft.initial) ; échanges et offres
+    // hostiles enregistrés reconstruits de base.tr et base.os (FTV.draftTrades, FTV.draftOffers : à jour après un enregistrement ou « Recharger les
+    // données ») ; sélections (base.picks, relues par doPull dans Transactions) ; cartes en cours (entries.trf, ordre des cartes)
     function pickCtx() {
       if (!DATA.draft) return null;
       var cards = entries.trf.map(function (tr) { var p = []; TR_SIDES.forEach(function (side) { tr[side].forEach(function (sl) { if (sl.type === 'pick') p.push([side, sl.year, sl.round, sl.orig]); }); });
         return { date: tr.date, partner: tr.partner, editId: tr.editId == null ? null : tr.editId, picks: p }; });
       var osName = function (id) { var o = (DATA.base.os || []).filter(function (x) { return x.id === id; })[0]; return o ? nameOf(o.pid) : ''; };   // joueur de l'offre hostile (bulle d'un choix cédé en compensation)
-      return V.pickContext({ franchise: DATA.franchise, draft: { initial: DATA.draft.initial, trades: V.draftTrades(DATA.base.tr), offers: DATA.draft.offers }, base: { picks: DATA.base.picks || {} }, osName: osName }, cards);
+      return V.pickContext({ franchise: DATA.franchise, draft: { initial: DATA.draft.initial, trades: V.draftTrades(DATA.base.tr), offers: V.draftOffers(DATA.base.os) }, base: { picks: DATA.base.picks || {} }, osName: osName }, cards);
     }
     function trModel() {
       var rows = [], meta = [], cx = ctx(); cx.stints = DATA.stints || null;
@@ -3385,7 +3417,7 @@
     // (data-c="out|in:<élément>:<champ>"), button.tsave[data-act="save-trade"] ; le bloc « nouveau joueur » (tr.npx-row) est sous l'élément, dans son volet.
     function trCardHTML(ti, m) {
       var tr = entries.trf[ti] || newTrade(), ha = m.head[ti] || [], ours = DATA.franchise.code, na = '<td class="d ro na"></td>', rOpts = [1, 2, 3, 4, 5, 6, 7];
-      var total = ha.length, ae = function (a, c) { return a.filter(function (x) { return x.c === c; }); };
+      var all = ha.slice(), ae = function (a, c) { return a.filter(function (x) { return x.c === c; }); };
       var lbl = function (s, k2, k3) { return ' aria-label="' + esc(fmt('tr.element', [s + 1]) + ', ' + t(k2) + (k3 ? ', ' + t(k3) : '')) + '"'; };   // nom accessible : « Élément 1, Rétention, Montant »
       var inp = function (side, s, f, a, val, cls, al0) { var c = side + ':' + s + ':' + f, al = ae(a, f), mo = cls === 'money'; return tipTD('<td class="ci' + cellClass(al, f) + '"><input class="cell ' + (mo ? 'int money' : cls || 'int') + '" data-r="' + ti + '" data-c="' + c + '" value="' + esc(mo ? money(val) : val == null ? '' : val) + '"' + (mo || cls === 'int' ? ' inputmode="numeric"' : '') + ' autocomplete="off"' + (al0 || '') + '></td>', al, f); };   // montant : affiché selon la langue, relu par FU.parseMoney
       var sel = function (side, s, f, a, opts, val, al0) { var c = side + ':' + s + ':' + f, al = ae(a, f); return tipTD('<td class="ci' + cellClass(al, f) + '"><select class="cell" data-r="' + ti + '" data-c="' + c + '"' + (al0 || '') + '><option value=""></option>' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(val) === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></td>', al, f); };
@@ -3405,7 +3437,7 @@
       var volet = function (side) {
         var own = side === 'out', code = own ? ours : tr.partner, hid = 'tside-' + ti + '-' + side, rows = '';
         for (var s = 0; s < TR_SLOTS; s++) {
-          var sl = tr[side][s], a = trSlotAlerts(m, ti, side, s), isP = sl.type === 'player', isK = sl.type === 'pick'; total += a.length;
+          var sl = tr[side][s], a = trSlotAlerts(m, ti, side, s), isP = sl.type === 'player', isK = sl.type === 'pick'; all.push.apply(all, a);
           rows += '<tr><th class="el" scope="row"><span aria-hidden="true">' + (s + 1) + '</span><span class="vh">' + esc(fmt('tr.element', [s + 1])) + '</span></th>' +
             sel(side, s, 'type', a, [['player', t('tr.type_player')], ['pick', t('tr.type_pick')]], sl.type, lbl(s, 'tr.type')) +
             // volet Reçu : « OA début » entre le joueur et la rétention (maquette oa_arrivee, variante A), hachurée sauf pour un joueur reçu
@@ -3421,13 +3453,15 @@
           '<thead><tr><th rowspan="2"><span class="vh">' + esc(t('col.number')) + '</span></th><th rowspan="2">' + esc(t('tr.type')) + '</th><th rowspan="2">' + esc(t('tr.detail')) + '</th>' + (own ? '' : oaTH(2)) + '<th colspan="2" class="grp">' + esc(t('tr.ret_group')) + '</th></tr>' +
           '<tr><th class="num">' + esc(t('tr.ret_years')) + '</th><th class="num">' + esc(t('tr.ret_amount')) + '</th></tr></thead><tbody>' + rows + '</tbody></table></section>';
       };
-      var hdA = ae(ha, 'date'), hpA = ae(ha, 'partner');
+      // pastille de l'en-tête : toutes les alertes de la carte, en-tête ET éléments (avertissements d'un choix compris ; maquette
+      // serie_contrats_repechage, section B, pastille 5) ; volets dessinés d'abord pour les compter. Même total que la barre d'état (alerts).
+      var hdA = ae(ha, 'date'), hpA = ae(ha, 'partner'), vOut = volet('out'), vIn = volet('in'), total = all.length;
       var html = '<section class="tcard' + (tr.editId ? ' editing' : '') + '" data-ti="' + ti + '"><header class="tch"><label>' + esc(t('col.date')) + '<input class="cell date' + cellClass(hdA, 'date') + '" data-r="' + ti + '" data-c="date" value="' + esc(tr.date) + '"></label>' +
         '<label>' + esc(t('col.partner')) + VC.cellHTML({ kind: vk('opp'), r: ti, c: 'partner', v: tr.partner || '', cls: 'tcombo' + cellClass(hpA, 'partner') }, esc, t) + '</label>' + teamLogo(tr.partner) +
-        (tr.editId ? '<span class="tedit">' + esc(fmt('tr.editing', [tr.date])) + '</span>' : '') + (ha.length ? '<span class="badge' + (ha.some(function (x) { return x.level === 'err'; }) ? ' bad' : '') + '" title="' + esc(alertsText(ha)) + '">' + ha.length + '</span>' : '') +
+        (tr.editId ? '<span class="tedit">' + esc(fmt('tr.editing', [tr.date])) + '</span>' : '') + (total ? '<span class="badge' + (all.some(function (x) { return x.level === 'err'; }) ? ' bad' : '') + '" title="' + esc(alertsText(all)) + '">' + total + '</span>' : '') +
         (entries.trf[ti] ? saveBtnHTML(tr, ti, trCardErrors(m, ti)) + '<button class="x" data-rm="' + ti + '" title="' + esc(t(tr.editId ? 'tr.undo' : 'ev.remove')) + '">×</button>' : '') + '</header>' +
         (entries.trf[ti] ? saveMsgHTML(tr, ti, trCardErrors(m, ti)) : '') +
-        '<div class="tsides">' + volet('out') + volet('in') + '</div></section>';
+        '<div class="tsides">' + vOut + vIn + '</div></section>';
       return { html: html, alerts: total };
     }
     // bulle d'un choix : texte du cas ; cas « échangé » par un échange enregistré : lien vers sa carte dans « Déjà saisi » (icône des transactions)
@@ -3930,7 +3964,7 @@
         // équipes : cases à liste #ft-vl (vk : partenaire sans notre équipe, choix avec elle, Gabriel 2026-12-07) ; plus de datalist (variante B, 2026-12-09)
         '</section>' +
         (npConv ? '<p class="note warn ev-npconv" role="status">' + esc(fmt('ev.np_converted', [npConv])) + '</p>' : '') +
-        (osShown() ? osPanelHTML(osModel()) : '') +   // panneau « Entre-saison » au-dessus de la grille des Contrats (après le repêchage)
+        (osShown() ? osPanelHTML(osModel()) : '') +   // panneau « Saison morte » au-dessus de la grille des Contrats (après le repêchage)
         '<section class="card wide">' + (state.tab === 'tr' ? helpHTML() : '') + baseHTML() + '<h3>' + esc(t(titled ? 'ev.' + state.tab + '_title' : 'ev.new_rows')) + '</h3>' + (state.tab === 'tr' ? '' : helpHTML()) + g.html +   // Transactions : aide en tête de la carte, au-dessus de « Déjà saisi » (choix de Gabriel)
         '<p class="note muted">' + esc(t('entry.local_note')) + '</p></section></main>';
     }
@@ -4045,7 +4079,17 @@
     }
     function doLogout(client) { client.signOut(); sync.user = null; sync.msg = ''; }
     async function doPull(client, quiet) {
-      sync.busy = true; try { var n = await pullTab(client, dtab()); if (!quiet) say('ok', 'sb.pulled', [n]); } catch (e) { say('bad', 'sb.failed', [e.message]); } sync.busy = false;
+      sync.busy = true; try { var tab = dtab(), n = await pullTab(client, tab); if (tab === 'tr' && DATA.draft) await pullPicks(client); if (!quiet) say('ok', 'sb.pulled', [n]); } catch (e) { say('bad', 'sb.failed', [e.message]); } sync.busy = false;
+    }
+    // sélections (draft_pick, tous statuts) relues avec « Recharger les données » dans Transactions : choix exercés des avertissements d'un choix
+    // (FTV.pickWarning) ; même structure que le chargement de la page (connect/live_data.js:draftPicks) ; fiche des joueurs repêchés seulement
+    async function pullPicks(client) {
+      var LV = root.FTLIVE || (typeof require !== 'undefined' ? require('../connect/live_data.js') : null); if (!LV || !LV.draftPicks) return;
+      var q = (LV.TABLES.filter(function (x) { return x[0] === 'draft_pick'; })[0] || [])[1];   // colonnes du chargement de la page (une seule liste)
+      var dp = await client.select('draft_pick', q), ids = {};
+      dp.forEach(function (d) { if (d.selected_player_id != null) ids[d.selected_player_id] = 1; });
+      var pl = Object.keys(ids).length ? await client.select('player', 'select=id,first_name,last_name,position_current,height_in,weight_lb,birth_date,handedness,country,player_type&id=in.(' + Object.keys(ids).join(',') + ')') : [];
+      DATA.base.picks = LV.draftPicks({ draft_pick: dp, player: pl });
     }
     async function doPush(client) {
       sync.busy = true; state.npBirth = [];
@@ -4287,7 +4331,7 @@
         var me = /^(ct|mv|os)-r(\d+)$/.exec(hr);
         host.draw(hk === 'no' ? (mt ? '.cell[data-r="' + mt[1] + '"][data-c="in:' + mt[2] + ':np_birth"]' : me ? '.cell[data-r="' + me[2] + '"][data-c="np_birth"]' : '#homo-' + hr) : '#homo-' + hr + ' button'); return;
       }
-      // panneau « Entre-saison » (Contrats) : la ligne créée ou retrouvée est repérée (tr.found) et reçoit le focus (case Type ; agent libre : case Joueur)
+      // panneau « Saison morte » (Contrats) : la ligne créée ou retrouvée est repérée (tr.found) et reçoit le focus (case Type ; agent libre : case Joueur)
       else if (b.dataset.osExtend) { osFocus(gi.edit(function () { return app.osExtend(+b.dataset.osExtend); }), ['ctype', 'pid', 'pname']); return; }
       else if (b.dataset.osFa) { osFocus(gi.edit(function () { return app.osAddFa(); }), ['pname', 'pid', 'ctype']); return; }
       else if (b.dataset.osGoto) { osFocus(app.osGoto(+b.dataset.osGoto), ['ctype', 'pid', 'pname']); return; }

@@ -655,8 +655,8 @@
     if (r.pid && isDate(r.date) && r.event === 'unmatched' && ctx.stints && !activeAt(ctx.stints, r.pid, r.date)) out.push(A('pid', 'err', 'val.player_not_active'));
     if (!r.comp) out.push(A('comp', 'err', 'val.required'));
     // équipe de l'offre (migration 141, Gabriel 2026-12-12) : signée = équipe que le joueur quitte ; non alignée = équipe qui a signé ton joueur.
-    // Nouvelle offre : obligatoire (erreur). Offre déjà enregistrée sans équipe (r.saved, saisie avant 141) : avertissement, à compléter.
-    if (!r.partner) out.push(r.saved ? A('partner', 'warn', 'val.os_team_missing') : A('partner', 'err', 'val.os_team_required'));
+    // Toujours obligatoire (erreur), offre nouvelle ou déjà enregistrée : la base refuse une offre sans équipe depuis la migration 142 (FT086).
+    if (!r.partner) out.push(A('partner', 'err', 'val.os_team_required'));
     else if (ctx && ctx.own && r.partner === ctx.own) out.push(A('partner', 'err', 'val.os_team_self'));   // jamais ton équipe (refus FT094 de la base)
     var any = false, seen = {};
     for (var k = 1; k <= 4; k++) {
@@ -705,6 +705,16 @@
     var out = [];
     (baseTr || []).slice().sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.id - b.id; }).forEach(function (x) {
       (x.assets || []).forEach(function (a) { if (a[1] === 'pick') out.push([x.date, x.partner || null, a[0], a[3], a[4], a[5] || null, x.id]); }); });
+    return out;
+  }
+  // Offres hostiles saisies dans les données (base.os de la page : { id, date, event, comp, partner, picks: [[équipe d'origine, année, ronde]] })
+  // → offers de FTDRAFT.ledger : [[date, 'signed' | 'unmatched', année, ronde, équipe d'origine, id de l'offre, équipe de l'offre]], choix de
+  // compensation seulement (comp), ordre date, id, case (même ordre que connect/live_data.js:draftLedger). Garde le registre à jour après un
+  // enregistrement ou une relecture des offres hostiles (la page relit base.os, pas draft.offers ; 2026-12-12, point 4).
+  function draftOffers(baseOs) {
+    var out = [];
+    (baseOs || []).filter(function (o) { return o.comp === 1 || o.comp === true; }).sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.id - b.id; })
+      .forEach(function (o) { (o.picks || []).forEach(function (x) { out.push([o.date, o.event, x[1], x[2], x[0], o.id, o.partner == null ? null : o.partner]); }); });
     return out;
   }
   // Contexte : D = { franchise: { code, first }, draft: { initial, trades, offers }, base: { picks }, osName } ; cards = cartes d'échange en cours
@@ -848,7 +858,7 @@
   function validateArrivalRating(oa) { return FSC.validateRatings([{ oa: oa }], { prevOa: function () { return null; } })[0]; }
 
   var api = { validateArrivalRating: validateArrivalRating, contractStart: contractStart, ageWarn: ageWarn, roundMax: roundMax, NP_ORDER: NP_ORDER, NP_REQ: NP_REQ, NP_DRAFT: NP_DRAFT, validateArrival: validateArrival, CHL_TYPES: CHL_TYPES, MAX_CONTRACTS: MAX_CONTRACTS, chlEligible: chlEligible, contractsIn: contractsIn, secondaryOptions: secondaryOptions, validateOffer: validateOffer, CLAUSES: CLAUSES, NO_TERMS: NO_TERMS, ACTIVE_ONLY: ACTIVE_ONLY, activeAt: activeAt, missedGames: missedGames, POS: POS, MOVES: MOVES, EVENTS: EVENTS, isDate: isDate, seasonOf: seasonOf, num: num, contractDerived: contractDerived,
-              validateMove: validateMove, validateContract: validateContract, tradeGroups: tradeGroups, validateTradeRow: validateTradeRow, draftTrades: draftTrades, pickContext: pickContext, pickWarning: pickWarning, validateTradeGroup: validateTradeGroup,
+              validateMove: validateMove, validateContract: validateContract, tradeGroups: tradeGroups, validateTradeRow: validateTradeRow, draftTrades: draftTrades, draftOffers: draftOffers, pickContext: pickContext, pickWarning: pickWarning, validateTradeGroup: validateTradeGroup,
               validatePosChange: validatePosChange, validateNewPlayer: validateNewPlayer };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTV = api;
 })(typeof window !== 'undefined' ? window : this);
@@ -3385,7 +3395,7 @@
         season: seasonOf(tb), allRows: function () { return everyRows(tb); }, allAlerts: function () { return allAlerts(tb); }, pending: function () { return bucket(tb); } };
     }
     // onglet de saisie avec une vue de consultation (Résultats › Classement › Historique, phase 4e.4) : viewIf(vs) dit quand render() remplace
-    // la grille ; la vue est en lecture seule (noPush : pas de bouton « Envoyer », data-nobar : pas de barre d'état des saisies) ;
+    // la grille ; la vue est en lecture seule (noPush : pas de bouton « Enregistrer les modifications », data-nobar : pas de barre d'état des saisies) ;
     // top(ctx) : bandeau dessiné au-dessus de la grille en mode saisie (bascule Saisie / Historique)
     // barre d'actions commune (menu Exporter, Effacer ; revue de design du 2026-12-05) : connect/grid_input.js
     function GIA() { return root.FTGI || require('../connect/grid_input.js'); }
@@ -4467,7 +4477,7 @@
 ;/* Résultats › Classement › Historique (results.html#standings/history), phase 4e.4 ; maquette approuvée le 2026-12-03 (docs/maquettes/archives/4e4_ligue.*).
    Vue de consultation de l'onglet de saisie « Classement » (season/screens_cfg.js) : attach(tab) lui ajoute
      viewIf(vs) (mode Historique ?), top(ctx) (bascule Saisie / Historique au-dessus de la grille de saisie), render(ctx), act(vs, ds, ctx) (boutons data-vact)
-     et set(vs, nom, valeur, ctx) (listes data-vf) ; season/grid_engine.js dessine la vue en lecture seule (sans « Envoyer », sans barre d'état).
+     et set(vs, nom, valeur, ctx) (listes data-vf) ; season/grid_engine.js dessine la vue en lecture seule (sans « Enregistrer les modifications », sans barre d'état).
    Mode : le fragment de l'adresse (#standings = Saisie, #standings/history = Historique ; connect/ft_shell.js garde la sous-vue), vs.mode hors navigateur.
    Calculs : records/league_core.js (FTLG.history : saisons, complétude, champion et finaliste de la finale de playoff_series, ordre final des séries =
    season/draft_core.js:finalOrder) ; taille de la ligue lue dans les données (league.size), jamais 32 en dur. Ici : mise en forme seulement.

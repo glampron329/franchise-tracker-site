@@ -1646,7 +1646,7 @@
     });
     FH.bind(rootEl); HO.bindKeys(rootEl);       // aide : délégation sur rootEl, survit aux redessins
     // Modifications non enregistrées : avertissement du navigateur avant de rafraîchir, fermer l'onglet ou changer de page
-    // (« Recharger depuis Supabase » les garde : l'état de la page est recopié)
+    // (« Recharger les données » les garde : l'état de la page est recopié)
     window.addEventListener('beforeunload', function (e) { var a = host.app(); if (!a || !(a.editedRows() > 0)) return; e.preventDefault(); e.returnValue = ''; return ''; });
     host.start();
   });

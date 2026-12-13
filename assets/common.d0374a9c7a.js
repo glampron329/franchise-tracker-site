@@ -616,6 +616,7 @@
       // « cote OA » : ft_save_events_rated (migration 130, « OA début » d'un joueur acquis en cours d'année) → nom de la colonne (stat.oa_start)
       case 'FT043': return L('err.FT043', [W(), FIELD[d.field] ? t('err.field.' + FIELD[d.field]) : d.field === 'cote OA' ? t('stat.oa_start') : (d.field || ''), d.value, d.min, d.max]);
       // offre hostile (migration 125, 2026-12-09) : clé à part, le gabarit « un nouveau {1} » ne s'accorde pas
+      case 'FT086': return d.kind === 'offer_sheet' ? L('err.FT086.offer_sheet', [W()]) : L('err.FT086', [W()]);
       case 'FT050': return d.kind === 'offer_sheet' ? L('err.FT050.offer_sheet', [W()]) : L('err.FT050', [W(), t('err.kind.' + (d.kind === 'roster_move' ? 'roster_move' : 'contract'))]);
       case 'FT051': return L('err.FT051.' + ({ roster_move: 1, offer_sheet: 1 }[d.kind] ? d.kind : 'contract'), [W()]);
       case 'FT058': case 'FT063': return L('err.' + c, [W(), d.date, d.from, d.to]);
@@ -1464,7 +1465,7 @@
       })(), labels: labels(R) };
   }
 
-  var api = { loadParts: loadParts, PARTS: PARTS, PART_CFG: PART_CFG, CARD_GLOBAL: CARD_GLOBAL, CARD_TEAM: CARD_TEAM, CARD_LISTS: CARD_LISTS, cardKind: cardKind, startRoster: startRoster, startCopy: startCopy, homoPlayers: homoPlayers, loadVersions: loadVersions, VERSION_DEPS: VERSION_DEPS, activeFranchise: activeFranchise, tableDefs: tableDefs, OPTIONAL: OPTIONAL, leagueInfo: leagueInfo, leagueTeams: leagueTeams, assembleSetup: assembleSetup, assembleHistory: assembleHistory, HSK: HSK, HGK: HGK, TABLES: TABLES, loadAll: loadAll, assembleCards: assembleCards, CARD_VIEWS: CARD_VIEWS, assembleRecords: assembleRecords, assembleLeagueRecords: assembleLeagueRecords, assembleAnalysis: assembleAnalysis, AN_TABLES: AN_TABLES, LV_TABLES: LV_TABLES, rawTables: rawTables, assembleEntry: assembleEntry, assembleEvents: assembleEvents, assembleSeason: assembleSeason };
+  var api = { loadParts: loadParts, PARTS: PARTS, PART_CFG: PART_CFG, CARD_GLOBAL: CARD_GLOBAL, CARD_TEAM: CARD_TEAM, CARD_LISTS: CARD_LISTS, cardKind: cardKind, startRoster: startRoster, startCopy: startCopy, homoPlayers: homoPlayers, loadVersions: loadVersions, VERSION_DEPS: VERSION_DEPS, activeFranchise: activeFranchise, tableDefs: tableDefs, OPTIONAL: OPTIONAL, leagueInfo: leagueInfo, leagueTeams: leagueTeams, assembleSetup: assembleSetup, assembleHistory: assembleHistory, HSK: HSK, HGK: HGK, TABLES: TABLES, loadAll: loadAll, assembleCards: assembleCards, CARD_VIEWS: CARD_VIEWS, assembleRecords: assembleRecords, assembleLeagueRecords: assembleLeagueRecords, assembleAnalysis: assembleAnalysis, AN_TABLES: AN_TABLES, LV_TABLES: LV_TABLES, rawTables: rawTables, assembleEntry: assembleEntry, assembleEvents: assembleEvents, assembleSeason: assembleSeason, draftPicks: draftPicks };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTLIVE = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -2064,7 +2065,7 @@
     'draft.picks': function (R, S) { return cnt(R.draft_pick, function (r) { return +r.draft_year === S + 1 && r.status === 'selected'; }); }
   };
   // Repêchage de fin de saison S (celui de S+1) fait : au moins une sélection enregistrée pour S+1 (draft_pick « selected ») OU le Top 3 de S+1 saisi
-  // (draft_top3). Seule règle (série du 2026-12-12, point 3) : panneau « Entre-saison » d'Effectif › Contrats et « Commencer la saison » de la barre
+  // (draft_top3). Seule règle (série du 2026-12-12, point 3) : panneau « Saison morte » d'Effectif › Contrats et « Commencer la saison » de la barre
   // d'état (connect/ft_shell.js). Les deux tables ne se remplissent qu'APRÈS le repêchage réel (la loterie, elle, le précède) ; la date du jeu
   // (franchise.current_game_date) n'est pas tenue à jour pendant la saison, elle ne sert pas.
   function afterDraft(R, S) { return S != null && !!R && (SENT['draft.picks'](R, S) > 0 || SENT['draft.top3'](R, S) > 0); }
@@ -2292,7 +2293,7 @@
     clock: '<circle cx="8" cy="8" r="6"/><path d="M8 4.6V8l2.3 1.5"/>',
     check: '<path d="m3 8.4 3.2 3.2L13 4.8"/>',
     dash: '<circle cx="8" cy="8" r="6" stroke-dasharray="2.2 2"/>',
-    plus: '<path d="M8 3v10M3 8h10"/>',   // « Ajouter un agent libre » (panneau Entre-saison d'Effectif › Contrats, série du 2026-12-12)
+    plus: '<path d="M8 3v10M3 8h10"/>',   // « Ajouter un agent libre » (panneau Saison morte d'Effectif › Contrats, série du 2026-12-12)
     warn: '<path d="M8 2 14.4 13.4H1.6z"/><path d="M8 6.4v3.2"/><circle cx="8" cy="11.6" r=".4" fill="currentColor"/>',
     go: '<path d="m6 3.5 4.5 4.5L6 12.5"/>',
     play: '<path d="M5 3.2v9.6L12.6 8z"/>',

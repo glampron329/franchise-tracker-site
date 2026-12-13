@@ -664,9 +664,11 @@
   // sinon RFA. Naissance inconnue : UFA groupe 3 si 7 saisons accumulées, sinon null (âge nécessaire aux autres règles).
   // o : { birth, grp ('G' : gardien), last (dernière saison du contrat), gp : { saison: MJ en saison régulière } } ; les saisons après last sont ignorées.
   // Retour : { status: 'ufa' | 'rfa' | null, group: 3 | 6 | null, why: 'age' | 'seasons' | null, age, accrued, pro, nhlGp }.
+  // opts.ufaAge : remplace SEULEMENT le seuil d'âge du groupe 3 (27 ans) ; les saisons accumulées (7 × 40 MJ, 30 pour un gardien) et toutes les
+  // conditions du groupe 6 (25 ans, 3 saisons, moins de 80 ou 28 MJ) restent celles de FA_RULE. Valeur absente, vide ou non numérique : 27.
   var FA_RULE = { g3Age: 27, g3Seasons: 7, accruedGp: 40, accruedGpG: 30, g6Age: 25, g6Pro: 3, g6Gp: 80, g6GpG: 28 };
   function faStatus(o, opts) {
-    opts = opts || {}; var R = FA_RULE, gk = o.grp === 'G', ufa = opts.ufaAge == null ? R.g3Age : opts.ufaAge, gp = o.gp || {};
+    opts = opts || {}; var R = FA_RULE, gk = o.grp === 'G', ua = typeof opts.ufaAge === 'number' || (typeof opts.ufaAge === 'string' && /^\s*\d+(\.\d+)?\s*$/.test(opts.ufaAge)) ? +opts.ufaAge : NaN, ufa = isFinite(ua) ? ua : R.g3Age, gp = o.gp || {};
     var age = stats().ageOn(o.birth, iso(o.last + 1, 6, 30)), accrued = 0, pro = 0, tot = 0;
     Object.keys(gp).forEach(function (s) { if (+s > o.last) return; var n = +gp[s] || 0; pro++; tot += n; if (n >= (gk ? R.accruedGpG : R.accruedGp)) accrued++; });
     var out = { status: null, group: null, why: null, age: age, accrued: accrued, pro: pro, nhlGp: tot };
@@ -678,36 +680,55 @@
     return out;
   }
   // même statut, lu dans les tables de la portée S (FTROSTER.scope) : MJ par saison = lignes de skater_season_stats (gardien : goalie_season_stats)
-  // du joueur, telles que les pages les lisent (saison régulière ; matchs AVEC L'ÉQUIPE seulement : limite connue, formules.md)
+  // du joueur. La fonction filtre elle-même (2026-12-12, point 8) : saison régulière seulement (game_type vide, 'RS' ou 'regular', comme ratingsIndex)
+  // et lignes de la franchise seulement (origin vide ou 'franchise' : pas les saisons d'avant la franchise, origin = 'historical') ; des tables
+  // brutes (séries comprises) donnent donc le même statut. Matchs AVEC L'ÉQUIPE seulement : limite connue, formules.md.
   function faStatusOf(S, pid, last, opts) {
     var p = S.P[pid] || {}, gk = p.position_group === 'G', gp = {};
-    ((gk ? S.goalie_season_stats : S.skater_season_stats) || []).forEach(function (r) { if (r.player_id === pid && r.season != null) gp[r.season] = (gp[r.season] || 0) + (+r.gp || 0); });
+    ((gk ? S.goalie_season_stats : S.skater_season_stats) || []).forEach(function (r) {
+      if (r.player_id !== pid || r.season == null) return;
+      if (r.game_type && r.game_type !== 'RS' && r.game_type !== 'regular') return;
+      if (r.origin && r.origin !== 'franchise') return;
+      gp[r.season] = (gp[r.season] || 0) + (+r.gp || 0);
+    });
     return faStatus({ birth: p.birth_date, grp: gk ? 'G' : p.position_group, last: last, gp: gp }, opts);
   }
 
-  // ---------- Effectif › Contrats, panneau « Entre-saison » (série du 2026-12-12, point 3) : contrats qui se terminent à la fin de la saison s0 ----------
-  // Joueurs avec l'équipe le 30 juin s0+1 (levelsAt : niveau à cette date) dont le contrat compté pour s0 (v_contract_year_level, le plus récent)
-  // finit en s0 (contractEnd : glissement d'un contrat d'entrée compris) ; mêmes joueurs que les « contrats qui se terminent » de nextSeason
-  // (Analyse › Contrats › Saison suivante), plus ceux déjà prolongés (contrat signé qui commence en s0+1 : nextSeason les compte dans « new »).
-  // Ordre de nextSeason : LNH, LAH, LCH, salaire décroissant, nom. Retour : [{ pid, name, first, last, pos, grp, level, aav, age (1er juillet),
-  // status, group, why }] (statut : faStatus).
-  function offseason(S, s0, opts) {
-    var d = iso(s0 + 1, 6, 30), CI = contractIndex(S), out = [], LO = { NHL: 0, AHL: 1, CHL: 2 };
-    levelsAt(S, d, { CI: CI }).forEach(function (r) {
-      var e = CI.bySeason[r.pid + '|' + s0]; if (!e || r.level === 'RIGHTS' || contractEnd(e.c) !== s0) return;
-      var p = S.P[r.pid] || {}, st = faStatusOf(S, r.pid, s0, opts);
-      out.push({ pid: r.pid, name: r.name, first: r.first, last: r.last, pos: r.pos, grp: r.grp, level: r.level, aav: e.c.aav == null ? null : +e.c.aav,
-        age: stats().ageOn(p.birth_date, iso(s0 + 1, 7, 1)), status: st.status, group: st.group, why: st.why });
+  // ---------- Contrats qui se terminent à la fin de la saison s0 : SEULE définition (2026-12-12, point 7 ; formules.md, « Contrats qui se terminent ») ----------
+  // Lue par offseason (panneau « Saison morte » d'Effectif › Contrats) et nextSeason (Analyse › Contrats › Saison suivante).
+  // Joueurs avec l'équipe le 30 juin s0+1, DERNIER jour de la saison de contrat, ce jour compris (atExpiry : un joueur libéré à l'échéance, séjour
+  // terminé le 30 juin par Release, est encore là ; échangé ce jour-là : non ; un joueur parti avant le 30 juin, échangé ou libéré, n'y est pas), dont le contrat compté pour s0
+  // (v_contract_year_level, le plus récent : contractIndex) finit en s0 (contractEnd : glissement d'un contrat d'entrée compris). Hors droits de
+  // signature (pas de contrat). Les joueurs déjà prolongés (contrat signé qui commence en s0+1) en font partie.
+  // Niveau : celui du 30 juin (levelMap) ; âge : au 1er juillet s0+1 (seul calcul de cet âge) ; statut : faStatusOf (âge au 30 juin s0+1).
+  // Ordre : LNH, LAH, LCH, salaire annuel décroissant, nom (expiringOrder). Retour : [{ pid, name, first, last, pos, grp, level, aav, age, status, group, why }].
+  // avec l'équipe le 30 juin d : présent (activeAt) ou libéré à l'échéance ce jour-là (départ le 30 juin, motif Release) ; un joueur ÉCHANGÉ le 30 juin
+  // n'y est plus (convention d'activeAt : un joueur cédé quitte la vue le jour de son départ ; stats-validator, 2026-12-12)
+  function atExpiry(S, pid, d) { return activeAt(S, pid, d) || (index(S).st[pid] || []).some(function (s) { return s.departed_on === d && s.departed_via === 'Release' && (!s.acquired_on || s.acquired_on <= d); }); }
+  function expiringContracts(S, s0, opts) {
+    opts = opts || {};
+    var d = iso(s0 + 1, 6, 30), CI = opts.CI || contractIndex(S), RI = opts.RI || ratingsIndex(S), lv = levelMap(S, d, { CI: CI }), out = [];
+    Object.keys(CI.bySeason).forEach(function (k) {
+      var pid = +k.split('|')[0], e = CI.bySeason[k]; if (+k.split('|')[1] !== s0 || contractEnd(e.c) !== s0 || !atExpiry(S, pid, d)) return;
+      var r = row(S, CI, RI, pid, d, s0, lv[pid] || null, e), st = faStatusOf(S, pid, s0, opts);
+      out.push({ pid: pid, name: r.name, first: r.first, last: r.last, pos: r.pos, grp: r.grp, level: r.level, aav: e.c.aav == null ? null : +e.c.aav,
+        age: stats().ageOn((S.P[pid] || {}).birth_date, iso(s0 + 1, 7, 1)), status: st.status, group: st.group, why: st.why });
     });
-    out.sort(function (x, y) { return (LO[x.level] == null ? 3 : LO[x.level]) - (LO[y.level] == null ? 3 : LO[y.level]) || (y.aav || 0) - (x.aav || 0) || String(x.last || x.name || '').localeCompare(String(y.last || y.name || '')) || x.pid - y.pid; });
-    return out;
+    return out.sort(expiringOrder('aav'));
   }
+  // ordre des contrats qui se terminent : LNH, LAH, LCH, montant (clé k) décroissant, nom de famille, id
+  function expiringOrder(k) {
+    var LO = { NHL: 0, AHL: 1, CHL: 2 }, lo = function (x) { return LO[x.level] == null ? 3 : LO[x.level]; };
+    return function (x, y) { return lo(x) - lo(y) || (y[k] || 0) - (x[k] || 0) || String(x.last || x.name || '').localeCompare(String(y.last || y.name || '')) || x.pid - y.pid; };
+  }
+  // Effectif › Contrats, panneau « Saison morte » (série du 2026-12-12, point 3) : les contrats qui se terminent (expiringContracts), tels quels
+  function offseason(S, s0, opts) { return expiringContracts(S, s0, opts); }
 
   // ---------- Analyse › Contrats : saison suivante (dette 22, variante 2 de docs/maquettes/dettes_26_22.html, approuvée par Gabriel le 2026-12-09) ----------
   // Pont de la masse LNH de la saison S0 (saison de la date de référence, C.s0) à S0+1, à partir d'une grille contractGrid qui contient S0 et S0+1.
   // Masse d'une saison = Σ payImpact des cases + cap mort (C.dead), exactement comme le Bilan. Décomposition, joueur par joueur (case S0 = a, case S0+1 = b) :
-  //   expiring : a sans b (contrat qui se termine le 30 juin S0+1, sans contrat déjà signé pour S0+1)   → − impact(a)
-//   left     : a sans b, contrat qui continue après S0 (joueur parti après la date de référence)          → − impact(a)
+  //   expiring : a sans b, joueur de expiringContracts (contrat qui finit en S0, avec l'équipe le 30 juin S0+1), sans contrat signé pour S0+1 → − impact(a)
+  //   left     : a sans b, autre cas : contrat qui continue après S0, ou joueur parti entre la date de référence et le 30 juin S0+1  → − impact(a)
   //   up       : a et b, niveau hors LNH en S0, LNH en S0+1 (projection)                                  → impact(b) − impact(a)
   //   down     : a et b, LNH en S0, hors LNH en S0+1                                                      → impact(b) − impact(a)
   //   change   : a et b, autre écart (montant d'un nouveau contrat déjà signé, exemption LAH)             → impact(b) − impact(a)
@@ -715,8 +736,7 @@
   //   dead     : cap mort(S0+1) − cap mort(S0)
   //   plan     : montants prévus (opts.plan, { pid: dollars }) des joueurs dont le contrat se termine ; comptés en entier dans la masse LNH
   // start + Σ étapes = engaged + plan = end (au dollar près). Plafond et plancher : ceux de S0+1 (capRow : dernière saison saisie reconduite, Gabriel, 2026-12-09).
-  // Statut à l'échéance deviné (faStatusOf, seule règle : âge au 30 juin S0+1 d'au moins opts.ufaAge (27) ou 7 saisons accumulées → UFA groupe 3 ;
-  // groupe 6 ; sinon RFA ; Gabriel, 2026-12-09 et 2026-12-12) ; group : 3, 6 ou null. Âge affiché : au 1er juillet S0+1.
+  // Âge (1er juillet S0+1) et statut à l'échéance deviné (faStatusOf ; opts.ufaAge : seuil d'âge du groupe 3 seulement) : ceux de expiringContracts.
   // Retour : null si la grille ne contient pas S0 et S0+1 ; sinon { season, next, start, engaged, plan, nPlan, end, cap, floor, capFrom, space, vsFloor, steps, expiring }.
   function nextSeason(S, C, opts) {
     opts = opts || {}; var el = opts.el === 'cap' ? 'cap' : 'aav', plan = opts.plan || {};
@@ -724,23 +744,23 @@
     var s0 = C.seasons[i], s1 = s0 + 1, c0 = C.caps[i], c1 = C.caps[i + 1];
     var ex0 = c0 && c0.ahl_exemption != null ? +c0.ahl_exemption : 0, ex1 = c1 && c1.ahl_exemption != null ? +c1.ahl_exemption : 0;
     var pay0 = C.dead[i] || 0, pay1 = C.dead[i + 1] || 0, exp = [], B = { left: [0, 0], up: [0, 0], down: [0, 0], change: [0, 0], 'new': [0, 0] };
+    var XP = {}; expiringContracts(S, s0, opts).forEach(function (x) { XP[x.pid] = x; });
     C.grid.forEach(function (g) {
       var a = g.years[i], b = g.years[i + 1], ia = payImpact(a, el, ex0), ib = payImpact(b, el, ex1);
       pay0 += ia; pay1 += ib;
-      // contrat qui continue après S0 mais joueur parti (transaction, libération datées après la date de référence) : départ, pas une fin de contrat
-      // (stats-validator, 2026-12-09) ; − impact(a), hors de la liste des contrats qui se terminent
-      if (a && !b && a.last != null && a.last > s0) { B.left[0] -= ia; B.left[1]++; return; }
+      // a sans b : contrat qui se termine (joueur de expiringContracts, seule définition) ; sinon départ (stats-validator, 2026-12-09) : contrat qui
+      // continue après S0, ou joueur parti (transaction, libération) entre la date de référence et le 30 juin S0+1 → − impact(a) dans « partis »
       if (a && !b) {
-        var birth = (S.P[g.pid] || {}).birth_date, age = stats().ageOn(birth, iso(s1, 7, 1)), fa = faStatusOf(S, g.pid, s0, opts), pv = +plan[g.pid];
+        var x = XP[g.pid]; if (!x) { B.left[0] -= ia; B.left[1]++; return; }
+        var pv = +plan[g.pid];
         exp.push({ pid: g.pid, name: g.name, first: g.first, last: g.last, pos: g.pos, level: a.level, ctype: a.ctype, amount: (el === 'cap' ? a.cap_hit : a.aav), aav: a.aav,
-          impact: ia, age: age, status: fa.status, group: fa.group, plan: pv > 0 ? Math.round(pv) : null });
+          impact: ia, age: x.age, status: x.status, group: x.group, plan: pv > 0 ? Math.round(pv) : null });
         return;
       }
       var k = !a && b ? 'new' : !a || !b ? null : a.level !== 'NHL' && b.level === 'NHL' ? 'up' : a.level === 'NHL' && b.level !== 'NHL' ? 'down' : ib !== ia ? 'change' : null;
       if (k) { B[k][0] += ib - ia; B[k][1]++; }
     });
-    var LO = { NHL: 0, AHL: 1, CHL: 2 };
-    exp.sort(function (x, y) { return (LO[x.level] == null ? 3 : LO[x.level]) - (LO[y.level] == null ? 3 : LO[y.level]) || (y.amount || 0) - (x.amount || 0) || String(x.last || x.name || '').localeCompare(String(y.last || y.name || '')) || x.pid - y.pid; });
+    exp.sort(expiringOrder('amount'));
     var planned = exp.filter(function (e) { return e.plan; }), pTot = planned.reduce(function (s, e) { return s + e.plan; }, 0), dDead = (C.dead[i + 1] || 0) - (C.dead[i] || 0);
     var steps = [{ k: 'start', v: pay0 }, { k: 'expiring', v: -exp.reduce(function (s, e) { return s + e.impact; }, 0), n: exp.length }, ];
     if (B.left[1]) steps.push({ k: 'left', v: B.left[0], n: B.left[1] });
@@ -757,7 +777,7 @@
   }
 
   var api = { draftDay: draftDay, signed: signed, isZeroTxt: isZeroTxt, CONTRACT_MAX: CONTRACT_MAX, seasonOf: seasonOf, scope: scope, defaultDate: defaultDate,
-              payImpact: payImpact, nextSeason: nextSeason, faStatus: faStatus, faStatusOf: faStatusOf, offseason: offseason, FA_RULE: FA_RULE,
+              payImpact: payImpact, nextSeason: nextSeason, faStatus: faStatus, faStatusOf: faStatusOf, offseason: offseason, expiringContracts: expiringContracts, FA_RULE: FA_RULE,
               ratingsIndex: ratingsIndex, contractIndex: contractIndex, rightsYears: rightsYears,
               autoMode: autoMode, levelsAt: levelsAt, projection: projection, projectionChain: projectionChain, summary: summary, opening: opening, ratingParams: ratingParams,
               contractEnd: contractEnd, tradeSeason: tradeSeason, retainedFor: retainedFor, buyoutOf: buyoutOf, buyoutFor: buyoutFor, deadFor: deadFor, contractGrid: contractGrid, seasonLevels: seasonLevels, seasonBounds: seasonBounds, levelMap: levelMap, expand: expand, referenceDate: referenceDate };

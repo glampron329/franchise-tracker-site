@@ -574,7 +574,7 @@
     'draft.picks': function (R, S) { return cnt(R.draft_pick, function (r) { return +r.draft_year === S + 1 && r.status === 'selected'; }); }
   };
   // Repêchage de fin de saison S (celui de S+1) fait : au moins une sélection enregistrée pour S+1 (draft_pick « selected ») OU le Top 3 de S+1 saisi
-  // (draft_top3). Seule règle (série du 2026-12-12, point 3) : panneau « Entre-saison » d'Effectif › Contrats et « Commencer la saison » de la barre
+  // (draft_top3). Seule règle (série du 2026-12-12, point 3) : panneau « Saison morte » d'Effectif › Contrats et « Commencer la saison » de la barre
   // d'état (connect/ft_shell.js). Les deux tables ne se remplissent qu'APRÈS le repêchage réel (la loterie, elle, le précède) ; la date du jeu
   // (franchise.current_game_date) n'est pas tenue à jour pendant la saison, elle ne sert pas.
   function afterDraft(R, S) { return S != null && !!R && (SENT['draft.picks'](R, S) > 0 || SENT['draft.top3'](R, S) > 0); }
@@ -802,7 +802,7 @@
     clock: '<circle cx="8" cy="8" r="6"/><path d="M8 4.6V8l2.3 1.5"/>',
     check: '<path d="m3 8.4 3.2 3.2L13 4.8"/>',
     dash: '<circle cx="8" cy="8" r="6" stroke-dasharray="2.2 2"/>',
-    plus: '<path d="M8 3v10M3 8h10"/>',   // « Ajouter un agent libre » (panneau Entre-saison d'Effectif › Contrats, série du 2026-12-12)
+    plus: '<path d="M8 3v10M3 8h10"/>',   // « Ajouter un agent libre » (panneau Saison morte d'Effectif › Contrats, série du 2026-12-12)
     warn: '<path d="M8 2 14.4 13.4H1.6z"/><path d="M8 6.4v3.2"/><circle cx="8" cy="11.6" r=".4" fill="currentColor"/>',
     go: '<path d="m6 3.5 4.5 4.5L6 12.5"/>',
     play: '<path d="M5 3.2v9.6L12.6 8z"/>',
