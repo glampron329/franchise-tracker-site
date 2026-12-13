@@ -2538,6 +2538,8 @@
       }
       return b;
     }
+    // listes créées d'avance (vides, cachées) : aria-controls des cases pointe toujours vers un élément présent
+    if (doc.createElement && doc.body && typeof doc.createElement('div').setAttribute === 'function') { if (ad.plCtx) box('pl'); if (VCX) box('vl'); }
     function plCtxOf(el) { var c = ad.plCtx(el); if (c && !c.t) c.t = t; return c; }
     function kindOf(el) { return (ad.vcKind && ad.vcKind(el)) || (VCX && el.dataset ? VCX.get(el.dataset.vd) : null); }
     function optId(i) { return PL.w === 'vl' ? 'ft-vl-o' + i : 'ft-pl-o' + PL.ids[i]; }
@@ -3186,7 +3188,8 @@
     function listId(tb, r) { return tb.listOf ? 'pl_' + tb.listOf(r) : 'plist'; }
     // une case de grille ; dans une mise en page libre (alignement, séries…), lapi.cell la transforme en span.lcell avec la même bulle (maquette 4j)
     function cellHTML(tb, def, r, ri, al) {
-      var c = def[0], type = def[2], cls = 'ci' + cellClass(al, c), lbl = ' aria-label="' + esc(t(def[1])) + '"';
+      // nom accessible « Colonne, Ligne » (tb.rowName : joueur de la ligne) quand la ligne n'a pas d'en-tête th (revue web-design-guidelines, 2026-12-13)
+      var c = def[0], type = def[2], cls = 'ci' + cellClass(al, c), rn = tb.rowName ? tb.rowName(r, ri, t) || fmt('ui.row_blank', [ri + 1]) : '', lab = t(def[1]) + (rn ? ', ' + rn : ''), lbl = ' aria-label="' + esc(lab) + '"';
       var roC = tb.cellRO ? tb.cellRO(def, r, ri, CUR_ROWS, CUR_H, t) : null;
       if (roC) return '<td class="d ro' + (roC.cls ? ' ' + roC.cls : '') + '"' + (cellTitle(al, c) || (roC.title ? ' title="' + esc(roC.title) + '"' : '')) + '>' + (roC.html !== undefined ? roC.html : esc(roC.text)) + (roC.cls === 'na' && !roC.html && !roC.text ? '<span class="vh">' + esc(t('ui.na_cell')) + '</span>' : '') + '</td>';   // pas de champ : le title reste ; case hachurée : « Sans objet » pour les lecteurs d'écran
       var tp = cellTip(al, c, ri), ttl = '', ta = tp.attrs, tip = tp.tip;
@@ -3201,7 +3204,7 @@
           rvB = '<button type="button" class="rv" tabindex="-1" data-rv="' + ri + '|' + esc(c) + '" title="' + esc(mk.restore) + '" aria-label="' + esc(mk.restore) + '">' + gIcon('undo') + '</button>';
         }
       }
-      var after = tb.cellAfter ? tb.cellAfter(def, r, ri, CUR_H, t) || '' : '', ph = tb.placeholder ? tb.placeholder(def, r, ri, CUR_H) || '' : '';
+      var after = tb.cellAfter ? tb.cellAfter(def, r, ri, CUR_H, t) || '' : '', ph = tb.placeholder ? tb.placeholder(def, r, ri, CUR_H, t) || '' : '';
       if (type === 'ro') return '<th class="pl">' + (tb.roHTML ? tb.roHTML(def, r, t) : esc(roText(tb, def, r))) + '</th>';
       if (type === 'player' && r.auto) { cls += ' auto'; if (!ttl) ttl = ' title="' + esc(t('pre.auto_hint')) + '"'; }
       if (r.autoCols && r.autoCols[c]) { cls += ' auto'; if (!ttl) ttl = ' title="' + esc(t('pre.auto_hint2')) + '"'; }
@@ -3214,13 +3217,13 @@
         return '<td class="' + cls + '"' + ttl + '>' + (mk ? '<span class="cw">' + selH + '</span>' : selH) + after + rvB + tip + '</td>';
       }
       if (type === 'chk') {   // case à cocher : valeur 1 ou vide (connect/grid_input.js:valueOf)
-        return '<td class="' + cls + ' chk"' + ttl + '><span class="cw"><input type="checkbox" class="cell" data-r="' + ri + '" data-c="' + c + '"' + (+val ? ' checked' : '') + lbl + ta + '></span>' + rvB + tip + '</td>';
+        return '<td class="' + cls + ' chk"' + ttl + '><label class="chkc"><span class="cw"><input type="checkbox" class="cell" data-r="' + ri + '" data-c="' + c + '"' + (+val ? ' checked' : '') + lbl + ta + '></span></label>' + rvB + tip + '</td>';   // label : toute la cellule est cliquable (2026-12-13)
       }
       var pg = tb.playerGroup ? tb.playerGroup(def, r) : undefined;
       if (pg !== undefined) { var pres = PC.resolve(val, pg || null, plist(), 'free', { near: !!TOUCHED[touchKey(ri, c)] }); if (PC.isWarn(pres) && cls.indexOf(' err') < 0) cls += ' warn'; }
-      if (pg !== undefined) return '<td class="' + cls + '"' + ttl + '>' + tipAttrs(PC.cellHTML({ res: pres, r: ri, c: c, value: val, list: plist(), group: pg || null, unknown: 'free', listId: 'dl-pc-' + (pg || 'all'), label: t(def[1]), touched: !!TOUCHED[touchKey(ri, c)] }, esc, t), tp) + after + tip + '</td>';
+      if (pg !== undefined) return '<td class="' + cls + '"' + ttl + '>' + tipAttrs(PC.cellHTML({ res: pres, r: ri, c: c, value: val, list: plist(), group: pg || null, unknown: 'free', listId: 'dl-pc-' + (pg || 'all'), label: lab, touched: !!TOUCHED[touchKey(ri, c)] }, esc, t), tp) + after + tip + '</td>';
       if (type === 'team' || type === 'teamlist' || type === 'vc') {   // case à liste #ft-vl (maquette listes_longues, variante B approuvée le 2026-12-09)
-        var vcH = VC.cellHTML({ kind: vcKind(tb, def, r), r: ri, c: c, v: type === 'vc' ? r[c] : r[c] || '', raw: type === 'teamlist' && !r[c] && r.otext ? r.otext : null, label: t(def[1]),
+        var vcH = VC.cellHTML({ kind: vcKind(tb, def, r), r: ri, c: c, v: type === 'vc' ? r[c] : r[c] || '', raw: type === 'teamlist' && !r[c] && r.otext ? r.otext : null, label: lab,
           cls: type === 'team' ? 'tcombo' : type === 'teamlist' ? 'teamlist tcombo' : '', ph: tb.blankOption ? tb.blankOption(def, r, ri, CUR_H, t) || '' : '', attrs: ta }, esc, t);
         return '<td class="' + cls + '"' + ttl + '>' + (mk ? '<span class="cw">' + vcH + '</span>' : vcH) + after + rvB + tip + '</td>';
       }
@@ -3257,7 +3260,7 @@
       }
       var gsCell = function (d, x) { return GS[d[0]] ? x.replace(/^<(td|th) class="/, '<$1 class="gs ').replace(/^<(td|th)(?=[ >])(?! class=)/, '<$1 class="gs"') : x; };
       var headHTML = hgRow + '<tr' + (HG ? ' class="hc"' : '') + '>' + (tb.rmFirst ? '<th class="rmg"><span class="vh">' + esc(t('ev.remove')) + '</span></th>' : '') + tb.schema.map(function (d) { return gsCell(d, '<th' + (d[2] === 'ro' ? ' class="pl"' : d[2] === 'chk' ? ' class="chk"' : '') + (HG ? ' scope="col"' : '') + (tb.headTip && tb.headTip(d, t) ? ' data-tip="' + esc(tb.headTip(d, t)) + '"' : ' title="' + esc(t(d[1])) + '"') + '>' + (tb.headHTML && tb.headHTML(d, t) != null ? tb.headHTML(d, t) : shortHead(d[1])) + '</th>'); }).join('') + heads.map(function (h, k) { return '<th class="d ' + ((tb.derivedClass && tb.derivedClass[k]) || '') + '"' + (h ? ' title="' + esc(t(h)) + '"' : '') + '>' + (h ? esc(t(h, sh)) : '') + '</th>'; }).join('') + '<th></th>' + (tb.rmFirst ? '' : '<th></th>') + '</tr>';
-      function tableOf(idxs, id) {
+      function tableOf(idxs, id, lab) {
         var body = '', lastG = null, kcount = {}, lastHead = null;
         idxs.forEach(function (i) {
           var r = rs[i] || {}, a = al[i] || [], d = rs[i] && tb.derived ? tb.derived(rs[i], i, rs, H(), t) : heads.map(function () { return ''; }), trc = '';
@@ -3278,13 +3281,13 @@
         // hg-on, rmg-on, copy-on : posées ici plutôt que lues par :has() dans le CSS (dette n° 30, 2026-12-08 : ces :has() rendaient le calcul des styles
         // de toute grande grille très lent, ex. Honneurs › Retraites 13 s à la première ouverture)
         var onCls = (hgRow ? ' hg-on' : '') + (tb.rmFirst ? ' rmg-on' : '') + (/ data-copy="/.test(body) ? ' copy-on' : '');
-        return '<div class="scroll' + (idxs.length > 16 ? ' vs' : '') + '"><table class="grid ev ' + (tb.tableClass || '') + onCls + '" id="' + id + '">' + colg + '<thead>' + headHTML + '</thead><tbody>' + body + '</tbody></table></div>';
+        return '<div class="scroll' + (idxs.length > 16 ? ' vs' : '') + '"><table class="grid ev ' + (tb.tableClass || '') + onCls + '" id="' + id + '" aria-label="' + esc(lab || t(tb.lbl)) + '">' + colg + '<thead>' + headHTML + '</thead><tbody>' + body + '</tbody></table></div>';
       }
       var all = []; for (var i = 0; i < n; i++) { total += (al[i] || []).length; if (!vis || vis.indexOf(i) >= 0) all.push(i); }
       if (!tb.panels || tb.mode === 'log') return { html: tableOf(all, 'grid'), alerts: total };
       // panneaux côte à côte (alignement : trios | paires, gardiens | réservistes ; cotes : attaquants | défenseurs et gardiens)
       var panels = tb.panels(rs, H()).map(function (p) { return { id: p.id, key: p.key, idx: p.idx.filter(function (i) { return all.indexOf(i) >= 0; }) }; }).filter(function (p) { return p.idx.length; });
-      return { html: '<div class="panels ' + (tb.tableClass || '') + '">' + panels.map(function (p, k) { return '<section class="panel p-' + p.id + '"><h4>' + esc(t(p.key)) + '</h4>' + tableOf(p.idx, k ? 'grid-' + p.id : 'grid') + '</section>'; }).join('') + '</div>', alerts: total };
+      return { html: '<div class="panels ' + (tb.tableClass || '') + '">' + panels.map(function (p, k) { return '<section class="panel p-' + p.id + '"><h4 aria-level="3">' + esc(t(p.key)) + '</h4>' + tableOf(p.idx, k ? 'grid-' + p.id : 'grid', t(p.key)) + '</section>'; }).join('') + '</div>', alerts: total };
     }
     function baseHTML(tb) {
       if (tb.mode !== 'log' || !tb.baseView) return '';
@@ -5249,13 +5252,14 @@
   function pkTyped(r) { return PK_PLAYER.some(function (c) { return filled(r[c]); }); }
   var picks = {
     k: 'picks', lbl: 'off.tab_picks', hintKey: 'pk.hint', tableClass: 'picks', mode: 'fixed', multi: true,
+    rowName: function (r) { return [r.first, r.last].filter(function (x) { return x != null && String(x).trim(); }).join(' '); },   // nom accessible des cases (grid_engine.js)
     help: { note: 'off.help_picks_note', noteParams: function (DATA) { var n = leagueSize(DATA); return [n, 7 * n]; }, where: ['off.help_picks_where_1', 'off.help_picks_where_2'], order: ['off.help_picks_order_1', 'off.help_picks_order_2', 'off.help_picks_order_3', 'off.help_picks_order_4', 'off.help_picks_other'], errors: ['off.help_picks_err_1', 'off.help_picks_err_2', 'off.help_picks_err_3', 'off.help_picks_err_4', 'off.help_picks_err_5'], alerts: ['off.help_picks_al_round', 'off.help_picks_al_req', 'off.help_picks_al_dup', 'off.help_picks_al_pick', 'off.help_picks_al_age', 'off.help_picks_al_odd', 'off.help_picks_al_ptype', 'off.help_picks_al_birth', 'off.help_al_homonym', 'off.help_picks_al_birth_req'] },
     // menu Année de repêchage (du repêchage en cours au premier), ouverture sur le repêchage en cours (2026-12-10)
     seasons: function (DATA) { var l = []; for (var y = pkLast(DATA); y >= pkFirst(DATA); y--) l.push(y); return l; }, defaultSeason: pkLast, seasonKind: 'year', seasonLabel: 'col.draft_year',
     every: picksEvery, migrate: picksMigrate, csvAll: true, csvSub: 'pk.export_sub', roSkip: true,
     // Ronde, Choix et Équipe d'origine en tête (figés à gauche) ; plus de colonne Année (l'export CSV la garde)
     schema: [['round', 'picks.col_round', 'int'], ['overall', 'picks.col_overall', 'int'], ['orig', 'dft.ord_col_orig', 'team'], ['first', 'col.first_name', 'text'], ['last', 'col.last_name', 'text'], ['pos', 'col.position', 'sel', POSOPT], ['pos2', 'col.position2', 'sel', []], ['height', 'picks.col_height', 'text'], ['weight', 'picks.col_weight', 'int'], ['birth', 'picks.col_birth', 'date'], ['hand', 'picks.col_hand', 'sel', HANDOPT], ['country', 'picks.col_country', 'vc'], ['ptype', 'picks.col_ptype', 'sel', []]],
-    placeholder: function (def, r, i, H) { var fr = H && H.lang === 'fr'; return def[0] === 'height' ? (fr ? '188' : "6'2") : def[0] === 'weight' ? (fr ? '86' : '190') : def[0] === 'overall' && r._est != null ? '≈ ' + r._est : ''; },
+    placeholder: function (def, r, i, H, t) { return def[0] === 'height' && t ? t('picks.height_ph') : def[0] === 'weight' && t ? t('picks.weight_ph') : def[0] === 'overall' && r._est != null ? '≈ ' + r._est : ''; },
     // rang : calculé (italique, pk.auto_tip) tant qu'il n'est pas changé ; estimé : case vide, « ≈ N » et pk.est_tip
     cellExtra: function (def, r, i, t) {
       if (def[0] !== 'overall') return null;
@@ -5405,7 +5409,7 @@
   var TROPHY_COLOR = { art_ross: '#c8962e', hart: '#d4a72c', norris: '#2f6fb2', lady_byng: '#8a99a8', calder: '#3b8f4f', conn_smythe: '#caa02a', vezina: '#b3342f', jennings: '#7d8c9b', masterton: '#7a4fa3', jack_adams: '#9a6a3a', selke: '#2a8f8a', ted_lindsay: '#d0702a', rocket_richard: '#a8232f' };
   var TROPHY_IMG = FTTROPHY;   // code -> image du trophée (vignette intégrée) ; sans image, une icône de coupe aux couleurs du trophée est affichée
   function trophyIcon(code) {
-    if (TROPHY_IMG[code]) return '<img class="trophy" src="' + esc(TROPHY_IMG[code]) + '" alt="">';
+    if (TROPHY_IMG[code]) return '<img class="trophy" src="' + esc(TROPHY_IMG[code]) + '" width="24" height="32" alt="">';
     var col = TROPHY_COLOR[code] || '#c8962e';
     return '<svg class="trophy" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M6 3h12v5.2a6 6 0 0 1-12 0V3z" fill="' + col + '"/><path d="M6 5H3.2v1.6A3.4 3.4 0 0 0 6.6 10M18 5h2.8v1.6A3.4 3.4 0 0 1 17.4 10" fill="none" stroke="' + col + '" stroke-width="1.6"/><rect x="10.6" y="14" width="2.8" height="4" fill="' + col + '"/><rect x="7.5" y="18" width="9" height="3" rx="1" fill="' + col + '"/><path d="M8.6 5.2v3" stroke="#fff" stroke-opacity=".45" stroke-width="1.4" stroke-linecap="round"/></svg>';
   }
@@ -5570,7 +5574,7 @@
       function slot(ri, lbl) { var r = rows[ri]; return '<div class="slot' + (r.name ? '' : ' empty') + '"><div class="slbl">' + esc(lbl) + '</div>' + api.cell(ri, 'name') + '<div class="steam">' + api.cell(ri, 'team') + (r.team ? '<span class="tl" title="' + esc(H.teamLabel(r.team)) + '">' + H.logo(r.team) + '</span>' : '') + '</div></div>'; }
       function lineup(lvl) {
         var b = (lvl - 1) * 6, f = t('pc.F');
-        return '<section class="lineup l' + lvl + '"><h4 class="as-logo">' + FTAS.svg(t, yEnd, lvl) + '</h4><div class="lrow f3">' + slot(b, f + '1') + slot(b + 1, f + '2') + slot(b + 2, f + '3') + '</div><div class="lrow d2">' + slot(b + 3, 'D1') + slot(b + 4, 'D2') + '</div><div class="lrow g1">' + slot(b + 5, 'G') + '</div></section>';
+        return '<section class="lineup l' + lvl + '"><h4 class="as-logo" aria-level="3">' + FTAS.svg(t, yEnd, lvl) + '</h4><div class="lrow f3">' + slot(b, f + '1') + slot(b + 1, f + '2') + slot(b + 2, f + '3') + '</div><div class="lrow d2">' + slot(b + 3, 'D1') + slot(b + 4, 'D2') + '</div><div class="lrow g1">' + slot(b + 5, 'G') + '</div></section>';
       }
       return '<div class="lineups">' + lineup(1) + lineup(2) + '</div>';
     },
@@ -5597,7 +5601,7 @@
     layout: function (rows, al, api) {
       var H = api.H, t = api.t, champ = rows[0].champion, n = rows.filter(function (r) { return r.grp && r.name && String(r.name).trim(); }).length;
       function list(g) { var items = ''; rows.forEach(function (r, i) { if (r.grp === g) items += '<div class="mrow"><span class="mnum">' + (r.slot + 1) + '</span>' + api.cell(i, 'name') + '</div>'; }); return '<section class="mgrp g' + g + '"><h4>' + esc(t('cup.grp_' + g)) + '</h4>' + items + '</section>'; }
-      return '<h4 class="mtitle">' + esc(t('cup.members')) + ' <span class="mcount' + (n > 52 ? ' over' : '') + '">' + n + ' / 52</span></h4><div class="members">' + list('F') + list('D') + list('G') + '</div>';
+      return '<h4 class="mtitle" aria-level="3">' + esc(t('cup.members')) + ' <span class="mcount' + (n > 52 ? ' over' : '') + '">' + n + ' / 52</span></h4><div class="members">' + list('F') + list('D') + list('G') + '</div>';
     },
     validate: function (rows, H) {
       var out = S.validateCup(rows.map(function (r, i) { return i ? { champion: '' } : r; }), H), seen = {}, n = 0;
@@ -5646,7 +5650,7 @@
       var x = stdCalc(rows, H)[i], dash = { html: '<span class="na">—</span>' };
       if (!x || !x.code || x.dup != null) return [dash, dash, '', '', '', '', ''];
       var qt = t(x.q ? 'std.clinch_' + x.q : 'std.clinch_none');
-      var q = { html: '<span class="std-q" data-q="' + x.q + '" title="' + esc(qt) + '" aria-label="' + esc(qt) + '">' + esc(stdLetter(t, x.q)) + '</span>' };
+      var q = { html: '<span class="std-q" role="img" data-q="' + x.q + '" title="' + esc(qt) + '" aria-label="' + esc(qt) + '">' + esc(stdLetter(t, x.q)) + '</span>' };
       var seed = '';
       if (x.q === 'W') seed = TX.fill(t('std.wc_seed'), [t('std.conf_letter_' + x.conf), x.wc]);
       else if (x.dr) seed = TX.fill(t('std.div_seed'), [t('div.' + x.div, true), x.dr]);
@@ -5873,6 +5877,7 @@
 
   var retire = {
     k: 'retire', lbl: 'off.tab_retire', help: { where: ['off.help_retire_where_1', 'off.help_retire_where_2'], note: 'off.help_retire_note', order: ['off.help_retire_order_1', 'off.help_retire_order_2', 'off.help_retire_order_3', 'off.help_retire_order_4'], errors: ['off.help_retire_err_1', 'off.help_retire_err_2', 'off.help_retire_err_3'], alerts: ['off.help_retire_al_req', 'off.help_al_team', 'off.help_retire_al_dup', 'off.help_retire_al_dup_other', 'off.help_retire_al_season', 'off.help_retire_al_pre', 'off.help_retire_al_hof_delay', 'off.help_retire_al_hof_real', 'off.help_retire_al_hof_nom', 'off.help_retire_al_gp', 'off.help_retire_al_svp', 'off.help_retire_al_gaa', 'off.help_retire_al_pos', 'off.help_retire_al_ms'] }, hintKey: 'ret.hint', tableClass: 'retire', mode: 'fixed',
+    rowName: function (r) { return r.name || ''; },   // nom accessible des cases (grid_engine.js)
     // saison par saison (2026-12-09) : menu de la plus récente à la plus ancienne, défaut la saison en cours ; plus de « 5 dernières saisons » (mode récent retiré de grid_engine.js le 2026-12-10)
     seasons: function (DATA, E) { var l = seasonRange(DATA).slice().reverse(); return hasPre(DATA, E) ? l.concat([preKey(DATA)]) : l; }, defaultSeason: nowSeason, seasonLabel: 'ret.col_season',
     seasonText: function (y, t, DATA) { return y === preKey(DATA) ? t('ret.pre_franchise') : sl(y); },
@@ -5884,7 +5889,7 @@
       .concat(MS.map(function (m) { return [m[0], m[1], 'int']; })).concat(HON.map(function (h) { return ['h_' + h[0], h[1], 'text']; })),
     // info-bulle des titres de colonnes : candidat, année (où la saisir), jalons et honneurs
     // honneurs : l'image du trophée remplace le nom dans le titre (le nom reste en info-bulle) ; sans image (équipes d'étoiles), le texte est conservé
-    headHTML: function (d, t) { if (d[0] === 'svp') return esc(t('stat.sv_pct', true)); if (/^h_/.test(d[0])) { var u = TROPHY_IMG[d[0] === 'h_cup' ? 'stanley_cup' : d[0].slice(2)]; return u ? '<img class="trophy hi" src="' + u + '" alt="">' : null; } return null; },
+    headHTML: function (d, t) { if (d[0] === 'svp') return esc(t('stat.sv_pct', true)); if (/^h_/.test(d[0])) { var u = TROPHY_IMG[d[0] === 'h_cup' ? 'stanley_cup' : d[0].slice(2)]; return u ? '<img class="trophy hi" src="' + u + '" width="24" height="34" alt="">' : null; } return null; },
     headTip: function (d, t) { if (d[0] === 'nominee') return t('col.hof_nominee'); if (d[0] === 'hof') return t('col.hof_year') + ' : ' + t('ret.hof_ro_tip'); if (/^m/.test(d[0]) && MS.some(function (m) { return m[0] === d[0]; })) return t('ret.tip_' + d[0]); if (/^h_/.test(d[0])) return t('ret.tip_' + d[0]); return ''; },
     placeholder: function (def, r) { return def[0] === 'season' ? (r._sd != null ? String(r._sd + 1) : '') : def[0] === 'svp' ? '.915' : def[0] === 'gaa' ? '2.50' : ''; },
     // nouvelle ligne : elle prend la saison affichée dès qu'une de ses cases est remplie (la case Saison reste modifiable)
@@ -5974,7 +5979,7 @@
       function honText(r) { var p = HON.filter(function (h) { return r.h && r.h[h[0]] > 0; }).map(function (h) { return '<span class="hi">' + esc(t(h[1], true) + ' ' + r.h[h[0]]) + '</span>'; }); return p.length ? p.join(', ') : '<span class="none">' + esc(t('ret.honors_none')) + '</span>'; }
       var head = '<tr>' + th('col.player', 'nm') + th('col.hof_year', 'num', null, false) + th('ret.col_season', 'num') + th('ret.col_window', '', t('ret.tip_window')) + th('col.team') + th('col.position') +
         ['ret.col_gp', 'ret.col_g', 'ret.col_a', 'ret.col_pts', 'ret.col_pm', 'ret.col_w', 'ret.col_so'].map(function (k) { return th(k, 'num'); }).join('') + th('stat.sv_pct', 'num') + th('ret.col_gaa', 'num') + th('ret.col_honors') + '<th></th></tr>';
-      function table(idx, id) {
+      function table(idx, id, lb) {
         var body = idx.map(function (i) {
           var r = rs[i], goalie = r.pos === 'G', a = (al[i] || []).filter(function (x) { return x.c === 'hof' || x.c === 'nominee'; }), lo = r.season + 1, hi = r.season + 15, past = r._grp === 'w' && curY + 1 > hi;
           var win = '<td class="d ro"><span class="win' + (past ? ' past' : '') + '">' + (past ? RIC.warn : '') + esc(fmt('ui.season_range', [lo, hi])) + (past ? ' (' + esc(t('ret.window_past')) + ')' : '') + '</span></td>';
@@ -5985,11 +5990,11 @@
             (goalie ? ro(r.w) + ro(r.so) + ro(filled(r.svp) ? FSTAT.fmtSvPct(r.svp, H.lang) : '') + ro(filled(r.gaa) ? (H.lang === 'fr' ? (+r.gaa).toFixed(2).replace('.', ',') : (+r.gaa).toFixed(2)) : '') : na() + na() + na() + na()) +
             '<td class="d ro hon">' + honText(r) + '</td><td class="al" title="' + esc(a.map(function (x) { return fmt(x.k, x.p); }).join('\n')) + '">' + (a.length ? '<span class="badge">' + a.length + '</span>' : '') + '</td></tr>';
         }).join('');
-        return '<div class="scroll' + (idx.length > 16 ? ' vs' : '') + '"><table class="grid ev hofq" id="' + id + '"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>';
+        return '<div class="scroll' + (idx.length > 16 ? ' vs' : '') + '"><table class="grid ev hofq" id="' + id + '" aria-labelledby="' + lb + '"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>';
       }
       var title = W.length === 1 ? t('ret.intro_title_1') : fmt('ret.intro_title', [W.length]);
-      return (W.length ? '<div class="hofq-head"><h2>' + esc(title) + '</h2></div><p class="hofq-sub">' + esc(t('ret.intro_sub')) + '</p>' + table(W, 'grid') : '<p class="hofq-sub hofq-empty">' + esc(t('ret.intro_empty')) + '</p>') +
-        '<details class="ret-ind" id="ret-ind" data-vt="indOpen"' + (vs.indOpen ? ' open' : '') + '><summary>' + RIC.chev + esc(fmt('ret.ind_sum', [I.length])) + '</summary><p class="hofq-sub">' + esc(t('ret.ind_sub')) + '</p>' + (I.length ? table(I, 'grid-ind') : '') + '</details>';
+      return (W.length ? '<div class="hofq-head"><h2 id="hofq-h">' + esc(title) + '</h2></div><p class="hofq-sub">' + esc(t('ret.intro_sub')) + '</p>' + table(W, 'grid', 'hofq-h') : '<p class="hofq-sub hofq-empty">' + esc(t('ret.intro_empty')) + '</p>') +
+        '<details class="ret-ind" id="ret-ind" data-vt="indOpen"' + (vs.indOpen ? ' open' : '') + '><summary id="ret-ind-h">' + RIC.chev + esc(fmt('ret.ind_sum', [I.length])) + '</summary><p class="hofq-sub">' + esc(t('ret.ind_sub')) + '</p>' + (I.length ? table(I, 'grid-ind', 'ret-ind-h') : '') + '</details>';
     },
     barExtra: function (ctx) { return barElsewhere(ctx, function (p) { return p.tab === 'hof_induct'; }); }
   };
@@ -6290,6 +6295,7 @@
   var YEARSOPT = [1, 2, 3, 4, 5, 6, 7, 8].map(function (y) { return [y, String(y)]; });
   var roster0 = {
     k: 'roster0', lbl: 'nav.t.start.roster0', hintKey: 'start.roster_hint',
+    rowName: function (r) { return [r.first, r.last].filter(function (x) { return x != null && String(x).trim(); }).join(' '); },   // nom accessible des cases (grid_engine.js)
     // aide derrière le bouton, comme les autres onglets (Gabriel, 2026-12-07) ; le rappel (hintKey) tient sur une ligne
     help: { where: ['start.help_roster_where'], order: [1, 2, 3, 4, 5, 6].map(function (n) { return 'start.help_roster_order_' + n; }),
       errors: [1, 2, 3, 4, 5, 6, 7].map(function (n) { return 'start.help_roster_err_' + n; }), alerts: [1, 2, 3, 4, 5].map(function (n) { return 'start.help_roster_al_' + n; }) }, tableClass: 'r0', mode: 'fixed', seasons: function () { return []; }, defaultSeason: function () { return 0; },
@@ -6320,7 +6326,7 @@
     rpc: function (client, vs, ds, c) { return cpUndo(client, ds, c); },
     rpcError: function (e, vs, ds, c) { return cpUndoError(e, ds, c); },
     pushError: function (e, rs, t) { return cpPushError(e, rs) || (t ? HO.errText(e, t) : null); },   // refus d'homonyme (71) : message de la page, pas celui de la base
-    placeholder: function (def, r, i, H) { return picks.placeholder(def, r, i, H); },
+    placeholder: function (def, r, i, H, t) { return picks.placeholder(def, r, i, H, t); },
     parseCell: function (def, v, lang) { return picks.parseCell(def, v, lang); },
     fmtCell: function (def, v, lang) { return picks.fmtCell(def, v, lang); },
     // Nationalité, Repêché par (codes, liste complète : décision du 2026-12-07) et clauses (CNM, CNÉ, CNÉ-M en français) : cases à liste #ft-vl

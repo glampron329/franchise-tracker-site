@@ -1929,7 +1929,7 @@
   var CHEV = '<svg viewBox="0 0 10 10" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="1.6" d="M1.5 3.5 5 7l3.5-3.5"/></svg>';
   var OK = '<svg viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="none" stroke="currentColor" stroke-width="2" d="m3 8.5 3.2 3L13 4.5"/></svg>';
   function flagURL(iso) { return iso ? 'https://flagcdn.com/w40/' + iso + '.png' : ''; }
-  function flagHTML(iso) { return iso ? '<img class="flag" src="' + flagURL(iso) + '" alt="" onerror="this.style.visibility=\'hidden\'">' : '<span class="noflag" aria-hidden="true"></span>'; }
+  function flagHTML(iso) { return iso ? '<img class="flag" src="' + flagURL(iso) + '" width="20" height="14" alt="" onerror="this.style.visibility=\'hidden\'">' : '<span class="noflag" aria-hidden="true"></span>'; }
   // souligne le début de mot trouvé (même règle que score) ; texte sans correspondance simple : tel quel
   function hl(text, q) {
     var s = String(text), nq = nk(q).slice(1); if (!nq) return escH(s);
@@ -1941,7 +1941,7 @@
   function optHTML(kind, m, i, act, q, cur, t) {
     var it = m.it, key = m.k >= 0 ? it.keys[m.k] : null, nameHit = !key || nk(key) === nk(it.name) || (it.code && nk(key) === nk(it.code));
     var alt = it.alt || (!nameHit && q ? key : '');
-    var lead = kind.lead === 'flag' ? '<span class="ld">' + (it.iso ? '<img src="' + flagURL(it.iso) + '" alt="" onerror="this.style.visibility=\'hidden\'">' : '') + '</span>'
+    var lead = kind.lead === 'flag' ? '<span class="ld">' + (it.iso ? '<img src="' + flagURL(it.iso) + '" width="20" height="14" alt="" onerror="this.style.visibility=\'hidden\'">' : '') + '</span>'
       : kind.lead === 'code' ? '<span class="ld"><span class="cd">' + escH(it.code || it.v) + '</span></span>' : '';
     return '<div class="pl-opt vl-opt" role="option" id="' + PRE + '-o' + i + '" data-i="' + i + '" aria-selected="' + (i === act) + '">' + lead +
       '<span class="nm">' + (nameHit ? hl(it.name, q) : escH(it.name)) + (cur != null && cur !== '' && it.v === cur ? '<span class="cur">' + OK + escH(t('ui.vl_current')) + '</span>' : '') + '</span>' +
@@ -2398,11 +2398,12 @@
   }
   function menuButton(L) { return '<button type="button" class="ft-menu" aria-controls="ft-side" aria-expanded="false">' + icon('menu') + '<span>' + esc(lbl(L, 'nav.menu')) + '</span></button>'; }
   // titre de la page (revue de design du 2026-12-05, décision de Gabriel) : titre = GROUPE, fil « Saisir › » affiché devant (CSS order), onglet = sujet.
-  // span.ft-ptab (icône et nom de l'onglet) n'est visible qu'au-delà de 1500 px, quand la rangée d'onglets cède la place à la barre verticale.
+  // h2.ft-ptab (icône et nom de l'onglet) n'est visible qu'au-delà de 1500 px, quand la rangée d'onglets cède la place à la barre verticale ;
+  // en dessous, caché seulement à l'écran : titre de niveau 2 de l'onglet pour les lecteurs d'écran (h1 groupe, h2 onglet, h3 sections ; 2026-12-13).
   function pageTitle(L, gid, cur) {
     var g = NAV.group(gid), x = NAV.tab(gid, cur) || NAV.firstReady(g); if (!g) return '';
     return '<div class="ft-ptitle"><h1 id="ft-h1" tabindex="-1">' + esc(lbl(L, 'nav.g.' + gid)) + '</h1><span class="grp">' + esc(lbl(L, 'nav.sec.' + g.sec)) + ' ›</span>' +
-      (x && g.tabs.length > 1 ? '<span class="ft-ptab">' + icon(TAB_IC[gid + '.' + x.id]) + esc(lbl(L, 'nav.t.' + gid + '.' + x.id)) + '</span>' : '') + '</div>';
+      (x && g.tabs.length > 1 ? '<h2 class="ft-ptab">' + icon(TAB_IC[gid + '.' + x.id]) + esc(lbl(L, 'nav.t.' + gid + '.' + x.id)) + '</h2>' : '') + '</div>';
   }
   function soonMain(L, gid, tid) {
     var first = NAV.firstReady(NAV.group(gid));
@@ -2488,7 +2489,7 @@
   }
   function findBox(L) {
     return '<div class="ft-find" role="search">' + icon('search') + '<label class="vh" for="ft-find">' + esc(lbl(L, 'nav.find')) + '</label>' +
-      '<input id="ft-find" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ft-find-list" autocomplete="off" spellcheck="false" aria-keyshortcuts="/" placeholder="' + esc(lbl(L, 'nav.find')) + '" value="' + esc(S.findQ || '') + '">' +
+      '<input id="ft-find" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ft-find-list" autocomplete="off" spellcheck="false" aria-keyshortcuts="/" placeholder="' + esc(lbl(L, 'nav.find_ph')) + '" value="' + esc(S.findQ || '') + '">' +
       '<kbd aria-hidden="true">/</kbd><div class="ft-sugg" id="ft-find-list" role="listbox" aria-label="' + esc(lbl(L, 'nav.find')) + '" hidden></div></div>';
   }
   function setPlayers(ix) { S.players = ix || null; }

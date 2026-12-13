@@ -898,11 +898,12 @@
   }
   function menuButton(L) { return '<button type="button" class="ft-menu" aria-controls="ft-side" aria-expanded="false">' + icon('menu') + '<span>' + esc(lbl(L, 'nav.menu')) + '</span></button>'; }
   // titre de la page (revue de design du 2026-12-05, décision de Gabriel) : titre = GROUPE, fil « Saisir › » affiché devant (CSS order), onglet = sujet.
-  // span.ft-ptab (icône et nom de l'onglet) n'est visible qu'au-delà de 1500 px, quand la rangée d'onglets cède la place à la barre verticale.
+  // h2.ft-ptab (icône et nom de l'onglet) n'est visible qu'au-delà de 1500 px, quand la rangée d'onglets cède la place à la barre verticale ;
+  // en dessous, caché seulement à l'écran : titre de niveau 2 de l'onglet pour les lecteurs d'écran (h1 groupe, h2 onglet, h3 sections ; 2026-12-13).
   function pageTitle(L, gid, cur) {
     var g = NAV.group(gid), x = NAV.tab(gid, cur) || NAV.firstReady(g); if (!g) return '';
     return '<div class="ft-ptitle"><h1 id="ft-h1" tabindex="-1">' + esc(lbl(L, 'nav.g.' + gid)) + '</h1><span class="grp">' + esc(lbl(L, 'nav.sec.' + g.sec)) + ' ›</span>' +
-      (x && g.tabs.length > 1 ? '<span class="ft-ptab">' + icon(TAB_IC[gid + '.' + x.id]) + esc(lbl(L, 'nav.t.' + gid + '.' + x.id)) + '</span>' : '') + '</div>';
+      (x && g.tabs.length > 1 ? '<h2 class="ft-ptab">' + icon(TAB_IC[gid + '.' + x.id]) + esc(lbl(L, 'nav.t.' + gid + '.' + x.id)) + '</h2>' : '') + '</div>';
   }
   function soonMain(L, gid, tid) {
     var first = NAV.firstReady(NAV.group(gid));
@@ -988,7 +989,7 @@
   }
   function findBox(L) {
     return '<div class="ft-find" role="search">' + icon('search') + '<label class="vh" for="ft-find">' + esc(lbl(L, 'nav.find')) + '</label>' +
-      '<input id="ft-find" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ft-find-list" autocomplete="off" spellcheck="false" aria-keyshortcuts="/" placeholder="' + esc(lbl(L, 'nav.find')) + '" value="' + esc(S.findQ || '') + '">' +
+      '<input id="ft-find" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="ft-find-list" autocomplete="off" spellcheck="false" aria-keyshortcuts="/" placeholder="' + esc(lbl(L, 'nav.find_ph')) + '" value="' + esc(S.findQ || '') + '">' +
       '<kbd aria-hidden="true">/</kbd><div class="ft-sugg" id="ft-find-list" role="listbox" aria-label="' + esc(lbl(L, 'nav.find')) + '" hidden></div></div>';
   }
   function setPlayers(ix) { S.players = ix || null; }

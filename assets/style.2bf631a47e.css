@@ -744,17 +744,17 @@ a.ft-side-t:hover .ic{color:var(--ink1)}
 .ft-side-close:hover{background:var(--panel-2)}
 /* titre de page (revue de design du 2026-12-05, décision de Gabriel ; remplace « titre = onglet » du 2026-11-26) : le titre est le GROUPE,
    précédé sur la même ligne du fil « Saisir › » (span.grp, après le h1 dans le DOM, placé avant par order) ; l'onglet est le sujet, dans la rangée d'onglets.
-   Au-delà de 1500 px (barre verticale ouverte, pas de rangée d'onglets) : l'onglet affiché suit le titre (span.ft-ptab, icône et nom). */
+   Au-delà de 1500 px (barre verticale ouverte, pas de rangée d'onglets) : l'onglet affiché suit le titre (h2.ft-ptab, icône et nom ; en dessous, caché seulement à l'écran). */
 .ft-ptitle{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px var(--sp-2);margin:0 0 var(--sp-2)}
 .ft-ptitle h1{margin:0;font-size:var(--fs-4);font-weight:var(--w-bold);line-height:1.2}
 .ft-ptitle h1:focus{outline:none}
 .ft-ptitle h1:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
 main:focus{outline:none}
 .ft-ptitle .grp{order:-1;font-size:var(--fs-2);color:var(--muted)}
-.ft-ptab{display:none;align-items:center;gap:6px;font-size:var(--fs-4);font-weight:var(--w-reg);color:var(--fg);line-height:1.2}
+.ft-ptab{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:var(--fs-4);font-weight:var(--w-reg);color:var(--fg);line-height:1.2;position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .ft-ptab::before{content:"›";color:var(--muted);margin-right:2px}
 .ft-ptab .ic{width:18px;height:18px;color:var(--nav-on-ink,var(--ink1));align-self:center}
-@media (min-width:1501px){.ft-ptab{display:inline-flex}}
+@media (min-width:1501px){.ft-ptab{position:static;width:auto;height:auto;overflow:visible;clip-path:none}}
 /* bouton de menu (bande du haut), caché sur grand écran */
 .ft-menu{display:none;flex:none;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:var(--r-2);border:0;background:transparent;color:var(--on-base1);font:inherit;font-size:var(--fs-2);font-weight:var(--w-semi);cursor:pointer;
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--on-base1) 55%,transparent)}

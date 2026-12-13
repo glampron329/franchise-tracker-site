@@ -517,6 +517,8 @@
       }
       return b;
     }
+    // listes créées d'avance (vides, cachées) : aria-controls des cases pointe toujours vers un élément présent
+    if (doc.createElement && doc.body && typeof doc.createElement('div').setAttribute === 'function') { if (ad.plCtx) box('pl'); if (VCX) box('vl'); }
     function plCtxOf(el) { var c = ad.plCtx(el); if (c && !c.t) c.t = t; return c; }
     function kindOf(el) { return (ad.vcKind && ad.vcKind(el)) || (VCX && el.dataset ? VCX.get(el.dataset.vd) : null); }
     function optId(i) { return PL.w === 'vl' ? 'ft-vl-o' + i : 'ft-pl-o' + PL.ids[i]; }

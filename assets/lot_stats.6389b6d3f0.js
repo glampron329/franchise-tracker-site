@@ -1088,6 +1088,8 @@
       }
       return b;
     }
+    // listes créées d'avance (vides, cachées) : aria-controls des cases pointe toujours vers un élément présent
+    if (doc.createElement && doc.body && typeof doc.createElement('div').setAttribute === 'function') { if (ad.plCtx) box('pl'); if (VCX) box('vl'); }
     function plCtxOf(el) { var c = ad.plCtx(el); if (c && !c.t) c.t = t; return c; }
     function kindOf(el) { return (ad.vcKind && ad.vcKind(el)) || (VCX && el.dataset ? VCX.get(el.dataset.vd) : null); }
     function optId(i) { return PL.w === 'vl' ? 'ft-vl-o' + i : 'ft-pl-o' + PL.ids[i]; }
@@ -1781,7 +1783,7 @@
         var plain = tab === 'tm' ? tn(DATA.franchise.name) : (tab === 'sk' ? skMap : gkMap)[pids()[r]].name;
         var pos = tab === 'sk' ? ' <span class="muted">' + esc(t('pc.' + skMap[pids()[r]].pos) === 'pc.' + skMap[pids()[r]].pos ? skMap[pids()[r]].pos : t('pc.' + skMap[pids()[r]].pos)) + '</span>' : '';
         var rm = tab === 'tm' ? '' : '<button type="button" class="rm" data-rm="' + r + '" title="' + esc(t('entry.remove_player')) + '" aria-label="' + esc(t('entry.remove_player') + ' : ' + plain) + '">×</button>';
-        var dh = tab === 'tm' ? '' : '<span class="dh" draggable="true" data-drag="' + r + '" title="' + esc(t('entry.drag_hint')) + '" aria-label="' + esc(t('entry.drag_hint') + ' : ' + plain) + '">⠿</span>';
+        var dh = tab === 'tm' ? '' : '<span class="dh" draggable="true" role="img" data-drag="' + r + '" title="' + esc(t('entry.drag_hint')) + '" aria-label="' + esc(t('entry.drag_hint') + ' : ' + plain) + '">⠿</span>';
         body += '<tr data-row="' + r + '"><th class="pl"><div class="plin">' + dh + '<span class="nm">' + esc(plain) + pos + '</span>' + (tab === 'tm' ? '' : cardIcon(tab, pids()[r], plain)) + rm + '</div></th>' +
           lay.map(function (c) {
             if (c.charAt(0) === '@') { var di = DN.indexOf(c.slice(1)); return '<td class="num d" data-d="' + di + '">' + esc(info.derived[di]) + '</td>'; }
@@ -1797,7 +1799,7 @@
       }).join('') + '<th></th></tr>';
       var orderNote = hasOrder() ? '<p class="note muted">' + esc(t('entry.order_custom')) + ' <button type="button" class="linkbtn" data-act="order-reset">' + esc(t('entry.order_reset')) + '</button></p>' : '';
       var removedNote = removedCount() ? '<p class="note muted">' + esc(fmt('entry.removed_note', [removedCount()])) + ' <button type="button" class="linkbtn" data-act="restore">' + esc(t('entry.restore_removed')) + '</button></p>' : '';
-      return { html: removedNote + orderNote + '<div class="scroll-top" id="scrolltop" role="presentation" aria-label="' + esc(t('entry.scroll_top')) + '"><div></div></div><div class="scroll" id="scrollmain"><table class="grid" id="grid"><thead>' + (tab === 'tm' ? groupRow(lay) : '') + head + '</thead><tbody>' + body + '</tbody></table></div>', alerts: alertsTotal };
+      return { html: removedNote + orderNote + '<div class="scroll-top" id="scrolltop" role="presentation" aria-label="' + esc(t('entry.scroll_top')) + '"><div></div></div><div class="scroll" id="scrollmain"><table class="grid" id="grid" aria-label="' + esc(t('entry.tab_' + state.tab)) + '"><thead>' + (tab === 'tm' ? groupRow(lay) : '') + head + '</thead><tbody>' + body + '</tbody></table></div>', alerts: alertsTotal };
     }
     // Aide en contexte (connect/ft_help.js) : bloc de l'onglet actif (« Où trouver », puis ordre, erreurs, alertes), bloc « Pour tous les onglets » replié dessous.
     // Fermée par défaut ; l'état ouvert/fermé est mémorisé dans ft_help_entry. Maquette validée : docs/maquettes/aide_saisie.html.

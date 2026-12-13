@@ -2111,6 +2111,8 @@
       }
       return b;
     }
+    // listes créées d'avance (vides, cachées) : aria-controls des cases pointe toujours vers un élément présent
+    if (doc.createElement && doc.body && typeof doc.createElement('div').setAttribute === 'function') { if (ad.plCtx) box('pl'); if (VCX) box('vl'); }
     function plCtxOf(el) { var c = ad.plCtx(el); if (c && !c.t) c.t = t; return c; }
     function kindOf(el) { return (ad.vcKind && ad.vcKind(el)) || (VCX && el.dataset ? VCX.get(el.dataset.vd) : null); }
     function optId(i) { return PL.w === 'vl' ? 'ft-vl-o' + i : 'ft-pl-o' + PL.ids[i]; }
@@ -3100,7 +3102,7 @@
           '<td class="al" title="' + esc(alertsText(a)) + '">' + (a.length ? '<span class="badge' + (a.some(function (x) { return x.level === 'err'; }) ? ' bad' : '') + '">' + a.length + '</span>' : '') + '</td><td>' + (it && (it.kind === 'new' || it.edited) ? '<button class="x" data-rm="' + i + '" title="' + esc(t(it.kind === 'new' ? 'ev.remove' : 'ev.undo_edit')) + '" aria-label="' + esc(t(it.kind === 'new' ? 'ev.remove' : 'ev.undo_edit')) + '">×</button>' : '') + '</td></tr>' + (newCap('mv', it) ? newRowHTML('mv', i, r, a, sc.length + 2) : '');
       }
       var head = '<tr>' + sc.map(headTH).join('') + '<th></th><th></th></tr>';
-      return { html: '<div class="scroll' + (items.length > 16 ? ' vs' : '') + '"><table class="grid ev mv' + (isInj ? ' inj' : '') + '" id="grid"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>', alerts: total };
+      return { html: '<div class="scroll' + (items.length > 16 ? ' vs' : '') + '"><table class="grid ev mv' + (isInj ? ' inj' : '') + '" id="grid" aria-labelledby="ev-grid-h"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>', alerts: total };
     }
     // Aide en contexte (connect/ft_help.js), comme l'écran Saisie : bloc de l'onglet (« Où trouver », ordre, erreurs, alertes), bloc commun replié dessous
     // (absent de la Liste des joueurs, sans grille). Fermée par défaut ; état mémorisé dans ft_help_events. Maquette validée : docs/maquettes/aide_evenements.html.
@@ -3178,9 +3180,12 @@
     }
     function ctAlert0(it, cx) { var a = V.validateContract(Object.assign({}, it.r, { id: it.kind === 'base' ? 'b' + it.id : 'n' + it.i, entered: it.kind === 'new' || !!it.edited }), cx); if (it.r.pid == null && it.r.pname && !a.some(function (x) { return x.c === 'pid'; })) a.push({ c: 'pid', level: 'err', k: 'val.player_missing', p: [] }); if (V.isDate(it.r.date) && V.seasonOf(it.r.date) !== state.season && !it.r.osn) a.push({ c: 'date', level: 'warn', k: 'val.date_other_season', p: [] }); return a; }   // osn : ligne créée par le panneau Saison morte (Gabriel, 2026-12-12)
     function ctPlayers(date, current, event) { return V.ACTIVE_ONLY.indexOf(event) >= 0 ? mvPlayers(date, current) : allPlayers().sort(function (a, b) { return a.name.localeCompare(b.name, state.lang); }); }
-    function selTD(c, ri, a, opts, val) { return tipTD('<td class="ci' + cellClass(a, c) + '"><select class="cell" data-r="' + ri + '" data-c="' + c + '" aria-label="' + esc(t((SCHEMA[state.tab].filter(function (d) { return d[0] === c; })[0] || [0, c])[1])) + '"><option value=""></option>' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(val) === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></td>', a, c); }
+    // nom accessible « Colonne, Joueur » des cases de Contrats (ROWN : joueur de la ligne en cours de rendu, posé par ctGridHTML)
+    var ROWN = '';
+    function colLab(c) { return t((SCHEMA[state.tab].filter(function (d) { return d[0] === c; })[0] || [0, c])[1]) + (ROWN ? ', ' + ROWN : ''); }
+    function selTD(c, ri, a, opts, val) { return tipTD('<td class="ci' + cellClass(a, c) + '"><select class="cell" data-r="' + ri + '" data-c="' + c + '" aria-label="' + esc(colLab(c)) + '"><option value=""></option>' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(val) === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select></td>', a, c); }
     // case à liste d'une grille (clauses, équipes) : <td class="ci"> + .vcb ; sélecteur stable input.vcombo[data-r][data-c]
-    function vcTD(c, ri, a, kind, val, cls) { return tipTD('<td class="ci' + cellClass(a, c) + '">' + VC.cellHTML({ kind: kind, r: ri, c: c, v: val, cls: cls, label: t((SCHEMA[state.tab].filter(function (d) { return d[0] === c; })[0] || [0, c])[1]) }, esc, t) + '</td>', a, c); }
+    function vcTD(c, ri, a, kind, val, cls) { return tipTD('<td class="ci' + cellClass(a, c) + '">' + VC.cellHTML({ kind: kind, r: ri, c: c, v: val, cls: cls, label: colLab(c) }, esc, t) + '</td>', a, c); }
     function alertTD(a, removable, label) { return '<td class="al" title="' + esc(alertsText(a)) + '">' + (a.length ? '<span class="badge' + (a.some(function (x) { return x.level === 'err'; }) ? ' bad' : '') + '">' + a.length + '</span>' : '') + '</td><td>' + (removable ? '<button class="x" data-rm="@" title="' + esc(label) + '" aria-label="' + esc(label) + '">×</button>' : '') + '</td>'; }
     // ligne de rachat : cap mort par saison en lecture seule (cellRO) sur les cinq cellules sans objet (type, LCH, années, 1re saison, AAV) ;
     // calcul : FTROSTER.buyoutOf (décision 6a de Gabriel du 2026-12-01). « — » sans montant (naissance ou contrat manquant : avertissement de la ligne).
@@ -3193,8 +3198,9 @@
       for (var i = 0; i <= items.length; i++) {
         var it = items[i], r = it ? it.r : blank('ct'), a = al[i] || [], terms = V.NO_TERMS.indexOf(r.event) < 0, one = terms && r.ctype === 'one_way', yrs = +r.years || 0, k, fo = fsOpts.slice();
         if (r.first !== '' && r.first != null && !fo.some(function (o) { return +o[0] === +r.first; })) fo.push([r.first, sl(+r.first)]);
-        total += a.length;
-        var chlTD = chlAllowed(r) ? tipTD('<td class="ci chk' + cellClass(a, 'chl') + '"><input type="checkbox" class="cell" data-r="' + i + '" data-c="chl"' + (+r.chl ? ' checked' : '') + ' aria-label="' + esc(t('col.chl_contract')) + '"></td>', a, 'chl') : na;
+        total += a.length; ROWN = (r.pname != null ? r.pname : r.pid ? nameOf(r.pid) : '') || fmt('ui.row_blank', [i + 1]);
+        // case à cocher dans un label qui remplit la cellule : toute la cellule est cliquable (revue web-design-guidelines, 2026-12-13)
+        var chlTD = chlAllowed(r) ? tipTD('<td class="ci chk' + cellClass(a, 'chl') + '"><label class="chkc"><input type="checkbox" class="cell" data-r="' + i + '" data-c="chl"' + (+r.chl ? ' checked' : '') + ' aria-label="' + esc(t('col.chl_contract') + (ROWN ? ', ' + ROWN : '')) + '"></label></td>', a, 'chl') : na;
         var d = it && terms ? derived('ct', r) : ['—', '—'], row = '<tr data-row="' + i + '"' + ((function (cl) { return cl ? ' class="' + cl + '"' : ''; })((it && it.kind === 'base' ? 'saved' + (it.edited ? ' edited' : '') : '') + (osFound(it) ? (it.kind === 'base' ? ' ' : '') + 'found' : ''))) + '>' + cellHTML(def('date'), r, i, a) + (freeCell('ct', it) ? newPidCell('ct', i, r, a) : plComboTD(i, 'pid', r, a)) + cellHTML(def('event'), r, i, a) + oaTD(i, 'oa', r, !!it && oaArrival('ct', r), r.pid, r.date, a) +
           (r.event === 'buy_out' && it ? buyoutTD(bo(r)) : (terms ? cellHTML(def('ctype'), r, i, a) : na) + chlTD + (terms ? selTD('years', i, a, yrsOpts, r.years) : na) + (terms ? selTD('first', i, a, fo, r.first) : na) + (terms ? cellHTML(def('aav'), r, i, a) : na));
         for (k = 1; k <= 8; k++) row += one && k <= yrs ? vcTD('cl' + k, i, a, vk('clause'), r['cl' + k]) : na;
@@ -3202,7 +3208,7 @@
           (newCap('ct', it) ? newRowHTML('ct', i, r, a, sc.length + 4) : '');
       }
       var head = '<tr>' + sc.map(headTH).join('') + '<th class="d">' + esc(t('col.last_season')) + '</th><th class="d">' + esc(t('col.end_date')) + '</th><th></th><th></th></tr>';
-      return { html: '<div class="scroll' + (items.length > 14 ? ' vs' : '') + '"><table class="grid ev ct" id="grid"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>', alerts: total };
+      return { html: '<div class="scroll' + (items.length > 14 ? ' vs' : '') + '"><table class="grid ev ct" id="grid" aria-labelledby="ev-grid-h"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>', alerts: total };
     }
     // ---- panneau « Saison morte » d'Effectif › Contrats (série du 2026-12-12, point 3 ; maquette docs/maquettes/serie_contrats_repechage.html, section A,
     // variante A2 approuvée par Gabriel le 2026-12-12 : liste en colonnes, repliable, état sur une ligne à part sous chaque joueur) ----
@@ -3344,7 +3350,7 @@
       }
       offerBase().forEach(function (b) { total += b.a.length; });   // offres enregistrées sans équipe (« Déjà saisi ») : comptées dans la barre d'état
       var head = '<tr>' + sc.map(headTH).join('') + '<th></th><th></th></tr>';
-      return { html: '<div class="scroll"><table class="grid ev os" id="grid"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>', alerts: total };
+      return { html: '<div class="scroll"><table class="grid ev os" id="grid" aria-labelledby="ev-grid-h"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>', alerts: total };
     }
 
 
@@ -3477,7 +3483,7 @@
           else if (sl.np) rows += npxRow(npfTrade(tr, ti, s, sl, a));
         }
         return '<section class="tside" data-side="' + side + '" aria-labelledby="' + hid + '"><h4 class="side" id="' + hid + '">' + teamLogo(code) + '<span><span class="k">' + esc(t(own ? 'tr.sent' : 'tr.received')) + '</span><span class="nm">' + esc(code ? teamName(code) : t('tr.partner_pending')) + '</span></span></h4>' +
-          '<table class="grid ev trs2"><colgroup><col class="c-n"><col class="c-t"><col>' + (own ? '' : '<col class="c-oa">') + '<col class="c-ry"><col class="c-ra"></colgroup>' +
+          '<table class="grid ev trs2" aria-labelledby="' + hid + '"><colgroup><col class="c-n"><col class="c-t"><col>' + (own ? '' : '<col class="c-oa">') + '<col class="c-ry"><col class="c-ra"></colgroup>' +
           '<thead><tr><th rowspan="2"><span class="vh">' + esc(t('col.number')) + '</span></th><th rowspan="2">' + esc(t('tr.type')) + '</th><th rowspan="2">' + esc(t('tr.detail')) + '</th>' + (own ? '' : oaTH(2)) + '<th colspan="2" class="grp">' + esc(t('tr.ret_group')) + '</th></tr>' +
           '<tr><th class="num">' + esc(t('tr.ret_years')) + '</th><th class="num">' + esc(t('tr.ret_amount')) + '</th></tr></thead><tbody>' + rows + '</tbody></table></section>';
       };
@@ -3647,7 +3653,7 @@
       var all = SH ? '<p class="ft-xlinks"><a class="ft-xlink" data-to="analysis.trades" href="analysis.html' + q + '#trades">' + esc(t('nav.trades_all')) + SH.icon('go') + '</a></p>' : '';
       return all + '<details class="base trbase" open><summary>' + esc(t('ev.already')) + ' · ' + list.length + '</summary><div class="trlist">' + list.map(function (x) {
         var out = x.assets.filter(function (a) { return a[0] === 'out'; }), inn = x.assets.filter(function (a) { return a[0] === 'in'; });
-        var who = function (code, label, items) { return '<div class="trcol"><h5 class="who">' + teamLogo(code) + '<b>' + esc(teamName(code)) + '</b></h5><div class="sub">' + esc(label) + '</div><ul>' + items.map(item).join('') + '</ul></div>'; };
+        var who = function (code, label, items) { return '<div class="trcol"><h5 class="who" aria-level="3">' + teamLogo(code) + '<b>' + esc(teamName(code)) + '</b></h5><div class="sub">' + esc(label) + '</div><ul>' + items.map(item).join('') + '</ul></div>'; };
         return '<article class="trc' + (editing[x.id] ? ' editing' : '') + (state.focus_tr === x.id ? ' focus' : '') + (state.found_tr === x.id ? ' found' : '') + '" id="tr-' + x.id + '" tabindex="-1"><header><span class="d">' + esc(x.date) + '</span><button class="btn small" data-act="edit-trade" data-id="' + x.id + '" type="button"' + (editing[x.id] ? ' disabled' : '') + '>' + esc(t(editing[x.id] ? 'tr.in_edit' : 'tr.edit')) + '</button></header><div class="cols">' + who(DATA.franchise.code, t('tr.sent'), out) + who(x.partner, t('tr.received'), inn) + '</div></article>'; }).join('') + '</div></details>';
     }
     function fmtMoney(v) { return FU.money(v, state.lang, { sym: false }); }   // nombre seul, groupé selon la langue : le libellé porte le $
@@ -3811,7 +3817,7 @@
       }).join('');
       var live = state.bt.save === 'ok' ? '<span class="ok">' + IC('ok') + esc(state.bt.msg) + '</span>' : state.bt.save === 'fail' ? '<span class="bad">' + IC('err') + esc(fmt('tr.save_failed', [state.bt.msg])) + '</span>' : state.bt.save === 'busy' ? esc(t('tr.saving')) : !sync.user && ready ? esc(t('tr.save_login')) : '';
       return '<section class="bt-todo" aria-labelledby="bt-todo-h"><h4 id="bt-todo-h">' + NP_IC.cal + esc(fmt('pl.birth_todo_title', [n])) + '</h4><p class="lead">' + npGame(esc(t('pl.birth_todo_lead'))) + '</p>' +
-        '<div class="scroll"><table><thead><tr><th scope="col">' + esc(t('col.player')) + '</th><th scope="col">' + esc(t('col.position', true)) + '</th><th scope="col">' + esc(t('pl.col_acq_date')) + '</th><th scope="col">' + esc(t('pl.col_acq_via')) + '</th><th scope="col">' + esc(t('picks.col_birth')) + '</th><th scope="col">' + esc(t('ui.np_age_arrival')) + '</th></tr></thead><tbody>' + body + '</tbody></table></div>' +
+        '<div class="scroll"><table aria-labelledby="bt-todo-h"><thead><tr><th scope="col">' + esc(t('col.player')) + '</th><th scope="col">' + esc(t('col.position', true)) + '</th><th scope="col">' + esc(t('pl.col_acq_date')) + '</th><th scope="col">' + esc(t('pl.col_acq_via')) + '</th><th scope="col">' + esc(t('picks.col_birth')) + '</th><th scope="col">' + esc(t('ui.np_age_arrival')) + '</th></tr></thead><tbody>' + body + '</tbody></table></div>' +
         '<p class="why">' + esc(t('pl.birth_todo_why')) + '</p><div class="acts"><button type="button" class="btn primary" data-act="bt-save"' + (blocked ? ' aria-disabled="true"' : '') + ' title="' + esc(t('pl.birth_todo_save_title')) + '"' + (state.bt.save === 'busy' ? ' aria-busy="true"' : '') + '>' + esc(fmt('pl.birth_todo_save', [ready])) + '</button>' +
         '<p class="bt-live" id="bt-live" role="status">' + live + '</p></div></section>';
     }
@@ -3868,13 +3874,13 @@
     function plBodyHTML() {
       return plRows().map(function (r, i) {
         var m = plMissing(r), open = PLE.open === r[0], name = plName(r);
-        var btn = '<button type="button" class="pled' + (m.length ? ' need' : '') + '" data-act="pl-edit" data-pid="' + r[0] + '" aria-expanded="' + open + '" aria-controls="ple-' + r[0] + '" aria-label="' + esc(m.length ? fmt('pl.complete_aria', [name, m.length]) : fmt('pl.edit_aria', [name])) + '">' + (m.length ? IC('warn') + esc(t('pl.complete')) : PL_PEN + esc(t('tr.edit'))) + '</button>';
+        var btn = '<button type="button" class="pled' + (m.length ? ' need' : '') + '" data-act="pl-edit" data-pid="' + r[0] + '" aria-expanded="' + open + '"' + (open ? ' aria-controls="ple-' + r[0] + '"' : '') + ' aria-label="' + esc(m.length ? fmt('pl.complete_aria', [name, m.length]) : fmt('pl.edit_aria', [name])) + '">' + (m.length ? IC('warn') + esc(t('pl.complete')) : PL_PEN + esc(t('tr.edit'))) + '</button>';
         var h = '<tr data-pid="' + r[0] + '" class="' + (open ? 'open' : '') + (PLE.just === r[0] ? ' just' : '') + '">';
         PL_COLS.forEach(function (c, ci) {
           var k = c[1], v = plCell(r, k, i + 1), cls = []; if (ci < 3) cls.push('plc' + ci); if (/^(num|h|w|dy|dr|dp)$/.test(k)) cls.push('num');
           if (k === 'n') { h += '<td class="' + cls.join(' ') + '">' + (PLE.just === r[0] ? '<span class="pln pl-ok" title="' + esc(t('tr.saved')) + '">' + IC('ok') + '<span class="vh">' + esc(t('tr.saved')) + '</span></span>' : '<span class="pln">' + (i + 1) + '</span>') + btn + '</td>'; return; }
           if (PL_MISS_OF[k] && m.indexOf(PL_MISS_OF[k]) >= 0 && !(k !== 'dt' && r[15] === 'Undrafted')) { cls.push('miss'); h += '<td class="' + cls.join(' ') + '"><span class="mk" aria-hidden="true">—</span><span class="vh">' + esc(t('pl.miss_cell')) + '</span></td>'; return; }
-          var fl = k === 'co' && r[16] && FTC.flagURL(r[16]) ? '<img class="flag" src="' + FTC.flagURL(r[16]) + '" alt="" onerror="this.style.display=\'none\'"> ' : '';
+          var fl = k === 'co' && r[16] && FTC.flagURL(r[16]) ? '<img class="flag" src="' + FTC.flagURL(r[16]) + '" width="20" height="14" alt="" onerror="this.style.display=\'none\'"> ' : '';
           h += '<td' + (cls.length ? ' class="' + cls.join(' ') + '"' : '') + '>' + fl + esc(v) + '</td>';
         });
         return h + '</tr>' + (open ? '<tr class="ple-row"><td colspan="' + PL_COLS.length + '">' + plPanelHTML(r) + '</td></tr>' : '');
@@ -3882,10 +3888,10 @@
     }
     function plGridHTML() {
       var total = (DATA.roster || []).length, n = plRows().length, nBirth = btCount(), nMiss = (DATA.roster || []).filter(function (r) { return plMissing(r).length; }).length, pOpts = V.POS.map(function (x) { return '<option value="' + x + '"' + (state.plpos === x ? ' selected' : '') + '>' + esc(posLabel(x)) + '</option>'; }).join('');
-      var filt = '<div class="plf"><input type="search" data-pl="q" value="' + esc(state.plq) + '" placeholder="' + esc(t('pl.search')) + '" aria-label="' + esc(t('pl.search')) + '"><select data-pl="pos" aria-label="' + esc(t('col.position')) + '"><option value="">' + esc(t('pl.all_pos')) + '</option>' + pOpts + '</select><select data-pl="st" aria-label="' + esc(t('pl.col_status2')) + '">' + [['', 'pl.all'], ['active', 'pl.active'], ['gone', 'pl.gone']].map(function (o) { return '<option value="' + o[0] + '"' + (state.plst === o[0] ? ' selected' : '') + '>' + esc(t(o[1])) + '</option>'; }).join('') + '</select>' +
+      var filt = '<div class="plf"><input type="search" data-pl="q" value="' + esc(state.plq) + '" placeholder="' + esc(t('pl.search')) + '" aria-label="' + esc(t('pl.search_lbl')) + '"><select data-pl="pos" aria-label="' + esc(t('col.position')) + '"><option value="">' + esc(t('pl.all_pos')) + '</option>' + pOpts + '</select><select data-pl="st" aria-label="' + esc(t('pl.col_status2')) + '">' + [['', 'pl.all'], ['active', 'pl.active'], ['gone', 'pl.gone']].map(function (o) { return '<option value="' + o[0] + '"' + (state.plst === o[0] ? ' selected' : '') + '>' + esc(t(o[1])) + '</option>'; }).join('') + '</select>' +
         (nMiss || state.plmiss ? '<button type="button" class="btn small" data-pl="miss" aria-pressed="' + !!state.plmiss + '">' + IC('warn') + esc(fmt('pl.filter_missing', [nMiss])) + '</button>' : '') + (nBirth || state.plbirth ? '<button type="button" class="btn small" data-pl="birth" aria-pressed="' + !!state.plbirth + '">' + NP_IC.cal + esc(fmt('pl.filter_birth', [nBirth])) + '</button>' : '') + '<span class="plcount" id="pl-count">' + n + ' / ' + total + '</span></div>' +
         '<p class="pl-live ' + PLE.liveCls + '" id="pl-live" role="status">' + (PLE.live ? IC(PLE.liveCls === 'ok' ? 'ok' : 'warn') + '<span>' + esc(PLE.live) + '</span>' : '') + '</p>';
-      return { html: btHTML() + filt + '<div class="scroll vs"><table class="grid ev pl"><thead><tr>' + PL_COLS.map(function (c, ci) { return '<th' + (ci < 3 ? ' class="plc' + ci + '"' : '') + '>' + esc(t(c[0])) + '</th>'; }).join('') + '</tr></thead><tbody id="pl-body">' + plBodyHTML() + '</tbody></table></div>', alerts: 0 };
+      return { html: btHTML() + filt + '<div class="scroll vs"><table class="grid ev pl" aria-labelledby="ev-grid-h"><thead><tr>' + PL_COLS.map(function (c, ci) { return '<th' + (ci < 3 ? ' class="plc' + ci + '"' : '') + '>' + esc(t(c[0])) + '</th>'; }).join('') + '</tr></thead><tbody id="pl-body">' + plBodyHTML() + '</tbody></table></div>', alerts: 0 };
     }
     function rowAlerts(tab) {
       if (tab === 'pl') return [];
@@ -3931,10 +3937,12 @@
 
     function cellHTML(def, r, ri, al) {
       var c = def[0], type = def[2], val = type === 'player' ? (r.pname != null ? r.pname : nameOf(r.pid)) : r[c];
-      var cls = 'ci' + cellClass(al, c), lbl = ' aria-label="' + esc(t(def[1])) + '"';
+      // nom accessible « Colonne, Joueur » : la ligne n'a pas d'en-tête th (revue web-design-guidelines, 2026-12-13)
+      var rn = type === 'player' ? '' : (r.pname != null ? r.pname : r.pid ? nameOf(r.pid) : '') || fmt('ui.row_blank', [ri + 1]), lab = t(def[1]) + (rn ? ', ' + rn : '');
+      var cls = 'ci' + cellClass(al, c), lbl = ' aria-label="' + esc(lab) + '"';
       if (state.tab === 'pc' && (c === 'fp' || c === 'fs')) { var fo = r.pid ? fromOf(r.pid, r.date, ri) : ['', '']; return '<td class="d ro pos0' + cellClass(al, c) + '"' + cellTitle(al, c) + '>' + esc(fo[c === 'fp' ? 0 : 1] ? posLabel(fo[c === 'fp' ? 0 : 1]) : '—') + '</td>'; }
       if (type === 'sel') return tipTD('<td class="' + cls + '"><select class="cell" data-r="' + ri + '" data-c="' + c + '"' + lbl + '><option value=""></option>' + def[3].map(function (o) { return '<option value="' + esc(o[0]) + '"' + (val === o[0] ? ' selected' : '') + '>' + esc(t(o[1])) + '</option>'; }).join('') + '</select></td>', al, c);
-      if (type === 'team') return tipTD('<td class="' + cls + '">' + VC.cellHTML({ kind: vk(c === 'partner' ? 'opp' : 'lg'), r: ri, c: c, v: val || '', cls: 'tcombo', label: t(def[1]) }, esc, t) + '</td>', al, c);
+      if (type === 'team') return tipTD('<td class="' + cls + '">' + VC.cellHTML({ kind: vk(c === 'partner' ? 'opp' : 'lg'), r: ri, c: c, v: val || '', cls: 'tcombo', label: lab }, esc, t) + '</td>', al, c);
       if (type === 'money') return tipTD('<td class="' + cls + '"><input class="cell int money" data-r="' + ri + '" data-c="' + c + '" value="' + esc(money(val)) + '" inputmode="numeric" autocomplete="off"' + lbl + '></td>', al, c);   // 8 500 000 $ / $8,500,000 ; largeur des cases int
       if (type === 'player' && state.tab === 'pc') return plComboTD(ri, c, r, al, c);   // case « Joueur » unique (2026-12-08)
       return tipTD('<td class="' + cls + '"><input class="cell ' + type + '"' + (type === 'int' ? ' inputmode="numeric"' : type === 'num' || type === 'dec3' ? ' inputmode="decimal"' : '') + ' data-r="' + ri + '" data-c="' + c + '" value="' + esc(val == null ? '' : val) + '"' + (type === 'player' ? ' list="plist"' : '') + (type === 'date' ? ' placeholder="' + esc(t('ui.date_ph')) + '"' : '') + ' autocomplete="off"' + lbl + '></td>', al, c);
@@ -3952,7 +3960,7 @@
           '<td class="al" title="' + esc(alertsText(a)) + '">' + (a.length ? '<span class="badge' + (a.some(function (x) { return x.level === 'err'; }) ? ' bad' : '') + '">' + a.length + '</span>' : '') + '</td><td>' + (rows[i] ? '<button class="x" data-rm="' + i + '" title="' + esc(t('ev.remove')) + '" aria-label="' + esc(t('ev.remove')) + '">×</button>' : '') + '</td></tr>';
       }
       var head = '<tr>' + sc.map(headTH).join('') + '<th></th><th></th></tr>';
-      return { html: '<div class="scroll"><table class="grid ev ' + state.tab + '" id="grid"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>', alerts: total };
+      return { html: '<div class="scroll"><table class="grid ev ' + state.tab + '" id="grid" aria-labelledby="ev-grid-h"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>', alerts: total };
     }
 
     // ---- événements déjà saisis pour la saison (lecture seule) ----
@@ -3963,7 +3971,7 @@
       if (tab === 'tr') return trBaseHTML();
       if (tab === 'os') return offerBaseHTML();
       if (tab === 'pc') { head = ['col.date', 'col.player', 'col.from_primary', 'col.from_secondary', 'col.to_primary', 'col.to_secondary']; rows = DATA.base.pc.filter(function (r) { return inSeason(r[0]); }).map(function (r) { return [r[0], nameOf(r[1]), r[2] ? posLabel(r[2]) : '—', r[3] ? posLabel(r[3]) : '—', r[4] ? posLabel(r[4]) : '—', r[5] ? posLabel(r[5]) : '—']; }); }
-      return '<details class="base"><summary>' + esc(t('ev.already')) + ' · ' + rows.length + '</summary><div class="scroll"><table><thead><tr>' + head.map(function (h) { return '<th>' + esc(t(h)) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+      return '<details class="base"><summary id="ev-base-h">' + esc(t('ev.already')) + ' · ' + rows.length + '</summary><div class="scroll"><table aria-labelledby="ev-base-h"><thead><tr>' + head.map(function (h) { return '<th>' + esc(t(h)) + '</th>'; }).join('') + '</tr></thead><tbody>' +
         rows.map(function (r) { return '<tr>' + r.map(function (x) { return '<td>' + esc(x) + '</td>'; }).join('') + '</tr>'; }).join('') + '</tbody></table></div></details>';
     }
 
@@ -3977,7 +3985,7 @@
         var team = tipTD('<td class="ci' + cellClass(b.a, 'xpartner') + '">' + VC.cellHTML({ kind: vk('opp'), r: b.i, c: 'xpartner', v: b.partner || '', cls: 'tcombo', label: t('os.team') }, esc, t) + '</td>', b.a, 'xpartner');
         return '<tr id="os-' + o.id + '" class="' + [b.edited ? 'edited' : '', o.id === state.found_os ? 'found' : '', o.id === state.focus_os ? 'focus' : ''].join(' ').trim() + '">' + td(o.date) + td(nameOf(o.pid)) + td(t('os.' + o.event)) + team + td(o.comp ? t('claimed.yes') : t('claimed.no')) +
           td(o.picks.map(function (p) { return teamName(p[0]) + ' ' + p[1] + ' ' + TX.fill(t('dft.round_n', true), [p[2]]); }).join(' · ')) + '</tr>'; }).join('');
-      return '<details class="base"' + (open ? ' open' : '') + '><summary>' + esc(t('ev.already')) + ' · ' + L.length + '</summary><div class="scroll"><table class="osb"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div></details>';
+      return '<details class="base"' + (open ? ' open' : '') + '><summary id="ev-base-h">' + esc(t('ev.already')) + ' · ' + L.length + '</summary><div class="scroll"><table class="osb" aria-labelledby="ev-base-h"><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div></details>';
     }
 
     function view() {
@@ -3994,7 +4002,7 @@
         '</section>' +
         (npConv ? '<p class="note warn ev-npconv" role="status">' + esc(fmt('ev.np_converted', [npConv])) + '</p>' : '') +
         (osShown() ? osPanelHTML(osModel()) : '') +   // panneau « Saison morte » au-dessus de la grille des Contrats (après le repêchage)
-        '<section class="card wide">' + (state.tab === 'tr' ? helpHTML() : '') + baseHTML() + '<h3>' + esc(t(titled ? 'ev.' + state.tab + '_title' : 'ev.new_rows')) + '</h3>' + (state.tab === 'tr' ? '' : helpHTML()) + g.html +   // Transactions : aide en tête de la carte, au-dessus de « Déjà saisi » (choix de Gabriel)
+        '<section class="card wide">' + (state.tab === 'tr' ? helpHTML() : '') + baseHTML() + '<h3 id="ev-grid-h">' + esc(t(titled ? 'ev.' + state.tab + '_title' : 'ev.new_rows')) + '</h3>' + (state.tab === 'tr' ? '' : helpHTML()) + g.html +   // Transactions : aide en tête de la carte, au-dessus de « Déjà saisi » (choix de Gabriel)
         '<p class="note muted">' + esc(t('entry.local_note')) + '</p></section></main>';
     }
 
