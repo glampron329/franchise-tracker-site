@@ -555,3 +555,12 @@ table.osb td.ci.warn input.cell{border-color:var(--st-warn);background:color-mix
 table.osb input.cell:focus{outline:2px solid var(--focus-ink);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo);position:relative;z-index:2}
 table.osb tr.edited>td{background:color-mix(in srgb,var(--st-warn) 11%,transparent)}
 table.osb tr:is(.found,.focus)>td{background:var(--tint1)}table.osb tr:is(.found,.focus)>td:first-child{box-shadow:inset 3px 0 0 var(--ink1)}
+
+/* ===== Historique : grille sur le moteur commun (maquette docs/maquettes/campagne_saisie_2026-12-13.html, point 5, approuvée par Gabriel) =====
+   table.grid.ev.hist reprend la case « feuille de match » commune ; les règles table.hist de common/style.css ne servent plus qu'à l'onglet Noms */
+table.grid.ev.hist th.pl{min-width:190px}
+table.grid.ev.hist th.pl .muted{font-weight:var(--w-reg);margin-left:4px}
+table.grid.ev.hist td.ci input.cell{width:58px;text-align:right;padding:0 6px;font:inherit;font-size:var(--fs-2)}
+table.grid.ev.hist td.ci input.cell:is([data-c="toi_minutes"],[data-c="minutes"]){width:78px}
+table.grid.ev.hist td.ci.ed input.cell{font-weight:var(--w-bold);border-color:var(--st-warn);background:color-mix(in srgb,var(--st-warn) 14%,var(--panel))}
+table.grid.ev.hist .badge{display:inline-block;font-size:var(--fs-1);line-height:16px;padding:0 7px;margin-left:6px;border-radius:var(--r-pill);background:color-mix(in srgb,var(--st-warn) 16%,var(--panel));color:var(--st-warn-ink);font-weight:var(--w-semi)}

@@ -292,6 +292,7 @@ html:has(.gbar) #scrollmain{max-height:calc(100vh - 210px - var(--gbar-h))}
 .gbar-pend b{display:inline-block;min-width:22px;padding:1px 7px;border-radius:var(--r-pill);background:var(--base1);color:var(--on-base1);text-align:center;font-variant-numeric:tabular-nums}
 .gbar-pend[data-n="0"]{color:var(--muted)}
 .gbar-saved{color:var(--muted)}
+.gbar-unsaved{color:var(--st-warn-ink);font-weight:var(--w-semi)}.gbar-unsaved svg{color:var(--st-warn)}   /* Historique : rien n'est gardé dans le navigateur (maquette campagne_saisie_2026-12-13) */
 .gbar-al{font-weight:600;color:var(--st-ok-ink)}.gbar-al.bad{color:var(--st-err-ink)}
 .gbar-live{flex:0 1 auto;color:var(--fg)}.gbar-live:empty{display:none}
 .gbar-live.bad{color:var(--st-err-ink);font-weight:600}
@@ -1223,6 +1224,22 @@ td.ci.wrn:focus-within>.gi-tip,td.ci.wrn:hover>.gi-tip{display:block}
 .chk.sub:has(input:disabled) .hint{color:var(--fg)}
 .chk.sub:has(input:disabled) .hint svg{color:var(--muted)}
 .chk.sub .hint{display:inline-flex;gap:6px;align-items:flex-start}.chk.sub .hint svg{width:14px;height:14px;flex:none;margin-top:1px}
+/* case « Équipe d'expansion » sous le champ Équipe de la carte Franchise (maquette campagne_saisie_2026-12-13, variante B, approuvée par Gabriel) */
+.chk.sub>span{flex:1 1 0;min-width:0}   /* le texte reste à côté de la case (sans cela il passait dessous) */
+.chk.sub.exp{margin:-2px 0 10px 0;max-width:520px}
+.chk.sub.exp input{margin-top:3px}
+.chk.sub.exp input:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 5px var(--focus-halo)}
+/* franchise existante : ligne en lecture seule (fixée à la création) */
+.fld-ro{display:flex;align-items:center;gap:6px;margin:8px 0 10px;font-size:var(--fs-1);color:var(--muted)}.fld-ro b{color:var(--fg);font-weight:var(--w-semi)}
+.fld-ro svg{width:14px;height:14px;flex:none}
+/* erreur à côté de la case (même maquette, points 2 et 4) : message sous le champ (icône ⊗ + texte qui dit comment corriger) ;
+   le champ porte aria-invalid="true" et aria-describedby */
+.fld :is(input,select)[aria-invalid="true"],.cust-grid .fld input[aria-invalid="true"]{border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 8%,var(--panel))}
+.colrow:has(input[aria-invalid="true"]) input:not([type=color]){border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 8%,var(--panel))}
+.fld-err{display:flex;align-items:flex-start;gap:6px;margin:2px 0 0;font-size:var(--fs-1);line-height:1.4;color:var(--st-err-ink);font-weight:var(--w-semi);max-width:62ch}
+.fld-err svg{width:14px;height:14px;flex:none;margin-top:1px;color:var(--st-err)}
+.cust-form fieldset:has(.fld-err){border-color:var(--st-err)}
+.cust-grid:has(.fld-err){align-items:start}
 .chk input{width:16px;height:16px;margin:2px 0 0;accent-color:var(--ink1)}
 .ft-stack{display:grid;gap:var(--sp-5)}
 .ft-stack .help-sh{margin:0 0 6px}
@@ -1379,15 +1396,15 @@ main.entry>.card.wide:has(.npf){container-type:inline-size}
    se confondait avec le rouge d'erreur ; l'équipe reste signalée par le filet --ink1 de l'étiquette. */
 table.grid.ev.p0 td.ci .p0-own input.cell[type=checkbox]{flex:none;width:14px;height:14px;min-width:0;margin:0;padding:0;border:0;border-radius:var(--r-1);background:none;box-shadow:none;accent-color:var(--fg);cursor:pointer}
 table.grid.ev.p0 td.ci .p0-own input.cell[type=checkbox]:focus{outline:none;box-shadow:none}   /* l'anneau est porté par l'étiquette (.p0-own:has(:focus-visible)) */
-.p0-own{height:22px;gap:7px;padding:0 8px 0 8px}
+.p0-own{height:24px;gap:7px;padding:0 8px 0 8px}   /* cibles de 24 px au moins (WCAG 2.5.8 ; maquette campagne_saisie_2026-12-13 approuvée) */
 /* liste d'une autre équipe + bouton × collé à droite ; les deux font 22 px de haut, comme l'étiquette */
-.p0-oth{display:flex;align-items:center;gap:2px;margin-top:3px}
-table.grid.ev.p0 td.ci .p0-oth select.cell.oth{flex:1 1 auto;width:auto;min-width:0;height:22px}
-.p0-del{flex:none;display:inline-grid;place-items:center;width:22px;height:22px;padding:0;border:1px solid transparent;border-radius:var(--r-1);background:transparent;color:var(--muted);cursor:pointer}
-.p0-del svg{width:9px;height:9px}
+.p0-oth{display:flex;align-items:center;gap:4px;margin-top:4px}
+table.grid.ev.p0 td.ci .p0-oth :is(select.cell.oth,input.cell.oth){flex:1 1 auto;width:auto;min-width:0;height:24px}
+.p0-del{flex:none;display:inline-grid;place-items:center;width:24px;height:24px;padding:0;border:1px solid transparent;border-radius:var(--r-1);background:transparent;color:var(--muted);cursor:pointer}
+.p0-del svg{width:10px;height:10px}
 .p0-del:hover{color:var(--fg);background:var(--panel-2);border-color:var(--line-strong)}
 .p0-del:focus-visible{outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo);color:var(--fg)}
-.p0-add{height:22px}.p0-oth+.p0-add{height:18px}
+.p0-add,.p0-oth+.p0-add{height:24px;margin-top:4px;font-size:var(--fs-1)}
 
 /* ---------- B. Choix détenus : en-tête du tableau collé sous l'en-tête de la page ----------
    Défaut : .ft-ledger-wrap (overflow:auto) était le conteneur de défilement de l'en-tête collant, sans hauteur limitée : rien ne collait.

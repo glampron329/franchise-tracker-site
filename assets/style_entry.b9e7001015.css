@@ -7,8 +7,8 @@ table.grid th,table.grid td{box-sizing:border-box;height:var(--row-h-in);padding
 table.grid th.pl{position:sticky;left:0;background:var(--panel);z-index:1;min-width:214px;padding:0 6px 0 4px;text-align:left;font-size:var(--fs-2);font-weight:var(--w-semi);color:var(--fg);border-right:1px solid var(--line-strong)}
 /* nom à gauche : poignée et nom groupés, Fiche et × repoussés à droite */
 .plin{display:flex;align-items:center;justify-content:flex-start;gap:4px}.plin .nm{flex:1 1 auto;white-space:nowrap}.plin .nm .muted{font-weight:var(--w-reg);margin-left:2px}
-/* bouton × : focus = anneau commun */
-button.rm{font:inherit;font-size:var(--fs-3);line-height:1;width:22px;height:22px;padding:0;border-radius:50%;border:1px solid transparent;background:transparent;color:var(--muted);cursor:pointer}
+/* bouton × : focus = anneau commun ; cible de 28 px dans une ligne de 32 px (WCAG 2.5.8, maquette campagne_saisie_2026-12-13 approuvée) */
+button.rm{font:inherit;font-size:var(--fs-4);line-height:1;width:28px;height:28px;flex:none;padding:0;border-radius:50%;border:1px solid transparent;background:transparent;color:var(--muted);cursor:pointer}
 button.rm:hover,button.rm:focus-visible{color:var(--st-err-ink);border-color:var(--st-err)}
 table.grid thead th{position:sticky;top:0;background:var(--panel);z-index:2;font-size:var(--fs-1);border-bottom-color:var(--line-strong)}
 table.grid thead th:first-child{left:0;z-index:3}

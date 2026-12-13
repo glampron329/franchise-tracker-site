@@ -2331,6 +2331,8 @@
      t(k, short)           → libellé (barre d'état et bulles)
      alerts()              → nombre d'alertes de la vue affichée (barre d'état)
      storageOk()           → false si le navigateur a refusé d'enregistrer les saisies (barre en erreur)
+     unsaved()             → facultatif : page qui ne garde rien dans le navigateur (Historique) : texte affiché à la place de
+                             « Enregistré sur cet ordinateur » tant qu'une saisie attend (maquette campagne_saisie_2026-12-13, approuvée)
      ctx()                 → clé de la vue affichée (onglet, saison…) : une valeur refusée reste attachée à sa vue
      plCtx(el)             → facultatif : contexte FTPC de la case « Joueur » el (input.pcombo[role=combobox][aria-controls=ft-pl]) ou null ;
                              la liste flottante #ft-pl est alors pilotée ici (voir « Case Joueur » plus bas)
@@ -2845,7 +2847,7 @@
       if (live.bad && (live.key ? !here[live.key] : live.keys ? !live.keys.some(function (k) { return here[k]; }) : false)) live = { text: '', bad: false, ic: '' };
       var ae = doc.activeElement, tipd = !!(live.bad && live.key && ae && isCell(ae) && live.key === ae.dataset.r + '|' + ae.dataset.c && here[live.key]);
       var html = (ok ? '' : '<p class="gbar-err" role="alert">' + IC.disk + '<span><b>' + esc(t('ui.storage_error')) + '</b></span><button type="button" class="btn" data-act="json">' + esc(t('entry.export_json')) + '</button></p>') +
-        '<span class="gbar-pend" data-n="' + n + '">' + pend + '</span>' + (n && ok ? '<span class="gbar-saved">' + esc(t('entry.saved')) + '</span>' : '') +
+        '<span class="gbar-pend" data-n="' + n + '">' + pend + '</span>' + (n && ok ? (ad.unsaved ? '<span class="gbar-unsaved">' + IC.warn + '<span>' + esc(ad.unsaved()) + '</span></span>' : '<span class="gbar-saved">' + esc(t('entry.saved')) + '</span>') : '') +
         '<span class="gbar-al' + (al ? ' bad' : '') + '">' + (al ? IC.warn + al + ' ' + esc(t(al === 1 ? 'entry.alerts_one' : 'entry.alerts')) : IC.ok + esc(t('entry.no_alerts'))) + '</span>' +
         (SHX() && SHX().barExtra ? SHX().barExtra() : '') + '<span id="gbar-live-slot"></span>' + (ad.barKeys ? ad.barKeys() : '') + '<span class="gbar-key"><kbd>Ctrl</kbd>+<kbd>Z</kbd> ' + esc(t('entry.undo_short')) + '</span>';
       bar.setAttribute('data-state', ok ? 'ok' : 'err'); bar.setAttribute('aria-label', t('entry.status_region'));
@@ -5893,7 +5895,8 @@
       var c = def[0], goalie = r.pos === 'G', skater = r.pos && r.pos !== 'G', na = { text: '', cls: 'na' };
       if (c === 'teamlogo') return { html: r.team ? H.logo(r.team) : '', cls: 'lg' };
       if (c === 'hof') { var hv = filled(r.hof); return { text: hv ? String(r.hof) : r.nominee === 'yes' && r.name ? '–' : '', cls: 'hofro' + (hv ? '' : ' none'), title: t ? t('ret.hof_ro_tip') : '' }; }   // saisie dans Intronisation
-      if (c === 'pts') return skater ? { text: filled(r.g) || filled(r.a) ? String((+r.g || 0) + (+r.a || 0)) : '', cls: 'calc' } : na;
+      // comme l'Excel (Retirements!M = SI(OU(G=""; gardien); ""; K+L)) : 0 dès qu'un patineur est inscrit, même sans buts ni passes (Gabriel, 2026-12-13)
+      if (c === 'pts') return skater ? { text: r.name || filled(r.g) || filled(r.a) ? String((+r.g || 0) + (+r.a || 0)) : '', cls: 'calc' } : na;
       if (goalie && (c === 'g' || c === 'a' || c === 'pm')) return na;
       if (skater && (c === 'w' || c === 'so' || c === 'svp' || c === 'gaa')) return na;
       // SV% calculé (carrière entièrement en base) : lecture seule ; sinon la case reste à saisir
@@ -6406,6 +6409,18 @@
         if (r.cid) o.id = r.cid; return o;
       };
       return [{ op: 'custom', run: async function (client) {
+        // réponse perdue (campagne de tests 2026-12-13) : ft_save_start_roster est une seule transaction ; si la base a déjà créé un joueur
+        // tapé à la main (même nom simplifié, même groupe, même date de naissance, séjour d'arrivée « Start ») que la page ne connaît pas, c'est l'envoi précédent
+        // dont la réponse s'est perdue : la ligne est retirée au lieu de buter sur « Même joueur ? » (FT002)
+        var newRows = used.filter(function (r) { return !r.pid && !r.copy && r.first && r.last && HO.status(startCands(r, c.DATA.homo), r.homo) !== 'no'; });
+        if (newRows.length) {
+          var known = {}; (c.DATA.homo || []).forEach(function (h) { known[h.id] = 1; });
+          var simp = function (x) { return String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]/gi, '').toLowerCase(); };
+          var dbP = await client.select('player', 'select=id,full_name,position_original,birth_date&origin=eq.franchise'), st = {};
+          (await client.select('player_stint', 'select=player_id&acquired_via=eq.Start')).forEach(function (x) { st[x.player_id] = 1; });
+          var done = {}; dbP.forEach(function (p) { if (!known[p.id] && st[p.id]) done[simp(p.full_name) + '|' + POSGRP[p.position_original] + '|' + (p.birth_date || '')] = 1; });
+          used = used.filter(function (r) { return newRows.indexOf(r) < 0 || !done[simp(r.first + ' ' + r.last) + '|' + POSGRP[r.pos] + '|' + (r.birth || '')]; });
+        }
         // joueur existant : seulement les champs modifiés (ft_update_player, 64 ; une taille ou un poids non touchés ne sont jamais renvoyés, 2026-12-02)
         var PROF_COL = Object.assign({ jersey_number: 'no' }, CP_PROF);
         for (var i = 0; i < used.length; i++) { var r = used[i]; if (!r.pid || r.copy) continue;   // ligne copiée : profil envoyé avec ft_save_start_roster (une seule transaction, 114)
