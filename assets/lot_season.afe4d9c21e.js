@@ -3380,13 +3380,13 @@
     // Un onglet sans tb.help n'affiche que le rappel. Maquette validée : docs/maquettes/aide_debut_saison.html.
     function hasHelp(tb) { return !!(CFG.help && tb.help); }
     function hintText(tb) { return esc(t(tb.hintKey || 'ev.hint')) + (tb.hintKey ? ' · ' + esc(t('ui.undo_hint')) : ''); }
-    function helpHTML(tb) {
+    function helpHTML(tb, summary) {   // summary : résumé de l'aide propre à une vue (tb.bodyHint, vue Calendrier), sinon l'astuce de saisie
       var C = CFG.help, h = tb.help, FH = root.FTHELP || (typeof require !== 'undefined' ? require('../connect/ft_help.js') : null);
       var part = function (k, o) { var a = h[k]; return a && a.length ? [{ h: C.h[k], items: a, ordered: !!o.ordered, lead: !!o.lead }] : null; };
       var tt = h.note && h.noteParams ? function (k) { return k === h.note ? fmt(k, h.noteParams(DATA)) : t(k); } : t;   // remarque chiffrée (taille de la ligue)
       return FH.html({
         screen: C.screen, prefix: C.prefix, t: tt, esc: esc, defaults: { open: false, common: false },
-        summary: hintText(tb), chip: t(tb.lbl),
+        summary: summary || hintText(tb), chip: t(tb.lbl),
         top: h.where && h.where.length ? { h: C.h.where, items: h.where, lead: true, link: h.whereLink ? { href: h.whereLink.href, text: t(h.whereLink.key) } : null } : null,
         note: h.note || null,
         cols: [part('order', { ordered: true }), part('errors', { lead: true }), part('alerts', { lead: true })].filter(Boolean),
@@ -3437,7 +3437,8 @@
     function view() {
       var tv = tab(), ro = !!tv.viewIf;
       if (isView(tv)) return headerHTML() + '<main class="entry view" data-view="' + esc(state.tab) + '"' + (ro ? ' data-nobar' : '') + '>' + FTP.panel(t, esc, sync, ro ? { noPush: true } : undefined) + (typeof window !== 'undefined' && window.FT_PAGE ? '' : '<section class="pick"><div class="seg tabs" role="group">' + CFG.tabs.map(function (x) { return '<button data-tab="' + x.k + '" aria-pressed="' + (state.tab === x.k) + '">' + esc(t(x.lbl)) + '</button>'; }).join('') + '</div></section>') + tv.render(vctx(tv)) + '</main>';
-      var tb = tab(), g = gridHTML(tb), sv = seasonOf(tb), list = tb.seasons ? tb.seasons(DATA, entries[tb.k]) : [];
+      // tb.body(ctx) : contenu qui remplace la grille dans la carte de l'onglet (Calendrier › vue Calendrier, season/schedule_cal.js), sinon null
+      var tb = tab(), alt = tb.body ? tb.body(vctx(tb)) : null, g = alt != null ? { html: '' } : gridHTML(tb), sv = seasonOf(tb), list = tb.seasons ? tb.seasons(DATA, entries[tb.k]) : [];
       // année affichée absente du menu (Sélections : « Aller à 2050 » vers une saisie hors des années de la franchise) : ajoutée à sa place, pour que
       // le menu montre l'année affichée (2026-12-10)
       if (tb.seasonKind === 'year' && sv != null && list.length && list.indexOf(sv) < 0) { var up = list[0] <= list[list.length - 1]; list = list.concat([sv]).sort(function (x, y) { return up ? x - y : y - x; }); }
@@ -3452,7 +3453,7 @@
       return headerHTML() +
         '<main class="entry">' + FTP.panel(t, esc, sync) + (tb.top ? tb.top(vctx(tb)) : '') + '<section class="pick">' + (typeof window !== 'undefined' && window.FT_PAGE ? '' : '<div class="seg tabs" role="group">' + tabs + '</div>') + (list.length ? '<label>' + esc(t(tb.seasonLabel || (tb.seasonKind === 'year' ? 'col.draft_year' : 'ui.season'))) + '<select id="sn">' + opts + '</select></label>' : '') + (tb.pickMid ? tb.pickMid(vctx(tb)) : '') +
         GIA().actions(t, esc, { csvSub: tb.csvSub || (tb.multi ? 'entry.export_csv_sub_all' : 'entry.export_csv_sub_tab'), before: tb.import ? '<button type="button" class="btn" data-act="import">' + esc(t('imp.button')) + '</button><input type="file" id="impfile" accept=".csv,.txt,.xlsx" hidden>' : tb.actionsBefore ? tb.actionsBefore(vctx(tb)) : '' }) + (needP ? '<datalist id="plist">' + plist + '</datalist>' : '') + (needK ? '<datalist id="klist">' + klist + '</datalist>' : '') + (tb.pickEnd ? tb.pickEnd(vctx(tb)) : '') + listsHTML(tb) + '</section>' + (tb.mid ? tb.mid(vctx(tb)) : '') +
-        '<section class="card wide">' + (tb.cardTop ? tb.cardTop(vctx(tb)) : '') + (nAuto ? '<p class="note auto-note"><span class="autodot"></span>' + esc(fmt(tb.autoNoteKey || 'pre.auto_note', [nAuto])) + '</p>' : '') + baseHTML(tb) + importHTML(tb) + summaryHTML(tb) + toolbarHTML(tb) + (hasHelp(tb) ? helpHTML(tb) : '<p class="note muted">' + hintText(tb) + '</p>') + (tb.banner ? tb.banner(rows(tb), H(), t, DATA) : '') + g.html + datalistsHTML(tb) + (tb.footer ? tb.footer(rows(tb), H(), t, DATA) : '') +
+        '<section class="card wide">' + (tb.cardTop ? tb.cardTop(vctx(tb)) : '') + (nAuto ? '<p class="note auto-note"><span class="autodot"></span>' + esc(fmt(tb.autoNoteKey || 'pre.auto_note', [nAuto])) + '</p>' : '') + baseHTML(tb) + importHTML(tb) + summaryHTML(tb) + (alt != null ? (hasHelp(tb) ? helpHTML(tb, tb.bodyHint ? tb.bodyHint(vctx(tb)) : null) : '') + alt : toolbarHTML(tb) + (hasHelp(tb) ? helpHTML(tb) : '<p class="note muted">' + hintText(tb) + '</p>') + (tb.banner ? tb.banner(rows(tb), H(), t, DATA) : '') + g.html + datalistsHTML(tb) + (tb.footer ? tb.footer(rows(tb), H(), t, DATA) : '')) +
         '<p class="note muted">' + esc(t('entry.local_note')) + '</p></section></main>';   // saisies en attente et alertes : barre d'état du moteur commun
     }
 
@@ -4861,6 +4862,280 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTSTDH = api;
 })(typeof window !== 'undefined' ? window : this);
 
+;/* Début de saison › Calendrier : vue Calendrier en lecture seule (FTSCAL), à côté de la grille de saisie, qui devient la vue Liste.
+   Maquette approuvée par Gabriel le 2026-12-14 : docs/maquettes/vue_calendrier.html (filet variante A ; jours de la semaine collés avec le titre du mois ;
+   rien de plus pour un jour à deux matchs ; grille pleine largeur). Spécification du 2026-12-13 : docs/DECISIONS.md.
+   attach(tb) ajoute à l'onglet `schedule` de season/screens_cfg.js :
+     pickMid(ctx) : pilule Liste / Calendrier (.seg[role=radiogroup], connect/grid_input.js) et champ « Aller au mois » (vue Calendrier) ;
+     body(ctx)    : la vue Calendrier, qui remplace la grille dans la carte de l'onglet (season/grid_engine.js), sinon null ;
+     act(vs, ds)  : boutons data-vact (sview : changer de vue ; cal-game : ouvrir un match dans la vue Liste ; cal-list : état vide) ;
+     rowAttrs     : ligne ouverte depuis le calendrier (tr.found, retirée à la prochaine action) ;
+     bind(o)      : champ « Aller au mois », flèches entre les matchs, défilement (mois suivi), apparition des mois (FTFX.reveal).
+   Préférence : localStorage ft_sched_view_v1_f<id> = {view: 'list' | 'cal', m: {"<saison>": "AAAA-MM"}} (absente ou illisible : vue Liste ;
+   docs/CONVENTIONS.md). Mois initial : dernier mois consulté pour la saison, sinon le 1er mois qui contient un match (jamais la date de l'ordinateur).
+   Les matchs sont les lignes de la grille (base et saisies en attente, ctx.rows()) qui ont une date et un adversaire ; une saisie en attente porte
+   le point --ink1. Mois et jours : Intl.DateTimeFormat (fr-CA / en-CA, UTC), comme season/draft_views.js.
+   Sélecteurs stables : [data-sv="list|cal"], #sched-month, #sched-month-list .pl-opt[data-m], section.cal-m[data-m] h3#cal-h-AAAA-MM,
+   button.cal-gm[data-cal-game="12"], #sched-live. */
+(function (root) {
+  'use strict';
+  var LOGO = root.FTLOGO || (typeof require !== 'undefined' ? require('../connect/ft_logo.js') : null);
+  var FX = root.FTFX || (typeof require !== 'undefined' ? require('../connect/ft_fx.js') : null);
+
+  // ---------- préférence (vue et dernier mois consulté par saison), par franchise ----------
+  function prefKey(fid) { return 'ft_sched_view_v1_f' + fid; }
+  var ENV = {
+    get: function (k) { try { return root.localStorage ? root.localStorage.getItem(k) : null; } catch (e) { return null; } },
+    set: function (k, v) { try { if (root.localStorage) root.localStorage.setItem(k, v); } catch (e) { /* stockage plein ou refusé : préférence perdue */ } },
+    fid: function () { var s = root.FTSHELL && root.FTSHELL.fid ? root.FTSHELL.fid() : null; if (s != null) return s; var v = +ENV.get('ft_franchise'); return v || null; }
+  };
+  function readPref(get, fid) {
+    var o = { view: 'list', m: {} }; if (fid == null) return o;
+    var raw; try { raw = get(prefKey(fid)); } catch (e) { raw = null; } if (raw == null || raw === '') return o;
+    var x; try { x = JSON.parse(raw); } catch (e) { x = raw; }   // valeur nue 'list' ou 'cal' acceptée
+    if (x === 'cal' || x === 'list') { o.view = x; return o; }
+    if (!x || typeof x !== 'object') return o;
+    if (x.view === 'cal' || x.view === 'list') o.view = x.view;   // valeur inconnue : ignorée
+    if (x.m && typeof x.m === 'object' && !Array.isArray(x.m)) Object.keys(x.m).forEach(function (s) { if (/^\d{4}$/.test(s) && /^\d{4}-\d{2}$/.test(String(x.m[s]))) o.m[s] = x.m[s]; });
+    return o;
+  }
+  function writePref(set, fid, p) { if (fid == null) return false; try { set(prefKey(fid), JSON.stringify({ view: p.view === 'cal' ? 'cal' : 'list', m: p.m || {} })); return true; } catch (e) { return false; } }
+  function prefOf(vs) { if (!vs.pref) { vs.fid = ENV.fid(); vs.pref = readPref(ENV.get, vs.fid); } return vs.pref; }
+  function save(vs) { writePref(ENV.set, vs.fid, prefOf(vs)); }
+  function viewOf(vs) { return prefOf(vs).view; }
+
+  // ---------- matchs et mois ----------
+  var DATE = /^\d{4}-\d{2}-\d{2}$/;
+  // lignes de la grille → matchs datés, avec un adversaire ; pend : saisie en attente (pas encore envoyée)
+  function games(rows) {
+    return (rows || []).filter(function (r) { return r && DATE.test(String(r.date || '')) && r.opp; })
+      .map(function (r) { return { no: +r.game, date: r.date, opp: r.opp, pend: !!r._edited }; })
+      .sort(function (a, b) { return a.date < b.date ? -1 : a.date > b.date ? 1 : a.no - b.no; });
+  }
+  // du 1er au dernier mois qui contiennent un match (un mois sans match entre les deux est gardé)
+  function months(gs) {
+    var by = {}; gs.forEach(function (g) { var m = g.date.slice(0, 7); (by[m] = by[m] || []).push(g); });
+    var ks = Object.keys(by).sort(); if (!ks.length) return [];
+    var out = [], y = +ks[0].slice(0, 4), mo = +ks[0].slice(5, 7), last = ks[ks.length - 1];
+    for (var guard = 0; guard < 240; guard++) { var k = y + '-' + (mo < 10 ? '0' : '') + mo; out.push({ m: k, games: by[k] || [] }); if (k === last) break; mo++; if (mo > 12) { mo = 1; y++; } }
+    return out;
+  }
+  // cases d'un mois, semaine commençant le dimanche : null = case hors du mois (avant le 1er, après le dernier jour) ; multiple de 7
+  function monthCells(m) {
+    var y = +m.slice(0, 4), mo = +m.slice(5, 7), first = new Date(Date.UTC(y, mo - 1, 1)).getUTCDay(), nd = new Date(Date.UTC(y, mo, 0)).getUTCDate(), c = [], i;
+    for (i = 0; i < first; i++) c.push(null);
+    for (i = 1; i <= nd; i++) c.push(i);
+    while (c.length % 7) c.push(null);
+    return c;
+  }
+  // mois initial : dernier mois consulté pour la saison s'il existe encore, sinon le 1er mois qui contient un match
+  function initialMonth(pref, season, ms) {
+    if (!ms.length) return null; var m = (pref && pref.m || {})[String(season)];
+    return m && ms.some(function (x) { return x.m === m; }) ? m : ms[0].m;
+  }
+
+  // ---------- filet de l'adversaire (variante A, approuvée le 2026-12-14) ----------
+  // Seuil 3:1 contre le panneau (objet graphique, WCAG 1.4.11) : 1re couleur ; sinon 2e couleur ; sinon la plus contrastée des deux, avec contour --field-line.
+  var PANEL = { light: '#ffffff', dark: '#171b23' }, HEX = /^#[0-9a-f]{6}$/i;
+  function filet(tm, theme) {
+    var p = PANEL[theme] || PANEL.light, c1 = tm && HEX.test(tm.c1 || '') ? tm.c1 : null, c2 = tm && HEX.test(tm.c2 || '') ? tm.c2 : c1;
+    if (!c1) return { c: null, edge: true };
+    var r1 = FX.contrast(c1, p), r2 = FX.contrast(c2, p);
+    if (r1 >= 3) return { c: c1, edge: false };
+    if (r2 >= 3) return { c: c2, edge: false };
+    return r2 > r1 ? { c: c2, edge: true } : { c: c1, edge: true };
+  }
+
+  // ---------- textes ----------
+  function loc(c) { return c.lang === 'en' ? 'en-CA' : 'fr-CA'; }
+  function ymd(s) { return Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)); }
+  function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
+  function monthTitle(m, lang) { return cap(new Intl.DateTimeFormat(lang === 'en' ? 'en-CA' : 'fr-CA', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1, 1))); }
+  function longDate(s, c) { return new Intl.DateTimeFormat(loc(c), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(ymd(s)); }
+  function weekdays(c) { return [0, 1, 2, 3, 4, 5, 6].map(function (i) { var d = Date.UTC(2023, 0, 1 + i); return { n: new Intl.DateTimeFormat(loc(c), { weekday: 'narrow', timeZone: 'UTC' }).format(d), l: new Intl.DateTimeFormat(loc(c), { weekday: 'long', timeZone: 'UTC' }).format(d) }; }); }   // 1er janvier 2023 : un dimanche
+  function nGames(c, n) { return n === 1 ? c.t('pre.cal_games_one') : c.fmt('pre.cal_games_other', [n]); }
+  function teamOf(c, code) { return (c.DATA.teams || []).filter(function (x) { return x.code === code; })[0] || null; }
+  // recherche d'un mois : sans accents ni points, mois en français et en anglais (long et court), année, numéro du mois
+  function fold(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\./g, ' ').replace(/\s+/g, ' ').trim(); }
+  function tokens(m) {
+    var d = Date.UTC(+m.slice(0, 4), +m.slice(5, 7) - 1, 1), out = [m.slice(0, 4), m.slice(5, 7), String(+m.slice(5, 7))];
+    ['fr-CA', 'en-CA'].forEach(function (lc) { ['long', 'short'].forEach(function (w) { out.push(fold(new Intl.DateTimeFormat(lc, { month: w, timeZone: 'UTC' }).format(d))); }); });
+    return out;
+  }
+  function matchMonths(q, ms) { var ws = fold(q).split(' ').filter(Boolean); return ms.filter(function (M) { var tk = tokens(M.m); return ws.every(function (w) { return tk.some(function (x) { return x.indexOf(w) === 0; }); }); }); }
+
+  var IC = {
+    find: '<svg class="ic-find" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></g></svg>',
+    cal: '<svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2.3" y="3.3" width="11.4" height="10.4" rx="1.4"/><path d="M2.3 6.5h11.4M5.3 2v2.6M10.7 2v2.6"/></g></svg>'
+  };
+
+  // ---------- dessin ----------
+  function gameBtn(c, g) {
+    var e = c.esc, tm = teamOf(c, g.opp), nm = c.tn(g.opp), lab = c.fmt('pre.cal_game_aria', [g.no, nm, longDate(g.date, c)]) + (g.pend ? ' (' + c.t('pre.cal_pending') + ')' : '');
+    var fl = filet(tm, 'light'), fd = filet(tm, 'dark');
+    var st = (fl.c ? '--oc:' + fl.c + ';' : '') + (fd.c ? '--ocd:' + fd.c : '');
+    return '<button type="button" class="cal-gm" data-vact="cal-game" data-v="' + g.no + '" data-cal-game="' + g.no + '" aria-label="' + e(lab) + '" title="' + e(lab) + '">' +
+      '<span class="fil' + (fl.edge ? ' edge' : '') + (fd.edge ? ' edge-d' : '') + '"' + (st ? ' style="' + e(st) + '"' : '') + ' aria-hidden="true"></span>' +
+      (LOGO.url(g.opp, tm && tm.logo) ? LOGO.chip(g.opp, { c1: tm && tm.c1, c2: tm && tm.c2, custom: tm && tm.logo, esc: e, noCode: true }) : '') +
+      '<span class="cd" aria-hidden="true">' + e(g.opp) + '</span><span class="no" aria-hidden="true"><span class="sep">· </span>#' + g.no + '</span>' +
+      (g.pend ? '<span class="pd" aria-hidden="true"></span>' : '') + '</button>';
+  }
+  function monthHTML(c, M, WD) {
+    var e = c.esc, by = {}; M.games.forEach(function (g) { var d = +g.date.slice(8, 10); (by[d] = by[d] || []).push(g); });
+    var cells = monthCells(M.m).map(function (d) {
+      if (d == null) return '<td class="out"></td>';
+      var gs = (by[d] || []).sort(function (a, b) { return a.no - b.no; });
+      return '<td class="' + (gs.length ? 'has' : 'no') + '"><span class="dn">' + d + '</span>' + gs.map(function (g) { return gameBtn(c, g); }).join('') + '</td>';
+    }), rows = '';
+    for (var i = 0; i < cells.length; i += 7) rows += '<tr>' + cells.slice(i, i + 7).join('') + '</tr>';
+    var id = 'cal-h-' + M.m;
+    return '<section class="cal-m" data-m="' + M.m + '" aria-labelledby="' + id + '"><div class="cal-mh"><h3 id="' + id + '" tabindex="-1">' + e(monthTitle(M.m, c.lang)) + '</h3><span class="n">' + e(nGames(c, M.games.length)) + '</span></div>' +
+      '<table class="cal-g" aria-labelledby="' + id + '"><thead><tr>' + WD.map(function (w) { return '<th scope="col"><abbr title="' + e(w.l) + '">' + e(w.n) + '</abbr></th>'; }).join('') + '</tr></thead><tbody>' + rows + '</tbody></table></section>';
+  }
+  function calHTML(c) {
+    var e = c.esc, gs = games(c.rows()), ms = months(gs);
+    if (!ms.length) return '<div class="cal" id="cal"><div class="ft-empty">' + IC.cal + '<b>' + e(c.t('pre.cal_empty_h')) + '</b><p>' + e(c.fmt('pre.cal_empty', [seasonText(c.season)])) + '</p><button type="button" class="btn" data-vact="cal-list">' + e(c.t('pre.cal_empty_go')) + '</button></div></div>';
+    var WD = weekdays(c), pend = gs.some(function (g) { return g.pend; });
+    return '<div class="cal" id="cal" data-season="' + e(c.season) + '"><p class="cal-hint"><span><kbd>←</kbd> <kbd>→</kbd> ' + e(c.t('pre.cal_hint_keys')) + '</span>' +
+      (pend ? '<span class="k"><span class="pd" aria-hidden="true"></span>' + e(c.t('pre.cal_pending')) + '</span>' : '') + '</p>' + ms.map(function (M) { return monthHTML(c, M, WD); }).join('') + '</div>';
+  }
+  function seasonText(y) { return y + '-' + String((+y + 1) % 100).padStart(2, '0'); }
+  function pillHTML(c) {
+    var e = c.esc, v = viewOf(c.vs);
+    function r(k, lk) { var on = v === k; return '<button type="button" role="radio" data-sv="' + k + '" data-vact="sview" data-v="' + k + '" aria-checked="' + on + '" tabindex="' + (on ? 0 : -1) + '">' + e(c.t(lk)) + '</button>'; }
+    return '<div class="sch-v"><span id="sch-v-lb">' + e(c.t('pre.sched_view')) + '</span><div class="seg page" role="radiogroup" aria-labelledby="sch-v-lb" data-sched-view>' + r('list', 'pre.sched_view_list') + r('cal', 'pre.sched_view_cal') + '</div></div>';
+  }
+  function monthFieldHTML(c) {
+    if (viewOf(c.vs) !== 'cal') return ''; var e = c.esc, ms = months(games(c.rows())); if (!ms.length) return '';
+    var m = c.vs.cur && ms.some(function (x) { return x.m === c.vs.cur; }) ? c.vs.cur : initialMonth(prefOf(c.vs), c.season, ms);
+    return '<label class="cal-go" for="sched-month">' + e(c.t('pre.cal_month')) + '<span class="fc-pickf cal-gof"><input class="fc-pick" id="sched-month" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="sched-month-list" autocomplete="off" spellcheck="false" placeholder="' + e(c.t('pre.cal_month_ph')) + '" value="' + e(monthTitle(m, c.lang)) + '">' + IC.find +
+      '<div class="pl-list ml" id="sched-month-list" role="listbox" aria-label="' + e(c.t('pre.cal_month')) + '" hidden></div></span></label>';
+  }
+
+  // ---------- après un dessin (navigateur) : mois initial, apparition des mois, annonce ----------
+  var AFTER = { ctx: null, todo: false, say: '' };
+  function later(c) {
+    AFTER.ctx = c; if (AFTER.todo || typeof root.setTimeout !== 'function' || !root.document) return; AFTER.todo = true;
+    root.setTimeout(function () { AFTER.todo = false; afterDraw(); }, 0);
+  }
+  function cssPx(n) { try { return parseFloat(root.getComputedStyle(root.document.documentElement).getPropertyValue(n)) || 0; } catch (e) { return 0; } }
+  function topOff() { return cssPx('--ft-top-h') + cssPx('--ft-tabs-h'); }
+  function afterDraw() {
+    var c = AFTER.ctx, doc = root.document; if (!c || !doc) return;
+    if (AFTER.say) { var lv = doc.getElementById('sched-live'); if (lv) { lv.textContent = ''; var s = AFTER.say; root.setTimeout(function () { lv.textContent = s; }, 30); } AFTER.say = ''; }
+    var cal = doc.getElementById('cal'); if (!cal || viewOf(c.vs) !== 'cal') return;
+    var key = c.season + '|cal';
+    if (c.vs.shown !== key) {   // vue Calendrier ouverte, ou autre saison : mois initial, puis apparition des mois au défilement
+      c.vs.shown = key; var ms = months(games(c.rows())), m = initialMonth(prefOf(c.vs), c.season, ms);
+      if (m && ms.length && m !== ms[0].m) goMonth(c, m, false, false);
+      else { var r = cal.getBoundingClientRect(); if (r.top < topOff() && root.scrollTo) root.scrollTo(0, Math.max(0, r.top + (root.scrollY || 0) - topOff() - 8)); }   // 1er mois : le haut du calendrier visible
+      if (FX && FX.reveal) FX.reveal(cal, root, '.cal-m');
+    }
+    syncField(c);
+  }
+  function curMonth() {
+    var doc = root.document, lim = topOff() + 60, secs = doc.querySelectorAll('#cal .cal-m'), cur = secs.length ? secs[0].getAttribute('data-m') : null;
+    Array.prototype.forEach.call(secs, function (s) { if (s.getBoundingClientRect().top <= lim) cur = s.getAttribute('data-m'); });
+    return cur;
+  }
+  function syncField(c) {
+    var i = root.document.getElementById('sched-month'), m = curMonth(); if (!m) return;
+    c.vs.cur = m; if (i && root.document.activeElement !== i) i.value = monthTitle(m, c.lang);
+  }
+  function goMonth(c, m, smooth, focus) {
+    var doc = root.document, sec = doc.querySelector('#cal .cal-m[data-m="' + m + '"]'); if (!sec) return;
+    var top = sec.getBoundingClientRect().top + (root.scrollY || 0) - topOff() - 8, reduce = root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    try { root.scrollTo({ top: top, behavior: smooth && !reduce ? 'smooth' : 'auto' }); } catch (e) { root.scrollTo(0, top); }
+    var p = prefOf(c.vs); p.m[String(c.season)] = m; c.vs.cur = m; save(c.vs);
+    var h = doc.getElementById('cal-h-' + m); if (h && focus) h.focus({ preventScroll: true });
+    var i = doc.getElementById('sched-month'); if (i) i.value = monthTitle(m, c.lang);
+  }
+
+  function attach(tb) {
+    tb.pickMid = function (c) { return pillHTML(c) + monthFieldHTML(c) + '<span id="sched-live" class="vh" role="status" aria-live="polite"></span>'; };
+    tb.body = function (c) { later(c); return viewOf(c.vs) === 'cal' ? calHTML(c) : null; };
+    tb.bodyHint = function (c) { return c.esc(c.t('pre.cal_hint')); };   // résumé de l'aide en vue Calendrier (au lieu de l'astuce de saisie de la grille)
+    tb.rowAttrs = function (r, i, vs) { return vs.found != null && +r.game === vs.found ? ' class="found"' : ''; };
+    tb.act = function (vs, ds, c) {
+      var p = prefOf(vs);
+      if (ds.vact === 'sview' || ds.vact === 'cal-list') {
+        var v = ds.vact === 'cal-list' ? 'list' : ds.v === 'cal' ? 'cal' : 'list';
+        if (v !== p.view) { p.view = v; save(vs); vs.found = null; vs.shown = null; AFTER.say = c.t(v === 'cal' ? 'pre.sched_view_now_cal' : 'pre.sched_view_now_list'); }
+        return '[data-sv="' + v + '"]';
+      }
+      if (ds.vact === 'cal-game') {
+        var no = +ds.v, i = c.rows().map(function (r) { return +r.game; }).indexOf(no); if (i < 0) return false;
+        var cur = root.document && root.document.getElementById ? (function () { try { return curMonth(); } catch (e) { return null; } })() : null;
+        if (cur) p.m[String(c.season)] = cur;   // au retour dans la vue Calendrier : le mois du match ouvert
+        p.view = 'list'; save(vs); vs.found = no; vs.shown = null;
+        AFTER.say = c.t('pre.sched_view_now_list') + ' ' + c.fmt('pre.sched_found', [no]);
+        return '.cell[data-r="' + i + '"][data-c="opp"]';
+      }
+      return false;
+    };
+    tb.bind = function (o) {
+      var rootEl = o.rootEl, doc = o.doc || root.document; if (!rootEl || !doc || typeof rootEl.addEventListener !== 'function' || typeof doc.addEventListener !== 'function') return;   // hors navigateur (tests des pages) : rien à brancher
+      var act = -1, hits = [];
+      function ctx() { return AFTER.ctx; }
+      function on() { var c = ctx(); return c && viewOf(c.vs) === 'cal' && doc.getElementById('cal') ? c : null; }
+      function list() { return doc.getElementById('sched-month-list'); }
+      function allMonths() { var c = ctx(); return c ? months(games(c.rows())) : []; }
+      function openList(q) {
+        var c = on(), L = list(), i = doc.getElementById('sched-month'); if (!c || !L || !i) return;
+        var ms = allMonths(); hits = q == null ? ms : matchMonths(q, ms);
+        if (act < 0 || act >= hits.length) act = Math.max(0, hits.map(function (M) { return M.m; }).indexOf(c.vs.cur));
+        L.innerHTML = hits.length ? hits.map(function (M, k) { return '<div class="pl-opt" role="option" id="sm-o' + k + '" data-m="' + M.m + '" aria-selected="' + (k === act) + '"><span class="nm">' + c.esc(monthTitle(M.m, c.lang)) + '</span><span class="n">' + c.esc(nGames(c, M.games.length)) + '</span></div>'; }).join('')
+          : '<span class="none">' + c.esc(c.fmt('pre.cal_month_none', [q])) + '</span>';
+        L.hidden = false; i.setAttribute('aria-expanded', 'true');
+        if (hits.length) i.setAttribute('aria-activedescendant', 'sm-o' + act); else i.removeAttribute('aria-activedescendant');
+        var a = doc.getElementById('sm-o' + act); if (a && a.scrollIntoView) a.scrollIntoView({ block: 'nearest' });
+      }
+      function closeList() { var L = list(), i = doc.getElementById('sched-month'); act = -1; if (L) L.hidden = true; if (i) { i.setAttribute('aria-expanded', 'false'); i.removeAttribute('aria-activedescendant'); } }
+      function pick(m) { var c = on(); closeList(); if (c) goMonth(c, m, true, true); }
+      function clearFound() { var c = ctx(); if (c) c.vs.found = null; Array.prototype.forEach.call(rootEl.querySelectorAll('table.grid tr.found'), function (r) { r.classList.remove('found'); }); }
+      rootEl.addEventListener('click', function (e) {
+        var t0 = e.target; if (!t0 || !t0.closest) return;
+        var opt = t0.closest('#sched-month-list .pl-opt'); if (opt) { pick(opt.getAttribute('data-m')); return; }
+        if (t0.id === 'sched-month') { openList(null); return; }
+        if (!t0.closest('#sched-month-list')) closeList();
+      });
+      rootEl.addEventListener('focusin', function (e) { if (e.target && e.target.id === 'sched-month' && e.target.select) e.target.select(); });
+      rootEl.addEventListener('focusout', function (e) { if (e.target && e.target.id === 'sched-month') root.setTimeout(function () { var a = doc.activeElement; if (!a || a.id !== 'sched-month') { closeList(); var c = on(); if (c) syncField(c); } }, 120); });
+      rootEl.addEventListener('input', function (e) { if (e.target && e.target.id === 'sched-month') { act = 0; openList(e.target.value); } });
+      rootEl.addEventListener('keydown', function (e) {
+        var el = e.target; if (!el) return;
+        // matchs : ← → dans l'ordre des dates (Tab fait de même, ordre du document)
+        if (el.classList && el.classList.contains('cal-gm') && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+          var bs = Array.prototype.slice.call(rootEl.querySelectorAll('#cal .cal-gm')), j = bs.indexOf(el) + (e.key === 'ArrowRight' ? 1 : -1);
+          if (bs[j]) { e.preventDefault(); bs[j].focus(); } return;
+        }
+        if (el.id !== 'sched-month') return;
+        var L = list(), open = L && !L.hidden;
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!open) { openList(null); return; } if (!hits.length) return; act = (act + (e.key === 'ArrowDown' ? 1 : -1) + hits.length) % hits.length; var c = ctx(); openList(c && fold(el.value) !== fold(monthTitle(c.vs.cur || '', c.lang)) ? el.value : null); return; }
+        if (e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); if (open && hits[act]) pick(hits[act].m); else openList(null); return; }
+        if (e.key === 'Escape' && open) { e.preventDefault(); e.stopPropagation(); closeList(); var c2 = ctx(); if (c2 && c2.vs.cur) el.value = monthTitle(c2.vs.cur, c2.lang); if (el.select) el.select(); }
+      });
+      // ligne ouverte depuis le calendrier : repère retiré à la prochaine action (touche ou pointeur), comme « Trouver »
+      doc.addEventListener('keydown', function (e) { if (e.key !== 'Tab' && e.key !== 'Shift') { var c = ctx(); if (c && c.vs.found != null && !(e.target && e.target.closest && e.target.closest('[data-cal-game]'))) clearFound(); } }, true);
+      doc.addEventListener('pointerdown', function () { var c = ctx(); if (c && c.vs.found != null) clearFound(); }, true);
+      // défilement : le champ suit le mois visible ; dernier mois consulté gardé pour la saison
+      var raf = 0;
+      if (typeof root.addEventListener === 'function') root.addEventListener('scroll', function () {
+        if (raf || !root.requestAnimationFrame) return;
+        raf = root.requestAnimationFrame(function () {
+          raf = 0; var c = on(); if (!c) return; syncField(c);
+          var p = prefOf(c.vs), s = String(c.season); if (c.vs.cur && p.m[s] !== c.vs.cur) { p.m[s] = c.vs.cur; save(c.vs); }
+        });
+      }, { passive: true });
+    };
+    return tb;
+  }
+
+  var api = { attach: attach, readPref: readPref, writePref: writePref, prefKey: prefKey, games: games, months: months, monthCells: monthCells, initialMonth: initialMonth,
+    filet: filet, matchMonths: matchMonths, monthTitle: monthTitle, _env: ENV };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTSCAL = api;
+})(typeof window !== 'undefined' ? window : this);
+
 ;/* Configuration des onglets des pages Début de saison, Résultats, Honneurs, Repêchage et Point de départ pour le moteur de grilles
    (season/grid_engine.js) : lignes, validation, export CSV, envoi et relecture Supabase de chaque onglet (CFGS). */
 (function (root) {
@@ -4874,6 +5149,8 @@
   var FTAS = root.FTALLSTAR || (typeof require !== 'undefined' ? require('../connect/ft_allstar.js') : null);   // logo noir et or des équipes d'étoiles (commun avec les fiches)
   // Résultats › Classement › Historique (phase 4e.4) : vue de consultation de l'onglet Classement (records/standings_hist.js, calculs records/league_core.js)
   var STDH = root.FTSTDH || (typeof require !== 'undefined' ? require('../records/standings_hist.js') : null);
+  // Début de saison › Calendrier : vue Calendrier en lecture seule à côté de la grille (vue Liste), maquette docs/maquettes/vue_calendrier.html
+  var SCAL = root.FTSCAL || (typeof require !== 'undefined' ? require('./schedule_cal.js') : null);
   var FTTROPHY = root.FTTROPHY || (typeof require !== 'undefined' ? require('./trophy_images.js') : null);
   var FTN = root.FTNAMES || (typeof require !== 'undefined' ? require('../connect/ft_names.js') : null);   // nom simplifié (hr_norm) : intronisés réels des Retraites
   var TX = root.FTTEXT || (typeof require !== 'undefined' ? require('../connect/ft_text.js') : null);   // esc, fill
@@ -5032,7 +5309,7 @@
 
   // ---- calendrier : nombre de matchs de la franchise, adversaire en liste avec saisie assistée, logo, importation Excel / CSV ----
   var schedule = {
-    k: 'schedule', lbl: 'pre.tab_schedule', hintKey: 'pre.hint_schedule', help: { where: ['pre.help_schedule_where'], order: ['pre.help_schedule_order_1', 'pre.help_schedule_order_2', 'pre.help_schedule_order_3', 'pre.help_schedule_order_4'], errors: ['pre.help_schedule_err_1', 'pre.help_schedule_err_2', 'pre.help_schedule_err_3'], alerts: ['pre.help_schedule_al_date', 'pre.help_schedule_al_order', 'pre.help_schedule_al_gap', 'pre.help_schedule_al_count', 'pre.help_schedule_al_import'] }, tableClass: 'sched', shortHeads: true, shortDates: true, import: true,
+    k: 'schedule', lbl: 'pre.tab_schedule', hintKey: 'pre.hint_schedule', help: { where: ['pre.help_schedule_where'], order: ['pre.help_schedule_order_1', 'pre.help_schedule_order_2', 'pre.help_schedule_order_3', 'pre.help_schedule_order_4', 'pre.help_schedule_cal'], errors: ['pre.help_schedule_err_1', 'pre.help_schedule_err_2', 'pre.help_schedule_err_3'], alerts: ['pre.help_schedule_al_date', 'pre.help_schedule_al_order', 'pre.help_schedule_al_gap', 'pre.help_schedule_al_count', 'pre.help_schedule_al_import'] }, tableClass: 'sched', shortHeads: true, shortDates: true, import: true,
     window: function (season) { return [season + '-09-01', (season + 1) + '-04-30']; },
     // date du match suivant proposée automatiquement (+N jours, modifiable) ; saisir l'adversaire confirme la date proposée
     suggest: function (rows, r, c, o) {
@@ -6275,6 +6552,7 @@
   [roles, ratings, schedule, standings, cap, lottery, top3, picks, awards, allstar, cup, series, retire].forEach(function (tb) { Object.assign(tb, PLANS[tb.k]); });
   hofInduct.plan = retire.plan; hofInduct.pull = retire.pull;   // Intronisation envoie les saisies de Retraites (même table, même envoi)
   STDH.attach(standings);   // bascule Saisie / Historique (results.html#standings/history)
+  SCAL.attach(schedule);   // bascule Liste / Calendrier (preseason.html#schedule)
 
   var CFGS = {
     pre: { storeKey: 'ft_pre_v1', titleKey: 'pre.title', help: { screen: 'preseason', prefix: 'pre.', h: { where: 'ev.help_h_where', order: 'entry.help_h_order', errors: 'entry.help_h_errors', alerts: 'entry.help_h_alerts' },
