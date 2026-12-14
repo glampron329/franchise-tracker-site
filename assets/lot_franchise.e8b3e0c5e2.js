@@ -92,7 +92,8 @@
     ['trade_asset', 'trade_asset', 'trade_id,id', ['TR', 'P', 'I:pick_original_team_id']], ['draft_pick_initial', 'draft_pick_initial', 'draft_year,round,original_team_code', ['T:original_team_code']],
     ['draft_pick', 'draft_pick', 'id', ['T:original_team_code', 'P:selected_player_id']], ['draft_lottery', 'draft_lottery', 'draft_year,pick', ['T:team_code']],
     ['draft_top3', 'draft_top3', 'draft_year,pick', ['I:team_id']], ['draft_pick_value', 'draft_pick_value', 'overall_pick', []], ['data_issue', 'data_issue', 'id', ['P']], ['award', 'award', 'id', []],
-    ['league_season_hist', 'league_season_hist', 'season,team_code', []], ['cup_final_hist', 'cup_final_hist', 'season', []]   // 109 : classement réel de la ligue (tables facultatives)
+    ['league_season_hist', 'league_season_hist', 'season,team_code', []], ['cup_final_hist', 'cup_final_hist', 'season', []],   // 109 : classement réel de la ligue (tables facultatives)
+    ['opening_dead_cap', 'opening_dead_cap', 'id', ['P']]   // 145 : cap mort de départ (table facultative)
   ];
   var CHILD_PARENT = { contract_year: ['contract_id', 'contract'], trade_asset: ['trade_id', 'trade'], offer_sheet_pick: ['offer_sheet_id', 'offer_sheet'] };
   var GLOBAL = { team: 1, award: 1, franchise: 1 };   // sans franchise_id (team : LNH + équipes personnalisées de cette franchise, filtrées par sb.js)

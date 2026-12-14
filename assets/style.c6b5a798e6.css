@@ -1406,6 +1406,50 @@ table.grid.ev.p0 td.ci .p0-oth :is(select.cell.oth,input.cell.oth){flex:1 1 auto
 .p0-del:focus-visible{outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo);color:var(--fg)}
 .p0-add,.p0-oth+.p0-add{height:24px;margin-top:4px;font-size:var(--fs-1)}
 
+/* ---- Situation initiale : cap mort de départ (table.grid.ev.dc0 ; maquette docs/maquettes/cap_mort_depart.html, approuvée le 2026-12-14) ----
+   Aucune couleur nouvelle : neutres du thème, --ink1, couleurs de statut (toujours avec icône et texte). */
+table.grid.ev.dc0 select.cell[data-c="kind"]{width:128px}
+table.grid.ev.dc0 input.cell[data-c="name"]{width:260px;min-width:260px;text-align:left}
+table.grid.ev.dc0 input.cell.money{width:110px;text-align:right;font-variant-numeric:tabular-nums}
+table.grid.ev.dc0 input.cell.int{width:48px;text-align:right}
+table.grid.ev.dc0 td.d{white-space:nowrap;padding:0 8px;font-variant-numeric:tabular-nums;background:var(--panel-2)}
+table.grid.ev.dc0 td.d.last{text-align:left}
+table.grid.ev.dc0 td.d.total{text-align:right}
+table.grid.ev.dc0 tr[data-del] td.ro.del{text-decoration:line-through;color:var(--muted)}
+table.grid.ev.dc0 .dc0-card{margin-left:2px}
+.dc0-sch{margin:var(--sp-4) 0 0;max-width:760px}
+.dc0-sch h4{margin:0 0 2px;font-size:var(--fs-2);font-weight:var(--w-semi)}
+.dc0-sch .dc0-sub{margin:0 0 var(--sp-2);font-size:var(--fs-1);color:var(--muted)}
+.dc0-sch table{border-collapse:collapse;width:100%;font-size:var(--fs-2)}
+.dc0-sch :is(th,td){height:28px;padding:0 8px;border-bottom:1px solid var(--line);text-align:left;font-weight:var(--w-reg);white-space:nowrap}
+.dc0-sch th[scope=row]{width:1%;font-variant-numeric:tabular-nums}
+.dc0-sch td.dc0-am{width:1%;text-align:right;font-variant-numeric:tabular-nums}
+.dc0-sch td.dc0-bc{width:60%;min-width:120px;padding:0 10px}
+.dc0-sch td.dc0-nt{width:1%;color:var(--muted);font-size:var(--fs-1)}
+.dc0-sch tr.over td.dc0-am{font-weight:var(--w-bold);color:var(--fg)}
+.dc0-sch tr.over td.dc0-nt{color:var(--st-warn-ink);font-weight:var(--w-semi)}
+.dc0-sch td.dc0-nt .ic{width:14px;height:14px;vertical-align:-2px;margin-right:4px;color:var(--st-warn-ink)}
+.dc0-trk{position:relative;display:flex;height:8px;border-radius:2px;background:color-mix(in srgb,var(--fg) 6%,var(--panel))}
+.dc0-trk>i{display:block;height:100%}
+.dc0-trk>i.b{background:var(--ink1)}
+.dc0-trk>i.r{background:repeating-linear-gradient(135deg,var(--ink1) 0 2px,transparent 2px 5px);box-shadow:inset 0 0 0 1px var(--ink1)}
+.dc0-trk>.lim{position:absolute;top:-4px;bottom:-4px;width:0;border-left:2px dotted var(--fg)}
+.dc0-key{display:flex;flex-wrap:wrap;gap:4px 16px;margin:6px 0 0;font-size:var(--fs-1);color:var(--muted)}
+.dc0-key>span{display:inline-flex;align-items:center;gap:6px}
+.dc0-key i{display:inline-block;width:14px;height:10px;border-radius:2px}
+.dc0-key i.b{background:var(--ink1)}.dc0-key i.r{background:repeating-linear-gradient(135deg,var(--ink1) 0 2px,transparent 2px 5px);box-shadow:inset 0 0 0 1px var(--ink1)}
+.dc0-key i.lim{width:0;height:14px;border-left:2px dotted var(--fg);border-radius:0}
+@media (max-width:640px){.dc0-sch td.dc0-bc{min-width:60px;padding:0 6px}}
+.dc0-empty{display:flex;align-items:flex-start;gap:10px;margin:0 0 var(--sp-3);padding:10px 14px;max-width:760px;border:1px dashed var(--line-strong);border-radius:var(--r-2);background:var(--panel-2);font-size:var(--fs-2)}
+.dc0-empty>.ic{width:16px;height:16px;flex:none;margin-top:2px;color:var(--muted)}
+.dc0-empty p{margin:0}
+.dc0-empty .lnk{font:inherit;color:var(--ink1);background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:2px;cursor:pointer;font-weight:var(--w-semi)}
+.dc0-empty .lnk:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 4px var(--focus-halo);border-radius:2px}
+/* lien externe (aide : PuckPedia), nouvel onglet */
+a.ft-ext{color:var(--ink1);font-weight:var(--w-semi);text-decoration:underline;text-underline-offset:2px}
+a.ft-ext::after{content:" ↗";speak:never}
+a.ft-ext:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 4px var(--focus-halo);border-radius:2px}
+
 /* ---------- B. Choix détenus : en-tête du tableau collé sous l'en-tête de la page ----------
    Défaut : .ft-ledger-wrap (overflow:auto) était le conteneur de défilement de l'en-tête collant, sans hauteur limitée : rien ne collait.
    overflow:clip garde les coins arrondis sans créer de conteneur de défilement ; --ft-top-h = hauteur de header.top (publiée par la coquille). */

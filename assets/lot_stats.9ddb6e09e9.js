@@ -151,12 +151,14 @@
   }
 
   // ---------- tables de la franchise ----------
-  function scope(R, fid) {
+  // first : 1re saison de la franchise (franchise.first_season_start_year) ; sans elle, le cap mort de départ est ignoré (openingFor)
+  function scope(R, fid, first) {
     function f(t) { return (R[t] || []).filter(function (r) { return r.franchise_id == null || r.franchise_id === fid; }); }
     var S = {};
     ['player', 'player_stint', 'player_rating', 'role_assignment', 'roster_move', 'position_change', 'contract', 'v_contract_year_level',
       'salary_cap_season', 'trade', 'draft_pick', 'draft_lottery', 'skater_season_stats', 'goalie_season_stats', 'schedule_game',
-      'team_rating_param', 'team_rating_weight'].forEach(function (t) { S[t] = f(t); });
+      'team_rating_param', 'team_rating_weight', 'opening_dead_cap'].forEach(function (t) { S[t] = f(t); });
+    S.first = first == null || first === '' ? null : +first;
     // contract_year et trade_asset n'ont pas de franchise_id : rattachés par leur parent
     var cids = {}; S.contract.forEach(function (c) { cids[c.id] = 1; });
     S.contract_year = (R.contract_year || []).filter(function (y) { return cids[y.contract_id]; });
@@ -467,9 +469,20 @@
     });
     return { total: items.reduce(function (a, o) { return a + o.amount; }, 0), items: items };
   }
-  // cap mort de la saison s : rachats + salaire retenu ; d : comme buyoutFor et retainedFor
+  // cap mort de départ (Situation initiale › Cap mort de départ, migration 145 ; décisions de Gabriel du 2026-12-13) : montant par saison saisi,
+  // compté pour la saison s si first ≤ s < first + seasons (s : année de contrat, seasonOf). Connu dès le début : compte à toute date (règle 4).
+  function openingFor(S, s) {
+    var o = { buyout: 0, retained: 0 };
+    if (S.first == null) return o;
+    (S.opening_dead_cap || []).forEach(function (x) {
+      if (s < S.first || s >= S.first + (+x.seasons || 0)) return;
+      if (x.kind === 'buy_out') o.buyout += +x.amount || 0; else if (x.kind === 'retained') o.retained += +x.amount || 0;
+    });
+    return o;
+  }
+  // cap mort de la saison s : rachats + salaire retenu (saisis dans la franchise et de départ) ; d : comme buyoutFor et retainedFor
   function deadFor(S, s, d) {
-    var r = retainedFor(S, s, d), b = buyoutFor(S, s, d).total;
+    var op = openingFor(S, s), r = retainedFor(S, s, d) + op.retained, b = buyoutFor(S, s, d).total + op.buyout;
     return { retained: r, buyout: b, total: r + b };
   }
   function chlEligible(CI, pid, s) { var e = CI.bySeason[pid + '|' + s]; return !!(e && (e.v.chl_eligible === true || e.v.chl_eligible === 1)); }
@@ -751,7 +764,7 @@
               payImpact: payImpact, nextSeason: nextSeason, faStatus: faStatus, faStatusOf: faStatusOf, offseason: offseason, expiringContracts: expiringContracts, FA_RULE: FA_RULE,
               ratingsIndex: ratingsIndex, contractIndex: contractIndex, rightsYears: rightsYears,
               autoMode: autoMode, levelsAt: levelsAt, projection: projection, projectionChain: projectionChain, summary: summary, opening: opening, ratingParams: ratingParams,
-              contractEnd: contractEnd, tradeSeason: tradeSeason, retainedFor: retainedFor, buyoutOf: buyoutOf, buyoutFor: buyoutFor, deadFor: deadFor, contractGrid: contractGrid, seasonLevels: seasonLevels, seasonBounds: seasonBounds, levelMap: levelMap, expand: expand, referenceDate: referenceDate };
+              contractEnd: contractEnd, tradeSeason: tradeSeason, retainedFor: retainedFor, buyoutOf: buyoutOf, buyoutFor: buyoutFor, openingFor: openingFor, deadFor: deadFor, contractGrid: contractGrid, seasonLevels: seasonLevels, seasonBounds: seasonBounds, levelMap: levelMap, expand: expand, referenceDate: referenceDate };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTROSTER = api;
 })(typeof window !== 'undefined' ? window : this);
 
