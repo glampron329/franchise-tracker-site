@@ -2581,6 +2581,8 @@
     // lien direct depuis Repêchage › Choix détenus (phase 4d) : ?tr=<id de la transaction> ou ?os=<id de l'offre hostile> ouvre sa saison
     (function () { var m = /[?&](tr|os)=(\d+)/.exec(typeof location !== 'undefined' ? location.search : ''); if (!m) return; var id = +m[2], l = m[1] === 'tr' ? DATA.base.tr || [] : DATA.base.os || [], x = l.filter(function (o) { return o.id === id; })[0];
       if (x) { state.season = seasonOfD(x.date); state['focus_' + m[1]] = id; } })();
+    // retour depuis Analyse › Hiérarchie (#contracts/os[/<joueur>]) : panneau Saison morte déplié pour cette visite, focus attendu (osArrival)
+    (function () { var a = osHashArrival(); if (a) { state.osForce = true; state.osArrive = a; } })();
     var PLE = { open: null, d: null, o: null, save: 'idle', msg: '', just: null, live: '', liveCls: '' };   // panneau de modification (non gardé dans localStorage)
     var TEAMS = {}; DATA.teams.forEach(function (tm) { TEAMS[tm.code] = tm; }); DATA.teams.forEach(function (tm) { TEAMS[tm.en] = tm; });   // par code et par nom anglais
     var capBy = {}; DATA.cap.forEach(function (c) { capBy[c[0]] = c.slice(1); });
@@ -3116,7 +3118,7 @@
     var HELP_COLS = {
       inj: { where: ['inj_where'], order: 3, errors: 3, alerts: ['inj_al_return', 'inj_al_games', 'inj_al_season'] },   // phase 4b : aide séparée (Blessures, Mouvements)
       mv: { p: 'mo', where: ['mo_where'], order: 3, errors: 3, alerts: ['mo_al_new', 'mo_al_claimed', 'mo_al_season'] },
-      ct: { where: ['ct_where', 'ct_where_end'], order: 4, errors: 3, alerts: ['ct_al_new', 'ct_al_calc', 'ct_al_aav', 'ct_al_first', 'ct_al_other', 'ct_chl', 'ct_retained'] },
+      ct: { where: ['ct_where', 'ct_where_end'], order: 5, errors: 3, alerts: ['ct_al_new', 'ct_al_calc', 'ct_al_aav', 'ct_al_first', 'ct_al_other', 'ct_chl', 'ct_retained'] },
       tr: { where: ['tr_where'], order: 4, errors: 3, alerts: ['tr_al_side', 'tr_al_new', 'tr_al_same', 'tr_al_near', 'tr_al_ours'] },
       os: { where: ['os_where'], order: 4, errors: 3, alerts: ['os_al_nopick', 'os_al_dup'] },
       pc: { where: ['pc_where'], order: 3, errors: 2, alerts: ['pc_al_same'] },
@@ -3235,8 +3237,30 @@
     // Repli automatique (Gabriel, 2026-12-13) : quand tous les contrats qui se terminent sont prolongés, le panneau se replie, sauf si on l'a rouvert
     // depuis (valeur 'a') ; '0' : replié par l'utilisateur ; '1' ou absent : déplié tant qu'il reste un contrat à traiter
     function osFull(M) { M = M || (osShown() ? osModel() : null); return !!M && M.list.length > 0 && M.nOn === M.list.length; }
-    function osOpen(M) { var v = null; try { v = store ? store.get(OS_FOLD_KEY) : null; } catch (e) { v = null; } return osFull(M) ? v === 'a' : v !== '0'; }
-    function osFold() { var full = osFull(), o = !osOpen(); try { if (store) store.set(OS_FOLD_KEY, o ? (full ? 'a' : '1') : '0'); } catch (e) { /* stockage bloqué : l'état vaut pour la visite */ } return o; }
+    function osOpen(M) { if (state.osForce) return true; var v = null; try { v = store ? store.get(OS_FOLD_KEY) : null; } catch (e) { v = null; } return osFull(M) ? v === 'a' : v !== '0'; }
+    function osFold() { var full = osFull(), o = !osOpen(); state.osForce = false; try { if (store) store.set(OS_FOLD_KEY, o ? (full ? 'a' : '1') : '0'); } catch (e) { /* stockage bloqué : l'état vaut pour la visite */ } return o; }
+    // ---- va-et-vient avec Analyse › Hiérarchie (Gabriel, 2026-12-13 ; maquette docs/maquettes/saison_morte_hierarchie.html, approuvée le 2026-12-14) ----
+    // Aller : analysis.html#depth/proj (projection S+1 pour cette visite seulement). Retour : roster.html#contracts/os[/<joueur>] : le panneau est
+    // déplié pour cette visite (state.osForce, sans écrire ft_ct_offseason_v1), le focus va sur son titre ou sur la ligne du joueur (osArrival).
+    // Sous-vue lue une fois à l'ouverture (même schéma que results.html#standings/history) ; les saisies en attente restent dans ft_events_v1_f<id>.
+    function osHashArrival() {
+      var h = ''; try { h = decodeURIComponent(String((typeof location !== 'undefined' && location.hash) || '').slice(1)); } catch (e) { h = ''; }
+      var m = /^contracts\/os(?:\/(\d+))?$/.exec(h); return m ? { pid: m[1] ? +m[1] : null } : null;
+    }
+    var OS_DEPTH = 'analysis.html#depth/proj', OS_DEPTH_PLAIN = 'analysis.html#depth';
+    // adresse de l'aller ; dernier joueur du panneau touché (Prolonger, Voir la ligne) : le retour reviendra sur sa ligne
+    function osDepthHref() { return OS_DEPTH + (state.osLast != null ? '/' + state.osLast : ''); }
+    // « Enregistrer puis voir » : l'envoi ordinaire de l'onglet (doPush : même validation, même refus), puis la relecture de la page (after :
+    // live_mount afterPush, qui fait passer à S+1 si une saisie est datée du 16 septembre S+1 ou après). Retour : adresse à ouvrir, ou null si
+    // l'envoi est refusé ou échoue (on reste sur Contrats, avec le message de l'envoi). Saison passée à S+1 (season() après la relecture) :
+    // la saison morte est finie, la Hiérarchie s'ouvre dans son mode habituel (sans projection forcée ni Retour).
+    async function osSendThenView(client, after, season) {
+      var s0 = DATA.franchise.current, ok = await doPush(client); if (ok === false) return null;
+      if (after) { try { await after(); } catch (e) { /* l'envoi a réussi : la page suivante relira la base */ } }
+      var s1 = season ? season() : s0; return s1 != null && s1 > s0 ? OS_DEPTH_PLAIN : osDepthHref();
+    }
+    // contrats en attente : même compte que le compteur de l'onglet Contrats (connect/ft_nav.js : ct + ctx)
+    function osPend() { return entries.ct.length + entries.ctx.length; }
     // prolongation d'un joueur : contrat avec termes qui commence après s0 ; une saisie en attente l'emporte (point « non enregistré »)
     function osExtensions(s0) {
       var o = {};
@@ -3270,7 +3294,7 @@
       return d > hi ? hi : d;
     }
     function osExtend(pid) {
-      var s0 = DATA.franchise.current, st = FR.faStatusOf(rosterScope(), +pid, s0);
+      state.osLast = +pid; var s0 = DATA.franchise.current, st = FR.faStatusOf(rosterScope(), +pid, s0);
       entries.ct.push({ date: osExtDate(s0), pid: +pid, pname: nameOf(+pid), event: st.status === 'ufa' ? 'ufa_extension' : 'rfa_extension', first: s0 + 1, osn: osMark() });
       persist(); state.found_ct = { kind: 'new', i: entries.ct.length - 1 }; return osRow();
     }
@@ -3280,12 +3304,24 @@
     }
     // « Voir la ligne » : ligne de la prolongation (saison de sa date si elle est enregistrée dans une autre saison)
     function osGoto(pid) {
-      var x = osExtensions(DATA.franchise.current)[+pid]; if (!x) return -1;
+      state.osLast = +pid; var x = osExtensions(DATA.franchise.current)[+pid]; if (!x) return -1;
       if (x.kind === 'base' && V.isDate(x.date) && !inSeason(x.date)) state.season = seasonOfD(x.date);
       state.found_ct = x.kind === 'base' ? { kind: 'base', id: x.id } : { kind: 'new', i: x.i }; return osRow();
     }
+    // lien « Voir la hiérarchie 2049-50 » : en tête des actions de l'en-tête (visible panneau déplié ou replié) ; avec des contrats en attente,
+    // il cite l'avis (aria-describedby)
+    function osDepthLink(s1, np) {
+      return '<a class="btn quiet" href="' + osDepthHref() + '" data-os-depth="go"' + (np ? ' aria-describedby="osn-pend"' : '') + '>' + shIcon('layers') + esc(fmt('ct.os_depth', [FS.label(s1)])) + '</a>';
+    }
+    // avis des contrats en attente (dernière rangée de l'en-tête) : « Enregistrer puis voir » (connecté seulement) et « Voir quand même »
+    function osPendHTML(s1, np) {
+      if (!np) return ''; var sy = FS.label(s1);
+      return '<p class="ft-warn" id="osn-pend" role="status" data-pend="' + np + '">' + shIcon('warn') + '<span>' + esc(fmt(np === 1 ? 'ct.os_depth_pend_one' : 'ct.os_depth_pend_other', [np])) + '</span>' +
+        (sync.user ? '<button type="button" class="btn small" data-os-depth="send" aria-label="' + esc(fmt('ct.os_depth_send_aria', [sy])) + '"' + (sync.busy ? ' disabled' : '') + '>' + esc(t('ct.os_depth_send')) + '</button>' : '') +
+        '<a class="btn small quiet" href="' + osDepthHref() + '" data-os-depth="anyway" aria-label="' + esc(fmt('ct.os_depth_anyway_aria', [sy])) + '">' + esc(t('ct.os_depth_anyway')) + '</a></p>';
+    }
     function osPanelHTML(M) {
-      var open = osOpen(M), s1 = M.s0 + 1, n = M.list.length, b = function (x) { return '<b>' + esc(x) + '</b>'; };
+      var open = osOpen(M), s1 = M.s0 + 1, n = M.list.length, np = osPend(), b = function (x) { return '<b>' + esc(x) + '</b>'; };
       var stH = function (e) {
         if (!e.status) return '<span class="osn-st" title="' + esc(t('ct.os_status_tip')) + '"><b>—</b></span>';
         var why = e.group === 3 ? t('ct.os_why_g3') : e.group === 6 ? t('ct.os_why_g6') : '';
@@ -3310,7 +3346,7 @@
       // nom de la section : le titre seul (#osn-t), sans le sous-titre et ses comptes (revue clavier 7)
       return '<section class="card wide osn" aria-labelledby="osn-t"><div class="osn-h"><h3 id="osn-h"><button type="button" class="osn-tg" data-os-fold="1" aria-expanded="' + open + '" aria-controls="osn-b">' +
         shIcon('go', 'osn-chev') + '<span id="osn-t">' + esc(fmt('ct.os_title', [s1])) + '</span></button><span class="sub">' + sub + '</span></h3>' +
-        '<div class="acts"><button type="button" class="btn" data-os-fa="1">' + shIcon('plus') + esc(t('ct.os_add_fa')) + '</button></div></div>' +
+        '<div class="acts">' + osDepthLink(s1, np) + '<button type="button" class="btn" data-os-fa="1">' + shIcon('plus') + esc(t('ct.os_add_fa')) + '</button></div>' + osPendHTML(s1, np) + '</div>' +
         '<div class="osn-b" id="osn-b"' + (open ? '' : ' hidden') + '>' + (n ? '<p class="osn-note">' + esc(t('ct.os_help')) + '</p>' + body +
         '<p class="osn-key"><span>' + shIcon('check') + esc(t('ct.os_on')) + '</span><span><span class="pd"></span>' + esc(t('ct.os_pending')) + '</span></p>' : '') + '</div></section>';
     }
@@ -4261,7 +4297,7 @@
     }
     npConv = convertNp();
 
-    return { oaRestore: oaRestore, oaRef: oaRef, plCtx: plCtx, vcKind: vk, season: function () { return state.season; }, setSeason: function (y) { state.season = y; }, homoAnswer: homoAnswer, npCands: npCands, plTotal: function () { return (DATA.roster || []).length; }, plRows: plRows, plBodyHTML: plBodyHTML, trModel: trModel, pickCtx: pickCtx, openTrade: openTrade, editTrade: editTrade, saveTrade: saveTrade, plOpen: plOpen, plClose: plClose, plSet: plSet, plSave: plSave, plMissing: plMissing, plValidate: plValidate, plPayload: plPayload, plDraft: plDraft, plFirstMissing: plFirstMissing, PLE: PLE, ctItems: ctItems, ctAlerts: ctAlerts, osShown: osShown, osModel: osModel, osExtend: osExtend, osAddFa: osAddFa, osGoto: osGoto, osFold: osFold, osOpen: osOpen, osAlerts: osAlerts, mvItems: mvItems, mvAll: mvAll, newPlayerPayload: newPlayerPayload, npNoBirth: npNoBirth, npComplete: npComplete, btRows: btRows, btCount: btCount, btSet: btSet, btCheck: btCheck, btSave: btSave, BT: function () { return state.bt; }, mvAlerts: mvAlerts, sync: sync, doLogin: doLogin, doLogout: doLogout, doPull: doPull, doPush: doPush, state: state, entries: function () { return entries; }, view: view, t: t, setCell: setCell, removeRow: removeRow, reset: reset, applyPaste: applyPaste, rowAlerts: rowAlerts, derived: derived,
+    return { oaRestore: oaRestore, oaRef: oaRef, plCtx: plCtx, vcKind: vk, season: function () { return state.season; }, setSeason: function (y) { state.season = y; }, homoAnswer: homoAnswer, npCands: npCands, plTotal: function () { return (DATA.roster || []).length; }, plRows: plRows, plBodyHTML: plBodyHTML, trModel: trModel, pickCtx: pickCtx, openTrade: openTrade, editTrade: editTrade, saveTrade: saveTrade, plOpen: plOpen, plClose: plClose, plSet: plSet, plSave: plSave, plMissing: plMissing, plValidate: plValidate, plPayload: plPayload, plDraft: plDraft, plFirstMissing: plFirstMissing, PLE: PLE, ctItems: ctItems, ctAlerts: ctAlerts, osShown: osShown, osModel: osModel, osPend: osPend, osDepthHref: osDepthHref, osSendThenView: osSendThenView, osSeason: function () { return DATA.franchise.current; }, osExtend: osExtend, osAddFa: osAddFa, osGoto: osGoto, osFold: osFold, osOpen: osOpen, osAlerts: osAlerts, mvItems: mvItems, mvAll: mvAll, newPlayerPayload: newPlayerPayload, npNoBirth: npNoBirth, npComplete: npComplete, btRows: btRows, btCount: btCount, btSet: btSet, btCheck: btCheck, btSave: btSave, BT: function () { return state.bt; }, mvAlerts: mvAlerts, sync: sync, doLogin: doLogin, doLogout: doLogout, doPull: doPull, doPush: doPush, state: state, entries: function () { return entries; }, view: view, t: t, setCell: setCell, removeRow: removeRow, reset: reset, applyPaste: applyPaste, rowAlerts: rowAlerts, derived: derived,
              snapshot: snapshot, restore: restore, refusal: refusal, pasteCols: pasteCols, storageOk: function () { return !storeErr; }, alertCount: function () { return lastAlerts; }, nameOf: nameOf,
              csvRows: csvRows, jsonExport: jsonExport, openOffer: openOffer, offerBase: offerBase, countEntries: countEntries, alertsText: alertsText, pidFromName: pidFromName, SCHEMA: SCHEMA };
   }
@@ -4413,6 +4449,32 @@
         return true;
       }
     } });
+    // « Enregistrer puis voir » (avis des contrats en attente) : comme « Enregistrer les modifications » (connect/live_mount.js, data-sb=push),
+    // puis la Hiérarchie dans le même onglet si l'envoi a réussi ; sinon le focus revient au bouton (message de l'envoi affiché)
+    function osSendNow() {
+      var a = host.app(); if (!a || a.sync.busy) return; a.sync.busy = true; host.draw('button[data-os-depth="send"]');
+      a.osSendThenView(host.client, host.afterPush, function () { var x = host.app(); return x ? x.osSeason() : null; }).then(function (href) {
+        var c = host.client; if (c && c.expired && c.expired()) { a.sync.msg = a.t('sb.session_expired'); a.sync.level = 'bad'; }
+        if (href) { var SH = window.FTSHELL; if (SH && SH.state) SH.state().leaving = true; location.href = href; return; }
+        host.draw('button[data-os-depth="send"]');
+      });
+    }
+    // avis des contrats en attente : la page refait son HTML à chaque dessin ; l'avis n'est annoncé (zone commune #ft-live) que si son nombre change
+    var osPendLast = null;
+    if (window.MutationObserver) new MutationObserver(function () {
+      var p = rootEl.querySelector('#osn-pend'), n = p ? +p.getAttribute('data-pend') : 0; if (n === osPendLast) return;
+      var was = osPendLast; osPendLast = n; if (was === null || !p) return;
+      var lv = document.getElementById('ft-live'); if (!lv) return; lv.textContent = ''; var tx = (p.querySelector('span') || p).textContent; setTimeout(function () { lv.textContent = tx; }, 60);
+    }).observe(rootEl, { childList: true });
+    // retour depuis la Hiérarchie (#contracts/os[/<joueur>]) : une fois le panneau dessiné (les données peuvent arriver après la connexion),
+    // focus sur la ligne du joueur (son bouton) ou sur le titre du panneau
+    (function osArrival(n) {
+      var a = host.app(), ar = a && a.state.osArrive, again = function () { if (n < 40) setTimeout(function () { osArrival(n + 1); }, 250); };
+      if (!ar) { if (!a) again(); return; }
+      var el = (ar.pid != null ? rootEl.querySelector('.osn li[data-pid="' + ar.pid + '"] button') : null) || rootEl.querySelector('button[data-os-fold]');
+      if (!el) { again(); return; }
+      a.state.osArrive = null; if (el.scrollIntoView) el.scrollIntoView({ block: 'center' }); el.focus();
+    })(0);
     function osFocus(r, cols) {
       host.draw(null); if (r == null || r < 0) return;
       var el = null; cols.some(function (c) { el = rootEl.querySelector('.cell[data-r="' + r + '"][data-c="' + c + '"]'); return !!el; });
@@ -4456,6 +4518,7 @@
       else if (b.dataset.osFa) { osFocus(gi.edit(function () { return app.osAddFa(); }), ['pname', 'pid', 'ctype']); return; }
       else if (b.dataset.osGoto) { osFocus(app.osGoto(+b.dataset.osGoto), ['ctype', 'pid', 'pname']); return; }
       else if (b.dataset.osFold) { app.osFold(); host.draw('button[data-os-fold]'); return; }
+      else if (b.dataset.osDepth === 'send') { osSendNow(); return; }
       else if (b.dataset.rv) { var rvp = b.dataset.rv.split('|'); gi.edit(function () { app.oaRestore(+rvp[0], rvp[1]); }); draw([+rvp[0], rvp[1]]); return; }   // ↺ : remet la cote de l'onglet Cotes
       else if (b.dataset.act === 'pcb-accept') { gi.edit(function () { app.setCell(+b.dataset.r, b.dataset.c, b.dataset.name); }); draw([+b.dataset.r, b.dataset.c]); return; }
       else if (b.dataset.act === 'save-trade') { if (b.getAttribute('aria-disabled') === 'true') return; saveCard(+b.dataset.ti); return; }

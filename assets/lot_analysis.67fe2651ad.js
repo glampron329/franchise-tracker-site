@@ -3000,6 +3000,7 @@
   var FST = root.FTSTATS || (typeof require !== 'undefined' ? require('../connect/ft_stats.js') : null);
   var FSE = root.FTSEASON || (typeof require !== 'undefined' ? require('../connect/ft_season.js') : null);
   var SH = root.FTSHELL || (typeof require !== 'undefined' ? require('../connect/ft_shell.js') : null);
+  var NAV = root.FTNAV || (typeof require !== 'undefined' ? require('../connect/ft_nav.js') : null);   // compte des saisies en attente (Retour aux contrats)
   var esc = TX.esc, fill = TX.fill, sl = FSE.label, okDate = FST.okDate, svg = AH.svg;
   var IC = {
     msg: svg('<circle cx="8" cy="8" r="6.3"/><path d="M8 7.2v4M8 4.9v.2"/>', 'ic'), warn: svg('<path d="M8 1.8 14.6 13.6H1.4z"/><path d="M8 6.2v3.6M8 11.6v.2"/>', 'ic'),
@@ -3031,6 +3032,13 @@
     var q0 = root.location && /[?&]tr=(\d+)/.exec(root.location.search || ''); if (q0) AS.tr = +q0[1];
     if (root.location) AS.fpid = SH.pidParam(root.location.search || '');
     var HI = null;
+    // arrivée depuis Effectif › Contrats, panneau Saison morte (#depth/proj[/<joueur>], Gabriel 2026-12-13, maquette saison_morte_hierarchie
+    // approuvée le 2026-12-14) : projection S+1 pour cette visite (state.fproj ; state.mode reste le choix de l'utilisateur et n'est jamais
+    // mémorisé) ; joueur : le Retour ramène à sa ligne du panneau
+    (function () {
+      var h = ''; try { h = decodeURIComponent(String((typeof location !== 'undefined' && location.hash) || '').slice(1)); } catch (e) { h = ''; }
+      var m = /^depth\/proj(?:\/(\d+))?$/.exec(h); if (m) { state.tab = 'depth'; state.fproj = true; state.bpid = m[1] ? +m[1] : null; }
+    })();
     function hist() { if (!HI) HI = AH.make({ DATA: DATA, R: Rr, fid: F.id == null ? null : F.id, state: AS, t: t, pl: pl, nf: nf, money: money, loc: loc, seg: seg, sel: sel, msg: msg, note: note, ourCode: F.code, ourName: teamName }); AS.lang = state.lang; return HI; }
     var c0 = SH.readChoices(store, CHOKEY);
     if (c0) { if (c0.el === 'aav' || c0.el === 'cap') state.el = c0.el; if (POS.indexOf(c0.fp) >= 0) state.fp = c0.fp; if (LV.indexOf(c0.fa) >= 0) state.fa = c0.fa; if (['sal', 'lvl', 'pos'].indexOf(c0.so) >= 0) state.so = c0.so; }
@@ -3112,7 +3120,30 @@
     // =================== 2. Hiérarchie ===================
     function auto() { return cached('auto|' + state.date, function () { return FR.autoMode(S, state.date); }); }
     function projSeason() { var a = auto(); return a.mode === 'projection' ? a.season : FR.seasonOf(state.date) + 1; }
-    function effMode() { return state.mode || (auto().mode === 'projection' ? 'proj' : 'date'); }
+    function effMode() { return state.mode || (state.fproj || auto().mode === 'projection' ? 'proj' : 'date'); }
+    // saison morte (même règle que le panneau de Contrats : repêchage de fin de saison fait, saison S pas encore commencée ; DATA.franchise.after_draft
+    // et .started les remplacent dans les tests) : bouton « Retour aux contrats »
+    function offseason() {
+      if (F.after_draft != null) return !!F.after_draft && !F.started;
+      if (!SH || !SH.afterDraft || !SH.afterDraft() || (SH.started && SH.started())) return false;
+      var cur = SH.seasonNow ? SH.seasonNow() : null; return cur == null || cur === F.current;
+    }
+    // contrats en attente de la franchise : le NOMBRE seulement (compteur de l'onglet Contrats, connect/ft_nav.js), jamais leur contenu
+    function ctPending() {
+      if (!NAV || !store || typeof store.get !== 'function') return 0;
+      try { var p = NAV.pending(function (k) { return store.get(k); }, null); return (p.roster && p.roster.tabs && p.roster.tabs.contracts) || 0; } catch (e) { return 0; }
+    }
+    function backHref() { return 'roster.html#contracts/os' + (state.bpid != null ? '/' + state.bpid : ''); }
+    // bandeau : ouverte depuis le panneau Saison morte, en projection, avec des contrats en attente (ils ne sont pas ajoutés à la projection)
+    function pendBanner() {
+      var n = state.fproj && effMode() === 'proj' && offseason() ? ctPending() : 0; if (!n) return '';
+      return '<p class="ae-note ae-pend" id="ae-pend" role="status" data-pend="' + n + '">' + IC.warn + '<span>' + esc(pl('an.dp.pend', n, [n])) + '</span></p>';
+    }
+    function backLink() {
+      if (!offseason()) return '';
+      var bn = state.fproj && effMode() === 'proj' && ctPending() > 0;
+      return '<a class="btn quiet ae-back" href="' + backHref() + '" data-back="ct" aria-label="' + esc(t('an.dp.back_ct_aria', [(F.current || 0) + 1])) + '"' + (bn ? ' aria-describedby="ae-pend"' : '') + '>' + (SH && SH.icon ? SH.icon('doc') : '') + esc(t('an.dp.back_ct')) + '</a>';
+    }
     function depthData() {
       var d = state.date;
       if (effMode() === 'proj') return cached('proj|' + d, function () { var p = FR.projection(S, d, { CI: CI, RI: RI, season: projSeason() }); return { rows: p.rows, sum: FR.summary(S, p.rows, p.season), season: p.season, proj: true }; });
@@ -3134,8 +3165,8 @@
         (rights ? '' : '<span class="sal">' + esc(money(r.aav)) + (moved ? ' ' + mv : '') + '</span>') + '<span class="fl">' + fl + '</span></li>';
     }
     function depthView() {
-      var dd = depthData(), h = '';
-      if (!state.mode && dd.proj) h += msg('', t('an.dp.auto_lead', [sl(dd.season)]), t('an.dp.auto_body', [dd.season, sl(dd.season)]), '<button type="button" class="btn" data-ctl="mode" data-v="date">' + esc(t('an.dp.mode_date')) + '</button>', 'auto');
+      var dd = depthData(), h = pendBanner();
+      if (!state.mode && !state.fproj && dd.proj) h += msg('', t('an.dp.auto_lead', [sl(dd.season)]), t('an.dp.auto_body', [dd.season, sl(dd.season)]), '<button type="button" class="btn" data-ctl="mode" data-v="date">' + esc(t('an.dp.mode_date')) + '</button>', 'auto');
       var cols = {}; POS.forEach(function (p) { cols[p] = {}; LV.forEach(function (l) { cols[p][l] = []; }); });
       dd.rows.forEach(function (r) { var p = state.sec[r.pid] && r.sec ? r.sec : r.pos; if (cols[p] && cols[p][r.level]) cols[p][r.level].push(r); });
       POS.forEach(function (p) { LV.forEach(function (l) { cols[p][l].sort(function (a, b) { return (b.oa == null ? -1 : b.oa) - (a.oa == null ? -1 : a.oa) || String(a.last || '').localeCompare(String(b.last || '')) || a.pid - b.pid; }); }); });
@@ -3150,6 +3181,7 @@
       h += '<p class="ae-legend">' + LV.map(function (l) { return '<span class="lv-' + l + '"><i class="sw lv-bar"></i>' + esc(lvName(l)) + '</span>'; }).join('') +
         '<span>' + IC.inj + esc(t('an.injured')) + '</span><span><i style="font-style:italic">88</i> ' + esc(t('an.dp.legend_oa')) + '</span><span>' + IC.swap + esc(t('an.dp.legend_sec')) + '</span><span><i class="ae-sw-sec" aria-hidden="true"></i>' + esc(t('an.dp.sec_moved')) + '</span></p>';
       if (dd.proj) h += note(t('an.dp.proj_note', [sl(dd.season)]));
+      if (offseason()) h += note(t('an.dp.help_os'));
       return h + depthSummary(dd);
     }
     // limite de 50 contrats par saison (LNH + LAH, LCH exclus) : compte et avertissement seulement (Gabriel, 2026-11-30)
@@ -3188,7 +3220,7 @@
         '<button type="button" class="btn small quiet" data-ctl="reset" data-v="1"' + (isDef ? ' aria-disabled="true"' : '') + ' title="' + esc(t('an.dp.reset_tip', [dfmt(D0)])) + '">' + IC.reset + esc(t('an.dp.reset')) + '</button></div>' +
         (state.dateErr ? '<span class="ae-derr" id="ae-date-e" role="alert">' + IC.warnS + esc(t('an.dp.date_bad')) + '</span>' : '') + '</div>' +
         '<span class="ae-sep" aria-hidden="true"></span>' +
-        seg('mode', t('an.dp.mode'), [['date', t('an.dp.mode_date')], ['proj', t('an.dp.mode_proj', [sl(projSeason())])]], effMode()) + '</div></div>';
+        seg('mode', t('an.dp.mode'), [['date', t('an.dp.mode_date')], ['proj', t('an.dp.mode_proj', [sl(projSeason())])]], effMode()) + backLink() + '</div></div>';
     }
 
     // =================== 3. Contrats ===================
@@ -3456,7 +3488,7 @@
     function input(ctl, value) { return AH_TABS.indexOf(state.tab) >= 0 ? hist().input(ctl, value) : null; }
     // filtre Joueur des Transactions : validation (id : joueur pris dans la liste), contexte de la liste #ft-pl, nombre affiché (annonce)
     function trPick(raw, id) { return state.tab === 'trades' ? hist().pick(raw, id) : null; }
-    return { sync: sync, state: state, view: view, act: act, choose: choose, setDate: setDate, input: input, plan: setPlan, t: t, ah: AS,
+    return { sync: sync, state: state, view: view, effMode: effMode, offseason: offseason, ctPending: ctPending, act: act, choose: choose, setDate: setDate, input: input, plan: setPlan, t: t, ah: AS,
       trPick: trPick, trCtx: function () { return state.tab === 'trades' ? hist().pickCtx() : null; }, trShown: function () { return hist().shown(); },
       bridge: function (W) { return LASTN ? bridge(LASTN, W) : null; },
       ahCharts: function () { return AH_TABS.indexOf(state.tab) >= 0 && HI ? HI.charts() : []; },
@@ -3583,5 +3615,11 @@
     if (document.addEventListener) document.addEventListener('scroll', function (e) { var el = e.target; if (!el.classList || !el.classList.contains('ae-hsync')) return; rootEl.querySelectorAll('.ae-hsync').forEach(function (o) { if (o !== el && o.scrollLeft !== el.scrollLeft) o.scrollLeft = el.scrollLeft; }); }, true);
     var rT = null; if (window.addEventListener) window.addEventListener('resize', function () { clearTimeout(rT); rT = setTimeout(function () { if (!AH.resizeCharts()) drawChart(); else { var el = rootEl.querySelector('svg[data-chart]'); if (el) drawChart(); } }, 120); });
     host.start();
+    // arrivée depuis le panneau Saison morte (#depth/proj) : focus sur le titre de la page une fois la hiérarchie dessinée (données arrivées)
+    (function arrive(n) {
+      var a = app(); if (a && !a.state.fproj) return;
+      var h1 = document.getElementById('ft-h1'); if (a && h1 && rootEl.querySelector('table.ae-dc')) { h1.focus(); return; }
+      if (n < 40) setTimeout(function () { arrive(n + 1); }, 250);
+    })(0);
   }
 })(typeof window !== 'undefined' ? window : this);

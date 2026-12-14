@@ -516,6 +516,11 @@ table.grid.ev.ct input.cell.money{width:100px}
 .osn-h .sub{display:block;margin-top:2px;font-size:var(--fs-2);font-weight:var(--w-reg);color:var(--muted)}
 .osn-h .sub b{color:var(--fg);font-weight:var(--w-semi)}
 .osn-h .acts{margin-left:auto;display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+/* va-et-vient avec la Hiérarchie (maquette saison_morte_hierarchie, 2026-12-14) : lien en tête des actions ; avis des contrats en attente sur toute la largeur */
+.osn-h .acts{align-items:center}
+.osn-h>.ft-warn{flex:1 1 100%;margin:0;max-width:none}
+.osn-h>.ft-warn>.btn{white-space:nowrap}
+@media (max-width:900px){.osn-h .acts{margin-left:0}}
 .osn-tg{display:inline-flex;align-items:center;gap:6px;margin:0 0 0 -4px;padding:2px 6px 2px 4px;border:0;border-radius:var(--r-1);background:transparent;color:var(--fg);font:inherit;font-weight:var(--w-bold);cursor:pointer}
 .osn-tg:hover{background:var(--panel-2)}
 .osn-tg .osn-chev{width:14px;height:14px;flex:none;transition:transform .15s}
