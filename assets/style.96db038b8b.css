@@ -576,7 +576,7 @@ main.entry>.pick .ret-find input{width:100%;padding:0 10px 0 32px;font-weight:va
 table.grid tr.found>td{background:var(--tint1)}
 table.grid tr.found>td:first-child{box-shadow:inset 3px 0 0 var(--ink1)}
 /* ===== Début de saison › Calendrier : vue Calendrier en lecture seule (season/schedule_cal.js ; maquette docs/maquettes/vue_calendrier.html, approuvée le 2026-12-14)
-   Sélecteurs stables : .seg[data-sched-view] [data-sv], #sched-month, #sched-month-list .pl-opt[data-m], section.cal-m[data-m], button.cal-gm[data-cal-game].
+   Sélecteurs stables : .seg[data-sched-view] [data-sv], #sched-month, #sched-month-list .pl-opt[data-m], section.cal-m[data-m], button.cal-day[data-cal-game].
    Couleur de l'adversaire en style en ligne (--oc thème clair, --ocd thème sombre ; règle « variante A » dans le JS) ; aucune couleur d'équipe ici. */
 main.entry>.pick .sch-v{display:flex;flex-direction:column;gap:4px;font-size:var(--fs-1);color:var(--muted)}
 main.entry>.pick .sch-v .seg.page{align-self:flex-start}
@@ -589,7 +589,6 @@ main.entry>.pick .fc-pickf input.fc-pick{padding:0 30px 0 10px}   /* la règle d
 .pl-list.ml .pl-opt[aria-selected=true] .n{color:var(--fg)}
 .cal{--cal-top:calc(var(--ft-top-h,0px) + var(--ft-tabs-h,0px));--cal-mh:46px;--cal-dh:26px}
 .cal-hint{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;margin:0 0 var(--sp-2);font-size:var(--fs-2);color:var(--muted)}
-.cal-hint kbd{color:var(--fg)}
 .cal-hint .k{display:inline-flex;align-items:center;gap:6px;color:var(--fg)}
 .cal-hint .k .pd{width:7px;height:7px;border-radius:50%;background:var(--ink1)}
 .cal-m{margin:0 0 var(--sp-4)}
@@ -608,24 +607,37 @@ main.entry>.pick .fc-pickf input.fc-pick{padding:0 30px 0 10px}   /* la règle d
 .cal-g td.out{background:none;border-color:transparent}
 .cal-g .dn{display:block;padding:0 2px;font-size:var(--fs-1);line-height:16px;color:var(--muted);font-variant-numeric:tabular-nums}
 .cal-g td.has .dn{color:var(--fg);font-weight:var(--w-semi)}
-.cal-gm{display:flex;align-items:center;gap:6px;width:100%;min-height:30px;margin-top:3px;padding:0 6px 0 0;overflow:hidden;
-  font:inherit;font-size:var(--fs-2);line-height:1.2;color:var(--fg);text-align:left;background:var(--panel);border:1px solid var(--line-strong);border-radius:var(--r-1);cursor:pointer;
-  scroll-margin-top:calc(var(--cal-top) + var(--cal-mh) + var(--cal-dh) + 26px);scroll-margin-bottom:calc(var(--gbar-h,48px) + 12px);transition:background-color .12s,border-color .12s}
-.cal-gm .fil{flex:none;align-self:stretch;width:5px;background:var(--oc,var(--muted))}
-.cal-gm .fil.edge{width:6px;box-shadow:inset 0 0 0 1px var(--field-line)}   /* couleurs trop proches du fond : contour 3:1 (WCAG 1.4.11) */
-:root[data-theme="dark"] .cal-gm .fil{width:5px;box-shadow:none;background:var(--ocd,var(--muted))}
-:root[data-theme="dark"] .cal-gm .fil.edge-d{width:6px;box-shadow:inset 0 0 0 1px var(--field-line)}
-@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .cal-gm .fil{width:5px;box-shadow:none;background:var(--ocd,var(--muted))}
-  :root:not([data-theme="light"]) .cal-gm .fil.edge-d{width:6px;box-shadow:inset 0 0 0 1px var(--field-line)}}
-.cal-gm .ft-team .tl{width:20px;height:20px}
-.cal-gm .cd{font-weight:var(--w-semi)}
-.cal-gm .no{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
-.cal-gm .pd{flex:none;width:7px;height:7px;margin-left:auto;border-radius:50%;background:var(--ink1)}   /* marque « en attente » */
-.cal-gm:hover{background:var(--panel-2);border-color:var(--field-line)}
-.cal-gm:active{transform:translateY(1px)}
-.cal-gm:focus-visible{outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo)}
+/* v2 (Gabriel, 2026-12-14, maquette docs/maquettes/vue_calendrier_v2.html, variante A sans code) : la case du jour de match EST le bouton (button.cal-day[data-cal-game]) ;
+   filet de l'adversaire sur toute la hauteur du bord gauche, n° du jour en haut à gauche, logo centré, n° du match discret en haut à droite (masqué sous 900 px).
+   Un seul match par jour (deux matchs le même jour : impossible dans le jeu). */
+.cal{--cal-ch:70px;--cal-lg:54px}
+.cal-g td.has{height:var(--cal-ch);padding:0;border-color:var(--line-strong)}
+.cal-g td.has:hover{border-color:var(--field-line)}
+.cal-day{--f:var(--oc,var(--muted));position:relative;display:block;width:100%;height:calc(var(--cal-ch) - 2px);margin:0;padding:0;font:inherit;color:var(--fg);background:none;border:0;border-radius:var(--r-1);cursor:pointer;
+  scroll-margin-top:calc(var(--cal-top) + var(--cal-mh) + var(--cal-dh) + 26px);scroll-margin-bottom:calc(var(--gbar-h,48px) + 12px);transition:background-color .12s}
+.cal-day::before{content:"";position:absolute;left:-1px;top:-1px;bottom:-1px;width:5px;background:var(--f);border-radius:var(--r-1) 0 0 var(--r-1);pointer-events:none}
+.cal-day.e1::before{box-shadow:inset 0 0 0 1px var(--field-line)}   /* couleurs trop proches du fond : contour 3:1 (WCAG 1.4.11) */
+:root[data-theme="dark"] .cal-day{--f:var(--ocd,var(--muted))}
+:root[data-theme="dark"] .cal-day::before{box-shadow:none}
+:root[data-theme="dark"] .cal-day.d1::before{box-shadow:inset 0 0 0 1px var(--field-line)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .cal-day{--f:var(--ocd,var(--muted))}
+  :root:not([data-theme="light"]) .cal-day::before{box-shadow:none}
+  :root:not([data-theme="light"]) .cal-day.d1::before{box-shadow:inset 0 0 0 1px var(--field-line)}}
+.cal-day .dn{position:absolute;left:10px;top:4px;padding:0;font-size:var(--fs-1);line-height:16px;font-weight:var(--w-semi);color:var(--fg);font-variant-numeric:tabular-nums}
+.cal-day .lg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex}
+.cal-day .ft-team{gap:0}
+.cal-day .ft-team .tl{width:var(--cal-lg);height:var(--cal-lg)}
+.cal-day .ft-team .tl.logo{padding:3px}
+.cal-day .ft-team .tl.logo.dk,.cal-day .ft-team .tl.logo.nd{padding:1px}
+.cal-day .no{position:absolute;right:6px;top:4px;font-size:var(--fs-1);line-height:16px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.cal-day .pd{position:absolute;right:7px;bottom:7px;width:7px;height:7px;border-radius:50%;background:var(--ink1)}   /* marque « en attente » */
+.cal-day:hover{background:var(--panel-2)}
+.cal-day:active{transform:translateY(1px)}
+.cal-day:focus-visible{z-index:1;outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo)}
+@media (max-width:899px){.cal-day .no{display:none}}   /* n° du match : reste dans aria-label et title */
+@media (max-width:1100px){.cal{--cal-ch:66px;--cal-lg:50px}.cal-g td{height:66px;padding:3px}}
+@media (max-width:700px){.cal{--cal-lg:40px}}
 .cal-m.ft-rv .cal-mh{position:static}   /* pendant l'apparition (transform), le titre ne colle pas */
-@media (max-width:1100px){.cal-gm{gap:4px}.cal-gm .sep{display:none}.cal-g td{height:66px;padding:3px}}
 .cal .ft-empty{margin:var(--sp-2) 0}
 /* Retraites : « Candidat » en case à cocher ; année d'intronisation en lecture seule (bande calculée), saisie dans Intronisation */
 table.grid.ev.retire td.ro.hofro{text-align:right;padding-right:10px;color:var(--fg);font-weight:var(--w-reg);font-style:italic}

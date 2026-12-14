@@ -4876,7 +4876,7 @@
    Les matchs sont les lignes de la grille (base et saisies en attente, ctx.rows()) qui ont une date et un adversaire ; une saisie en attente porte
    le point --ink1. Mois et jours : Intl.DateTimeFormat (fr-CA / en-CA, UTC), comme season/draft_views.js.
    Sélecteurs stables : [data-sv="list|cal"], #sched-month, #sched-month-list .pl-opt[data-m], section.cal-m[data-m] h3#cal-h-AAAA-MM,
-   button.cal-gm[data-cal-game="12"], #sched-live. */
+   button.cal-day[data-cal-game="12"], #sched-live. */
 (function (root) {
   'use strict';
   var LOGO = root.FTLOGO || (typeof require !== 'undefined' ? require('../connect/ft_logo.js') : null);
@@ -4970,22 +4970,20 @@
   };
 
   // ---------- dessin ----------
-  function gameBtn(c, g) {
+  // case d'un jour de match (le bouton remplit la case) : n° du jour, logo centré, n° du match discret ; un seul match par jour (impossible autrement dans le jeu)
+  function dayBtn(c, g, d) {
     var e = c.esc, tm = teamOf(c, g.opp), nm = c.tn(g.opp), lab = c.fmt('pre.cal_game_aria', [g.no, nm, longDate(g.date, c)]) + (g.pend ? ' (' + c.t('pre.cal_pending') + ')' : '');
-    var fl = filet(tm, 'light'), fd = filet(tm, 'dark');
-    var st = (fl.c ? '--oc:' + fl.c + ';' : '') + (fd.c ? '--ocd:' + fd.c : '');
-    return '<button type="button" class="cal-gm" data-vact="cal-game" data-v="' + g.no + '" data-cal-game="' + g.no + '" aria-label="' + e(lab) + '" title="' + e(lab) + '">' +
-      '<span class="fil' + (fl.edge ? ' edge' : '') + (fd.edge ? ' edge-d' : '') + '"' + (st ? ' style="' + e(st) + '"' : '') + ' aria-hidden="true"></span>' +
-      (LOGO.url(g.opp, tm && tm.logo) ? LOGO.chip(g.opp, { c1: tm && tm.c1, c2: tm && tm.c2, custom: tm && tm.logo, esc: e, noCode: true }) : '') +
-      '<span class="cd" aria-hidden="true">' + e(g.opp) + '</span><span class="no" aria-hidden="true"><span class="sep">· </span>#' + g.no + '</span>' +
-      (g.pend ? '<span class="pd" aria-hidden="true"></span>' : '') + '</button>';
+    var fl = filet(tm, 'light'), fd = filet(tm, 'dark'), st = (fl.c ? '--oc:' + fl.c + ';' : '') + (fd.c ? '--ocd:' + fd.c : '');
+    return '<button type="button" class="cal-day' + (fl.edge ? ' e1' : '') + (fd.edge ? ' d1' : '') + '" data-vact="cal-game" data-v="' + g.no + '" data-cal-game="' + g.no + '"' + (st ? ' style="' + e(st) + '"' : '') + ' aria-label="' + e(lab) + '" title="' + e(lab) + '">' +
+      '<span class="dn" aria-hidden="true">' + d + '</span>' +
+      '<span class="lg" aria-hidden="true">' + (LOGO.url(g.opp, tm && tm.logo) ? LOGO.chip(g.opp, { c1: tm && tm.c1, c2: tm && tm.c2, custom: tm && tm.logo, esc: e, noCode: true }) : LOGO.chip(g.opp, { c1: tm && tm.c1, c2: tm && tm.c2, esc: e })) + '</span>' +
+      '<span class="no" aria-hidden="true">#' + g.no + '</span>' + (g.pend ? '<span class="pd" aria-hidden="true"></span>' : '') + '</button>';
   }
   function monthHTML(c, M, WD) {
-    var e = c.esc, by = {}; M.games.forEach(function (g) { var d = +g.date.slice(8, 10); (by[d] = by[d] || []).push(g); });
+    var e = c.esc, by = {}; M.games.forEach(function (g) { var d = +g.date.slice(8, 10); if (!by[d] || g.no < by[d].no) by[d] = g; });
     var cells = monthCells(M.m).map(function (d) {
       if (d == null) return '<td class="out"></td>';
-      var gs = (by[d] || []).sort(function (a, b) { return a.no - b.no; });
-      return '<td class="' + (gs.length ? 'has' : 'no') + '"><span class="dn">' + d + '</span>' + gs.map(function (g) { return gameBtn(c, g); }).join('') + '</td>';
+      return by[d] ? '<td class="has">' + dayBtn(c, by[d], d) + '</td>' : '<td class="no"><span class="dn">' + d + '</span></td>';
     }), rows = '';
     for (var i = 0; i < cells.length; i += 7) rows += '<tr>' + cells.slice(i, i + 7).join('') + '</tr>';
     var id = 'cal-h-' + M.m;
@@ -4996,8 +4994,7 @@
     var e = c.esc, gs = games(c.rows()), ms = months(gs);
     if (!ms.length) return '<div class="cal" id="cal"><div class="ft-empty">' + IC.cal + '<b>' + e(c.t('pre.cal_empty_h')) + '</b><p>' + e(c.fmt('pre.cal_empty', [seasonText(c.season)])) + '</p><button type="button" class="btn" data-vact="cal-list">' + e(c.t('pre.cal_empty_go')) + '</button></div></div>';
     var WD = weekdays(c), pend = gs.some(function (g) { return g.pend; });
-    return '<div class="cal" id="cal" data-season="' + e(c.season) + '"><p class="cal-hint"><span><kbd>←</kbd> <kbd>→</kbd> ' + e(c.t('pre.cal_hint_keys')) + '</span>' +
-      (pend ? '<span class="k"><span class="pd" aria-hidden="true"></span>' + e(c.t('pre.cal_pending')) + '</span>' : '') + '</p>' + ms.map(function (M) { return monthHTML(c, M, WD); }).join('') + '</div>';
+    return '<div class="cal" id="cal" data-season="' + e(c.season) + '">' + (pend ? '<p class="cal-hint"><span class="k"><span class="pd" aria-hidden="true"></span>' + e(c.t('pre.cal_pending')) + '</span></p>' : '') + ms.map(function (M) { return monthHTML(c, M, WD); }).join('') + '</div>';
   }
   function seasonText(y) { return y + '-' + String((+y + 1) % 100).padStart(2, '0'); }
   function pillHTML(c) {
@@ -5105,8 +5102,8 @@
       rootEl.addEventListener('keydown', function (e) {
         var el = e.target; if (!el) return;
         // matchs : ← → dans l'ordre des dates (Tab fait de même, ordre du document)
-        if (el.classList && el.classList.contains('cal-gm') && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
-          var bs = Array.prototype.slice.call(rootEl.querySelectorAll('#cal .cal-gm')), j = bs.indexOf(el) + (e.key === 'ArrowRight' ? 1 : -1);
+        if (el.classList && el.classList.contains('cal-day') && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+          var bs = Array.prototype.slice.call(rootEl.querySelectorAll('#cal .cal-day')), j = bs.indexOf(el) + (e.key === 'ArrowRight' ? 1 : -1);
           if (bs[j]) { e.preventDefault(); bs[j].focus(); } return;
         }
         if (el.id !== 'sched-month') return;
