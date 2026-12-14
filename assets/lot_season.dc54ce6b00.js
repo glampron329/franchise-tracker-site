@@ -6301,12 +6301,15 @@
   var START_BLANK = 12, STEVOPT = [['acquired', 'ev.acquired'], ['entry_level', 'ev.entry_level'], ['none', 'start.no_contract']];
   var STATOPT = [['Rookie', 'pl.st_rookie'], ['Veteran', 'pl.st_veteran']], CTOPT = [['one_way', 'ctype.one_way'], ['two_way', 'ctype.two_way']];
   var YEARSOPT = [1, 2, 3, 4, 5, 6, 7, 8].map(function (y) { return [y, String(y)]; });
+  // en-têtes du CSV de l'Effectif de départ, un par colonne de roster0.schema, dans le même ordre
+  var START_CSV_HEAD = ['first_name', 'last_name', 'position', 'position_secondary', 'number', 'height_in', 'weight_lb', 'birth_date', 'handedness', 'player_type', 'undrafted', 'draft_year', 'draft_round', 'draft_pick', 'draft_team',
+    'country', 'status', 'gp_prior1', 'gp_prior2', 'contract', 'contract_type', 'chl_contract', 'years', 'first_season', 'aav', 'clause1', 'clause2', 'clause3', 'clause4', 'clause5', 'clause6', 'clause7', 'clause8', 'last_season'];
   var roster0 = {
     k: 'roster0', lbl: 'nav.t.start.roster0', hintKey: 'start.roster_hint',
     rowName: function (r) { return [r.first, r.last].filter(function (x) { return x != null && String(x).trim(); }).join(' '); },   // nom accessible des cases (grid_engine.js)
     // aide derrière le bouton, comme les autres onglets (Gabriel, 2026-12-07) ; le rappel (hintKey) tient sur une ligne
     help: { where: ['start.help_roster_where'], order: [1, 2, 3, 4, 5, 6].map(function (n) { return 'start.help_roster_order_' + n; }),
-      errors: [1, 2, 3, 4, 5, 6, 7].map(function (n) { return 'start.help_roster_err_' + n; }), alerts: [1, 2, 3, 4, 5].map(function (n) { return 'start.help_roster_al_' + n; }) }, tableClass: 'r0', mode: 'fixed', seasons: function () { return []; }, defaultSeason: function () { return 0; },
+      errors: [1, 2, 3, 4, 5, 6, 7].map(function (n) { return 'start.help_roster_err_' + n; }), alerts: [1, 2, 3, 4, 5].map(function (n) { return 'start.help_roster_al_' + n; }) }, tableClass: 'r0', mode: 'fixed', csvAll: true, csvSub: 'entry.export_csv_sub_start', seasons: function () { return []; }, defaultSeason: function () { return 0; },
     schema: [['first', 'col.first_name', 'text'], ['last', 'col.last_name', 'text'], ['pos', 'col.position', 'sel', POSOPT], ['pos2', 'col.position2', 'sel', []], ['no', 'col.number', 'int'],
       ['height', 'picks.col_height', 'text'], ['weight', 'picks.col_weight', 'int'], ['birth', 'picks.col_birth', 'date'], ['hand', 'picks.col_hand', 'sel', HANDOPT], ['ptype', 'picks.col_ptype', 'sel', []],
       ['undr', 'col.undrafted', 'chk'], ['dyear', 'col.draft_year', 'int'], ['dround', 'col.draft_round', 'int'], ['dpick', 'col.draft_pick', 'int'], ['dteam', 'col.draft_team', 'vc'], ['country', 'col.country', 'vc'],
@@ -6462,7 +6465,14 @@
       R.franchise = [{ first_season_start_year: c.DATA.franchise.first, name: c.DATA.franchise.name, abbreviation: c.DATA.franchise.code }];
       c.DATA.draft = c.DATA.draft || {}; c.DATA.draft.start = A.startRoster(R); return c.DATA.draft.start.length;
     },
-    csv: function (rows, _s, H) { return csv('franchise_id,player_id,first_name,last_name,position,status,contract', rows.filter(function (r) { return r.pid || r.first || r.last; }).map(function (r) { return [fidOf(H), r.pid || '', r.first, r.last, r.pos, r.status, r.ev]; })); }
+    // export CSV : tout l'effectif de départ (enregistré et en attente, csvAll), toutes les colonnes dans l'ordre de la grille (décision du 2026-12-07) ;
+    // valeurs stockées (codes), comme les autres tableurs ; « Dernière saison » calculée comme la case (cellRO)
+    csv: function (rows, _s, H) {
+      return csv('franchise_id,player_id,' + START_CSV_HEAD.join(','), rows.filter(function (r) { return r.pid || r.first || r.last; }).map(function (r) {
+        var none = !r.ev || r.ev === 'none', lst = r.cfirst && r.years && !none ? EV.contractDerived({ first: r.cfirst, years: r.years }, START_SAVED[r.pid]).last : '';
+        return [fidOf(H), r.pid || ''].concat(roster0.schema.map(function (d) { return d[0] === 'clast' ? lst : r[d[0]]; }));
+      }));
+    }
   };
   var CUR_DATA = null, R0VK = {};
   // ---- Effectif de départ : Non repêché, Contrat LCH, valeurs tirées de l'historique (maquette 4k acceptée le 2026-12-07) ----
