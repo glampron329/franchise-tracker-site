@@ -378,7 +378,7 @@ main.fc>.card.sb{margin:0 0 var(--sp-3)}
 .fc-legend i.k-pt{background:transparent;box-shadow:none;border:1.5px dashed var(--k1);box-sizing:border-box}
 section[data-card=injuries] .ft-msg{margin:var(--sp-2) 0}
 section[data-card=injuries] .ft-msg .acts{align-self:center}
-section[data-card=inj-seasons]{margin-top:var(--sp-4)}
+.fc-team .fc-grp + section[data-card=inj-seasons]{margin-top:var(--sp-4)}   /* (0,3,1) : passe devant .fc .card{margin:0} */
 table.ft-stats.fc-inj thead tr.hg>*{height:24px;border-bottom:1px solid var(--line);background:var(--panel-2);color:var(--fg);font-weight:var(--w-bold);text-align:center}
 table.ft-stats.fc-inj thead tr.hg>td{border-bottom:0}
 table.ft-stats.fc-inj thead tr.hc th{top:24px}
