@@ -366,3 +366,29 @@ main.fc>.card.sb{margin:0 0 var(--sp-3)}
 
 /* profil par poste dans une carte de la fiche : la marge de .pgrp (0 à gauche) ne doit pas écraser celle de la carte (revue qa-tester) */
 .card.pgrp{padding:var(--sp-4) 18px}
+
+/* ===== Fiche Équipe › Blessures (maquette docs/maquettes/blessures_equipe.html, approuvée par Gabriel le 2026-12-14) =====
+   Composants existants (.fc-band2, .fc-grp, .fc-kpi, .fc-hist, .fc-bands, .fc-legend, .ft-msg, .ft-empty, table.ft-stats.fc-det) ; ajouts :
+   barre de la saison en cours (partielle) dans les bandes : contour pointillé --k1, sans remplissage (saison affichée : remplie, contour --fg) ;
+   clé k-pt ; tableau à deux rangées d'en-tête (groupes) ; étiquette « en cours » à côté de la saison. */
+.fc-bands .pt{fill:var(--panel);fill-opacity:1;stroke:var(--k1);stroke-width:1.5;stroke-dasharray:3 2;vector-effect:non-scaling-stroke}
+.fc-bands .b1.pt{fill:var(--k1);stroke:var(--fg)}
+.fc-legend i.k-pt{background:transparent;box-shadow:none;border:1.5px dashed var(--k1);box-sizing:border-box}
+section[data-card=injuries] .ft-msg{margin:var(--sp-2) 0}
+section[data-card=injuries] .ft-msg .acts{align-self:center}
+section[data-card=inj-seasons]{margin-top:var(--sp-4)}
+table.ft-stats.fc-inj thead tr.hg>*{height:24px;border-bottom:1px solid var(--line);background:var(--panel-2);color:var(--fg);font-weight:var(--w-bold);text-align:center}
+table.ft-stats.fc-inj thead tr.hg>td{border-bottom:0}
+table.ft-stats.fc-inj thead tr.hc th{top:24px}
+table.ft-stats.fc-inj .gs{border-left:1px solid var(--line-strong)}
+table.ft-stats.fc-inj td.tot,table.ft-stats.fc-inj th.tot{font-weight:var(--w-semi)}
+table.ft-stats.fc-inj .now{margin-left:6px;font-size:var(--fs-1);font-weight:var(--w-reg);color:var(--muted)}
+table.ft-stats.fc-inj tfoot td{height:auto;padding-top:4px;padding-bottom:4px;line-height:1.3;vertical-align:top;font-weight:var(--w-reg);border-top:0}
+table.ft-stats.fc-inj tfoot tr:first-child td{border-top:2px solid var(--line-strong)}
+table.ft-stats.fc-inj tfoot td:first-child{font-weight:var(--w-bold);text-align:left}
+table.ft-stats.fc-inj tfoot small{display:block;font-weight:var(--w-reg);font-size:var(--fs-1);color:var(--muted);line-height:1.25}
+.fc-inj-wrap{max-height:none}
+/* index des sections de la fiche Équipe (comme la fiche Joueur, 2026-12-14) : ancres h3.fc-band2, graphiques (.fc-charts) et tableau des saisons */
+.fc-anchor{scroll-margin-top:calc(var(--ft-top-h,0px) + var(--fc-tools-h,110px))}
+.fc-anchor:focus{outline:none}.fc-anchor:focus-visible{outline:2px solid var(--focus);outline-offset:4px}
+.fc-team .fc-charts{margin-top:16px}
