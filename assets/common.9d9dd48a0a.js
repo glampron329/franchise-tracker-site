@@ -1257,8 +1257,8 @@
   // ---------- saisie des statistiques (entry.html) ----------
   function assembleEntry(R) {
     var f = franchise(R), mine = R.player.filter(function (p) { return p.origin === 'franchise'; }), byName = sortBy(mine, function (p) { return [p.full_name]; });
-    var skaters = byName.filter(function (p) { return p.position_group === 'F' || p.position_group === 'D'; }).map(function (p) { return { id: p.id, name: p.full_name, pos: p.position_group }; });
-    var goalies = byName.filter(function (p) { return p.position_group === 'G'; }).map(function (p) { return { id: p.id, name: p.full_name }; });
+    var skaters = byName.filter(function (p) { return p.position_group === 'F' || p.position_group === 'D'; }).map(function (p) { return { id: p.id, name: p.full_name, last: p.last_name || '', pos: p.position_group }; });
+    var goalies = byName.filter(function (p) { return p.position_group === 'G'; }).map(function (p) { return { id: p.id, name: p.full_name, last: p.last_name || '' }; });
     var sk = {}, gk = {}, tm = {};
     sortBy(R.skater_season_stats.filter(function (s) { return s.origin === 'franchise'; }), function (s) { return [s.season, s.player_id]; }).forEach(function (s) {
       (sk[s.season + '|' + gt(s.game_type)] = sk[s.season + '|' + gt(s.game_type)] || []).push([s.player_id, s.gp, s.g, s.a, s.plus_minus, s.pim, s.shots, s.gwg, s.ppg, s.ppp, s.shg, s.shp, r2(s.toi_minutes), s.fow, s.fot, s.hits, s.blocks, s.giveaways, s.takeaways, s.oa_end]); });

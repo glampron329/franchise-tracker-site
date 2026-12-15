@@ -1608,17 +1608,19 @@
     }
     // ---- liste des lignes de la grille ----
     var prefilledFlag = false;
+    // ordre alphabétique par nom de famille, puis par nom complet (demande de Gabriel du 2026-12-15) ; sans nom de famille connu, le nom complet
+    function byLastName(map) { return function (a, b) { var x = map[a], y = map[b]; return (x.last || x.name).localeCompare(y.last || y.name, state.lang) || x.name.localeCompare(y.name, state.lang); }; }
     function pidsOf(tab, flag) {
       var map = tab === 'sk' ? skMap : gkMap, list = [];
       baseRows(tab).forEach(function (r) { list.push(r[0]); });
       // alignement présumé (presumedRoster) : toujours affiché, même après un envoi où certains joueurs n'ont aucune statistique ;
-      // seul le bouton × (entries.removed) les retire (décision de Gabriel du 2026-12-10). Saison sans données : tout trié par nom.
+      // seul le bouton × (entries.removed) les retire (décision de Gabriel du 2026-12-10). Saison sans données : tout trié par nom de famille.
       var pre = list.length === 0, extraPre = presumedRoster(state.season).filter(function (p) { return map[p] && list.indexOf(p) < 0; });
-      if (!pre) extraPre.sort(function (a, b) { return map[a].name.localeCompare(map[b].name); });
+      if (!pre) extraPre.sort(byLastName(map));
       extraPre.forEach(function (p) { list.push(p); });
       var ex = (entries.extra[tab] || {})[key()] || []; ex.forEach(function (p) { if (list.indexOf(p) < 0) list.push(p); });
       Object.keys(entries[tab][key()] || {}).forEach(function (p) { if (list.indexOf(+p) < 0) list.push(+p); });
-      if (pre) list.sort(function (a, b) { return map[a].name.localeCompare(map[b].name); });
+      if (pre) list.sort(byLastName(map));
       if (flag) prefilledFlag = pre;
       var rm = removedList(tab); if (rm.length) list = list.filter(function (p) { return rm.indexOf(p) < 0; });
       var ord = (entries.order[tab] || {})[key()];       // ordre choisi à la main (glisser-déposer) : les joueurs ajoutés ensuite se placent à la fin
