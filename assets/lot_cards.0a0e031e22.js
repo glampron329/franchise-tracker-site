@@ -419,8 +419,7 @@
     var sub = function (k) { return k ? '<small>' + e(t(k)) + '</small>' : ''; };
     return '<div class="acts gi-acts">' + (o.before || '') + '<div class="gi-pop"><button type="button" class="btn" data-gi-menu="export" aria-expanded="false" aria-controls="gi-export">' + IC.dl + '<span>' + e(t('entry.export')) + '</span>' + chev() + '</button>' +
       '<div class="gi-pop-list" id="gi-export" role="group" aria-label="' + e(t('entry.export')) + '" hidden>' +
-      '<button type="button" class="gi-mi" data-act="csv"><span>' + e(t('entry.export_csv')) + '</span>' + sub(o.csvSub === undefined ? 'entry.export_csv_sub' : o.csvSub) + '</button>' +
-      '<button type="button" class="gi-mi" data-act="json"><span>' + e(t('entry.export_json')) + '</span>' + sub('entry.export_json_sub') + '</button></div></div>' +
+      '<button type="button" class="gi-mi" data-act="csv"><span>' + e(t('entry.export_csv')) + '</span>' + sub(o.csvSub === undefined ? 'entry.export_csv_sub' : o.csvSub) + '</button></div></div>' +   // « Sauvegarder les données » (JSON) retiré le 2026-12-14 (Gabriel)
       '<span class="gi-sep" aria-hidden="true"></span><button type="button" class="btn danger" data-act="reset">' + IC.trash + '<span>' + e(t('entry.reset')) + '</span></button></div>';
   }
   // sélecteur segmenté à un seul arrêt de Tab : attributs d'une option (tabindex roulant)
@@ -864,7 +863,7 @@
       // refus corrigé (case acceptée, annulée ou effacée) : son message quitte la barre aussitôt (décision de Gabriel du 2026-12-10)
       if (live.bad && (live.key ? !here[live.key] : live.keys ? !live.keys.some(function (k) { return here[k]; }) : false)) live = { text: '', bad: false, ic: '' };
       var ae = doc.activeElement, tipd = !!(live.bad && live.key && ae && isCell(ae) && live.key === ae.dataset.r + '|' + ae.dataset.c && here[live.key]);
-      var html = (ok ? '' : '<p class="gbar-err" role="alert">' + IC.disk + '<span><b>' + esc(t('ui.storage_error')) + '</b></span><button type="button" class="btn" data-act="json">' + esc(t('entry.export_json')) + '</button></p>') +
+      var html = (ok ? '' : '<p class="gbar-err" role="alert">' + IC.disk + '<span><b>' + esc(t('ui.storage_error')) + '</b></span></p>') +   // sans bouton de sauvegarde JSON (retiré le 2026-12-14) : le message dit d'enregistrer les modifications
         '<span class="gbar-pend" data-n="' + n + '">' + pend + '</span>' + (n && ok ? (ad.unsaved ? '<span class="gbar-unsaved">' + IC.warn + '<span>' + esc(ad.unsaved()) + '</span></span>' : '<span class="gbar-saved">' + esc(t('entry.saved')) + '</span>') : '') +
         '<span class="gbar-al' + (al ? ' bad' : '') + '">' + (al ? IC.warn + al + ' ' + esc(t(al === 1 ? 'entry.alerts_one' : 'entry.alerts')) : IC.ok + esc(t('entry.no_alerts'))) + '</span>' +
         (SHX() && SHX().barExtra ? SHX().barExtra() : '') + '<span id="gbar-live-slot"></span>' + (ad.barKeys ? ad.barKeys() : '') + '<span class="gbar-key"><kbd>Ctrl</kbd>+<kbd>Z</kbd> ' + esc(t('entry.undo_short')) + '</span>';

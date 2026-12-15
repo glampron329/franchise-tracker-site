@@ -66,6 +66,59 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTZIP = api;
 })(typeof window !== 'undefined' ? window : this);
 
+;/* Colonnes des tables de l'export d'une franchise, pour l'en-tête d'un CSV de table vide (2026-12-14).
+   FICHIER GÉNÉRÉ par connect/make_export_cols.py depuis db/schema.sql : ne pas modifier à la main. */
+(function (root) {
+  var COLS = {
+    franchise: ["id", "name", "abbreviation", "first_season_start_year", "current_season_start_year", "current_game_date", "color_primary", "color_secondary", "color_tertiary", "games_per_season", "ui_locale", "is_expansion"],
+    team: ["id", "code", "name_en", "name_fr", "color_1", "color_2", "color_3", "conference", "division", "is_active", "franchise_code", "hr_code"],
+    franchise_league_team: ["id", "franchise_id", "team_code", "source", "name_en", "name_fr", "city_en", "city_fr", "color_1", "color_2", "color_3", "logo", "conference", "division", "history_franchise_code", "replaces_team_code", "active_from", "active_to", "team_id"],
+    player: ["id", "franchise_id", "legacy_key", "first_name", "last_name", "full_name", "birth_date", "height_in", "weight_lb", "handedness", "player_type", "position_original", "position_current", "position_group", "country", "draft_year", "draft_round", "draft_pick", "draft_team", "nhl_id", "hr_id", "origin", "position_secondary_original"],
+    player_stint: ["id", "franchise_id", "player_id", "jersey_number", "status_at_acquisition", "acquired_on", "acquired_via", "departed_on", "departed_via", "rookie_gp_current", "rookie_gp_previous"],
+    position_change: ["id", "franchise_id", "player_id", "changed_on", "from_primary", "from_secondary", "to_primary", "to_secondary"],
+    skater_season_stats: ["id", "franchise_id", "player_id", "season", "game_type", "origin", "position", "age", "status", "gp", "g", "a", "pts", "plus_minus", "pim", "shots", "gwg", "ppg", "ppp", "shg", "shp", "toi_minutes", "fow", "fot", "hits", "blocks", "giveaways", "takeaways", "oa_start", "oa_end", "manual", "import_job", "hr_pos"],
+    goalie_season_stats: ["id", "franchise_id", "player_id", "season", "game_type", "origin", "age", "status", "gp", "w", "l", "otl", "so", "saves", "shots_against", "goals_against", "minutes", "pim", "g", "a", "oa_start", "oa_end", "manual", "import_job"],
+    player_rating: ["franchise_id", "player_id", "season", "oa"],
+    role_assignment: ["id", "franchise_id", "season", "slot", "player_id"],
+    roster_move: ["id", "franchise_id", "season", "moved_on", "player_id", "player_key", "move", "injury_return_on", "games_missed", "waiver_claimed"],
+    team_season_stats: ["id", "franchise_id", "season", "game_type", "gp", "w", "l", "otl", "t", "points", "rw", "row_", "gf", "ga", "ppg", "pp_opportunities", "shga", "ppga", "times_shorthanded", "shgf", "home_w", "home_l", "home_otl", "away_w", "away_l", "away_otl", "result", "origin", "manual", "import_job"],
+    standing: ["id", "franchise_id", "season", "team_id", "team_code", "overall_rank", "w", "l", "otl", "points", "clinch", "conference", "division", "division_rank", "draft_rank"],
+    schedule_game: ["franchise_id", "season", "game_no", "game_date", "opponent_code"],
+    playoff_series: ["id", "franchise_id", "season", "round", "conference", "slot", "team_a_id", "team_a_code", "team_b_id", "team_b_code", "wins_a", "wins_b", "winner_team_id"],
+    stanley_cup_result: ["franchise_id", "season", "champion_team_id", "finalist_team_id", "conn_smythe_player_id"],
+    stanley_cup_member: ["id", "franchise_id", "season", "position_group", "sort_order", "player_key", "player_id"],
+    award_win: ["id", "franchise_id", "award_id", "season", "place", "player_id", "player_key", "team_code", "stat_value", "origin", "manual", "import_job"],
+    all_star_selection: ["id", "franchise_id", "season", "team_level", "position", "player_id", "player_key", "team_code", "origin", "manual", "import_job"],
+    historical_award_counts: ["franchise_id", "award_code", "counts"],
+    retirement: ["id", "franchise_id", "retired_season", "player_id", "player_key", "team_code", "position", "hof_nominee", "hof_year", "gp", "g", "a", "plus_minus", "w", "so", "sv_pct", "gaa", "ms_g05", "ms_a075", "ms_p1", "ms_20g", "ms_30g", "ms_50g", "ms_50p", "ms_75p", "ms_100p", "ms_20w", "ms_30w", "ms_c30w", "ms_40w", "ms_wins"],
+    salary_cap_season: ["franchise_id", "season", "effective_on", "cap", "floor", "player_min", "ahl_exemption", "player_max_one_way", "player_max_two_way"],
+    contract: ["id", "franchise_id", "player_id", "signed_on", "event_type", "contract_type", "first_season", "years", "aav", "start_on", "end_on", "planned_end_on", "age_threshold", "source_row", "chl_contract"],
+    contract_year: ["contract_id", "season", "cap_hit", "clause"],
+    offer_sheet: ["id", "franchise_id", "signed_on", "player_id", "event_type", "compensation", "partner_team_id", "partner_team_code"],
+    offer_sheet_pick: ["id", "franchise_id", "offer_sheet_id", "slot", "team_code", "pick_year", "pick_round"],
+    trade: ["id", "franchise_id", "traded_on", "partner_team_id", "partner_team_code", "notes"],
+    trade_asset: ["id", "trade_id", "direction", "asset_type", "player_key", "player_id", "pick_year", "pick_round", "pick_original_team_id", "retained_salary", "retained_years"],
+    draft_pick_initial: ["franchise_id", "draft_year", "round", "original_team_code", "owned"],
+    draft_pick: ["id", "franchise_id", "draft_year", "round", "original_team_id", "original_team_code", "overall_pick", "selected_player_id", "selected_player_key", "status"],
+    draft_lottery: ["franchise_id", "draft_year", "pick", "pre_lottery_rank", "team_id", "team_code"],
+    draft_top3: ["franchise_id", "draft_year", "pick", "team_id", "player_name", "position", "potential"],
+    draft_pick_value: ["franchise_id", "overall_pick", "value"],
+    data_issue: ["id", "franchise_id", "entity", "source_sheet", "source_row", "player_id", "code", "severity", "message", "current_value", "suggested_value", "status"],
+    award: ["id", "code", "scope"],
+    league_season_hist: ["id", "franchise_id", "season", "team_code", "lineage_code", "team_name", "gp", "w", "l", "t", "otl", "points", "division", "conference", "div_rank", "div_size", "result", "po_text", "origin", "manual", "import_job"],
+    cup_final_hist: ["id", "franchise_id", "season", "nhl_champion", "nhl_finalist", "champion_name", "finalist_name", "cancelled", "origin", "manual", "import_job"],
+    opening_dead_cap: ["id", "franchise_id", "kind", "player_name", "name_key", "player_id", "amount", "seasons", "created_at"],
+    nhl_career_record: ["id", "franchise_id", "position_group", "category", "rank", "player_name", "value", "status", "player_id", "manual"],
+    record_threshold: ["franchise_id", "code", "season", "playoffs", "career_season", "career_playoffs", "career_season_short", "career_playoffs_short"],
+    team_rating_param: ["franchise_id", "grp", "substractor", "multiplier", "addition", "global_weight"],
+    team_rating_weight: ["franchise_id", "grp", "slot", "internal_weight"],
+    draft_success_rate: ["franchise_id", "band", "pick_from", "pick_to", "regular", "impact", "star"],
+    historical_award_player: ["franchise_id", "award_code", "player_id", "times"],
+    hall_of_fame: ["id", "franchise_id", "inducted_year", "category", "player_name", "hr_id", "player_id", "origin", "manual", "import_job"]
+  };
+  if (typeof module !== 'undefined' && module.exports) module.exports = COLS; else root.FTEXPORTCOLS = COLS;
+})(typeof window !== 'undefined' ? window : this);
+
 ;/* Export d'une franchise complète (page Franchise) : un CSV par table, réunis dans un ZIP (connect/ft_zip.js).
    Décisions de Gabriel (2026-11-18) : toutes les données de la franchise ; noms des joueurs et des équipes à côté des identifiants ;
    séparateur « ; », décimale selon la langue de l'écran (virgule en français), UTF-8 avec BOM (Excel) ; null = cellule vide ;
@@ -75,6 +128,7 @@
 (function (root) {
   var Z = root.FTZIP || (typeof require !== 'undefined' ? require('./ft_zip.js') : null);
   var FTP = root.FTP || (typeof require !== 'undefined' ? require('./sync_panel.js') : null);
+  var COLS = root.FTEXPORTCOLS || (typeof require !== 'undefined' ? require('./ft_export_cols.js') : {});   // en-tête d'une table vide (généré depuis db/schema.sql)
   // [fichier, table, tri, ajouts] ; ajouts : P = nom et clé du joueur après player_id ; T:<col> = nom d'équipe après un code ; I:<col> = code et nom après un id d'équipe
   var TABLES = [
     ['franchise', 'franchise', 'id', ['-owner_id']], ['team', 'team', 'id', ['-logo']], ['franchise_league_team', 'franchise_league_team', 'id', ['-logo', 'T:team_code']],
@@ -93,8 +147,23 @@
     ['draft_pick', 'draft_pick', 'id', ['T:original_team_code', 'P:selected_player_id']], ['draft_lottery', 'draft_lottery', 'draft_year,pick', ['T:team_code']],
     ['draft_top3', 'draft_top3', 'draft_year,pick', ['I:team_id']], ['draft_pick_value', 'draft_pick_value', 'overall_pick', []], ['data_issue', 'data_issue', 'id', ['P']], ['award', 'award', 'id', []],
     ['league_season_hist', 'league_season_hist', 'season,team_code', []], ['cup_final_hist', 'cup_final_hist', 'season', []],   // 109 : classement réel de la ligue (tables facultatives)
-    ['opening_dead_cap', 'opening_dead_cap', 'id', ['P']]   // 145 : cap mort de départ (table facultative)
+    ['opening_dead_cap', 'opening_dead_cap', 'id', ['P']],   // 145 : cap mort de départ (table facultative ; player_name saisi gardé tel quel)
+    // 2026-12-14 : réglages et références propres à la franchise, lus par les pages ou leurs vues (records réels de la LNH, minimums des records,
+    // note d'équipe, taux de réussite du repêchage, honneurs d'avant la franchise reliés aux joueurs, Temple de la renommée) : sans eux,
+    // l'export ne permettait pas de reconstruire les Records, les Fiches, l'Analyse ni le Repêchage (connect/test_export_roundtrip.js)
+    ['nhl_career_record', 'nhl_career_record', 'position_group,category,rank,id', ['P']], ['record_threshold', 'record_threshold', 'code', []],
+    ['team_rating_param', 'team_rating_param', 'grp', []], ['team_rating_weight', 'team_rating_weight', 'grp,slot', []],
+    ['draft_success_rate', 'draft_success_rate', 'band', []], ['historical_award_player', 'historical_award_player', 'award_code,player_id', ['P']],
+    ['hall_of_fame', 'hall_of_fame', 'inducted_year,id', ['P']]
   ];
+  // Tables lues par les pages ou par leurs vues (live_data.js : tableDefs, VERSION_DEPS) et volontairement HORS de l'export, avec la raison.
+  // Toute autre table lue doit être dans TABLES (connect/test_export.js le vérifie) : l'export reconstruit la franchise de bout en bout.
+  var NOT_EXPORTED = {
+    label: 'textes de l\'application (db/seed_labels.sql), identiques pour toutes les franchises',
+    ref_player_team_season: 'référence globale Hockey-Reference (reference/ref_player_team_season.csv, db/138)',
+    ref_player_alias: 'référence globale Hockey-Reference (db/136)', ref_player_position: 'référence globale Hockey-Reference (db/136)',
+    card_cache: 'cache des fiches, recalculé par la base', data_version: 'compteur de versions du cache des pages'
+  };
   var CHILD_PARENT = { contract_year: ['contract_id', 'contract'], trade_asset: ['trade_id', 'trade'], offer_sheet_pick: ['offer_sheet_id', 'offer_sheet'] };
   var GLOBAL = { team: 1, award: 1, franchise: 1 };   // sans franchise_id (team : LNH + équipes personnalisées de cette franchise, filtrées par sb.js)
   function pad(n) { return (n < 10 ? '0' : '') + n; }
@@ -105,12 +174,14 @@
     var s = typeof v === 'number' ? (lang === 'fr' && !Number.isInteger(v) ? String(v).replace('.', ',') : String(v)) : typeof v === 'object' ? JSON.stringify(v) : String(v);
     return /[;"\r\n]|^\s|\s$/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
-  function csv(rows, lang) {
-    var cols = []; rows.forEach(function (r) { Object.keys(r).forEach(function (k) { if (cols.indexOf(k) < 0) cols.push(k); }); });
+  // head : colonnes imposées quand rows est vide (table sans ligne : en-tête seul, 2026-12-14)
+  function csv(rows, lang, head) {
+    var cols = rows.length ? [] : (head || []).slice(); rows.forEach(function (r) { Object.keys(r).forEach(function (k) { if (cols.indexOf(k) < 0) cols.push(k); }); });
     return '﻿' + [cols.join(';')].concat(rows.map(function (r) { return cols.map(function (c) { return cell(r[c], lang); }).join(';'); })).join('\r\n') + '\r\n';
   }
-  // insère des colonnes juste après une colonne existante (sinon à la fin)
-  function after(row, key, add) { var out = {}, done = false; Object.keys(row).forEach(function (k) { out[k] = row[k]; if (k === key) { Object.keys(add).forEach(function (a) { out[a] = add[a]; }); done = true; } }); if (!done) Object.keys(add).forEach(function (a) { out[a] = add[a]; }); return out; }
+  // insère des colonnes juste après une colonne existante (sinon à la fin) ; une colonne ajoutée n'écrase JAMAIS une colonne de la table
+  // (2026-12-14 : opening_dead_cap.player_name, nom saisi, était remplacé par le nom de la fiche liée ou vidé)
+  function after(row, key, add) { add = Object.keys(add).reduce(function (o, a) { if (!(a in row)) o[a] = add[a]; return o; }, {}); var out = {}, done = false; Object.keys(row).forEach(function (k) { out[k] = row[k]; if (k === key) { Object.keys(add).forEach(function (a) { out[a] = add[a]; }); done = true; } }); if (!done) Object.keys(add).forEach(function (a) { out[a] = add[a]; }); return out; }
   function sorter(spec) { var ks = spec.split(','); return function (a, b) { for (var i = 0; i < ks.length; i++) { var x = a[ks[i]], y = b[ks[i]]; if (x === y) continue; if (x == null) return -1; if (y == null) return 1; return x < y ? -1 : 1; } return 0; }; }
   function dataURLBytes(u) { var m = /^data:[^;,]*(;base64)?,(.*)$/.exec(String(u || '')); if (!m) return null; if (!m[1]) return new TextEncoder().encode(decodeURIComponent(m[2])); var b = typeof atob === 'function' ? atob(m[2]) : Buffer.from(m[2], 'base64').toString('binary'), o = new Uint8Array(b.length); for (var i = 0; i < b.length; i++) o[i] = b.charCodeAt(i); return o; }
   function ext(u) { var m = /^data:image\/([a-z0-9+]+)/i.exec(String(u || '')); return m ? m[1].replace('svg+xml', 'svg').replace('jpeg', 'jpg') : 'png'; }
@@ -142,9 +213,9 @@
       var rows = R[tb[1]].slice().sort(sorter(tb[2])), adds = tb[3];
       if (adds.indexOf('FLAT') >= 0) {      // honneurs d'avant la franchise : une ligne par joueur au lieu du JSON
         var flat = []; rows.forEach(function (r) { var c = typeof r.counts === 'string' ? JSON.parse(r.counts) : r.counts || {}; Object.keys(c).sort().forEach(function (k) { flat.push({ franchise_id: r.franchise_id, award_code: r.award_code, player_key: k, player_name: PK[k] ? PK[k].full_name : '', count: c[k] }); }); });
-        files.push({ name: fileName(i, tb[0]), data: csv(flat, lang) }); return;
+        files.push({ name: fileName(i, tb[0]), data: csv(flat, lang, ['franchise_id', 'award_code', 'player_key', 'player_name', 'count']) }); return;
       }
-      rows = rows.map(function (r0) {
+      function shape(r0) {
         var r = Object.assign({}, r0);
         adds.forEach(function (a) {
           if (a[0] === '-') { var col = a.slice(1); if (col === 'logo' && r.logo) files.push({ name: 'logos/' + (r.code || r.team_code || r.id) + '.' + ext(r.logo), data: dataURLBytes(r.logo) || new Uint8Array(0) }); delete r[col]; }
@@ -161,8 +232,11 @@
           else if (a === 'TR') { var td = TRD[r.trade_id]; r = after(r, 'trade_id', { traded_on: td ? td.traded_on : null }); }
         });
         return r;
-      });
-      files.push({ name: fileName(i, tb[0]), data: csv(rows, lang) });
+      }
+      rows = rows.map(shape);
+      // table vide : colonnes de la table (COLS), transformées comme une ligne (noms ajoutés, logo et owner_id retirés)
+      var head = !rows.length && COLS[tb[1]] ? Object.keys(shape(COLS[tb[1]].reduce(function (o, c) { o[c] = null; return o; }, {}))) : null;
+      files.push({ name: fileName(i, tb[0]), data: csv(rows, lang, head) });
     });
     return files;
   }
@@ -179,7 +253,7 @@
       st.exp[fid] = { st: 'done', file: name, bytes: bytes }; onUpdate(); return true;
     } catch (e) { st.exp[fid] = { st: 'fail', i: e.table || cur || 1, err: e.message }; onUpdate(); return false; }
   }
-  var api = { TABLES: TABLES, build: build, run: run, csv: csv, cell: cell };
+  var api = { TABLES: TABLES, NOT_EXPORTED: NOT_EXPORTED, GLOBAL: GLOBAL, build: build, run: run, csv: csv, cell: cell };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTEXPORT = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -383,8 +457,7 @@
     var sub = function (k) { return k ? '<small>' + e(t(k)) + '</small>' : ''; };
     return '<div class="acts gi-acts">' + (o.before || '') + '<div class="gi-pop"><button type="button" class="btn" data-gi-menu="export" aria-expanded="false" aria-controls="gi-export">' + IC.dl + '<span>' + e(t('entry.export')) + '</span>' + chev() + '</button>' +
       '<div class="gi-pop-list" id="gi-export" role="group" aria-label="' + e(t('entry.export')) + '" hidden>' +
-      '<button type="button" class="gi-mi" data-act="csv"><span>' + e(t('entry.export_csv')) + '</span>' + sub(o.csvSub === undefined ? 'entry.export_csv_sub' : o.csvSub) + '</button>' +
-      '<button type="button" class="gi-mi" data-act="json"><span>' + e(t('entry.export_json')) + '</span>' + sub('entry.export_json_sub') + '</button></div></div>' +
+      '<button type="button" class="gi-mi" data-act="csv"><span>' + e(t('entry.export_csv')) + '</span>' + sub(o.csvSub === undefined ? 'entry.export_csv_sub' : o.csvSub) + '</button></div></div>' +   // « Sauvegarder les données » (JSON) retiré le 2026-12-14 (Gabriel)
       '<span class="gi-sep" aria-hidden="true"></span><button type="button" class="btn danger" data-act="reset">' + IC.trash + '<span>' + e(t('entry.reset')) + '</span></button></div>';
   }
   // sélecteur segmenté à un seul arrêt de Tab : attributs d'une option (tabindex roulant)
@@ -828,7 +901,7 @@
       // refus corrigé (case acceptée, annulée ou effacée) : son message quitte la barre aussitôt (décision de Gabriel du 2026-12-10)
       if (live.bad && (live.key ? !here[live.key] : live.keys ? !live.keys.some(function (k) { return here[k]; }) : false)) live = { text: '', bad: false, ic: '' };
       var ae = doc.activeElement, tipd = !!(live.bad && live.key && ae && isCell(ae) && live.key === ae.dataset.r + '|' + ae.dataset.c && here[live.key]);
-      var html = (ok ? '' : '<p class="gbar-err" role="alert">' + IC.disk + '<span><b>' + esc(t('ui.storage_error')) + '</b></span><button type="button" class="btn" data-act="json">' + esc(t('entry.export_json')) + '</button></p>') +
+      var html = (ok ? '' : '<p class="gbar-err" role="alert">' + IC.disk + '<span><b>' + esc(t('ui.storage_error')) + '</b></span></p>') +   // sans bouton de sauvegarde JSON (retiré le 2026-12-14) : le message dit d'enregistrer les modifications
         '<span class="gbar-pend" data-n="' + n + '">' + pend + '</span>' + (n && ok ? (ad.unsaved ? '<span class="gbar-unsaved">' + IC.warn + '<span>' + esc(ad.unsaved()) + '</span></span>' : '<span class="gbar-saved">' + esc(t('entry.saved')) + '</span>') : '') +
         '<span class="gbar-al' + (al ? ' bad' : '') + '">' + (al ? IC.warn + al + ' ' + esc(t(al === 1 ? 'entry.alerts_one' : 'entry.alerts')) : IC.ok + esc(t('entry.no_alerts'))) + '</span>' +
         (SHX() && SHX().barExtra ? SHX().barExtra() : '') + '<span id="gbar-live-slot"></span>' + (ad.barKeys ? ad.barKeys() : '') + '<span class="gbar-key"><kbd>Ctrl</kbd>+<kbd>Z</kbd> ' + esc(t('entry.undo_short')) + '</span>';

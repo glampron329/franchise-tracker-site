@@ -365,7 +365,8 @@
     'v_player_role_season', 'v_player_role_summary', 'v_player_draft_result', 'v_player_awards', 'v_player_season_profile', 'v_team_league_compare',
     'v_team_season_hist', 'v_player_season_peak', 'v_team_season_peak', 'v_card_cache_status', 'v_player_status', 'v_player_draft_team',
     'league_season_hist', 'cup_final_hist',   // 91 : statut (Records de l'équipe) ; 94 : équipe de repêchage ; 109 : classement réel de la ligue ; v_season_scope et v_ref_player_main_team (138) sont globales
-    'v_start_roster_candidate', 'v_start_roster_copied'];   // 114 : copie depuis l'historique (Effectif de départ)
+    'v_start_roster_candidate', 'v_start_roster_copied',   // 114 : copie depuis l'historique (Effectif de départ)
+    'draft_success_rate', 'historical_award_player'];   // 2026-12-14 : ont un franchise_id (db/85) mais étaient lues sans filtre (barèmes de deux franchises mêlés)
   // Tables enfants sans franchise_id : filtrées par leur parent (embarqué vide de PostgREST, « parent!inner() »)
   var CHILD = { contract_year: 'contract', trade_asset: 'trade' };
   var SCOPED_SET = {}; SCOPED.forEach(function (t) { SCOPED_SET[t] = 1; });
@@ -1524,7 +1525,29 @@
     a.href = url; a.download = name; document.body.appendChild(a); a.click();
     setTimeout(function () { URL.revokeObjectURL(url); a.remove(); }, 1000);
   }
-  var api = { panel: panel, wire: wire, download: download };
+  // CSV des pages de saisie (produits à la virgule, en-têtes = colonnes de la base) → format Excel de l'export de la franchise
+  // (décision du 2026-11-18, étendue le 2026-12-14) : BOM UTF-8, séparateur « ; », décimale à la virgule en français, lignes vides retirées.
+  // L'importation de l'outil (season/import_tools.js) relit ce format (BOM retiré, séparateur détecté).
+  function excelCsv(text, lang) {
+    var s = String(text || '').replace(/^﻿/, ''), rows = [], row = [], f = '', q = false, i, c;
+    for (i = 0; i < s.length; i++) {
+      c = s[i];
+      if (q) { if (c === '"') { if (s[i + 1] === '"') { f += '"'; i++; } else q = false; } else f += c; }
+      else if (c === '"') q = true; else if (c === ',') { row.push(f); f = ''; } else if (c === '\r') { /* fin de ligne CRLF */ } else if (c === '\n') { row.push(f); rows.push(row); row = []; f = ''; } else f += c;
+    }
+    if (f !== '' || row.length) { row.push(f); rows.push(row); }
+    function cell(v) { if (lang === 'fr' && /^-?\d+\.\d+$/.test(v)) v = v.replace('.', ','); return /[;"\r\n]|^\s|\s$/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
+    return '﻿' + rows.filter(function (r) { return r.join('') !== '' || r.length > 1; }).map(function (r) { return r.map(cell).join(';'); }).join('\r\n') + '\r\n';
+  }
+  // Nom d'un fichier exporté (2026-12-14, Gabriel : « noms clairs bilingues ») : morceaux lus dans les libellés de la langue de l'écran
+  // (équipe, page, onglet, saison, type de match), sans accents ni caractères spéciaux, séparés par « _ » ; morceau vide ignoré.
+  // Ex. MTL_Debut-de-saison_Calendrier_2049-50.csv / MTL_Start-of-season_Schedule_2049-50.csv
+  function fileName(parts, ext) {
+    return parts.filter(function (p) { return p != null && String(p).trim() !== ''; }).map(function (p) {
+      return String(p).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/œ/g, 'oe').replace(/Œ/g, 'OE').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    }).filter(function (p) { return p; }).join('_') + '.' + ext;
+  }
+  var api = { panel: panel, wire: wire, download: download, excelCsv: excelCsv, fileName: fileName };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTP = api;
 })(typeof window !== 'undefined' ? window : this);
 

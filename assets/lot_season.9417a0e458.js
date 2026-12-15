@@ -1872,7 +1872,7 @@
       } }];
     },
     pull: async function (cl, _s, ctx) { var r = await cl.select('draft_pick_value', 'select=overall_pick,value&order=overall_pick'); ctx.DATA.draft = ctx.DATA.draft || {}; ctx.DATA.draft.values = r.map(function (x) { return [x.overall_pick, x.value == null ? null : +x.value]; }); CACHE = { D: null }; return r.length; },
-    csv: function (rows, _s, H) { var r = rows[0] || {}; return 'franchise_id,overall_pick,value\n' + Object.keys(r.v || {}).map(function (k) { return [H && H.fid != null ? H.fid : '', k, scaleVal(r.v[k])].join(','); }).join('\n') + '\n'; }
+    csv: function (rows, _s, H) { var r = rows[0] || {}; return ['franchise_id,overall_pick,value'].concat(Object.keys(r.v || {}).map(function (k) { return [H && H.fid != null ? H.fid : '', k, scaleVal(r.v[k])].join(','); })).join('\r\n') + '\r\n'; }   // sans saisie : en-tête seul (2026-12-14 : une ligne vide suivait)
   };
 
   // =====================================================================================
@@ -1986,7 +1986,7 @@
       return [{ op: 'custom', run: async function (client) { await client.rpc('ft_save_initial_picks', { p_franchise_id: ctx.fid, p_picks: list }); } }];
     },
     pull: async function (cl, _s, ctx) { var r = await cl.select('draft_pick_initial', 'select=draft_year,round,original_team_code,owned&order=draft_year,round,original_team_code'); ctx.DATA.draft = ctx.DATA.draft || {}; ctx.DATA.draft.initial = r.map(function (x) { return [x.draft_year, x.round, x.original_team_code, x.owned ? 1 : 0]; }); CACHE = { D: null }; return r.length; },
-    csv: function (rows, _s, H) { var st = rows[0] && rows[0].p; if (!st || !P0D) return 'franchise_id,draft_year,round,original_team_code,owned\n'; return 'franchise_id,draft_year,round,original_team_code,owned\n' + p0list(P0D, st).picks.map(function (p) { return [H && H.fid != null ? H.fid : '', p.year, p.round, p.team, p.owned].join(','); }).join('\n') + '\n'; }
+    csv: function (rows, _s, H) { var st = rows[0] && rows[0].p, h = 'franchise_id,draft_year,round,original_team_code,owned'; if (!st || !P0D) return h + '\r\n'; return [h].concat(p0list(P0D, st).picks.map(function (p) { return [H && H.fid != null ? H.fid : '', p.year, p.round, p.team, p.owned].join(','); })).join('\r\n') + '\r\n'; }   // fins de ligne CRLF comme les autres exports (2026-12-14)
   };
 
   var api = { owned: owned, ranks: ranks, board: board, picks0: picks0, shortName: shortName, derived: derived, curveFit: curveFit };
@@ -2405,8 +2405,7 @@
     var sub = function (k) { return k ? '<small>' + e(t(k)) + '</small>' : ''; };
     return '<div class="acts gi-acts">' + (o.before || '') + '<div class="gi-pop"><button type="button" class="btn" data-gi-menu="export" aria-expanded="false" aria-controls="gi-export">' + IC.dl + '<span>' + e(t('entry.export')) + '</span>' + chev() + '</button>' +
       '<div class="gi-pop-list" id="gi-export" role="group" aria-label="' + e(t('entry.export')) + '" hidden>' +
-      '<button type="button" class="gi-mi" data-act="csv"><span>' + e(t('entry.export_csv')) + '</span>' + sub(o.csvSub === undefined ? 'entry.export_csv_sub' : o.csvSub) + '</button>' +
-      '<button type="button" class="gi-mi" data-act="json"><span>' + e(t('entry.export_json')) + '</span>' + sub('entry.export_json_sub') + '</button></div></div>' +
+      '<button type="button" class="gi-mi" data-act="csv"><span>' + e(t('entry.export_csv')) + '</span>' + sub(o.csvSub === undefined ? 'entry.export_csv_sub' : o.csvSub) + '</button></div></div>' +   // « Sauvegarder les données » (JSON) retiré le 2026-12-14 (Gabriel)
       '<span class="gi-sep" aria-hidden="true"></span><button type="button" class="btn danger" data-act="reset">' + IC.trash + '<span>' + e(t('entry.reset')) + '</span></button></div>';
   }
   // sélecteur segmenté à un seul arrêt de Tab : attributs d'une option (tabindex roulant)
@@ -2850,7 +2849,7 @@
       // refus corrigé (case acceptée, annulée ou effacée) : son message quitte la barre aussitôt (décision de Gabriel du 2026-12-10)
       if (live.bad && (live.key ? !here[live.key] : live.keys ? !live.keys.some(function (k) { return here[k]; }) : false)) live = { text: '', bad: false, ic: '' };
       var ae = doc.activeElement, tipd = !!(live.bad && live.key && ae && isCell(ae) && live.key === ae.dataset.r + '|' + ae.dataset.c && here[live.key]);
-      var html = (ok ? '' : '<p class="gbar-err" role="alert">' + IC.disk + '<span><b>' + esc(t('ui.storage_error')) + '</b></span><button type="button" class="btn" data-act="json">' + esc(t('entry.export_json')) + '</button></p>') +
+      var html = (ok ? '' : '<p class="gbar-err" role="alert">' + IC.disk + '<span><b>' + esc(t('ui.storage_error')) + '</b></span></p>') +   // sans bouton de sauvegarde JSON (retiré le 2026-12-14) : le message dit d'enregistrer les modifications
         '<span class="gbar-pend" data-n="' + n + '">' + pend + '</span>' + (n && ok ? (ad.unsaved ? '<span class="gbar-unsaved">' + IC.warn + '<span>' + esc(ad.unsaved()) + '</span></span>' : '<span class="gbar-saved">' + esc(t('entry.saved')) + '</span>') : '') +
         '<span class="gbar-al' + (al ? ' bad' : '') + '">' + (al ? IC.warn + al + ' ' + esc(t(al === 1 ? 'entry.alerts_one' : 'entry.alerts')) : IC.ok + esc(t('entry.no_alerts'))) + '</span>' +
         (SHX() && SHX().barExtra ? SHX().barExtra() : '') + '<span id="gbar-live-slot"></span>' + (ad.barKeys ? ad.barKeys() : '') + '<span class="gbar-key"><kbd>Ctrl</kbd>+<kbd>Z</kbd> ' + esc(t('entry.undo_short')) + '</span>';
@@ -3520,16 +3519,18 @@
       return tb.exportAll ? (any ? rs : []) : rs.filter(function (r) { return r._edited; });
     }
     // tb.csvAll : le tableur reçoit toutes les lignes de toutes les saisons, enregistrées et en attente (Retraites, décision de Gabriel du 2026-12-09)
-    function csvRows(fid) { var tb = tab(), h = H(); h.fid = fid; return tb.csv(tb.csvAll ? everyRows(tb) : exportRows(tb), seasonOf(tb), h); }   // fid : franchise active (franchise_id des lignes)
-    function jsonExport() {
-      var out = { version: 1, screens: CFG.storeKey, tabs: {} };
-      CFG.tabs.forEach(function (tb) { var rs = [];
-        if (tb.store && tb.store !== tb.k) return;   // saisies d'un autre onglet (Intronisation → Retraites) : exportées une seule fois
-        if (tb.every) { var tabE = state.tab; state.tab = tb.k; rs = exportRows(tb).map(function (r) { return Object.assign({ season: +r.season || +r._sk }, r); }); state.tab = tabE; if (rs.length) out.tabs[tb.k] = rs; return; }
-        Object.keys(entries[tb.k]).forEach(function (sk) { var keep = Object.assign({}, state.season), tabK = state.tab; state.tab = tb.k; state.season[tb.k] = +sk; var x = exportRows(tb).map(function (r) { return Object.assign({ season: +sk }, r); }); state.tab = tabK; state.season = keep; if (x.length) rs = rs.concat(x); });
-        if (rs.length) out.tabs[tb.k] = rs; });
-      return JSON.stringify(out, null, 1);
+    // nom du fichier dans la langue de l'écran (2026-12-14) : équipe, page, onglet (libellés de la navigation, FTNAV), puis la saison
+    // (ou l'année du repêchage) quand toutes les lignes du fichier en portent une seule ; Plafond, Retraites, Barème… : plusieurs saisons, pas de saison
+    function csvName(csv) {
+      var NAV = root.FTNAV || (typeof require !== 'undefined' ? require('../connect/ft_nav.js') : null), tb = tab();
+      var g = NAV ? NAV.GROUPS.filter(function (x) { return x.store === CFG.storeKey; })[0] : null, nt = g ? g.tabs.filter(function (x) { return x.app === tb.k; })[0] : null;
+      var L = String(csv || '').replace(/^\uFEFF/, '').split(/\r?\n/).filter(function (x) { return x; }), h = (L[0] || '').split(','), ci = h.indexOf('season'), di = h.indexOf('draft_year'), col = ci >= 0 ? ci : di, vals = {};
+      L.slice(1).forEach(function (l) { var v = l.split(',')[col]; if (col >= 0 && /^\d{4}$/.test(v)) vals[v] = 1; });
+      var one = Object.keys(vals).length === 1 ? +Object.keys(vals)[0] : null;
+      if (L.length < 2 && col >= 0) one = shownSeason();   // en-tête seul : la saison (ou l'année) affichée, si l'onglet en montre une
+      return FTP.fileName([DATA.franchise.code, g ? t('nav.g.' + g.id) : t(CFG.titleKey), nt ? t('nav.t.' + g.id + '.' + nt.id, true) : t(tb.lbl, true), one == null ? '' : ci >= 0 ? FS.label(one) : one], 'csv');
     }
+    function csvRows(fid) { var tb = tab(), h = H(); h.fid = fid; return tb.csv(tb.csvAll ? everyRows(tb) : exportRows(tb), seasonOf(tb), h); }   // fid : franchise active (franchise_id des lignes)
     // réponse à « Même joueur ? » (tb.homoCands) : yes → { yes: id } ; no → { no: [ids] } ; undo → effacée
     // tb.homoLink(r, id, DATA, rows) : « Oui » rend une ligne de remplacement (ligne liée à la fiche, Effectif de départ) ou null (réponse gardée,
     // l'onglet signale l'erreur) ; la ligne remplacée → 'linked' (la question disparaît : le focus va sur la ligne)
@@ -3552,7 +3553,7 @@
     return { plCtx: plCtx, season: shownSeason, setSeason: function (y) { state.season[state.tab] = y; }, viewAct: viewAct, viewRpc: viewRpc, viewSet: viewSet, homoAnswer: homoAnswer, setStep: setStep, getStep: function () { return state.step; }, stageImport: stageImport, stageImportError: stageImportError, applyImport: applyImport, cancelImport: cancelImport, importState: function () { return state.imp; }, setFilter: setFilter, visibleIdx: function () { return visibleIdx(tab()); }, lists: function () { var tb = tab(); return tb.lists ? tb.lists(H(), DATA, state.lang) : {}; }, sync: sync, doLogin: doLogin, doLogout: doLogout, doPull: doPull, doPush: doPush, state: state, view: view, t: t, tab: tab, rows: function () { return rows(tab()); }, setCell: setCell, removeRow: removeRow, reset: reset, applyPaste: applyPaste, alerts: function () { return alertsOf(tab()); },
              allAlerts: function () { return allAlerts(tab()); }, allRows: function () { return everyRows(tab()); }, vs: function () { var k = tab().k; return state.vw[k] || (state.vw[k] = {}); },
              barExtra: function () { var tb = tab(); return tb.barExtra ? tb.barExtra(vctx(tb)) || '' : ''; },
-             csvRows: csvRows, jsonExport: jsonExport, countEntries: countEntries, isNA: isNA, restoreCell: restoreCell, canRestore: function () { var tb = tab(); if (!tb.restoreCell || !tb.cellMark) return false; var h = H(), rs = rows(tb); return rs.some(function (r, i) { return tb.schema.some(function (d) { if (d[2] === 'ro' || (tb.cellRO && tb.cellRO(d, r, i, rs, h, t))) return false; var m = tb.cellMark(d, r, i, t, esc, h); return !!(m && m.o === 'mine'); }); }); }  /* rappel Échap seulement s'il y a une case à rétablir (DESIGN.md) */, refusal: refusal, alertCount: alertCount, storageOk: function () { return !storeErr; }, ctx: function () { return state.tab + '|' + seasonOf(tab()); }, snapshot: snapshot, restore: restore, pasteCols: pasteCols, derived: function (i) { var tb = tab(), rs = rows(tb); return tb.derived ? tb.derived(rs[i], i, rs, H(), t) : []; }, alertsText: alertsText, seasonOf: function () { return seasonOf(tab()); }, entries: function () { return entries; } };
+             csvRows: csvRows, csvName: csvName, countEntries: countEntries, isNA: isNA, restoreCell: restoreCell, canRestore: function () { var tb = tab(); if (!tb.restoreCell || !tb.cellMark) return false; var h = H(), rs = rows(tb); return rs.some(function (r, i) { return tb.schema.some(function (d) { if (d[2] === 'ro' || (tb.cellRO && tb.cellRO(d, r, i, rs, h, t))) return false; var m = tb.cellMark(d, r, i, t, esc, h); return !!(m && m.o === 'mine'); }); }); }  /* rappel Échap seulement s'il y a une case à rétablir (DESIGN.md) */, refusal: refusal, alertCount: alertCount, storageOk: function () { return !storeErr; }, ctx: function () { return state.tab + '|' + seasonOf(tab()); }, snapshot: snapshot, restore: restore, pasteCols: pasteCols, derived: function (i) { var tb = tab(), rs = rows(tb); return tb.derived ? tb.derived(rs[i], i, rs, H(), t) : []; }, alertsText: alertsText, seasonOf: function () { return seasonOf(tab()); }, entries: function () { return entries; } };
   }
 
   // ---- montage dans la page ----
@@ -3674,8 +3675,7 @@
         var fc = rootEl.querySelector('.cell[data-r="' + rr + '"]') || rootEl.querySelector('.cell[data-r="' + (rr - 1) + '"]') || rootEl.querySelector('.cell');
         if (fc) fc.focus(); return;
       }
-      else if (b.dataset.act === 'csv') { FTP.download(CFG.storeKey + '_' + app.state.tab + '.csv', app.csvRows(activeFid()), 'text/csv'); return; }
-      else if (b.dataset.act === 'json') { FTP.download(CFG.storeKey + '.json', app.jsonExport(), 'application/json'); return; }
+      else if (b.dataset.act === 'csv') { var csvT = app.csvRows(activeFid()); FTP.download(app.csvName(csvT), FTP.excelCsv(csvT, app.state.lang), 'text/csv;charset=utf-8'); return; }
       else if (b.dataset.act === 'import') { var fi = rootEl.querySelector('#impfile'); if (fi) fi.click(); return; }
       else if (b.dataset.act === 'imp-apply') { app.applyImport(); }
       else if (b.dataset.act === 'imp-cancel') { app.cancelImport(); }
@@ -5624,7 +5624,7 @@
       });
       return out;
     },
-    csv: function (rows) { return csv('draft_year,round,overall_pick,first_name,last_name,position,height_in,weight_lb,birth_date,handedness,country,player_type', rows.filter(function (r) { return r.first || r.last; }).map(function (r) { return [r.year, r.round, r.overall, r.first, r.last, r.pos, filled(r.height) ? Math.round(+r.height) : '', filled(r.weight) ? Math.round(+r.weight) : '', r.birth, r.hand, r.country, r.ptype]; })); },
+    csv: function (rows, _s, H) { return csv('franchise_id,draft_year,round,overall_pick,first_name,last_name,position,height_in,weight_lb,birth_date,handedness,country,player_type', rows.filter(function (r) { return r.first || r.last; }).map(function (r) { return [fidOf(H), r.year, r.round, r.overall, r.first, r.last, r.pos, filled(r.height) ? Math.round(+r.height) : '', filled(r.weight) ? Math.round(+r.weight) : '', r.birth, r.hand, r.country, r.ptype]; })); },
     // barre d'outils : Trouver une sélection (après le menu Année) ; bande des années (sous la barre)
     pickMid: function (ctx) {
       var t = ctx.t, v = ctx.vs;
@@ -6053,7 +6053,7 @@
     return out;
   }
   function retireValidate(rows, H) { return S.validateRetire(rows, H); }
-  function retireCsv(rows) { return csv('retired_season,team_code,position,player_key,hof_nominee,hof_year,gp,g,a,plus_minus,w,so,sv_pct,gaa,' + MS.map(function (m) { return m[0]; }).join(','), rows.filter(function (r) { return r.name; }).map(function (r) { return [r.season, r.team, r.pos, S.retireKey(r.pos, r.name), r.nominee === 'yes' || filled(r.hof) ? 1 : 0, r.hof, r.gp, r.g, r.a, r.pm, r.w, r.so, r.svp, r.gaa].concat(MS.map(function (m) { return r[m[0]]; })); })); }
+  function retireCsv(rows, _s, H) { return csv('franchise_id,retired_season,team_code,position,player_key,hof_nominee,hof_year,gp,g,a,plus_minus,w,so,sv_pct,gaa,' + MS.map(function (m) { return m[0]; }).join(','), rows.filter(function (r) { return r.name; }).map(function (r) { return [fidOf(H), r.season, r.team, r.pos, S.retireKey(r.pos, r.name), r.nominee === 'yes' || filled(r.hof) ? 1 : 0, r.hof, r.gp, r.g, r.a, r.pm, r.w, r.so, r.svp, r.gaa].concat(MS.map(function (m) { return r[m[0]]; })); })); }
   function rkey(r) { return r._sk + '|' + r._k; }
   var RIC = {
     warn: '<svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M8 1.5 15.2 14H.8z"/><path fill="var(--panel)" d="M7.2 6h1.6v4.2H7.2zM7.2 11.2h1.6v1.6H7.2z"/></svg>',
