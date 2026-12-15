@@ -3040,6 +3040,7 @@ header.top :is(.ft-panel,.ft-sugg) :is(a,button,input,[role=option]):focus-visib
 /* =====================================================================================================
    Effets visuels (maquette docs/maquettes/effets_visuels.html, approuvée par Gabriel le 2026-12-13). JS : connect/ft_fx.js (FTFX), appelé par la coquille.
    Aucune couleur d'équipe en dur, aucune nouvelle taille ni nouveau rayon ; --base1-hv posée par theme() (live_mount.js), --ft-tabs-h par FTFX.stickyTabs.
+   Section 6 (verre en thème sombre) : maquette docs/maquettes/verre_sombre.html, approuvée par Gabriel le 2026-12-15.
    ===================================================================================================== */
 /* 1. Halo qui suit la souris (thème sombre, souris, fond de page seulement). div.ft-spot : premier enfant de body, fixe, z-index -1 : au-dessus du fond
    de page (porté par le canevas) et SOUS tout bloc qui a un fond (panneaux, tableaux, grilles, barre verticale, en-tête). --spot / --spot-mid : couleur
@@ -3099,3 +3100,46 @@ html:has(.gbar) .ft-totop:not(.in-bar){display:none}
 .gbar .ft-totop.in-bar{position:static;order:99;width:34px;height:34px;min-height:34px;box-shadow:none;transform:none}
 html.ft-top-on .gbar .ft-totop.in-bar:active{transform:translateY(1px)}
 @media print{.ft-totop{display:none}}
+
+/* 6. Verre en thème sombre (maquette docs/maquettes/verre_sombre.html, approuvée par Gabriel le 2026-12-15). Sur les onglets FTFX.GLASS (html.ft-glass,
+   posée par fx() de connect/ft_shell.js), les CADRES deviennent translucides (verre A, 60 %) et le halo passe à 5 fois son opacité (--spot5, FTFX) ; la
+   DONNÉE EN LIGNES reste sur une feuille pleine (tableaux, jours de match, en-têtes collants).
+   - Seulement sous html.ft-spot-ok (thème sombre, souris, sans réduction des animations : posée par FTFX.spotlight) et à l'écran (@media screen) :
+     thème clair, doigt, réduction des animations, impression → rien ne change.
+   - Aucune backdrop-filter (le flou d'un dégradé lisse n'ajoute rien et serait recalculé à chaque image) : seul le transform de div.ft-spot bouge.
+   - Aucune couleur d'équipe ici (le halo garde la règle R1 de FTFX.spotPick) ; aucun nouveau rayon, aucune nouvelle taille.
+   Jetons :
+     --glass-a     opacité du panneau en verre (60 % ; = SPOT.glassA de connect/ft_fx.js, qui calcule le verre éclairé pour chartInks des fiches)
+     --glass       remplissage d'un cadre en verre : --panel à --glass-a sur transparent
+     --glass-solid même couleur, PLEINE (--panel à --glass-a sur --bg) : en-têtes collants posés sur du verre, qui doivent cacher ce qui défile dessous
+     --glass-edge  liseré du cadre : --fg à 14 % (remplace --line, opaque, qui dessinerait un trait plus sombre que le verre éclairé)
+     --glass-sheen reflet intérieur d'un pixel en haut : --fg à 7 % */
+:root{--glass-a:60%;--glass:color-mix(in srgb,var(--panel) var(--glass-a),transparent);--glass-solid:color-mix(in srgb,var(--panel) var(--glass-a),var(--bg));
+  --glass-edge:color-mix(in srgb,var(--fg) 14%,transparent);--glass-sheen:inset 0 1px 0 color-mix(in srgb,var(--fg) 7%,transparent)}
+@media screen{
+  /* halo ×5 (couleur et opacité calculées par FTFX : --spot5 = opacité R1 × SPOT.glass) */
+  html.ft-spot-ok.ft-glass .ft-spot{background:radial-gradient(closest-side,var(--spot5,transparent),var(--spot5-mid,transparent) 45%,transparent)}
+
+  /* cadres en verre : Fiches (chiffres clés, carte d'identité), Analyse (Évolution : cartes et tuiles ; Composition), Repêchage › Analyse (cadres des
+     graphiques), Calendrier (vue Calendrier : la carte des mois), Records de l'équipe et de la ligue (cartes) */
+  html.ft-spot-ok.ft-glass :is(.fc-kpi,.card.fc-id,.ah-card,.ah-tile,.rc-board,.rc-tcard:not(.na)),
+  html.ft-spot-ok.ft-glass body[data-page=draft] .card:has(>.ft-chart),
+  html.ft-spot-ok.ft-glass body[data-page=preseason] .card:has(>.cal){background:var(--glass);border-color:var(--glass-edge);box-shadow:var(--glass-sheen)}
+
+  /* en-têtes collants de la page (rangée d'onglets, barre d'outils) : transparents tant que rien n'a défilé (html.ft-stuck absente : rien ne peut
+     passer dessous), pleins (--bg) dès que le titre est passé sous l'en-tête. Sans cela, le halo ×5 serait coupé net par leur bord. */
+  html.ft-spot-ok.ft-glass:not(.ft-stuck) :is(.ft-tabs,.fc-tools){background:transparent}
+
+  /* Calendrier : titre du mois et jours de la semaine collants = PLEINS, couleur du verre au repos (--glass-solid) : aucun fantôme des cases qui
+     défilent dessous. Jours sans match : en verre (fond retiré) ; jours de match : PLEINS (--panel) : le filet de l'adversaire reste sur un fond neutre. */
+  html.ft-spot-ok.ft-glass .cal-mh{background:var(--glass-solid)}
+  html.ft-spot-ok.ft-glass .cal-g thead th{background:var(--glass-solid);
+    box-shadow:-4px 0 0 var(--glass-solid),4px 0 0 var(--glass-solid),-4px -4px 0 var(--glass-solid),4px -4px 0 var(--glass-solid),-4px 4px 0 var(--glass-solid),4px 4px 0 var(--glass-solid),-4px 5px 0 var(--line-strong),4px 5px 0 var(--line-strong)}
+  html.ft-spot-ok.ft-glass .cal-g td:not(.has,.out){background:transparent;border-color:var(--glass-edge)}
+
+  /* Records (et tableaux d'une carte en verre) : la FEUILLE reste pleine (--panel) ; le verre n'est que le cadre et l'en-tête (titre, plaque du record).
+     La marque du record (--best-bg + filet --ink1) reste sur le même fond qu'avant, jamais sur la lueur aux couleurs de l'équipe. Tableau sans cadre
+     défilant (Records de la ligue, cartes d'équipe) : fond plein élargi de 4 px par une ombre, coins --r-1. */
+  html.ft-spot-ok.ft-glass :is(.rc-board,.rc-tcard,.ah-card) .ft-scroll{background:var(--panel)}
+  html.ft-spot-ok.ft-glass :is(.rc-board>table.rc-t,.rc-tcard table.rc-tt){background:var(--panel);border-radius:var(--r-1);box-shadow:0 0 0 4px var(--panel)}
+}

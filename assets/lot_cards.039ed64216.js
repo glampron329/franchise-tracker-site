@@ -2102,11 +2102,15 @@
       if (grouped) s.cats.forEach(function (c, i) { g += '<rect class="hov" x="' + (Lm + i * bw).toFixed(1) + '" y="' + T + '" width="' + bw.toFixed(1) + '" height="' + ph + '"><title>' + esc(tipText(s, i)) + '</title></rect>'; });
       el.innerHTML = '<svg viewBox="0 0 ' + W + ' ' + H + '" aria-hidden="true"><defs><pattern id="fc-hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="5" height="5" fill="var(--panel)"/><line x1="0" y1="0" x2="0" y2="5" stroke="var(--fg)" stroke-width="1.6"/></pattern></defs>' + g + '</svg>';
     }
-    // couleurs des graphiques à bandes de la fiche Équipe : couleur 1 de l'équipe telle que le thème l'affiche ; sous 3:1 avec le panneau → couleur 2, puis 3, puis noir ou blanc
+    // couleurs des graphiques à bandes de la fiche Équipe : couleur 1 de l'équipe telle que le thème l'affiche ; sous 3:1 avec le panneau → couleur 2, puis 3, puis noir ou blanc.
+    // Thème sombre : 3:1 exigé AUSSI contre le verre éclairé (FTFX.glassLit : panneau en verre au centre du halo ×5 ; maquette verre_sombre approuvée le
+    // 2026-12-15 ; STL : bleu 2,78:1 sur le verre éclairé → couleur 2)
     function chartInks(colors) {
       var panel = resolve('--panel'), dark = lum(panel) < 0.2, th = function (hex) { return hex && HEX.test(hex) ? (dark ? mixHex(hex.toUpperCase(), '#FFFFFF', 0.72) : hex.toUpperCase()) : null; };
       var c = [th(colors[0]), th(colors[1]), th(colors[2])], bw = contrast('#FFFFFF', panel) >= contrast('#000000', panel) ? '#FFFFFF' : '#000000';
-      var pick = function (order, not) { for (var i = 0; i < order.length; i++) { var v = order[i]; if (v && v !== not && contrast(v, panel) >= 3) return v; } return bw !== not ? bw : (bw === '#FFFFFF' ? '#BBBBBB' : '#444444'); };
+      var FX = root.FTFX, lit = dark && FX && FX.glassLit ? FX.glassLit(colors[0], HEX.test(colors[1] || '') ? colors[1] : colors[0], resolve('--bg'), panel) : null;
+      var ok3 = function (v) { return contrast(v, panel) >= 3 && (!lit || contrast(v, lit) >= 3); };
+      var pick = function (order, not) { for (var i = 0; i < order.length; i++) { var v = order[i]; if (v && v !== not && ok3(v)) return v; } return bw !== not ? bw : (bw === '#FFFFFF' ? '#BBBBBB' : '#444444'); };
       var k1 = pick([c[0], c[1], c[2]]), bars = resolve('--c1');
       // saison affichée de « Points par saison » : couleur 2 telle que le thème l'affiche ; sous 3:1 avec le panneau → couleur 3, puis noir ou blanc ; jamais la couleur
       // des autres bandes ; trop proche d'elles (< 1,5:1) → noir ou blanc (maquette 4e_revision, approuvée le 2026-11-27) ; la bande garde un contour --fg
