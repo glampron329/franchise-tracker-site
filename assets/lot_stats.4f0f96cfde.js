@@ -1920,9 +1920,9 @@
         var ex = (entries.extra[tab] || {})[k]; if (ex) { var got = rowsIn.map(function (r) { return r.player_id; }), keep = ex.filter(function (p) { return got.indexOf(p) < 0; }); if (keep.length) entries.extra[tab][k] = keep; else delete entries.extra[tab][k]; } }
       persist(); return rowsIn.length;
     }
-    function setPlayers(list) {   // list : [{id, name, grp}] depuis la table player (full_name, position_group)
+    function setPlayers(list) {   // list : [{id, name, last, grp}] depuis la table player (full_name, last_name, position_group)
       skMap = {}; gkMap = {}; DATA.skaters = []; DATA.goalies = [];
-      list.forEach(function (p) { var o = { id: p.id, name: p.name, pos: p.grp }; if (p.grp === 'G') { gkMap[p.id] = o; DATA.goalies.push(o); } else { skMap[p.id] = o; DATA.skaters.push(o); } });
+      list.forEach(function (p) { var o = { id: p.id, name: p.name, last: p.last || '', pos: p.grp }; if (p.grp === 'G') { gkMap[p.id] = o; DATA.goalies.push(o); } else { skMap[p.id] = o; DATA.skaters.push(o); } });
     }
 
 
@@ -1935,7 +1935,7 @@
     async function doPull(client, quiet) {
       sync.busy = true;
       try {
-        var pl = await client.select('player', 'select=id,full_name,position_group&origin=eq.franchise&order=full_name'); setPlayers(pl.map(function (p) { return { id: p.id, name: p.full_name, grp: p.position_group }; }));
+        var pl = await client.select('player', 'select=id,full_name,last_name,position_group&origin=eq.franchise&order=full_name'); setPlayers(pl.map(function (p) { return { id: p.id, name: p.full_name, last: p.last_name || '', grp: p.position_group }; }));
         var sq = selectQuery(state.tab), rows = await client.select(sq.table, sq.q), n = applyPulled(state.tab, rows);
         if (!quiet) say('ok', 'sb.pulled', [n]);
       } catch (e) { say('bad', 'sb.failed', [e.message]); }

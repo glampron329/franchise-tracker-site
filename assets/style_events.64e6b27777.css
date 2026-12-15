@@ -473,7 +473,7 @@ table.grid.ev.pl tr.ple-row>td{height:auto;padding:0 0 14px;white-space:normal;b
 /* ===== Saison morte : classement (maquette validée : docs/maquettes/classement.html) =====
    Aucune nouvelle couleur : neutres (--fg, --muted, --line, --panel), accent d'équipe lisible --ink1 (4,5:1 et plus avec toute équipe), statuts du moteur commun.
    Sélecteurs stables (le rendu remplace innerHTML) : table.grid.ev.standings ; cellules .cell[data-r][data-c="team|w|l"] ; calculées td.d[data-d="0..6"] ;
-   lettre de qualification .std-q[data-q="Z|Y|X|W"] ; ligne de la franchise tr:has(td.lg.mine). */
+   lettre de qualification .std-q[data-q="P|Z|Y|X|W"] ; ligne de la franchise tr:has(td.lg.mine). */
 table.grid.ev.standings th,table.grid.ev.standings td{padding:0 4px}
 table.grid.ev.standings thead th{text-align:left;vertical-align:bottom;padding-bottom:5px}table.grid.ev.standings td.d:has(.std-q){text-align:center}
 table.grid.ev.standings thead th.pl{text-align:right}
@@ -493,7 +493,7 @@ table.grid.ev.standings td.d .na{color:var(--muted)}
 /* Qualification : lettre dans une pastille (une lettre seule se lit mal dans un tableau de chiffres et se confond avec V/W).
    Z et Y (premières de la ligue, de l'association) : pleines ; X et W (division, quatrième as) : contour ; non qualifiée : tiret. Info-bulle std.clinch_*. */
 .std-q{display:inline-block;min-width:20px;height:20px;padding:0 3px;box-sizing:border-box;border:1.5px solid var(--fg);border-radius:var(--r-1);font-size:var(--fs-1);font-weight:800;line-height:17px;text-align:center;color:var(--fg);cursor:help}
-.std-q[data-q="Z"],.std-q[data-q="Y"]{background:var(--fg);color:var(--panel)}
+.std-q[data-q="P"],.std-q[data-q="Z"],.std-q[data-q="Y"]{background:var(--fg);color:var(--panel)}
 .std-q[data-q=""]{border-color:transparent;color:var(--muted);font-weight:400}
 /* Ligne de la franchise : filet à gauche du rang et rang en couleur d'équipe lisible (--ink1) ; V et D repris de la fiche Équipe, en lecture seule (info-bulle std.row_auto) */
 table.grid.ev.standings tr:has(td.lg.mine)>th.pl{box-shadow:inset 4px 0 0 var(--ink1);color:var(--ink1)}

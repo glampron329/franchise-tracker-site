@@ -280,8 +280,8 @@
   // ---- classement de la ligue (onglet Classement de Saison morte) ----
   // rows : lignes de la grille dans l'ordre du rang ({ team, w, l }) ; ctx : { games, myCode, own ({ w, l } de la fiche Équipe, ou null), confDiv(code) → [conf, div], teamOk(code), teamLabel(code), seasonLabel }.
   // Règles (onglet Standings de l'Excel, décisions de Gabriel du 2026-11-16) : DPR = MJ − V − D (calculé, jamais saisi) ; PTS = 2 V + DPR ;
-  // Z = rang 1 de la ligue ; Y = la mieux classée de chaque association (une seule par association ; si c'est la 1re de la ligue, elle porte Z) ;
-  // X = 3 premières de chaque division, dans l'ordre du rang ; W = 2 suivantes de l'association (quatrièmes as) ;
+  // P = rang 1 de la ligue (champion de la saison) ; Z = la mieux classée de l'autre association ; Y = la 1re de chacune des autres divisions ;
+  // X = 2e et 3e de chaque division ; W = 2 suivantes de l'association (quatrièmes as) — règle de Gabriel du 2026-12-15 ;
   // rang de repêchage = équipes non qualifiées comptées depuis le bas (1 = la pire), donc adapté au nombre d'équipes.
   function standCalc(rows, ctx) {
     var seen = {}, out = rows.map(function (r, i) {
@@ -292,9 +292,9 @@
       return { i: i, code: code, own: own, w: w, l: l, otl: otl, pts: otl != null ? 2 * w + otl : null, conf: cd ? cd[0] : '', div: cd ? cd[1] : '', dup: dup, ok: !!(code && known && dup == null && ctx.teamOk(code) && w != null && l != null), q: '', dr: null, wc: null, draft: null };   // ligne incomplète : ni lettre ni rang
     });
     var ok = out.filter(function (x) { return x.ok; }), lead = {}, inDiv = {};
-    ok.forEach(function (x) { if (!lead[x.conf]) lead[x.conf] = x; inDiv[x.div] = (inDiv[x.div] || 0) + 1; if (inDiv[x.div] <= 3) { x.dr = inDiv[x.div]; x.q = 'X'; } });
-    Object.keys(DIVS).forEach(function (c) { var n = 0; ok.forEach(function (x) { if (x.conf === c && !x.q && n < 2) { x.wc = ++n; x.q = 'W'; } }); if (lead[c]) lead[c].q = 'Y'; });
-    if (ok.length && ok[0] === out[0]) out[0].q = 'Z';
+    ok.forEach(function (x) { if (!lead[x.conf]) lead[x.conf] = x; inDiv[x.div] = (inDiv[x.div] || 0) + 1; if (inDiv[x.div] <= 3) { x.dr = inDiv[x.div]; x.q = x.dr === 1 ? 'Y' : 'X'; } });
+    Object.keys(DIVS).forEach(function (c) { var n = 0; ok.forEach(function (x) { if (x.conf === c && !x.q && n < 2) { x.wc = ++n; x.q = 'W'; } }); });
+    if (ok.length && ok[0] === out[0]) { out[0].q = 'P'; Object.keys(lead).forEach(function (c) { if (c !== out[0].conf) lead[c].q = 'Z'; }); }
     var d = 0; for (var k = out.length - 1; k >= 0; k--) if (out[k].ok && !out[k].q) out[k].draft = ++d;
     return out;
   }
@@ -5942,7 +5942,7 @@
         seed, x.draft == null ? '' : x.draft];
     },
     // légende des pastilles de Résultat, sous la grille (texte de Gabriel)
-    footer: function (rows, H, t) { return '<p class="std-legend"><span>' + esc(t('std.col_clinch')) + ' :</span>' + ['Z', 'Y', 'X', 'W'].map(function (q) { return '<span class="std-leg"><span class="std-q" data-q="' + q + '" aria-hidden="true">' + esc(stdLetter(t, q)) + '</span>' + esc(t('std.clinch_' + q)) + '</span>'; }).join('') + '</p>'; },
+    footer: function (rows, H, t) { return '<p class="std-legend"><span>' + esc(t('std.col_clinch')) + ' :</span>' + ['P', 'Z', 'Y', 'X', 'W'].map(function (q) { return '<span class="std-leg"><span class="std-q" data-q="' + q + '" aria-hidden="true">' + esc(stdLetter(t, q)) + '</span>' + esc(t('std.clinch_' + q)) + '</span>'; }).join('') + '</p>'; },
     validate: function (rows, H) { STD_CALC.rows = null; return S.validateStandings(rows, stdCtx(H)); },
     // export : colonnes de la table standing, comme l'envoi (PLANS.standings) ; équipes complètes et valides seulement, dans l'ordre du classement
     csv: function (rows, season, H) {
