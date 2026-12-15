@@ -254,7 +254,10 @@ table.grid.ev.mv select.cell[data-c="pid"]{min-width:200px}table.grid.ev.mv td.n
 /* contrats et offres hostiles */
 table.grid.ev.ct tr.saved.edited>td{background:color-mix(in srgb,var(--st-warn) 11%,transparent)}
 table.grid.ev.ct select.cell[data-c="pid"],table.grid.ev.os select.cell[data-c="pid"]{min-width:190px}table.grid.ev.ct select.cell[data-c^="cl"]{min-width:104px;font-size:var(--fs-1)}table.grid.ev.ct th,table.grid.ev.os th{white-space:normal;line-height:1.15;vertical-align:bottom}
-table.grid.ev.ct select.cell[data-c="years"],table.grid.ev.ct select.cell[data-c="first"]{min-width:90px}table.grid.ev.os input.cell.tcombo{min-width:120px}table.grid.ev.os input.cell.int{width:70px}table.grid.ev.os select.cell[data-c$="r"]{min-width:56px}
+table.grid.ev.ct select.cell[data-c="years"]{min-width:90px}table.grid.ev.os input.cell.tcombo{min-width:120px}table.grid.ev.os input.cell.int{width:70px}table.grid.ev.os select.cell[data-c$="r"]{min-width:56px}
+/* Contrats › Première saison : case à liste (value_combo) depuis cf45ee6, la règle select.cell ne s'appliquait plus et la case gardait les 56 px de input.cell.
+   Largeur = « 2048-49 » entier (7 caractères, 8ch par sécurité) + rembourrage 6 px + flèche 22 px + contour 2 px (Gabriel, 2026-12-15). */
+table.grid.ev.ct input.cell.vcombo[data-c="first"]{width:calc(8ch + 30px);min-width:calc(8ch + 30px)}
 
 /* transactions : formulaire à deux équipes et liste en cartes */
 .tcard{border:1px solid var(--line);border-radius:var(--r-3);padding:10px 12px;margin:0 0 14px;background:var(--panel)}.tcard.editing{border-color:var(--st-warn);box-shadow:0 0 0 2px color-mix(in srgb,var(--st-warn) 25%,transparent)}
