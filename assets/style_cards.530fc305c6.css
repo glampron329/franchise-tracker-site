@@ -73,9 +73,20 @@ main.fc{display:block;max-width:var(--wrap);margin:0;padding:var(--sp-4) var(--p
 
 /* ---------- 3. Identité : numéro au couleurs de l'équipe (seul aplat de la fiche), nom, faits, ligne de carrière ---------- */
 .fc-id{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--sp-2) var(--sp-4);align-items:start;padding:var(--sp-4) 18px}
-.fc-num{display:grid;place-items:center;min-width:72px;height:72px;padding:0 8px;border-radius:var(--r-2);background:var(--base1);color:var(--on-base1);
-  box-shadow:inset 0 -5px 0 var(--base2);font-size:var(--fs-5);font-weight:var(--w-bold);font-variant-numeric:tabular-nums;line-height:1}
-.fc-num.none{background:var(--panel-2);color:var(--muted);box-shadow:inset 0 0 0 1px var(--line)}
+/* Numéro « S1 + S2 » (maquette docs/maquettes/4l_bandeaux.*, vue Numéro ; Gabriel, 2026-12-15) : même famille que l'en-tête et le bandeau du champion,
+   même rendu pour toutes les équipes. S2 : glace de l'en-tête (jetons --ice-a / --ice-marks de common/style.css, pas de copie) et contour --base2 de 2 px
+   à la place de la barre du bas de 5 px. S1 « double contour » (Gabriel, 2026-12-15) : filet --base1 de 1 px
+   autour du chiffre (bord --on-base1 / --base1 : 4,72:1 et plus pour les 32 équipes, quelle que soit la couleur 2), puis liseré --base2 de 1,5 px. */
+.fc-num{position:relative;isolation:isolate;overflow:hidden;display:grid;place-items:center;min-width:72px;height:72px;padding:0 8px;border-radius:var(--r-2);background:var(--base1);color:var(--on-base1);
+  box-shadow:inset 0 0 0 2px var(--base2);font-size:var(--fs-5);font-weight:var(--w-bold);font-variant-numeric:tabular-nums;line-height:1;letter-spacing:-.02em;font-stretch:condensed;
+  text-shadow:1px 0 var(--base1),-1px 0 var(--base1),0 1px var(--base1),0 -1px var(--base1),1px 1px var(--base1),-1px -1px var(--base1),1px -1px var(--base1),-1px 1px var(--base1),
+    2.5px 0 var(--base2),-2.5px 0 var(--base2),0 2.5px var(--base2),0 -2.5px var(--base2),1.8px 1.8px var(--base2),-1.8px -1.8px var(--base2),1.8px -1.8px var(--base2),-1.8px 1.8px var(--base2)}
+.fc-num::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:#fff;opacity:var(--ice-a);
+  -webkit-mask:var(--ice-marks) 30% center/1200px 100% no-repeat;mask:var(--ice-marks) 30% center/1200px 100% no-repeat}
+.fc-num.none{background:var(--panel-2);color:var(--muted);box-shadow:inset 0 0 0 1px var(--line);text-shadow:none}
+.fc-num.none::before{display:none}
+@media print{.fc-num::before{display:none}}
+@media (forced-colors:active){.fc-num::before{display:none}.fc-num{text-shadow:none}}
 .fc-name{display:flex;flex-wrap:wrap;align-items:center;gap:4px var(--sp-2);margin:0;font-size:var(--fs-5);font-weight:var(--w-bold);line-height:1.15}
 .fc-tag{display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:26px;padding:0 6px;border-radius:var(--r-1);font-size:var(--fs-2);font-weight:var(--w-bold);
   border:1.5px solid var(--ink1);color:var(--ink1);line-height:1}
