@@ -1430,6 +1430,12 @@
       var f = DATA.franchise, h = '<header class="top"><div class="brand"><span class="crest"></span><div><div class="fr">' + esc(f ? frName(f) : 'Franchise Tracker') + '</div><div class="sub">' + esc(t('setup.title')) + '</div></div></div>' +
         '<div class="ctl"><div class="seg" role="group"><button data-lang="fr" aria-pressed="' + (state.lang === 'fr') + '">FR</button><button data-lang="en" aria-pressed="' + (state.lang === 'en') + '">EN</button></div></div></header>';
       h += '<main class="entry">' + FTP.panel(t, esc, sync, { noPush: true }) + helpHTML();
+      // plusieurs franchises, aucune active (navigateur neuf, données du site effacées) : les tuiles seulement, pour choisir ; « Nouvelle franchise »
+      // ouvre le formulaire de création comme d'habitude. Avant (défaut du 2026-12-16), la page restait vide ; elle ne doit jamais proposer
+      // le formulaire de création à la place du choix.
+      if (!state.creating && !DATA.hasFranchise && (DATA.pickFranchise || (DATA.franchises || []).length)) {
+        return h + '<div class="setup-grid no-league"><div class="ar a-fr"><section class="card"><h3>' + esc(t('setup.franchise')) + '</h3>' + activeHTML(franchiseList(), null) + '</section></div></div></main>';
+      }
       var locked = !!(DATA.hasFranchise && f), cur = locked ? f.code : state.team, list = DATA.teams.filter(function (x) { return x.active !== 0; });
       if (locked && !list.some(function (x) { return x.code === f.code; })) list.push({ code: f.code, en: f.name, fr: f.name });
       h += '<div class="setup-grid' + (!DATA.hasFranchise && leagueOn() ? '' : ' no-league') + '"><div class="ar a-fr"><section class="card"><h3>' + esc(t('setup.franchise')) + '</h3>' + activeHTML(franchiseList(), f && f.id) + '<p class="muted">' + esc(t('setup.intro')) + '</p>';
@@ -1463,7 +1469,7 @@
   if (typeof document !== 'undefined') root.FTSHELL.mountPane('setup', function (rootEl) {
     var DATA0 = JSON.parse(document.getElementById((rootEl.getAttribute && rootEl.getAttribute('data-data')) || 'data').textContent), ls = { get: function (k) { try { return window.localStorage.getItem(k); } catch (e) { return null; } }, set: function (k, v) { window.localStorage.setItem(k, v); }, remove: function (k) { try { window.localStorage.removeItem(k); } catch (e) { /* ignore */ } } };
     var CFG0 = JSON.parse(document.getElementById('cfg').textContent);
-    var host = FTLM.run({ DATA0: DATA0, store: ls, cfg: CFG0, rootEl: rootEl, makeApp: function (d, st) { setTimeout(function () { ensureQuota(); }, 0); return makeSetupApp(d, st); }, assemble: FTLIVE.assembleSetup });   // quota lu après chaque construction (données reçues)
+    var host = FTLM.run({ DATA0: DATA0, store: ls, cfg: CFG0, rootEl: rootEl, pickFranchise: true, makeApp: function (d, st) { setTimeout(function () { ensureQuota(); }, 0); d.pickFranchise = !!(host && host.client.franchiseId() == null && host.franchises().length); return makeSetupApp(d, st); }, assemble: FTLIVE.assembleSetup });   // quota lu après chaque construction (données reçues)
     FH.bind(rootEl);   // aide en contexte : ouvrir/fermer sans redessiner la page
     rootEl.addEventListener('change', function (e) {
       var el = e.target, a = host.app(); if (!a) return;
