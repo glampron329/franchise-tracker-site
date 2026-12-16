@@ -431,7 +431,17 @@
         try { await refreshing; } catch (e) { if (!(e && e.status)) throw e; var x = new Error('session expired'); x.code = 'FT_SESSION_EXPIRED'; throw x; }
       }
     }
-    function signOut() { session = null; save(); }
+    // Déconnexion : la session est vidée tout de suite (la page n'attend pas), puis le serveur révoque le jeton de rafraîchissement de CET
+    // appareil (scope=local : les autres appareils restent connectés). Réseau coupé ou jeton déjà expiré : sans effet, la session locale est
+    // vidée quand même (2026-12-16, durcissement avant les testeurs : avant, le jeton restait valide sur un ordinateur partagé).
+    function signOut() {
+      var tok = session && session.access_token; session = null; save();
+      if (!tok || !f) return Promise.resolve(false);
+      try {
+        return Promise.resolve(f(base + '/auth/v1/logout?scope=local', { method: 'POST', headers: { apikey: cfg.key, Authorization: 'Bearer ' + tok } }))
+          .then(function (r) { return !!(r && r.ok); }, function () { return false; });
+      } catch (e) { return Promise.resolve(false); }
+    }
     // Requêtes simultanées limitées (cfg.concurrency, 16 par défaut) : les suivantes attendent dans une file, dans l'ordre d'arrivée.
     // 16 et non 6 (dette n° 30, 2026-12-08) : Supabase répond en HTTP/2 (une connexion, requêtes en parallèle) ; 6 imitait la limite
     // de HTTP/1.1 et allongeait le premier chargement d'un tiers (banc connect/perf_server.js avec H2 : Records 3,1 → 1,9 s)
