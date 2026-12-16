@@ -1430,6 +1430,123 @@ main.entry>.card.wide:has(.npf){container-type:inline-size}
 .npf-msgs .game{font-weight:var(--w-semi)}
 .npf-keys{flex:0 1 auto;display:flex;flex-wrap:wrap;gap:4px 12px;font-size:var(--fs-1);color:var(--muted)}
 .npf-keys kbd{font:inherit;font-weight:var(--w-semi);color:var(--fg)}
+/* ---- Fenêtre de la fiche d'arrivée (maquette docs/maquettes/fiche_arrivee_modale.html, approuvée par Gabriel le 2026-12-16) ----
+   Fenêtre de la fiche d'arrivée (dialog.npm) : <dialog> natif ouvert par showModal() : le reste de la page devient inerte (piège de focus natif),
+   Échap déclenche « cancel » (= Finir plus tard), ::backdrop = voile commun --scrim. Aucune couleur nouvelle : neutres, --base1 (liseré du haut,
+   décoratif), --ink1 (texte et traits d'équipe), statuts toujours doublés d'une icône et d'un mot.
+   Sélecteurs stables : dialog#npm[data-np="npx-<onglet>-<ligne>" | "npx-<carte>-<élément>"] ; cases .cell[data-r][data-c="np_<champ>"] (identiques à .npf),
+   contrat .cell[data-c="np_ct_<champ>"] (ctype, chl, years, aav, cl1…cl8, none), OA .cell[data-c="oa"] ; boutons button[data-act="npm-submit|npm-later|npm-close|npm-jump"] ;
+   sur la ligne : button.npm-open[data-np] dans td.ci.npm ; cases de contrat en lecture seule td.d.ro.npm-rc[data-np]. */
+dialog.npm{box-sizing:border-box;width:min(1120px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 32px);margin:auto;padding:0;
+  border:1px solid var(--line-strong);border-top:4px solid var(--base1);border-radius:var(--r-3);background:var(--panel);color:var(--fg);
+  box-shadow:var(--sh-2);font-size:var(--fs-2);overflow:hidden}
+dialog.npm[open]{display:flex;flex-direction:column}
+dialog.npm::backdrop{background:var(--scrim)}
+@media (prefers-reduced-motion:no-preference){dialog.npm[open]:not(.still){animation:npm-in .14s ease-out}@keyframes npm-in{from{opacity:0;transform:translateY(6px)}}}   /* .still : redessin d'une fenêtre déjà ouverte */
+/* en-tête (fixe) : titre, phrase d'arrivée, rang dans l'enchaînement, jauge ; × à droite */
+.npm-h{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 16px;align-items:start;padding:12px 14px 10px 20px;border-bottom:1px solid var(--line)}
+.npm-h h2{margin:0;font-size:var(--fs-4);line-height:1.25;font-weight:var(--w-bold);display:flex;align-items:center;gap:8px;min-width:0}
+.npm-h h2 svg{width:18px;height:18px;flex:none;color:var(--ink1)}
+.npm-h .arr{margin:0;color:var(--muted);font-size:var(--fs-2)}
+.npm-h .npm-x{grid-row:1/3;grid-column:2;align-self:start}
+.npm-meta{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 20px;margin-top:6px}
+.npm-meta .npf-gauge{margin-left:auto}
+/* enchaînement (plusieurs nouveaux joueurs) : « Joueur 2 sur 3 », puis les noms ; fait = coche, en cours = gras et filet --ink1, à venir = cercle creux */
+.npm-chain{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:0;padding:0;list-style:none;font-size:var(--fs-2)}
+.npm-chain .lb{font-weight:var(--w-bold);color:var(--fg);font-variant-numeric:tabular-nums}
+.npm-chain li{display:inline-flex;align-items:center;gap:5px;color:var(--muted);padding:2px 0}
+.npm-chain li svg{width:14px;height:14px;flex:none}
+.npm-chain li.done svg{color:var(--st-ok)}
+.npm-chain li.cur{color:var(--fg);font-weight:var(--w-semi);box-shadow:inset 0 -2px 0 var(--ink1)}
+.npm-chain li.cur svg{color:var(--ink1)}
+/* corps : seul à défiler (l'en-tête et le pied restent visibles) */
+.npm-b{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:4px 20px 16px;scroll-padding:16px}
+.npm-s{padding:12px 0 0}
+.npm-s+.npm-s{margin-top:14px;border-top:1px solid var(--line)}
+.npm-sh{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin:0 0 8px}
+.npm-sh h3{margin:0;font-size:var(--fs-3);font-weight:var(--w-bold)}
+/* .npf réutilisé tel quel dans la fenêtre, sans son cadre de bloc inséré */
+dialog.npm .npf{position:static;max-width:none;border:0;border-radius:0;background:none}
+dialog.npm .npm-b.npf{padding:4px 20px 16px}
+/* question « Même joueur ? » en tête : composant .homo, pleine largeur */
+dialog.npm .homo{position:static;width:auto;max-width:none;margin:12px 0 0}
+dialog.npm .homo.done{width:auto}
+.npm-wait{display:flex;gap:8px;align-items:flex-start;margin:0;padding:10px 12px;border:1px dashed var(--line-strong);border-radius:var(--r-2);color:var(--muted)}
+.npm-wait svg{width:15px;height:15px;flex:none;margin-top:2px}
+/* joueur déjà connu : valeurs de sa fiche, lecture seule (même fond que cellRO), et renvoi vers la Liste des joueurs */
+.npm-known{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:0 0 10px;padding:7px 10px;border-radius:var(--r-2);background:var(--panel-2);color:var(--fg)}
+.npm-known svg{width:15px;height:15px;flex:none;color:var(--muted)}
+.npm-known>span{display:inline-flex;gap:7px;align-items:flex-start}
+.npm-known a{color:var(--ink1);font-weight:var(--w-semi)}
+.nf.ro .rov{display:flex;align-items:center;height:30px;box-sizing:border-box;padding:0 8px;border-radius:var(--r-1);background:var(--panel-2);color:var(--fg);font-size:var(--fs-2);white-space:nowrap;font-variant-numeric:tabular-nums}
+.nf.ro .rov.none{color:var(--muted)}
+.npf-fs.is-ro legend{color:var(--muted)}
+/* Arrivée : OA début (seule case saisissable), puis les valeurs calculées */
+.npm-arr{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 18px}
+.npm-arr .nf input.cell{width:4.4em;text-align:right;font-variant-numeric:tabular-nums}
+.npm-ro{display:flex;flex-wrap:wrap;align-items:center;gap:3px 18px;flex:1 1 420px;min-height:30px;margin:0;padding:5px 10px;border-radius:var(--r-2);background:var(--panel-2);color:var(--muted)}
+.npm-ro b{color:var(--fg);font-weight:var(--w-semi);font-variant-numeric:tabular-nums}
+.npm-ro span{white-space:nowrap}
+/* Contrat : « Aucun contrat » à droite du titre ; puis valeurs tirées de l'événement, Information de base, Clauses */
+label.npm-none{display:inline-flex;align-items:center;gap:7px;font-size:var(--fs-2);color:var(--fg);cursor:pointer}
+label.npm-none input{width:16px;height:16px;margin:0;accent-color:var(--ink1)}
+.npm-ct .npm-ro{margin:0 0 10px}
+.npm-ctg{display:flex;flex-direction:column;gap:10px}
+.npf .nf-in [data-c="np_ct_ctype"]{width:128px}.npf .nf-in [data-c="np_ct_years"]{width:72px}
+.npf .nf-in [data-c="np_ct_aav"]{width:132px;text-align:right;font-variant-numeric:tabular-nums}
+.nf .hint{font-size:var(--fs-1);color:var(--muted);white-space:normal;max-width:30ch}
+/* Clauses : une case par année du contrat, la saison sous le numéro ; au-delà de la durée, hachurée (sans objet) */
+.npf-fs.cls{display:block}
+.npm-cls{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}
+.npm-cl{display:flex;flex-direction:column;gap:3px;min-width:0}
+.npm-cl .lb{display:flex;justify-content:space-between;gap:4px;font-size:var(--fs-1);color:var(--muted);white-space:nowrap}
+.npm-cl .lb b{color:var(--fg);font-weight:var(--w-semi)}
+.npm-cl .lb span{font-variant-numeric:tabular-nums}
+.npf .npm-cl input.cell{width:100%;min-width:0}
+.npm-cl.na .lb b{color:var(--muted);font-weight:var(--w-reg)}
+.npm-cl.na .na-box{display:block;height:30px;border:1px solid var(--line);border-radius:var(--r-1);background:repeating-linear-gradient(135deg,transparent 0 5px,var(--hatch) 5px 6px)}
+.npm-cl-note{display:flex;gap:6px;align-items:flex-start;margin:6px 0 0;font-size:var(--fs-1);color:var(--muted)}
+.npm-cl-note svg{width:13px;height:13px;flex:none;margin-top:1px}
+.npm-nonote{display:flex;gap:8px;align-items:flex-start;margin:0;padding:8px 10px;border:1px dashed var(--line-strong);border-radius:var(--r-2);color:var(--fg)}
+.npm-nonote svg{width:15px;height:15px;flex:none;margin-top:2px;color:var(--muted)}
+/* pied (fixe) : messages, touches, actions */
+.npm-f{flex:none;display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 18px;padding:10px 20px 12px;border-top:1px solid var(--line);background:var(--panel)}
+.npm-in{margin:10px 0 0!important}
+.npm-f .npf-keys{flex:1 1 300px;align-self:center}
+.npm-act{display:flex;gap:8px;margin-left:auto}
+/* résumé des erreurs à la soumission : même vocabulaire que .homo.er (filet gauche, teinte 6 %, icône, texte) ; chaque case nommée est un bouton qui y mène */
+.npm-sum{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0;padding:8px 10px;border:1px solid color-mix(in srgb,var(--st-err) 45%,var(--line));border-left:4px solid var(--st-err);border-radius:var(--r-2);background:color-mix(in srgb,var(--st-err) 6%,var(--panel));color:var(--fg)}
+.npm-sum>svg{width:15px;height:15px;flex:none;color:var(--st-err)}
+.npm-sum b{color:var(--st-err-ink)}
+button.npm-jump{font:inherit;font-size:var(--fs-2);font-weight:var(--w-semi);padding:1px 6px;border:0;border-radius:var(--r-1);background:none;color:var(--st-err-ink);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+dialog.npm :is(button,a,input[type=checkbox]):focus-visible{outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo)}
+/* téléphone : plein écran, actions sur toute la largeur */
+@media (max-width:600px){
+  dialog.npm{width:100vw;max-height:100dvh;height:100dvh;border-radius:0;border-left:0;border-right:0}
+  .npm-h{padding:10px 8px 8px 12px}dialog.npm .npm-b.npf{padding:4px 12px 14px}.npm-f{padding:8px 12px 10px}
+  .npm-meta .npf-gauge{margin-left:0}
+  .npm-cls{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .npm-f .npf-keys{display:none}
+  .npm-act{flex:1 1 100%}.npm-act .btn{flex:1 1 0}
+}
+@media (min-width:601px) and (max-width:900px){.npm-cls{grid-template-columns:repeat(4,minmax(0,1fr))}}
+/* ===== Sur la ligne (Contrats, Mouvements, Offres hostiles, volet Reçu d'une carte d'échange) : colonne « Fiche » à la place de « OA début » ===== */
+table.grid.ev td.ci.npm{white-space:nowrap}
+button.npm-open{font:inherit;font-size:var(--fs-1);font-weight:var(--w-semi);display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border:1px solid var(--field-line);border-radius:var(--r-2);background:var(--panel);color:var(--fg);cursor:pointer}
+button.npm-open svg{width:13px;height:13px;flex:none;color:var(--st-ok)}
+button.npm-open:hover{background:var(--panel-2)}
+button.npm-open.todo{border-color:var(--st-err);color:var(--st-err-ink);background:color-mix(in srgb,var(--st-err) 8%,var(--panel))}
+button.npm-open.todo svg{color:var(--st-err)}
+button.npm-open:focus-visible{outline:2px solid var(--focus-ink);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo)}
+/* cases du contrat d'une ligne d'agent libre : lecture seule (cellRO), un clic rouvre la fenêtre (au clavier : le bouton « Fiche ») */
+table.grid.ev td.d.ro.npm-rc{cursor:pointer;text-align:right;font-variant-numeric:tabular-nums}
+table.grid.ev td.d.ro.npm-rc.txt{text-align:left}
+table.grid.ev td.d.ro.npm-rc:hover{box-shadow:inset 0 0 0 1px var(--field-line)}
+table.grid.ev td.d.ro.npm-rc.none{color:var(--muted)}
+.npm-h h2 span{min-width:0}
+.npm-cl .lcell{display:block}
+.npm-cl.err input.cell{border-color:var(--st-err)}.npm-cl.wn input.cell{border-color:var(--st-warn)}
+button.npm-open span{white-space:nowrap}
 /* séquence « date de naissance inconnue » : message après l'envoi (sous la barre d'état) */
 .bt-sent{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0 0 var(--sp-3);padding:8px 12px;border:1px solid var(--line);border-left:4px solid var(--st-ok);border-radius:var(--r-2);background:var(--panel);font-size:var(--fs-2)}
 .bt-sent svg{width:15px;height:15px;flex:none}

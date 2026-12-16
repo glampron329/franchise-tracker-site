@@ -601,10 +601,10 @@
     [/^Réinitialisation de la sélection$/, 'err.what.draft_reset'],   // migration 140
     [/^Cap mort de départ (\d+)$/, 'err.what.start_deadcap'], [/^Cap mort de départ$/, 'err.what.start_deadcaps'],   // migration 145
     [/^Opération (\d+) \(.*\)$/, 'err.what.op']];
-  var SFX = { 'nouveau joueur': 'new_player', 'élément': 'item', 'choix': 'pick', 'année': 'year', 'clause': 'clause', 'profil': 'profile', 'set': 'set', 'match': 'match', 'séjour': 'stint' };
+  var SFX = { 'nouveau joueur': 'new_player', 'élément': 'item', 'choix': 'pick', 'année': 'year', 'clause': 'clause', 'profil': 'profile', 'set': 'set', 'match': 'match', 'séjour': 'stint', 'contrat': 'contract' };
   var FIELD = { 'année de repêchage': 'draft_year', 'année du repêchage': 'draft_year', 'taille (pouces)': 'height', 'poids (livres)': 'weight', 'ronde de repêchage': 'draft_round',
     'rang de repêchage': 'draft_pick', 'numéro': 'jersey', "matchs de la saison de l'arrivée": 'rookie_gp_cur', 'matchs de la saison précédente': 'rookie_gp_prev',
-    'année': 'year', 'ronde': 'round', 'rang global': 'overall_pick' };
+    'année': 'year', 'ronde': 'round', 'rang global': 'overall_pick', 'durée': 'years', 'salaire annuel': 'aav' };
   var BLOCK = { stint: 1, contract: 1, stats: 1, rating: 1, roster_move: 1, position_change: 1, role: 1, trade: 1, offer_sheet: 1, draft_pick: 1, honors: 1, cup: 1, retirement: 1 };   // codes de ft_private.start_copy_blockers (114)
   var GROUP = { F: ['C', 'LW', 'RW'], D: ['LD', 'RD'], G: ['G'] };
   // saisies datées qui closent le repêchage (ft_private.draft_reset_blockers, migration 140 : details.blockers[].table) → écran où on les
@@ -675,6 +675,9 @@
       case 'FT094': return L('err.FT094', [W(), d.team]);   // migration 141 : équipe d'une offre hostile = ton équipe
       case 'FT095': case 'FT097': case 'FT099': return L('err.' + c, [W()]);   // migration 145 : cap mort de départ (montant, nom, doublon)
       case 'FT096': return L('err.FT096', [W(), d.value, d.max]);              // saisons restantes hors de 1 à max (16 rachat, 8 retenue)
+      // migration 150 : contrat lié à son événement (Transactions, Mouvements, Offres hostiles)
+      case 'FT100': return d.reason === 'event_only' ? L('err.FT100.event_only', [W(), t('ev.' + d.event), where(d.event === 'offer_sheet' ? 'offer_sheet' : 'roster_move', t)])
+        : L('err.FT100.linked_edit', [W(), t('err.kind.' + (d.kind || 'other')), where(d.kind, t)]);
       case 'FT098': return L('err.FT098', [W(), d.value == null ? '' : d.value]);   // type inconnu
       case 'FT081': return L('err.FT081', [W(), d.value, d.min, d.max]);
       case 'FT082': return L('err.FT082', [W(), d.pick]);
@@ -745,7 +748,7 @@
     ['all_star_selection', 'select=season,team_level,position,player_id,player_key,team_code&order=id'],
     ['roster_move', 'select=id,season,moved_on,player_id,move,injury_return_on,games_missed,waiver_claimed&order=id', 1],
     ['player_stint', 'select=player_id,acquired_on,acquired_via,status_at_acquisition,rookie_gp_current,rookie_gp_previous,jersey_number,departed_on,departed_via&order=player_id,acquired_on', 1],
-    ['contract', 'select=id,signed_on,player_id,event_type,contract_type,years,aav,first_season,start_on,end_on,planned_end_on,chl_contract&order=id', 1],   // chl_contract : migration 103 ; planned_end_on (migration 53) : cap mort d'un rachat (roster_core.js:buyoutOf)
+    ['contract', 'select=id,signed_on,player_id,event_type,contract_type,years,aav,first_season,start_on,end_on,planned_end_on,chl_contract,trade_id,roster_move_id,offer_sheet_id&order=id', 1],   // chl_contract : migration 103 ; planned_end_on (migration 53) : cap mort d'un rachat (roster_core.js:buyoutOf) ; trade_id, roster_move_id, offer_sheet_id : contrat lié à son événement (migration 150)
     ['contract_year', 'select=contract_id,season,clause&order=contract_id,season', 1],
     ['position_change', 'select=id,changed_on,player_id,from_primary,from_secondary,to_primary,to_secondary&order=id'],
     ['trade', 'select=id,traded_on,partner_team_code&order=id'],
@@ -1325,7 +1328,7 @@
       schedule: (function () { var o = {}; R.schedule_game.slice().sort(function (a, b) { return a.season - b.season || a.game_no - b.game_no; }).forEach(function (g) { (o[String(g.season)] = o[String(g.season)] || []).push(g.game_date); }); return o; })(),
       base: {
         mv: sortBy(R.roster_move.filter(function (m) { return m.player_id != null; }), function (m) { return [m.moved_on]; }).map(function (m) { return [m.season, m.moved_on, m.player_id, m.move, m.injury_return_on, m.games_missed, b01(m.waiver_claimed), m.id]; }),
-        ct: sortBy(R.contract, function (c) { return [c.signed_on]; }).map(function (c) { return [c.id, c.signed_on, c.player_id, c.event_type, c.contract_type, c.years, c.aav, c.first_season, c.start_on, c.end_on, firstClause[c.id] === undefined ? null : firstClause[c.id], c.years && c.first_season != null ? Array.apply(null, Array(+c.years)).map(function (_, k) { return (clauseBy[c.id] || {})[c.first_season + k] || ''; }) : [], b01(c.chl_contract), c.planned_end_on == null ? null : c.planned_end_on]; }),   // [12] case « Contrat LCH » 0/1 (migration 103) ; [13] fin prévue, glissement compris (FTSTATS.contractEnd, 2026-12-02)
+        ct: sortBy(R.contract, function (c) { return [c.signed_on]; }).map(function (c) { return [c.id, c.signed_on, c.player_id, c.event_type, c.contract_type, c.years, c.aav, c.first_season, c.start_on, c.end_on, firstClause[c.id] === undefined ? null : firstClause[c.id], c.years && c.first_season != null ? Array.apply(null, Array(+c.years)).map(function (_, k) { return (clauseBy[c.id] || {})[c.first_season + k] || ''; }) : [], b01(c.chl_contract), c.planned_end_on == null ? null : c.planned_end_on, c.trade_id != null ? 'tr' : c.roster_move_id != null ? 'mv' : c.offer_sheet_id != null ? 'os' : null]; }),   // [12] case « Contrat LCH » 0/1 (migration 103) ; [13] fin prévue, glissement compris (FTSTATS.contractEnd, 2026-12-02) ; [14] événement lié (migration 150)
         os: (R.offer_sheet || []).map(function (o) { return { id: o.id, date: o.signed_on, pid: o.player_id, event: o.event_type, comp: b01(o.compensation), partner: o.partner_team_code == null ? null : o.partner_team_code, picks: (R.offer_sheet_pick || []).filter(function (x) { return x.offer_sheet_id === o.id; }).map(function (x) { return [x.team_code, x.pick_year, x.pick_round]; }) }; }),
         tr: sortBy(R.trade, function (t) { return [t.traded_on]; }).filter(function (t) { return assetsBy[t.id]; }).map(function (t) { return { id: t.id, date: t.traded_on, partner: t.partner_team_code, assets: assetsBy[t.id].map(function (a) { return [a.direction, a.asset_type, a.player_id, a.pick_year, a.pick_round, tc[a.pick_original_team_id] || null, a.retained_salary, a.retained_years]; }) }; }),
         pc: sortBy(R.position_change, function (p) { return [p.changed_on]; }).map(function (p) { return [p.changed_on, p.player_id, p.from_primary, p.from_secondary, p.to_primary, p.to_secondary]; }),

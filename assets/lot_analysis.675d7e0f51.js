@@ -650,7 +650,7 @@
       var n = 0, f = stats().contractRefDate(y, g1), pr = proj[y], signed = {};   // 15 octobre, ou 1er match s'il est plus tôt (Début de saison, 2026-12-01)
       if (!pr) S.v_contract_year_level.forEach(function (v) {
         var c = CI.byId[v.contract_id]; if (v.season !== y || !c) return;
-        if (c.event_type === 'traded_for' || (c.signed_on && c.signed_on <= f)) signed[v.player_id] = 1;
+        if (c.event_type === 'traded_for' || c.event_type === 'waiver_claim' || (c.signed_on && c.signed_on <= f)) signed[v.player_id] = 1;
       });
       Object.keys(CI.bySeason).forEach(function (k) {
         var pid = +k.split('|')[0]; if (+k.split('|')[1] !== y) return;

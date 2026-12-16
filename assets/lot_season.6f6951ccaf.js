@@ -636,7 +636,7 @@
     if (r.pid && isDate(r.date) && first !== null && ctx.contractsOf) {
       var others = ctx.contractsOf(r.pid, r.id), start = first + '-07-01';
       var overlap = others.filter(function (o) { return o.end && o.end >= addDays(start, 1) && o.start && o.start < start; });
-      if (r.event && r.event.indexOf('extension') < 0 && overlap.length && r.event !== 'traded_for' && r.event !== 'acquired') out.push(A('pid', 'warn', 'val.contract_overlap'));
+      if (r.event && r.event.indexOf('extension') < 0 && overlap.length && r.event !== 'traded_for' && r.event !== 'acquired' && r.event !== 'waiver_claim') out.push(A('pid', 'warn', 'val.contract_overlap'));
     }
     // limite de 50 contrats par saison (LNH + LAH, LCH exclus ; contractsIn, référence roster_core.js:summary) : avertissement à la saisie (r.entered), pour la 1re saison du contrat qui dépasse
     if (r.entered && ctx.countIn && first !== null && years !== null && years >= 1 && years <= 8) {

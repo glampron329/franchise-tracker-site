@@ -479,7 +479,7 @@
     if (r.pid && isDate(r.date) && first !== null && ctx.contractsOf) {
       var others = ctx.contractsOf(r.pid, r.id), start = first + '-07-01';
       var overlap = others.filter(function (o) { return o.end && o.end >= addDays(start, 1) && o.start && o.start < start; });
-      if (r.event && r.event.indexOf('extension') < 0 && overlap.length && r.event !== 'traded_for' && r.event !== 'acquired') out.push(A('pid', 'warn', 'val.contract_overlap'));
+      if (r.event && r.event.indexOf('extension') < 0 && overlap.length && r.event !== 'traded_for' && r.event !== 'acquired' && r.event !== 'waiver_claim') out.push(A('pid', 'warn', 'val.contract_overlap'));
     }
     // limite de 50 contrats par saison (LNH + LAH, LCH exclus ; contractsIn, référence roster_core.js:summary) : avertissement à la saisie (r.entered), pour la 1re saison du contrat qui dépasse
     if (r.entered && ctx.countIn && first !== null && years !== null && years >= 1 && years <= 8) {
@@ -1586,7 +1586,7 @@
       var n = 0, f = stats().contractRefDate(y, g1), pr = proj[y], signed = {};   // 15 octobre, ou 1er match s'il est plus tôt (Début de saison, 2026-12-01)
       if (!pr) S.v_contract_year_level.forEach(function (v) {
         var c = CI.byId[v.contract_id]; if (v.season !== y || !c) return;
-        if (c.event_type === 'traded_for' || (c.signed_on && c.signed_on <= f)) signed[v.player_id] = 1;
+        if (c.event_type === 'traded_for' || c.event_type === 'waiver_claim' || (c.signed_on && c.signed_on <= f)) signed[v.player_id] = 1;
       });
       Object.keys(CI.bySeason).forEach(function (k) {
         var pid = +k.split('|')[0]; if (+k.split('|')[1] !== y) return;
@@ -2653,7 +2653,7 @@
       // « OA début » (type oa, 2026-12-10) : juste après la colonne qui dit que c'est une arrivée (Mouvement, Événement) ; voir oaTD
       inj: [['date', 'col.date', 'date'], ['pid', 'col.player', 'pidsel'], ['ret', 'col.return', 'date'], ['games', 'col.games_missed', 'int']],
       mv: [['date', 'col.date', 'date'], ['pid', 'col.player', 'pidsel'], ['move', 'col.move', 'sel', V.MOVES.filter(function (m) { return m !== 'injury'; }).map(function (m) { return [m, 'move.' + m]; })], ['oa', 'stat.oa_start', 'oa'], ['claimed', 'col.claimed', 'sel', YN.map(function (y) { return [y, 'claimed.' + y]; })]],
-      ct: [['date', 'col.date', 'date'], ['pid', 'col.player', 'pidsel'], ['event', 'col.event', 'sel', V.EVENTS.map(function (x) { return [x, 'ev.' + x]; })], ['oa', 'stat.oa_start', 'oa'], ['ctype', 'col.contract_type', 'sel', CTYPES.map(function (c) { return [c, 'ctype.' + c]; })], ['chl', 'col.chl_contract', 'chk'], ['years', 'col.years', 'ysel']   /* case « Contrat LCH » entre Type et Nombre d'années (Gabriel, 2026-11-30) */, ['first', 'col.first_season', 'fsel'], ['aav', 'col.aav', 'money']].concat([1, 2, 3, 4, 5, 6, 7, 8].map(function (k) { return ['cl' + k, 'ct.col_clause' + k, 'csel']; })),
+      ct: [['date', 'col.date', 'date'], ['pid', 'col.player', 'pidsel'], ['event', 'col.event', 'sel', V.EVENTS.map(function (x) { return [x, 'ev.' + x]; })], ['oa', 'stat.oa_start', 'oa'], ['ctype', 'col.contract_type', 'sel', CTYPES.map(function (c) { return [c, 'ctype.' + c]; })], ['chl', 'col.chl_contract', 'chk'], ['years', 'col.years', 'ysel']   /* case « Contrat LCH » entre Type et Durée (Gabriel, 2026-11-30 ; « Durée » depuis le 2026-12-16) */, ['first', 'col.first_season', 'fsel'], ['aav', 'col.aav', 'money']].concat([1, 2, 3, 4, 5, 6, 7, 8].map(function (k) { return ['cl' + k, 'ct.col_clause' + k, 'csel']; })),
       os: [['date', 'col.date', 'date'], ['pid', 'col.player', 'pidsel'], ['event', 'col.event', 'sel', [['signed', 'os.signed'], ['unmatched', 'os.unmatched']]], ['oa', 'stat.oa_start', 'oa'], ['partner', 'os.team', 'team', null, 'os.team_tip'] /* équipe de l'offre (migration 141, 2026-12-12) */, ['comp', 'os.comp', 'sel', YN.map(function (y) { return [y, 'claimed.' + y]; })]].concat([1, 2, 3, 4].reduce(function (a, k) { return a.concat([['p' + k + 't', 'os.pick_team' + k, 'team'], ['p' + k + 'y', 'os.pick_year' + k, 'int'], ['p' + k + 'r', 'os.pick_round' + k, 'rsel']]); }, [])),
       tr: [['date', 'col.date', 'date'], ['partner', 'col.partner', 'team'], ['grp', 'col.group', 'text'], ['dir', 'col.direction', 'sel', DIRS.map(function (d) { return [d, 'dir.' + d]; })], ['type', 'col.asset_type', 'sel', ATYPES.map(function (a) { return [a, 'asset.' + a]; })], ['pid', 'col.player', 'player'], ['year', 'col.pick_year', 'int'], ['round', 'col.round', 'int'], ['orig', 'col.orig_team', 'team'], ['ret', 'col.retained', 'int'], ['ryears', 'col.retained_years', 'int']],
       pc: [['date', 'col.date', 'date'], ['pid', 'col.player', 'player'], ['fp', 'col.from_primary', 'sel', POSOPT], ['fs', 'col.from_secondary', 'sel', POSOPT], ['tp', 'col.to_primary', 'sel', POSOPT], ['ts', 'col.to_secondary', 'sel', POSOPT]]
@@ -2730,7 +2730,13 @@
       var last = entries[tab][entries[tab].length - 1];
       return { date: (last && last.date) || DATA.franchise.date };
     }
+    // fenêtre de la fiche d'arrivée : une arrivée qui reçoit son joueur (ou en change) ouvre la fenêtre (npmAuto)
     function setCell(r, c, raw) {
+      var tab = state.tab, before = NEWP[tab] || tab === 'tr' ? npmSnapKeys(tab) : null, res = setCell0(r, c, raw);
+      if (res === true && before) npmAuto(tab, before);
+      return res;
+    }
+    function setCell0(r, c, raw) {
       if (state.tab === 'pc' && (c === 'fp' || c === 'fs')) return false;   // positions de départ calculées d'après les données déjà saisies
       if (state.tab === 'tr') return trSetCell(r, c, raw);
       if (isMv()) return mvSetCell(r, c, raw); if (state.tab === 'ct') return ctSetCell(r, c, raw); if (state.tab === 'os') return osSetCell(r, c, raw);
@@ -2877,15 +2883,6 @@
     function newPidCell(tab, i, r, a) {
       var hp = !r.pid && r.hc && r.hc.length && HO.status(trCands(r), r.homo) === 'ask', al = a.filter(function (x) { return x.c === 'pid' || x.c === 'np'; }), cr = r[NEWP[tab][0]] === NEWP[tab][1], list = cellList(tab, r);
       return '<td class="ci' + (hp ? ' warn' : cellClass(al.filter(function (x) { return x.c === 'pid'; }), 'pid')) + '">' + PC.cellHTML({ r: i, c: 'pname', value: r.pid ? nameOf(r.pid) : r.pname || '', list: list, unknown: cr ? 'new' : 'free', combo: true, label: t('col.player'), touched: r.touched, noSug: true, res: hp ? { st: 'homo', p: null, near: null } : null }, esc, t) + '</td>';
-    }
-    // ligne sous la ligne : question « Même joueur ? » et fiche d'arrivée ; note d'arrivée et motif par onglet
-    var NP_CTX = { ct: ['ev.np_note_ct', 'via.free_agent'], mv: ['ev.np_note_mv', 'via.waivers'], os: ['ev.np_note_os', 'via.free_agent'] };
-    function newRowHTML(tab, i, r, a, span) {
-      var hc = r.hc && r.hc.length ? trCands(r) : [], inner = '', cx = NP_CTX[tab], note = fmt(cx[0], [r.date || '—']);
-      var card = function () { return npfHTML({ r: i, pre: '', pc: 'pname', id: 'npx-' + tab + '-' + i, sl: r, al: a, list: newList(r), tag: fmt('ev.np_tag', [r.pname]), note: note, on: r.date, via: cx[1] }); };
-      if (hc.length) { inner = homoBox(tab + '-r' + i, { homo: r.homo, birth: r.np && r.np.birth }, hc, r.pname, hc[0].position_group) + (HO.status(hc, r.homo) === 'no' && r.np ? card() : ''); }
-      else if (r.np) inner = card();
-      return inner ? '<tr class="npx-row"><td colspan="' + span + '">' + inner + '</td></tr>' : '';
     }
     // migration 79 (Gabriel, 2026-11-23) : poste secondaire (facultatif), statut à l'arrivée (obligatoire), matchs des critères 1 et 2 d'une recrue (0 à 84)
     function npArrival(np) {
@@ -3056,7 +3053,14 @@
       var val = v !== null ? String(v) : ref !== null ? String(ref) : '';
       return '<td class="ci oa' + (mine ? ' mine' : auto ? ' auto' : '') + cellClass(al, 'oa') + '"' + ttl + '><span class="cw"><input class="cell int" data-r="' + ri + '" data-c="' + esc(c) + '" value="' + esc(val) + '" inputmode="numeric" autocomplete="off" aria-label="' + esc(t('stat.oa_start')) + '"' + at + '></span>' + rv + tip + '</td>';
     }
-    function oaTH(rowspan) { return '<th class="num oa"' + (rowspan ? ' rowspan="' + rowspan + '"' : '') + ' title="' + esc(t('stat.oa_start')) + '">' + esc(t('stat.oa_start', true)) + '</th>'; }
+    // colonne « Fiche » (ancienne « OA début », maquette fiche_arrivee_modale) : nouvelle arrivée avec son joueur → bouton de la fenêtre ;
+    // arrivée déjà enregistrée → la case « OA début » d'avant (cote modifiable) ; sinon hachurée
+    function sheetTD(tab, i, it, r, a) {
+      if (it && it.kind === 'new' && npmArr(tab, r) && npmHas(r)) return npmTD(tab, tab + ':' + it.i, r, a, r.pid != null && r.pid !== '' ? nameOf(r.pid) : r.pname);
+      if (it && it.kind === 'new') return '<td class="d ro na oa"><span class="vh">' + esc(t('ui.na_cell')) + '</span></td>';
+      return oaTD(i, 'oa', r, !!it && oaArrival(tab, r), r.pid, r.date, a);
+    }
+    function oaTH(rowspan) { return '<th class="oa npm"' + (rowspan ? ' rowspan="' + rowspan + '"' : '') + ' title="' + esc(t('col.npm_sheet') + ' · ' + t('stat.oa_start')) + '">' + esc(t('col.npm_sheet')) + '</th>'; }
     function headTH(d) { return d[2] === 'oa' ? oaTH() : '<th' + (d[4] ? ' title="' + esc(t(d[4])) + '"' : '') + '>' + esc(t(d[1])) + '</th>'; }   // d[4] : infobulle de l'en-tête (os.team_tip)
 
     // ---- mouvements et blessures : tous les événements de la saison, modifiables après l'envoi ----
@@ -3077,6 +3081,7 @@
     }
     function mvSetCell(ri, c, raw) {
       if (c === 'pid' && state.tab !== 'inj' && freeCell('mv', mvItems()[ri]) && !/^-?\d+$/.test(String(raw == null ? '' : raw).trim())) c = 'pname';   // nom collé ou tapé sur une nouvelle ligne
+      if (/^np_ct_/.test(c)) { var mit = mvItems()[ri]; return mit && mit.kind === 'new' ? npmCtSet('mv', ri, mit.r, c.slice(6), raw) : false; }   // contrat de la fenêtre
       if (c === 'pname' || /^np_/.test(c)) return evNewCell('mv', mvItems()[ri], c, raw);
       var def = SCHEMA[state.tab === 'inj' ? 'inj' : 'mv'].filter(function (d) { return d[0] === c; })[0]; if (!def || c === 'games') return false;
       var v = String(raw == null ? '' : raw).trim(), items = mvItems(), it = items[ri];
@@ -3104,7 +3109,7 @@
       return cx;
     }
     function mvAlerts(all) {   // all : les deux onglets (envoi commun) ; sinon les lignes de l'onglet affiché
-      var cx = mvCtx(); return (all ? mvAll() : mvItems()).map(function (it) { var a = V.validateMove(Object.assign({}, it.r, { id: it.kind === 'base' ? it.id : 'n' + it.i }), cx); if (it.r.pid == null && it.r.pname && !a.some(function (x) { return x.c === 'pid'; })) a.push({ c: 'pid', level: 'err', k: 'val.player_missing', p: [] }); if (V.isDate(it.r.date) && seasonOfD(it.r.date) !== state.season) a.push({ c: 'date', level: 'warn', k: 'val.date_other_season', p: [] }); if (oaArrival('mv', it.r)) a = oaAlerts(it.r, a); return newCap('mv', it) ? npAlerts(it.r, a, newList(it.r)) : pickHint('mv', it, a); });
+      var cx = mvCtx(); return (all ? mvAll() : mvItems()).map(function (it) { var a = V.validateMove(Object.assign({}, it.r, { id: it.kind === 'base' ? it.id : 'n' + it.i }), cx); if (it.r.pid == null && it.r.pname && !a.some(function (x) { return x.c === 'pid'; })) a.push({ c: 'pid', level: 'err', k: 'val.player_missing', p: [] }); if (V.isDate(it.r.date) && seasonOfD(it.r.date) !== state.season) a.push({ c: 'date', level: 'warn', k: 'val.date_other_season', p: [] }); if (oaArrival('mv', it.r)) a = oaAlerts(it.r, a); a = newCap('mv', it) ? npAlerts(it.r, a, newList(it.r)) : pickHint('mv', it, a); return npmRowAlerts('mv', it.r, it.r.date, a, it.kind === 'new'); });
     }
     // joueurs actifs avec l'équipe à la date de l'événement (le joueur déjà choisi reste affiché pour pouvoir le corriger)
     function mvPlayers(date, current) {
@@ -3119,8 +3124,8 @@
         body += '<tr data-row="' + i + '"' + (it && it.kind === 'base' ? ' class="saved' + (it.edited ? ' edited' : '') + '"' : '') + '>' + cellHTML(def('date'), r, i, a) +
           (freeCell('mv', it) && !isInj ? newPidCell('mv', i, r, a) : plComboTD(i, 'pid', r, a)) +
           (isInj ? cellHTML(def('ret'), r, i, a) + '<td class="num d' + cellClass(a, 'games') + '"' + cellTitle(a, 'games') + '>' + (g == null ? '—' : g) + '</td>'
-                 : cellHTML(def('move'), r, i, a) + oaTD(i, 'oa', r, oaArrival('mv', r), r.pid, r.date, a) + (sd ? cellHTML(def('claimed'), r, i, a) : na)) +
-          '<td class="al" title="' + esc(alertsText(a)) + '">' + (a.length ? '<span class="badge' + (a.some(function (x) { return x.level === 'err'; }) ? ' bad' : '') + '">' + a.length + '</span>' : '') + '</td><td>' + (it && (it.kind === 'new' || it.edited) ? '<button class="x" data-rm="' + i + '" title="' + esc(t(it.kind === 'new' ? 'ev.remove' : 'ev.undo_edit')) + '" aria-label="' + esc(t(it.kind === 'new' ? 'ev.remove' : 'ev.undo_edit')) + '">×</button>' : '') + '</td></tr>' + (newCap('mv', it) ? newRowHTML('mv', i, r, a, sc.length + 2) : '');
+                 : cellHTML(def('move'), r, i, a) + sheetTD('mv', i, it, r, a) + (sd ? cellHTML(def('claimed'), r, i, a) : na)) +
+          '<td class="al" title="' + esc(alertsText(a)) + '">' + (a.length ? '<span class="badge' + (a.some(function (x) { return x.level === 'err'; }) ? ' bad' : '') + '">' + a.length + '</span>' : '') + '</td><td>' + (it && (it.kind === 'new' || it.edited) ? '<button class="x" data-rm="' + i + '" title="' + esc(t(it.kind === 'new' ? 'ev.remove' : 'ev.undo_edit')) + '" aria-label="' + esc(t(it.kind === 'new' ? 'ev.remove' : 'ev.undo_edit')) + '">×</button>' : '') + '</td></tr>';
       }
       var head = '<tr>' + sc.map(headTH).join('') + '<th></th><th></th></tr>';
       return { html: '<div class="scroll' + (items.length > 16 ? ' vs' : '') + '"><table class="grid ev mv' + (isInj ? ' inj' : '') + '" id="grid" aria-labelledby="ev-grid-h"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>', alerts: total };
@@ -3165,6 +3170,8 @@
       for (var k = 1; k <= 8; k++) r['cl' + k] = ed && ed['cl' + k] != null ? ed['cl' + k] : ((c[11] || [])[k - 1] || '');
       return r;
     }
+    // contrat lié à son événement (migration 150 ; DATA.base.ct[14] : 'tr' | 'mv' | 'os') : date, joueur, type et 1re saison suivent l'événement
+    function ctLink(id) { var c = DATA.base.ct.filter(function (x) { return x[0] === id; })[0]; return c ? c[14] || null : null; }
     function ctItems() {
       var items = [];
       DATA.base.ct.filter(function (c) { return inSeason(c[1]); }).forEach(function (c) { items.push({ kind: 'base', id: c[0], edited: !!ctEdit(c[0]), r: ctRowOf(c) }); });
@@ -3173,9 +3180,11 @@
     }
     function ctSetCell(ri, c, raw) {
       if (c === 'pid' && freeCell('ct', ctItems()[ri]) && !/^-?\d+$/.test(String(raw == null ? '' : raw).trim())) c = 'pname';   // nom collé ou tapé sur une nouvelle ligne
+      if (/^np_ct_/.test(c)) { var cit = ctItems()[ri]; return cit && cit.kind === 'new' ? npmCtSet('ct', ri, cit.r, c.slice(6), raw) : false; }   // contrat de la fenêtre : cases de la ligne
       if (c === 'pname' || /^np_/.test(c)) return evNewCell('ct', ctItems()[ri], c, raw);
       var def = SCHEMA.ct.filter(function (d) { return d[0] === c; })[0]; if (!def) return false;
       var v = String(raw == null ? '' : raw).trim(), items = ctItems(), it = items[ri];
+      if (it && it.kind === 'base' && ctLink(it.id) && ['date', 'pid', 'event', 'first'].indexOf(c) >= 0) return false;   // contrat lié : ces cases suivent l'événement
       if (c === 'oa') {   // « OA début » : contrat d'agent libre seulement (oaSet)
         if (!it || !oaArrival('ct', it.r)) return false;
         var oaRes = oaSet(raw, it.r.pid, it.r.date, function (mk) { var w = it.kind === 'new' ? entries.ct[it.i] : ctEdit(it.id); if (!w && mk) { entries.ctx.push({ id: it.id }); w = ctEdit(it.id); } return w; });
@@ -3198,11 +3207,19 @@
       if (c === 'ctype' && v !== 'one_way') for (k = 1; k <= 8; k++) tgt['cl' + k] = '';
       if ((c === 'event' || c === 'ctype') && (function (m) { return +m.chl && !chlAllowed(m); })(Object.assign({}, it.r, tgt))) tgt.chl = 0;   // type qui ne permet pas la case « Contrat LCH » ou contrat qui n'est pas à deux volets : elle est vidée (comme le type sur un rachat)
       if (c === 'years') for (k = 1; k <= 8; k++) if (v === '' || k > +v) tgt['cl' + k] = '';
+      // agent libre saisi dans la fenêtre : 1re saison = année de contrat de la date (1er juillet ; décision de Gabriel du 2026-12-16), jamais saisie
+      if (it.kind === 'new' && tgt.event === 'free_agent' && (c === 'date' || c === 'event') && V.isDate(tgt.date)) tgt.first = ST.contractYearOf(tgt.date);
       persist(); return true;
     }
     function ctAlerts() {
       var cx = ctx(); cx.stints = DATA.stints || null;
-      return ctItems().map(function (it) { var a = ctAlert0(it, cx); if (oaArrival('ct', it.r)) a = oaAlerts(it.r, a); return newCap('ct', it) ? npAlerts(it.r, a, newList(it.r)) : pickHint('ct', it, a); });
+      return ctItems().map(function (it) { var a = ctAlert0(it, cx); if (oaArrival('ct', it.r)) a = oaAlerts(it.r, a); a = newCap('ct', it) ? npAlerts(it.r, a, newList(it.r)) : pickHint('ct', it, a); a = ctLinkedDup(it, a); return npmRowAlerts('ct', it.r, it.r.date, a, it.kind === 'new'); });
+    }
+    // contrat « Acquis par transaction » saisi à la main alors que le contrat lié à un échange existe déjà pour ce joueur à cette date (point D de
+    // Gabriel, 2026-12-16 : permis, avec un avertissement)
+    function ctLinkedDup(it, a) {
+      var r = it.r; if (it.kind !== 'new' || r.event !== 'traded_for' || r.pid == null || r.pid === '' || !V.isDate(r.date)) return a;
+      return DATA.base.ct.some(function (c) { return c[14] === 'tr' && c[2] === +r.pid && c[1] === r.date; }) ? a.concat([{ c: 'event', level: 'warn', k: 'val.ct_linked_dup', p: [nameOf(r.pid), r.date] }]) : a;
     }
     function ctAlert0(it, cx) { var a = V.validateContract(Object.assign({}, it.r, { id: it.kind === 'base' ? 'b' + it.id : 'n' + it.i, entered: it.kind === 'new' || !!it.edited }), cx); if (it.r.pid == null && it.r.pname && !a.some(function (x) { return x.c === 'pid'; })) a.push({ c: 'pid', level: 'err', k: 'val.player_missing', p: [] }); if (V.isDate(it.r.date) && seasonOfD(it.r.date) !== state.season) a.push({ c: 'date', level: 'warn', k: 'val.date_other_season', p: [] }); return a; }   // osn : ligne créée par le panneau Saison morte (Gabriel, 2026-12-12)
     function ctPlayers(date, current, event) { return V.ACTIVE_ONLY.indexOf(event) >= 0 ? mvPlayers(date, current) : allPlayers().sort(function (a, b) { return a.name.localeCompare(b.name, state.lang); }); }
@@ -3226,11 +3243,16 @@
         total += a.length; ROWN = (r.pname != null ? r.pname : r.pid ? nameOf(r.pid) : '') || fmt('ui.row_blank', [i + 1]);
         // case à cocher dans un label qui remplit la cellule : toute la cellule est cliquable (revue web-design-guidelines, 2026-12-13)
         var chlTD = chlAllowed(r) ? tipTD('<td class="ci chk' + cellClass(a, 'chl') + '"><label class="chkc"><input type="checkbox" class="cell" data-r="' + i + '" data-c="chl"' + (+r.chl ? ' checked' : '') + ' aria-label="' + esc(t('col.chl_contract') + (ROWN ? ', ' + ROWN : '')) + '"></label></td>', a, 'chl') : na;
-        var d = it && terms ? derived('ct', r) : ['—', '—'], row = '<tr data-row="' + i + '"' + ((function (cl) { return cl ? ' class="' + cl + '"' : ''; })((it && it.kind === 'base' ? 'saved' + (it.edited ? ' edited' : '') : '') + (osFound(it) ? (it.kind === 'base' ? ' ' : '') + 'found' : ''))) + '>' + cellHTML(def('date'), r, i, a) + (freeCell('ct', it) ? newPidCell('ct', i, r, a) : plComboTD(i, 'pid', r, a)) + cellHTML(def('event'), r, i, a) + oaTD(i, 'oa', r, !!it && oaArrival('ct', r), r.pid, r.date, a) +
-          (r.event === 'buy_out' && it ? buyoutTD(bo(r)) : (terms ? cellHTML(def('ctype'), r, i, a) : na) + chlTD + (terms ? selTD('years', i, a, yrsOpts, r.years) : na) + (terms ? vcTD('first', i, a, vk('first'), r.first == null ? '' : String(r.first)) : na) + (terms ? cellHTML(def('aav'), r, i, a) : na));
-        for (k = 1; k <= 8; k++) row += one && k <= yrs ? vcTD('cl' + k, i, a, vk('clause'), r['cl' + k]) : na;
-        body += row + d.map(function (x, n) { return '<td class="num d" data-d="' + n + '">' + esc(x) + '</td>'; }).join('') + alertTD(a, it && (it.kind === 'new' || it.edited), t(it && it.kind === 'new' ? 'ev.remove' : 'ev.undo_edit')).replace('data-rm="@"', 'data-rm="' + i + '"') + '</tr>' +
-          (newCap('ct', it) ? newRowHTML('ct', i, r, a, sc.length + 4) : '');
+        var lnk = it && it.kind === 'base' ? ctLink(it.id) : null, roTD = function (v) { return '<td class="d ro cellRO" title="' + esc(t('ev.ct_linked_ro')) + '">' + esc(v) + '</td>'; };
+        var d = it && terms ? derived('ct', r) : ['—', '—'], row = '<tr data-row="' + i + '"' + ((function (cl) { return cl ? ' class="' + cl + '"' : ''; })((it && it.kind === 'base' ? 'saved' + (it.edited ? ' edited' : '') : '') + (osFound(it) ? (it.kind === 'base' ? ' ' : '') + 'found' : ''))) + '>' + (lnk ? roTD(r.date) + roTD(nameOf(r.pid)) + roTD(t('ev.' + r.event)) : cellHTML(def('date'), r, i, a) + (freeCell('ct', it) ? newPidCell('ct', i, r, a) : plComboTD(i, 'pid', r, a)) + cellHTML(def('event'), r, i, a)) + sheetTD('ct', i, it, r, a);
+        var fa = it && it.kind === 'new' && r.event === 'free_agent';   // agent libre : contrat saisi dans la fenêtre, cases en lecture seule (un clic l'ouvre)
+        if (fa) { var ref0 = 'ct:' + it.i, rc = function (c, v, txt) { return '<td class="d ro npm-rc' + (txt ? ' txt' : '') + (v === '' || v == null ? ' none' : '') + cellClass(a, c) + '" data-act="npm-open" data-ref="' + ref0 + '"' + cellTitle(a, c) + '>' + esc(v === '' || v == null ? '—' : v) + '</td>'; };
+          row += rc('ctype', r.ctype ? t('ctype.' + r.ctype) : '', 1) + (+r.chl ? rc('chl', '✓', 1) : na) + rc('years', r.years) + rc('first', r.first !== '' && r.first != null ? sl(+r.first) : '') + rc('aav', r.aav !== '' && r.aav != null ? money(r.aav) : '');
+          for (k = 1; k <= 8; k++) row += one && k <= yrs ? rc('cl' + k, r['cl' + k], 1) : na; }
+        else {
+          row += (r.event === 'buy_out' && it ? buyoutTD(bo(r)) : (terms ? cellHTML(def('ctype'), r, i, a) : na) + chlTD + (terms ? selTD('years', i, a, yrsOpts, r.years) : na) + (terms ? (lnk ? roTD(r.first !== '' && r.first != null ? sl(+r.first) : '—') : vcTD('first', i, a, vk('first'), r.first == null ? '' : String(r.first))) : na) + (terms ? cellHTML(def('aav'), r, i, a) : na));
+          for (k = 1; k <= 8; k++) row += one && k <= yrs ? vcTD('cl' + k, i, a, vk('clause'), r['cl' + k]) : na; }
+        body += row + d.map(function (x, n) { return '<td class="num d" data-d="' + n + '">' + esc(x) + '</td>'; }).join('') + alertTD(a, it && (it.kind === 'new' || it.edited), t(it && it.kind === 'new' ? 'ev.remove' : 'ev.undo_edit')).replace('data-rm="@"', 'data-rm="' + i + '"') + '</tr>';
       }
       var head = '<tr>' + sc.map(headTH).join('') + '<th class="d">' + esc(t('col.last_season')) + '</th><th class="d">' + esc(t('col.end_date')) + '</th><th></th><th></th></tr>';
       return { html: '<div class="scroll' + (items.length > 14 ? ' vs' : '') + '"><table class="grid ev ct" id="grid" aria-labelledby="ev-grid-h"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>', alerts: total };
@@ -3395,10 +3417,11 @@
     }
     function osAlerts() {
       var cx = { stints: DATA.stints || null, own: DATA.franchise.code };
-      return osItems().map(function (it) { var r = it.r, a = V.validateOffer(r, cx); if (r.pname && r.pid == null && !a.some(function (x) { return x.c === 'pid'; })) a.push({ c: 'pid', level: 'err', k: 'val.player_missing', p: [] }); if (oaArrival('os', r)) a = oaAlerts(r, a); return newCap('os', it) ? npAlerts(r, a, newList(r), r.date) : pickHint('os', it, a); });
+      return osItems().map(function (it) { var r = it.r, a = V.validateOffer(r, cx); if (r.pname && r.pid == null && !a.some(function (x) { return x.c === 'pid'; })) a.push({ c: 'pid', level: 'err', k: 'val.player_missing', p: [] }); if (oaArrival('os', r)) a = oaAlerts(r, a); a = newCap('os', it) ? npAlerts(r, a, newList(r), r.date) : pickHint('os', it, a); return npmRowAlerts('os', r, r.date, a, true); });
     }
     function osSetCell(ri, c, raw) {
       if (c === 'pid' && !/^-?\d+$/.test(String(raw == null ? '' : raw).trim())) c = 'pname';   // nom collé ou tapé
+      if (/^np_ct_/.test(c)) return entries.os[ri] ? npmCtSet('os', ri, entries.os[ri], c.slice(6), raw) : false;   // contrat de la fenêtre
       if (c === 'pname' || /^np_/.test(c)) return evNewCell('os', osItems()[ri], c, raw);
       if (c === 'xpartner') return offerTeamSet(ri, raw);   // « Déjà saisi » : équipe d'une offre enregistrée
       var def = SCHEMA.os.filter(function (d) { return d[0] === c; })[0]; if (!def) return false;
@@ -3419,9 +3442,9 @@
       for (var i = 0; i <= rows.length; i++) {
         var r = rows[i] || blank('os'), a = al[i] || [], comp = r.comp === 'yes', it = rows[i] ? { kind: 'new', i: i, r: r } : null;
         total += a.length;
-        var row = '<tr data-row="' + i + '">' + cellHTML(def('date'), r, i, a) + newPidCell('os', i, r, a) + cellHTML(def('event'), r, i, a) + oaTD(i, 'oa', r, !!it && oaArrival('os', r), r.pid, r.date, a) + cellHTML(def('partner'), r, i, a) + cellHTML(def('comp'), r, i, a);
+        var row = '<tr data-row="' + i + '">' + cellHTML(def('date'), r, i, a) + newPidCell('os', i, r, a) + cellHTML(def('event'), r, i, a) + sheetTD('os', i, it, r, a) + cellHTML(def('partner'), r, i, a) + cellHTML(def('comp'), r, i, a);
         for (var k = 1; k <= 4; k++) row += comp ? cellHTML(def('p' + k + 't'), r, i, a) + cellHTML(def('p' + k + 'y'), r, i, a) + selTD('p' + k + 'r', i, a, rOpts, r['p' + k + 'r']) : na + na + na;
-        body += row + alertTD(a, !!rows[i], t('ev.remove')).replace('data-rm="@"', 'data-rm="' + i + '"') + '</tr>' + (newCap('os', it) ? newRowHTML('os', i, r, a, sc.length + 2) : '');
+        body += row + alertTD(a, !!rows[i], t('ev.remove')).replace('data-rm="@"', 'data-rm="' + i + '"') + '</tr>';
       }
       offerBase().forEach(function (b) { total += b.a.length; });   // offres enregistrées sans équipe (« Déjà saisi ») : comptées dans la barre d'état
       var head = '<tr>' + sc.map(headTH).join('') + '<th></th><th></th></tr>';
@@ -3441,7 +3464,7 @@
     function newTrade() { var last = entries.trf[entries.trf.length - 1], o = { date: (last && last.date) || DATA.franchise.date, partner: '', editId: null, out: [], in: [] }; for (var i = 0; i < TR_SLOTS; i++) { o.out.push(newSlot()); o.in.push(newSlot()); } return o; }
     function trFromBase(x) {
       var o = { date: x.date, partner: x.partner, editId: x.id, out: [], in: [] }; for (var i = 0; i < TR_SLOTS; i++) { o.out.push(newSlot()); o.in.push(newSlot()); }
-      var n = { out: 0, in: 0 }; x.assets.forEach(function (a) { var s = o[a[0]][n[a[0]]++]; if (!s) return; s.type = a[1]; if (a[1] === 'player') { s.pid = a[2]; s.pname = nameOf(a[2]); s.ret = a[6] == null ? '' : a[6]; s.ryears = a[7] == null ? '' : a[7]; } else { s.year = a[3] == null ? '' : a[3]; s.round = a[4] == null ? '' : a[4]; s.orig = a[5] || ''; } });
+      var n = { out: 0, in: 0 }; x.assets.forEach(function (a) { var s = o[a[0]][n[a[0]]++]; if (!s) return; s.type = a[1]; if (a[1] === 'player') { s.pid = a[2]; s.pname = nameOf(a[2]); s.base = 1; s.ret = a[6] == null ? '' : a[6]; s.ryears = a[7] == null ? '' : a[7]; } else { s.year = a[3] == null ? '' : a[3]; s.round = a[4] == null ? '' : a[4]; s.orig = a[5] || ''; } });
       return o;
     }
     function trSetCell(ti, c, raw) {
@@ -3458,10 +3481,12 @@
         var oaRes = oaSet(raw, s1.pid, tr1.date, function () { return s1; }); if (oaRes === true) persist(); return oaRes;
       }
       var tr = entries.trf[ti]; if (!tr) { tr = newTrade(); entries.trf.push(tr); }
-      if (parts.length === 3 && parts[0] === 'in' && (field === 'pname' || /^np_/.test(field))) { var sl0 = tr.in[+parts[1]]; if (field === 'pname') setInName(tr, sl0, String(raw == null ? '' : raw)); else { sl0.np = sl0.np || npBlank(); var nres = npSet(sl0.np, field.slice(3), raw); if (nres !== true) return nres; } persist(); return true; }
+      if (parts.length === 3 && parts[0] === 'in' && /^np_ct_/.test(field)) return npmCtSet('tr', ti, tr.in[+parts[1]], field.slice(6), raw);   // contrat de la fenêtre
+      if (parts.length === 3 && parts[0] === 'in' && (field === 'pname' || /^np_/.test(field))) { delete tr.in[+parts[1]].base; var sl0 = tr.in[+parts[1]]; if (field === 'pname') setInName(tr, sl0, String(raw == null ? '' : raw)); else { sl0.np = sl0.np || npBlank(); var nres = npSet(sl0.np, field.slice(3), raw); if (nres !== true) return nres; } persist(); return true; }
       if (parts.length === 1) tr[c] = v;
       else {
         var sl = tr[parts[0]][+parts[1]]; sl[field] = v; if (field === 'pid') sl.pname = v == null ? '' : nameOf(v);
+        if (field === 'pid' || field === 'type') delete sl.base;   // élément reçu d'un échange enregistré remplacé : nouvelle arrivée (fenêtre)
         // champs conditionnels : un joueur n'a ni équipe d'origine, ni année, ni ronde ; un choix n'a ni joueur ni rétention
         if (field === 'type') { if (v !== 'player') { sl.pid = null; sl.pname = ''; sl.ret = ''; sl.ryears = ''; delete sl.oa; } if (v !== 'pick') { sl.orig = ''; sl.year = ''; sl.round = ''; } }
       }
@@ -3494,7 +3519,7 @@
       var rows = [], meta = [], cx = ctx(); cx.stints = DATA.stints || null;
       entries.trf.forEach(function (tr, ti) { TR_SIDES.forEach(function (side) { tr[side].forEach(function (sl, s) {
         if (!(sl.type || sl.pid || sl.ret !== '' || sl.ryears !== '' || sl.orig || sl.year !== '' || sl.round !== '')) return;
-        rows.push({ date: tr.date, partner: tr.partner, grp: 'g' + ti, dir: side, type: sl.type, pid: sl.pid, pname: sl.pname, np: side === 'in' ? sl.np : null, hc: side === 'in' ? sl.hc || null : null, homo: side === 'in' ? sl.homo || null : null, touched: sl.touched, inl: side === 'in' ? inList(tr) : null, year: sl.year, round: sl.round, orig: sl.orig, ret: sl.ret, ryears: sl.ryears, oa: side === 'in' && sl.oa != null ? sl.oa : '' }); meta.push({ t: ti, side: side, s: s }); }); }); });
+        rows.push({ date: tr.date, partner: tr.partner, grp: 'g' + ti, dir: side, type: sl.type, pid: sl.pid, pname: sl.pname, np: side === 'in' ? sl.np : null, hc: side === 'in' ? sl.hc || null : null, homo: side === 'in' ? sl.homo || null : null, touched: sl.touched, inl: side === 'in' ? inList(tr) : null, year: sl.year, round: sl.round, orig: sl.orig, ret: sl.ret, ryears: sl.ryears, oa: side === 'in' && sl.oa != null ? sl.oa : '', sl: side === 'in' ? sl : null }); meta.push({ t: ti, side: side, s: s }); }); }); });
       var groups = V.tradeGroups(rows), gA = {}; groups.order.forEach(function (k) { gA[k] = V.validateTradeGroup(rows, groups.g[k]); });
       var PK = pickCtx();
       var alerts = rows.map(function (r, i) {
@@ -3507,6 +3532,7 @@
         if (r.np || hst === 'ask') a = npAlerts(r, a, r.inl, r.date);
         else if (r.pid == null && r.pname) a.push({ c: 'pid', level: 'err', k: 'val.player_missing', p: [] });
         if (r.dir === 'in' && r.type === 'player') a = oaAlerts(r, a);   // « OA début » d'un joueur reçu
+        if (r.dir === 'in') a = npmRowAlerts('tr', r.sl, r.date, a, true);   // fenêtre de la fiche d'arrivée : contrat, « À compléter »
         return a; });
       var head = entries.trf.map(function (tr, ti) {
         var a = [], k = (tr.date || '') + '|' + (tr.partner || '') + '|g' + ti;
@@ -3542,7 +3568,6 @@
           '<label class="y"><span>' + esc(t('tr.pick_year')) + '</span>' + trLcell(inp(side, s, 'year', a, sl.year, 'int', d)) + '</label>' +
           '<label class="r"><span>' + esc(t('tr.pick_round')) + '</span>' + trLcell(sel(side, s, 'round', a, rOpts.map(function (x) { return [x, x]; }), sl.round, d)) + '</label>' + (pw ? pickTipHTML(pw, id, ti + '-' + side + '-' + s) : '') + '</div></td>';
       };
-      var npxRow = function (inner) { return '<tr class="npx-row"><td colspan="6">' + inner + '</td></tr>'; };   // volet Reçu : 6 colonnes avec « OA début »
       var volet = function (side) {
         var own = side === 'out', code = own ? ours : tr.partner, hid = 'tside-' + ti + '-' + side, rows = '';
         for (var s = 0; s < TR_SLOTS; s++) {
@@ -3550,12 +3575,8 @@
           rows += '<tr><th class="el" scope="row"><span aria-hidden="true">' + (s + 1) + '</span><span class="vh">' + esc(fmt('tr.element', [s + 1])) + '</span></th>' +
             sel(side, s, 'type', a, [['player', t('tr.type_player')], ['pick', t('tr.type_pick')]], sl.type, lbl(s, 'tr.type')) +
             // volet Reçu : « OA début » entre le joueur et la rétention (maquette oa_arrivee, variante A), hachurée sauf pour un joueur reçu
-            (isP ? (own ? plComboTD(ti, side + ':' + s + ':pid', sl, ae(a, 'pid')) : pcbCell(ti, s, sl, a, tr)) + (own ? '' : oaTD(ti, 'in:' + s + ':oa', sl, true, sl.pid, tr.date, a)) + inp(side, s, 'ryears', a, sl.ryears, 'int', lbl(s, 'tr.ret_group', 'tr.ret_years')) + inp(side, s, 'ret', a, sl.ret, 'money', lbl(s, 'tr.ret_group', 'tr.ret_amount'))
+            (isP ? (own ? plComboTD(ti, side + ':' + s + ':pid', sl, ae(a, 'pid')) : pcbCell(ti, s, sl, a, tr)) + (own ? '' : npmArr('tr', sl) && (sl.pid != null || sl.pname) ? npmTD('tr', 'tr:' + ti + ':' + s, sl, a, sl.pid != null ? nameOf(sl.pid) : sl.pname) : oaTD(ti, 'in:' + s + ':oa', sl, sl.type === 'player' && !!sl.base, sl.pid, tr.date, a)) + inp(side, s, 'ryears', a, sl.ryears, 'int', lbl(s, 'tr.ret_group', 'tr.ret_years')) + inp(side, s, 'ret', a, sl.ret, 'money', lbl(s, 'tr.ret_group', 'tr.ret_amount'))
               : (isK ? pick(side, s, sl, a) : na) + (own ? '' : oaTD(ti, 'in:' + s + ':oa', sl, false)) + na + na) + '</tr>';
-          if (own) continue;
-          var hc = sl.hc && sl.hc.length ? trCands(sl) : [];
-          if (hc.length) rows += npxRow(homoBox('tr-' + ti + '-in-' + s, { homo: sl.homo, birth: sl.np && sl.np.birth }, hc, sl.pname, hc[0].position_group) + (HO.status(hc, sl.homo) === 'no' && sl.np ? npfTrade(tr, ti, s, sl, a) : ''));
-          else if (sl.np) rows += npxRow(npfTrade(tr, ti, s, sl, a));
         }
         return '<section class="tside" data-side="' + side + '" aria-labelledby="' + hid + '"><h4 class="side" id="' + hid + '">' + teamLogo(code) + '<span><span class="k">' + esc(t(own ? 'tr.sent' : 'tr.received')) + '</span><span class="nm">' + esc(code ? teamName(code) : t('tr.partner_pending')) + '</span></span></h4>' +
           '<table class="grid ev trs2" aria-labelledby="' + hid + '"><colgroup><col class="c-n"><col class="c-t"><col>' + (own ? '' : '<col class="c-oa">') + '<col class="c-ry"><col class="c-ra"></colgroup>' +
@@ -3617,6 +3638,7 @@
         entries.trf.splice(ti, 1); persist();
         if (V.isDate(date)) await pullTab(client, 'tr', seasonOfD(date)); if (V.isDate(date) && seasonOfD(date) !== state.season) await pullTab(client, 'tr', state.season);
         if (DATA.draft) await pullPicks(client);   // sélections relues, comme après « Enregistrer » de l'onglet (doPush)
+        if (V.isDate(date)) await pullTab(client, 'ct', seasonOfD(date));   // contrats créés avec les joueurs reçus (migration 150)
         say('ok', 'tr.saved_msg', [date, teamName(partner)]); state.npBirth = nb; return true;
       } catch (e) { entries.tr = []; tr.save = 'fail'; tr.msg = HO.errText(e, t) || codedError(e) || plainError(e.message); persist(); return false; }
       finally { if (tr.save === 'busy') tr.save = ''; }
@@ -3713,12 +3735,215 @@
       if (oaNone) foot.push(oaNone);
       var keys = '<p class="npf-keys"><span>' + esc(t('ui.np_req_legend')) + '</span><span>' + esc(t('ui.np_keys_enter')).replace(/^([^:]+?)(\s*:)/, '<kbd>$1</kbd>$2') + '</span><span>' + esc(t('ui.np_keys_list')) + '</span><span>' + esc(t('ui.np_keys_paste')) + '</span></p>';
       var fsHTML = function (x) { return '<fieldset class="npf-fs ' + x[0] + '"><legend>' + esc(t(x[1])) + '</legend>' + x[2].map(field).join('') + fsMsgs(x[0]) + '</fieldset>'; };
+      if (o.parts) return { grid: '<div class="npf-grid"><div class="npf-r">' + fsHTML(NP_FS[0]) + fsHTML(NP_FS[1]) + '</div><div class="npf-r">' + fsHTML(NP_FS[2]) + fsHTML(NP_FS[3]) + '</div></div>', gauge: gaugeH, sug: sug, ro: ro, foot: foot };   // fenêtre de la fiche d'arrivée (npmHTML)
       return '<div class="npf" role="group" aria-labelledby="' + id + '-h" data-np="' + esc(id) + '"><div class="npf-head"><h4 id="' + id + '-h">' + PC.IC.nw + esc(o.tag) + '</h4><span class="arr">' + esc(o.note) + '</span>' + sug + gaugeH + '</div>' +
         '<div class="npf-grid"><div class="npf-r">' + fsHTML(NP_FS[0]) + fsHTML(NP_FS[1]) + '</div><div class="npf-r">' + fsHTML(NP_FS[2]) + fsHTML(NP_FS[3]) + '</div></div>' + ro +
         '<div class="npf-foot"><ul class="npf-msgs" id="' + id + '-foot" aria-live="polite">' + foot.join('') + '</ul>' + keys + '</div></div>';
     }
-    function npfTrade(tr, ti, s, sl, al) {
-      return npfHTML({ r: ti, pre: 'in:' + s + ':', pc: 'in:' + s + ':pname', id: 'npx-' + ti + '-' + s, sl: sl, al: al, list: inList(tr), tag: fmt('tr.np_tag', [sl.pname, s + 1]), note: fmt('tr.np_note', [tr.date]), on: tr.date, via: 'via.trade' });
+    // ---- fenêtre de la fiche d'arrivée (maquette docs/maquettes/fiche_arrivee_modale.html, approuvée par Gabriel le 2026-12-16) ----
+    // Quatre arrivées : agent libre (Contrats), réclamation au ballottage (Mouvements), offre hostile signée (Offres hostiles), joueur reçu (carte
+    // d'échange), joueur nouveau OU déjà connu. La fenêtre s'ouvre d'elle-même quand la ligne devient une arrivée avec un joueur (setCell, npmAuto),
+    // ou par le bouton « Fiche » de la ligne. Volets : « Même joueur ? » (homonymes), Joueur (17 renseignements ; joueur connu : lecture seule),
+    // Arrivée (« OA début »), Contrat (Information de base, Clauses ; « Aucun contrat (droits seulement) » pour une réclamation ou un échange).
+    // Signature, événement et 1re saison du contrat ne se saisissent pas : date de l'événement, CT_EV, année de contrat de la date (1er juillet).
+    // Soumettre : rien n'est écrit dans la base (r.npmOk) ; l'envoi se fait avec l'onglet ou la carte. Finir plus tard / Échap : saisie gardée, ligne
+    // « À compléter » (val.npm_incomplete, erreur qui bloque l'envoi). Contrat d'une réclamation, d'une offre ou d'un échange : r.ct (clé
+    // contract de ft_save_events_rated, migration 150) ; agent libre : les cases du contrat de la ligne elle-même.
+    // État : state.npm = { q: [réf.], i, tried, snap, anim } ; réf. « ct:<i> », « mv:<i> », « os:<i> » (entries) ou « tr:<carte>:<élément> ».
+    var CT_EV = { ct: 'free_agent', mv: 'waiver_claim', os: 'offer_sheet', tr: 'traded_for' };
+    var NPM_NOTE = { ct: 'ev.np_note_ct', mv: 'ev.np_note_mv', os: 'ev.np_note_os', tr: 'tr.np_note' };
+    var NPM_VIA = { ct: 'via.free_agent', mv: 'via.waivers', os: 'via.free_agent', tr: 'via.trade' };
+    var NPM_NONE = { mv: 1, tr: 1 };   // case « Aucun contrat (droits seulement) » : réclamation et échange (décision de Gabriel, question 12)
+    var CT_F = ['ctype', 'chl', 'years', 'aav', 'cl1', 'cl2', 'cl3', 'cl4', 'cl5', 'cl6', 'cl7', 'cl8'];
+    var NPM_LOCK = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>';
+    var NPM_OK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    function npmArr(tab, r) { if (!r) return false; if (tab === 'tr') return r.type === 'player' && !r.base; var k = NEWP[tab]; return !!k && r[k[0]] === k[1]; }
+    function npmHas(r) { return (r.pid != null && r.pid !== '') || !!String(r.pname || '').trim(); }
+    function npmKey(tab, r) { return npmArr(tab, r) && npmHas(r) ? (r.pid != null && r.pid !== '' ? 'p' + r.pid : 'n' + HO.norm(r.pname)) : ''; }
+    function npmAll(tab) {
+      var out = [];
+      if (tab === 'tr') entries.trf.forEach(function (tr, ti) { tr.in.forEach(function (sl, s) { out.push({ ref: 'tr:' + ti + ':' + s, r: sl }); }); });
+      else if (NEWP[tab]) (entries[tab] || []).forEach(function (r, i) { out.push({ ref: tab + ':' + i, r: r }); });
+      return out;
+    }
+    function npmSnapKeys(tab) { var m = {}; npmAll(tab).forEach(function (x) { m[x.ref] = npmKey(tab, x.r); }); return m; }
+    // arrivée qui vient d'avoir son joueur (ou d'en changer) : fiche à refaire, fenêtre ouverte (ou ajoutée à l'enchaînement en cours)
+    function npmAuto(tab, before) {
+      var add = [];
+      npmAll(tab).forEach(function (x) { var k = npmKey(tab, x.r); if (k && k !== before[x.ref]) { x.r.npmOk = false; add.push(x.ref); } });
+      if (!add.length) return;
+      if (state.npm && npmCur()) add.forEach(function (ref) { if (state.npm.q.indexOf(ref) < 0) state.npm.q.push(ref); });
+      else { state.npm = { q: add, i: 0, anim: true }; npmMark(); }
+      persist();
+    }
+    function npmOpen(ref) { state.npm = { q: [ref], i: 0, anim: true }; if (!npmCur()) { state.npm = null; return false; } npmMark(); return true; }
+    function npmMark() { var x = npmCur(); if (x) state.npm.snap = JSON.stringify(x.r); }
+    // fiche affichée : { ref, tab, r, ri (data-r), pre (data-c), date, ti, s } ; null si la réf. n'existe plus (Ctrl+Z, ligne retirée, autre onglet)
+    function npmCur() {
+      var N = state.npm; if (!N) return null; var ref = N.q[N.i]; if (!ref) return null;
+      var p = ref.split(':'), tab = p[0]; if (tab !== state.tab) return null;
+      if (tab === 'tr') { var tr = entries.trf[+p[1]], sl = tr && tr.in[+p[2]]; return sl && npmArr('tr', sl) && npmHas(sl) ? { ref: ref, tab: tab, r: sl, ri: +p[1], pre: 'in:' + p[2] + ':', date: tr.date, ti: +p[1], s: +p[2], tr: tr } : null; }
+      var i = +p[1], r = (entries[tab] || [])[i]; if (!r || !npmArr(tab, r) || !npmHas(r)) return null;
+      var items = tab === 'ct' ? ctItems() : tab === 'os' ? osItems() : mvItems(), ri = -1;
+      items.forEach(function (it, k) { if (it.kind === 'new' && it.i === i) ri = k; });
+      return ri < 0 ? null : { ref: ref, tab: tab, r: r, ri: ri, pre: '', date: r.date };
+    }
+    // contrat de la fenêtre : valeurs (agent libre : la ligne ; sinon r.ct) et alertes (agent libre : celles de la ligne, c = champ ;
+    // sinon V.validateContract sur un contrat de type CT_EV, c = 'ct_' + champ)
+    function npmCt(tab, r) { return tab === 'ct' ? r : r.ct || {}; }
+    function npmCtNone(tab, r) { return !!NPM_NONE[tab] && !!(r.ct && r.ct.none); }
+    function npmFirst(date) { return V.isDate(date) ? ST.contractYearOf(date) : null; }
+    function npmChlOk(tab, c) { return V.CHL_TYPES.indexOf(CT_EV[tab]) >= 0 && c.ctype === 'two_way'; }
+    function npmCtAlerts(tab, r, date, a) {
+      if (tab === 'ct' || npmCtNone(tab, r)) return a;
+      var c = r.ct || {}, o = { id: 'w' + tab, date: date, pid: r.pid != null && r.pid !== '' ? r.pid : null, np: r.pid == null ? r.np : null, event: CT_EV[tab], ctype: c.ctype || '', chl: c.chl ? 1 : 0, years: c.years == null ? '' : c.years, first: npmFirst(date), aav: c.aav == null ? '' : c.aav, entered: false };
+      for (var k = 1; k <= 8; k++) o['cl' + k] = c['cl' + k] || '';
+      var cx = ctx(); cx.stints = DATA.stints || null;
+      return a.concat(V.validateContract(o, cx).filter(function (x) { return CT_F.indexOf(x.c) >= 0; }).map(function (x) { return Object.assign({}, x, { c: 'ct_' + x.c }); }));
+    }
+    // alertes qui concernent la fenêtre (une erreur l'empêche d'être soumise) : fiche, « Même joueur ? », OA, contrat
+    function npmMine(tab, x) { return x.c === 'np' || x.c === 'oa' || (x.c === 'pid' && x.k === 'val.homonym_unanswered') || /^ct_/.test(x.c) || (tab === 'ct' && CT_F.indexOf(x.c) >= 0); }
+    function npmDone(tab, r, a) { return !!r.npmOk && !a.some(function (x) { return x.level === 'err' && npmMine(tab, x); }); }
+    // alertes d'une ligne d'arrivée : contrat de la fenêtre, puis « À compléter » tant que la fiche n'est pas soumise (ou qu'une erreur y est revenue)
+    function npmRowAlerts(tab, r, date, a, isNew) {
+      if (!isNew || !npmArr(tab, r) || !npmHas(r)) return a;
+      a = npmCtAlerts(tab, r, date, a);
+      if (!npmDone(tab, r, a)) a = a.concat([{ c: 'npm', level: 'err', k: 'val.npm_incomplete', p: [] }]);
+      return a;
+    }
+    function npmAlertsOf(x) {
+      if (x.tab === 'tr') return trSlotAlerts(trModel(), x.ti, 'in', x.s);
+      return (x.tab === 'ct' ? ctAlerts() : x.tab === 'os' ? osAlerts() : mvAlerts())[x.ri] || [];
+    }
+    // écrit une case du contrat (data-c « np_ct_<champ> ») ; agent libre : la case de la ligne (ctSetCell)
+    function npmCtSet(tab, ri, r, f, raw) {
+      if (tab === 'ct') return f === 'none' ? false : ctSetCell(ri, f, raw);
+      var v = String(raw == null ? '' : raw).trim(), c = r.ct = r.ct || {}, k;
+      if (f === 'none') { if (!NPM_NONE[tab]) return false; var on = chlOn(v); if (on === null) return false; c.none = !!on; }
+      else if (f === 'ctype') { if (v !== '' && CTYPES.indexOf(v) < 0) return false; c.ctype = v; if (v !== 'one_way') for (k = 1; k <= 8; k++) c['cl' + k] = ''; if (!npmChlOk(tab, c)) c.chl = 0; }
+      else if (f === 'chl') { var ch = chlOn(v); if (ch === null || (ch && !npmChlOk(tab, c))) return false; c.chl = ch; }
+      else if (f === 'years') { if (v !== '' && (isNaN(v) || +v < 1 || +v > 8)) return false; c.years = v === '' ? '' : Math.round(+v); for (k = 1; k <= 8; k++) if (c.years === '' || k > c.years) c['cl' + k] = ''; }
+      else if (f === 'aav') { v = FU.parseMoney(v, state.lang); if (v !== '' && isNaN(v)) return false; c.aav = v; }
+      else if (/^cl[1-8]$/.test(f)) { var cres = VC.resolve(v, vk('clause'), c[f] || ''); if (!cres.ok) return cres; c[f] = cres.v; }
+      else return false;
+      persist(); return true;
+    }
+    // clé contract de l'envoi (migration 150) : null = « Aucun contrat » ; une clause par année d'un contrat à un volet
+    function npmCtPayload(tab, r) {
+      if (npmCtNone(tab, r)) return null;
+      var c = r.ct || {}, yrs = +c.years || 0, o = { contract_type: c.ctype || null, chl_contract: !!+c.chl && npmChlOk(tab, c), years: yrs, aav: +c.aav };
+      if (c.ctype === 'one_way') { var cl = []; for (var k = 1; k <= yrs; k++) cl.push(nn(c['cl' + k])); while (cl.length && cl[cl.length - 1] == null) cl.pop(); if (cl.length) o.clauses = cl; }
+      return o;
+    }
+    // Soumettre : fiche sans erreur → npmOk, joueur suivant de l'enchaînement (ou fermeture) ; sinon la fenêtre reste ouverte (résumé des erreurs)
+    // → { err: sélecteur de la 1re case en cause } | { next: true } | { done: réf. }
+    function npmErrSel(x, al) {
+      var e = al.filter(function (y) { return y.level === 'err' && npmMine(x.tab, y); });
+      return e.map(function (y) {
+        if (y.c === 'pid') return { sel: '#homo-' + npmHomoRef(x), lb: t('ui.homonym_q') };
+        if (y.c === 'oa') return { sel: '.cell[data-r="' + x.ri + '"][data-c="' + x.pre + 'oa"]', lb: t('stat.oa_start') };
+        if (y.c === 'np') { var f = y.f || (V.validateArrival(x.r.np || {}, { on: x.date }).req || [])[0]; return f ? { sel: '.cell[data-r="' + x.ri + '"][data-c="' + x.pre + 'np_' + f + '"]', lb: npLabel(f) } : null; }
+        var cf = /^ct_/.test(y.c) ? y.c.slice(3) : y.c;
+        return { sel: '.cell[data-r="' + x.ri + '"][data-c="' + x.pre + 'np_ct_' + cf + '"]', lb: npmCtLabel(cf) };
+      }).filter(function (y, i, l) { return y && l.map(function (z) { return z && z.sel; }).indexOf(y.sel) === i; });
+    }
+    function npmSubmit() {
+      var x = npmCur(); if (!x) { state.npm = null; return { done: null }; }
+      if (x.tab === 'ct' && npmFirst(x.r.date) !== null && String(x.r.first) !== String(npmFirst(x.r.date))) ctSetCell(x.ri, 'first', String(npmFirst(x.r.date)));
+      var errs = npmErrSel(x, npmAlertsOf(x));
+      if (errs.length) { state.npm.tried = true; state.npm.anim = false; return { err: errs[0].sel }; }
+      x.r.npmOk = true; persist();
+      state.npm.i++; state.npm.tried = false; state.npm.anim = false;
+      if (state.npm.i >= state.npm.q.length || !npmCur()) { state.npm = null; return { done: x.ref }; }
+      npmMark(); return { next: true };
+    }
+    // Finir plus tard (Échap, ×) : la saisie reste ; une fiche changée depuis son ouverture redevient « À compléter » ; l'enchaînement s'arrête
+    function npmLater() {
+      var x = npmCur(); if (x && state.npm.snap != null && JSON.stringify(x.r) !== state.npm.snap) { x.r.npmOk = false; persist(); }
+      state.npm = null; return x ? x.ref : null;
+    }
+    function npmHomoRef(x) { return x.tab === 'tr' ? 'tr-' + x.ti + '-in-' + x.s : x.tab + '-r' + x.ri; }
+    function npmCtLabel(f) { return f === 'ctype' ? t('col.contract_type') : f === 'chl' ? t('col.chl_contract') : f === 'years' ? t('col.years') : f === 'aav' ? t('col.aav') : /^cl\d$/.test(f) ? fmt('ev.npm_cl_year', [f.slice(2)]) : f === 'none' ? t('ev.npm_no_contract') : f; }
+    // bouton « Fiche » de la ligne (colonne qui remplace « OA début » sur une nouvelle arrivée) : neutre et coché si la fiche est soumise, sinon « À compléter »
+    function npmBtn(tab, ref, r, a, nm) {
+      var ok = npmDone(tab, r, a);
+      return '<button type="button" class="npm-open' + (ok ? '' : ' todo') + '" data-act="npm-open" data-ref="' + esc(ref) + '" title="' + esc(fmt('ev.npm_row_tip', [nm || ''])) + '">' + (ok ? NPM_OK : IC('err')) + '<span>' + esc(t(ok ? 'col.npm_sheet' : 'ev.npm_row_todo')) + '</span></button>';
+    }
+    function npmTD(tab, ref, r, a, nm) { return '<td class="ci npm' + (npmDone(tab, r, a) ? '' : ' err') + '">' + npmBtn(tab, ref, r, a, nm) + '</td>'; }
+    // joueur déjà connu : les renseignements de sa fiche (Liste des joueurs), en lecture seule
+    var NPM_RO = { first: 'first', last: 'last', num: 'num', pos: 'po', pos2: 'so', height: 'h', weight: 'w', birth: 'b', hand: 'hand', ptype: 'pt', dy: 'dy', dr: 'dr', dp: 'dp', dteam: 'dt', country: 'co', status: 'st' };
+    function npmKnownHTML(pid) {
+      var row = plById(pid), nm = nameOf(pid);
+      var cell = function (f) { var v = row ? plCell(row, NPM_RO[f]) : f === 'first' || f === 'last' ? (f === 'first' ? nm.split(' ')[0] : nm.split(' ').slice(1).join(' ')) : ''; if (f === 'undr') v = row && row[15] === 'Undrafted' ? '✓' : ''; var has = v !== '' && v != null;
+        return '<div class="nf ro"><span>' + esc(npLabel(f, !!NP_SHORT[f])) + '</span><span class="rov' + (has ? '' : ' none') + '">' + esc(has ? v : '—') + '</span></div>'; };
+      var fs = function (x) { return '<fieldset class="npf-fs ' + x[0] + ' is-ro"><legend>' + esc(t(x[1])) + '</legend>' + x[2].filter(function (f) { return f !== 'gp1' && f !== 'gp2'; }).map(cell).join('') + '</fieldset>'; };
+      return '<p class="npm-known"><span>' + NPM_LOCK + '<span>' + esc(fmt('ev.npm_known', [nm])) + '</span></span><span>' + esc(fmt('ev.npm_known_fix', [t('nav.t.roster.players')])) + '</span></p>' +
+        '<div class="npf-grid"><div class="npf-r">' + fs(NP_FS[0]) + fs(NP_FS[1]) + '</div><div class="npf-r">' + fs(NP_FS[2]) + fs(NP_FS[3]) + '</div></div>';
+    }
+    function npmMsgs(al) {
+      var li = al.map(function (y) { var er = y.level === 'err'; return '<li class="' + (er ? 'er' : 'wn') + '">' + IC(er ? 'err' : 'warn') + '<span><b>' + esc(npmCtLabel(y.f)) + '</b> : ' + esc(fmt(y.k, y.p)) + '</span></li>'; });
+      return li.length ? '<ul class="fs-m">' + li.join('') + '</ul>' : '';
+    }
+    function npmCtHTML(x, al, id) {
+      var tab = x.tab, r = x.r, c = npmCt(tab, r), dc = function (f) { return ' data-r="' + x.ri + '" data-c="' + x.pre + 'np_ct_' + f + '" id="' + id + '-ct-' + f + '"'; };
+      var byF = {}; al.forEach(function (y) { var f = tab === 'ct' && CT_F.indexOf(y.c) >= 0 ? y.c : /^ct_/.test(y.c) ? y.c.slice(3) : null; if (f && (!byF[f] || (byF[f].level !== 'err' && y.level === 'err'))) byF[f] = Object.assign({ f: f }, y); });
+      var aria = function (f) { var a = byF[f]; return (f === 'ctype' || f === 'years' || f === 'aav' ? ' aria-required="true"' : '') + (a && a.level === 'err' ? ' aria-invalid="true"' : ''); };
+      var none = NPM_NONE[tab] ? '<label class="npm-none"><input type="checkbox" class="cell"' + dc('none') + (c.none ? ' checked' : '') + '>' + esc(t('ev.npm_no_contract')) + '</label>' : '';
+      var head = '<div class="npm-sh"><h3 id="' + id + '-ct-h">' + esc(t('col.contract')) + '</h3>' + none + '</div>';
+      if (npmCtNone(tab, r)) return '<section class="npm-s npm-ct" aria-labelledby="' + id + '-ct-h">' + head + '<p class="npm-nonote">' + NP_IC.info + '<span>' + esc(t('ev.npm_no_contract_note')) + '</span></p></section>';
+      var fy = npmFirst(x.date), yrs = V.num(c.years) || 0;
+      var ro = '<p class="npm-ro"><span>' + esc(t('ev.npm_signed_on')) + ' <b>' + esc(x.date || '—') + '</b></span><span>' + esc(t('ev.npm_ct_event')) + ' <b>' + esc(t('ev.' + CT_EV[tab])) + '</b></span><span>' + esc(t('col.first_season')) + ' <b>' + (fy === null ? '—' : esc(sl(fy))) + '</b></span><span>' + esc(t('col.last_season')) + ' <b>' + (fy !== null && yrs ? esc(sl(fy + yrs - 1)) : '—') + '</b></span></p>';
+      var fld = function (f, ctl, hint) { var a = byF[f]; return '<div class="nf' + (f !== 'chl' ? ' rq' : '') + (a ? (a.level === 'err' ? ' err' : ' wn') : '') + '"><label for="' + id + '-ct-' + f + '">' + esc(npmCtLabel(f)) + '</label><span class="nf-in lcell">' + ctl + '</span>' + (hint ? '<span class="hint">' + esc(hint) + '</span>' : '') + '</div>'; };
+      var sel = function (f, opts, val) { return '<select class="cell"' + dc(f) + aria(f) + '><option value=""></option>' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(val) === String(o[0]) ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>'; };
+      var chl = npmChlOk(tab, c) ? '<label class="nf chk"><input type="checkbox" class="cell"' + dc('chl') + (+c.chl ? ' checked' : '') + '>' + esc(t('col.chl_contract')) + '</label>'
+        : '<div class="nf na" data-na="np_ct_chl"><span title="' + esc(t('ev.npm_chl_na')) + '">' + esc(t('col.chl_contract')) + '</span><span class="na-box" title="' + esc(t('ev.npm_chl_na')) + '"></span><span class="vh">' + esc(t('ui.na_cell') + ' : ' + t('ev.npm_chl_na')) + '</span></div>';
+      var base = '<fieldset class="npf-fs ctb"><legend>' + esc(t('ev.npm_grp_base')) + '</legend>' +
+        fld('ctype', sel('ctype', CTYPES.map(function (k) { return [k, t('ctype.' + k)]; }), c.ctype || '')) + chl +
+        fld('years', sel('years', [1, 2, 3, 4, 5, 6, 7, 8].map(function (y) { return [y, y]; }), c.years == null ? '' : c.years), tab === 'ct' ? '' : t('ev.npm_years_hint')) +
+        fld('aav', '<input class="cell int money"' + dc('aav') + aria('aav') + ' value="' + esc(money(c.aav)) + '" inputmode="numeric" autocomplete="off">', tab === 'tr' ? t('ev.npm_aav_hint_tr') : '') +
+        npmMsgs(['ctype', 'chl', 'years', 'aav'].map(function (f) { return byF[f]; }).filter(Boolean)) + '</fieldset>';
+      var one = c.ctype === 'one_way', cls = '';
+      for (var k = 1; k <= 8; k++) {
+        var on = one && k <= yrs, f = 'cl' + k, lb = '<b>' + esc(fmt('ev.npm_cl_year', [k])) + '</b><span>' + (fy === null ? '' : esc(sl(fy + k - 1))) + '</span>';
+        cls += on ? '<li class="npm-cl' + (byF[f] ? (byF[f].level === 'err' ? ' err' : ' wn') : '') + '"><label class="lb" for="' + id + '-ct-' + f + '">' + lb + '</label><span class="lcell">' + VC.cellHTML({ kind: vk('clause'), r: x.ri, c: x.pre + 'np_ct_' + f, v: c[f] || '', label: fmt('ev.npm_cl_year', [k]), attrs: ' id="' + id + '-ct-' + f + '"' }, esc, t) + '</span></li>'
+          : '<li class="npm-cl na" data-na="np_ct_' + f + '"><span class="lb">' + lb + '</span><span class="na-box" title="' + esc(t('ui.na_cell')) + '"></span><span class="vh">' + esc(t('ui.na_cell')) + '</span></li>';
+      }
+      var note = c.ctype === 'two_way' ? 'ev.npm_cl_two_way' : yrs < 8 ? 'ev.npm_cl_beyond' : '';
+      var clauses = '<fieldset class="npf-fs cls"><legend>' + esc(t('ev.npm_grp_clauses')) + '</legend><ul class="npm-cls">' + cls + '</ul>' + (note ? '<p class="npm-cl-note">' + NP_IC.info + '<span>' + esc(t(note)) + '</span></p>' : '') +
+        npmMsgs(CT_F.slice(4).map(function (f) { return byF[f]; }).filter(Boolean)) + '</fieldset>';
+      return '<section class="npm-s npm-ct" aria-labelledby="' + id + '-ct-h">' + head + ro + '<div class="npm-ctg">' + base + clauses + '</div>' + (tab === 'ct' ? '' : '<p class="npm-cl-note">' + NP_IC.info + '<span>' + esc(t('ev.npm_pushed')) + '</span></p>') + '</section>';
+    }
+    function npmHTML() {
+      var x = npmCur(); if (!x) { if (state.npm) state.npm = null; return ''; }
+      var N = state.npm, tab = x.tab, r = x.r, al = npmAlertsOf(x), id = 'npx-' + (tab === 'tr' ? x.ti + '-' + x.s : tab + '-' + x.ri);
+      var hc = r.hc && r.hc.length ? trCands(r) : [], hst = HO.status(hc, r.homo), known = r.pid != null && r.pid !== '', nm = known ? nameOf(r.pid) : String(r.pname || '').trim();
+      var list = tab === 'tr' ? inList(x.tr) : newList(r), note = fmt(NPM_NOTE[tab], [x.date || '—']), parts = null, player = '', gauge = '';
+      if (hc.length) player += homoBox(npmHomoRef(x), { homo: r.homo, birth: r.np && r.np.birth }, hc, r.pname, hc[0].position_group);
+      if (hst === 'ask') player += '<p class="npm-wait">' + NP_IC.info + '<span>' + esc(t('ev.npm_homo_first')) + '</span></p>';
+      else if (known) player += npmKnownHTML(r.pid);
+      else if (r.np) { parts = npfHTML({ r: x.ri, pre: x.pre, pc: x.pre + 'pname', id: id, sl: r, al: al, list: list, tag: '', note: note, on: x.date, via: NPM_VIA[tab], parts: true }); player += parts.sug + parts.grid; gauge = parts.gauge; }
+      // Arrivée : « OA début » (cote de l'onglet Cotes préremplie), puis les valeurs calculées
+      var ref = oaRef(r.pid, x.date), v = oaTyped(r), oaA = al.filter(function (y) { return y.c === 'oa'; }), oaV = v !== null ? String(v) : ref !== null ? String(ref) : '';
+      var age = known ? (birthOf(r.pid) && V.isDate(x.date) ? ST.ageOn(birthOf(r.pid), x.date) : null) : null;
+      var roA = parts ? parts.ro.replace('<p class="npf-ro">', '<p class="npm-ro">') : '<p class="npm-ro"><span>' + esc(t('pl.col_acq_date')) + ' <b>' + esc(x.date || '—') + '</b></span><span>' + esc(t('pl.col_acq_via')) + ' <b>' + esc(t(NPM_VIA[tab])) + '</b></span>' + (known ? '<span>' + esc(t('ui.np_age_arrival')) + ' <b>' + (age == null ? '—' : age) + '</b></span>' : '') + '</p>';
+      var arr = '<section class="npm-s" aria-labelledby="' + id + '-ar-h"><div class="npm-sh"><h3 id="' + id + '-ar-h">' + esc(t('ev.npm_sec_arrival')) + '</h3></div><div class="npm-arr"><div class="nf' + cellClass(oaA, 'oa').replace(' warn', ' wn') + '"><label for="' + id + '-oa">' + esc(t('stat.oa_start')) + '</label><span class="nf-in lcell"><input class="cell int" id="' + id + '-oa" data-r="' + x.ri + '" data-c="' + x.pre + 'oa" value="' + esc(oaV) + '" inputmode="numeric" autocomplete="off"' + (ref !== null ? ' title="' + esc(fmt('ev.oa_auto', [V.isDate(x.date) ? sl(seasonOfD(x.date)) : ''])) + '"' : '') + '></span></div>' + roA + '</div>' +
+        (oaA.length ? '<ul class="fs-m">' + oaA.map(function (y) { var er = y.level === 'err'; return '<li class="' + (er ? 'er' : 'wn') + '">' + IC(er ? 'err' : 'warn') + '<span><b>' + esc(t('stat.oa_start')) + '</b> : ' + esc(fmt(y.k, y.p)) + '</span></li>'; }).join('') + '</ul>' : '') + '</section>';
+      var foot = parts ? parts.foot.join('') : '';
+      var title = known || hst === 'ask' ? fmt('ev.npm_title_known', [nm]) : fmt('ev.np_tag', [nm]);
+      var chain = '';
+      if (N.q.length > 1) chain = '<ol class="npm-chain"><li class="lb">' + esc(fmt('ev.npm_step', [N.i + 1, N.q.length])) + '</li>' + N.q.map(function (rf, k) { var p = rf.split(':'), rr = p[0] === 'tr' ? ((entries.trf[+p[1]] || {}).in || [])[+p[2]] : (entries[p[0]] || [])[+p[1]], n0 = rr ? (rr.pid != null && rr.pid !== '' ? nameOf(rr.pid) : rr.pname) : ''; return '<li class="' + (k < N.i ? 'done' : k === N.i ? 'cur' : '') + '"' + (k === N.i ? ' aria-current="step"' : '') + '>' + (k < N.i ? NPM_OK : '') + '<span>' + esc(n0 || '—') + '</span></li>'; }).join('') + '</ol>';
+      var errs = N.tried ? npmErrSel(x, al) : [];
+      var sum = errs.length ? '<p class="npm-sum" role="alert">' + IC('err') + '<b>' + esc(t('ev.npm_err_sum')) + '</b>' + errs.map(function (y) { return '<button type="button" class="npm-jump" data-act="npm-jump" data-sel="' + esc(y.sel) + '">' + esc(y.lb) + '</button>'; }).join('') + '</p>' : '';
+      var nextN = N.i + 1 < N.q.length ? N.i + 2 : 0, still = !N.anim; N.anim = false;   // animation d'ouverture : premier dessin seulement
+      return '<dialog class="npm' + (still ? ' still' : '') + '" id="npm" data-ref="' + esc(x.ref) + '" aria-labelledby="' + id + '-h" aria-describedby="' + id + '-arr">' +
+        '<header class="npm-h"><h2 id="' + id + '-h">' + PC.IC.nw + '<span>' + esc(title) + '</span></h2><p class="arr" id="' + id + '-arr">' + esc(note) + '</p>' +
+        '<button type="button" class="btn icon npm-x" data-act="npm-later" title="' + esc(t('ev.npm_close')) + '" aria-label="' + esc(t('ev.npm_close')) + '">×</button>' +
+        (chain || gauge ? '<div class="npm-meta">' + chain + gauge + '</div>' : '') + '</header>' +
+        '<div class="npm-b npf" data-np="' + esc(id) + '">' +
+        '<section class="npm-s" aria-labelledby="' + id + '-pl-h"><div class="npm-sh"><h3 id="' + id + '-pl-h">' + esc(t('ev.npm_sec_player')) + '</h3></div>' + player + (foot ? '<ul class="npf-msgs npm-in" id="' + id + '-foot" aria-live="polite">' + foot + '</ul>' : '') + '</section>' +
+        arr + npmCtHTML(x, al, id) + '</div>' +
+        '<footer class="npm-f">' + sum + '<p class="npf-keys"><span>' + esc(t('ui.np_req_legend')) + '</span><span>' + esc(t('ui.np_keys_enter')).replace(/^([^:]+?)(\s*:)/, '<kbd>$1</kbd>$2') + '</span><span>' + esc(t('ev.npm_key_submit')).replace(/^([^:]+?)(\s*:)/, '<kbd>$1</kbd>$2') + '</span><span>' + esc(t('ev.npm_key_later')).replace(/^([^:]+?)(\s*:)/, '<kbd>$1</kbd>$2') + '</span></p>' +
+        '<div class="npm-act"><button type="button" class="btn" data-act="npm-later">' + esc(t('ev.npm_later')) + '</button><button type="button" class="btn primary" data-act="npm-submit">' + esc(nextN ? fmt('ev.npm_submit_next', [nextN]) : t('ev.npm_submit')) + '</button></div></footer></dialog>';
     }
     function trGridHTML() { var m = trModel(), html = '', total = 0; for (var i = 0; i <= entries.trf.length; i++) { var c = trCardHTML(i, m); html += c.html; total += c.alerts; } return { html: html, alerts: total }; }
     function trBaseHTML() {
@@ -4078,7 +4303,7 @@
         (npConv ? '<p class="note warn ev-npconv" role="status">' + esc(fmt('ev.np_converted', [npConv])) + '</p>' : '') +
         (osShown() ? osPanelHTML(osModel()) : '') +   // panneau « Saison morte » au-dessus de la grille des Contrats (après le repêchage)
         '<section class="card wide">' + (state.tab === 'tr' ? helpHTML() : '') + baseHTML() + '<h3 id="ev-grid-h">' + esc(t(titled ? 'ev.' + state.tab + '_title' : 'ev.new_rows')) + '</h3>' + (state.tab === 'tr' ? '' : helpHTML()) + g.html +   // Transactions : aide en tête de la carte, au-dessus de « Déjà saisi » (choix de Gabriel)
-        '<p class="note muted">' + esc(t('entry.local_note')) + '</p></section></main>';
+        '<p class="note muted">' + esc(t('entry.local_note')) + '</p></section></main>' + npmHTML();   // fenêtre de la fiche d'arrivée (ouverte par showModal après le dessin)
     }
 
 
@@ -4116,7 +4341,7 @@
         var wc = function (r) { return r.move !== 'send_down' ? null : r.claimed === 'yes' ? true : r.claimed === 'no' ? false : null; };
         var mvBody = function (r, g0) { var g = gamesOfRow(r); return { season: seasonOfD(r.date), moved_on: r.date, player_id: r.pid, move: r.move, injury_return_on: r.move === 'injury' ? nn(r.ret) : null, games_missed: r.move === 'injury' ? (g != null ? g : nn(g0)) : null, waiver_claimed: wc(r) }; };
         // un seul appel transactionnel (ft_save_roster_moves, migration 77) : ajouts, modifications et joueurs réclamés créés réussissent ou échouent ensemble
-        var moves = rows.map(function (r) { var o = mvBody(r, r.games); if (r.np && r.pid == null && r.move === 'waiver_claim') { delete o.player_id; o.new_player = newPlayerPayload(r); } return withOa(o, r, 'mv'); });
+        var moves = rows.map(function (r) { var o = mvBody(r, r.games); if (r.np && r.pid == null && r.move === 'waiver_claim') { delete o.player_id; o.new_player = newPlayerPayload(r); } if (npmArr('mv', r) && npmHas(r)) o.contract = npmCtPayload('mv', r); return withOa(o, r, 'mv'); });   // contrat de la fenêtre (migration 150)
         for (var ei = 0; ei < entries.mvx.length; ei++) { var ed = entries.mvx[ei], it0 = mvAll().filter(function (x) { return x.kind === 'base' && x.id === ed.id; })[0], b0 = DATA.base.mv.filter(function (x) { return x[7] === ed.id; })[0]; if (it0 && b0) moves.push(withOa(Object.assign({ id: ed.id }, mvBody(it0.r, b0[5])), it0.r, 'mv')); }
         if (moves.length) await saveRated('roster_moves', moves);
         sent = moves.length;
@@ -4147,6 +4372,7 @@
         if (rows.length) await saveRated('offer_sheets', rows.map(function (r) { var pk = []; for (var k = 1; k <= 4; k++) if (r['p' + k + 't']) pk.push({ slot: k, team_code: r['p' + k + 't'], pick_year: +r['p' + k + 'y'], pick_round: +r['p' + k + 'r'] }); var o = { signed_on: r.date, player_id: r.pid, event_type: r.event, compensation: r.comp === 'yes', picks: pk };
           if ('partner' in r) o.partner_team_code = r.partner || null;   // équipe de l'offre (migration 141) : seulement si la case a été remplie ou vidée
           if (r.np && r.pid == null && r.event === 'signed') { delete o.player_id; o.new_player = newPlayerPayload(r); }   // offre signée, joueur inconnu : créé avec l'offre (migration 125, motif Free Agent)
+          if (npmArr('os', r) && npmHas(r)) o.contract = npmCtPayload('os', r);   // contrat de l'offre signée, saisi dans la fenêtre (migration 150, type offer_sheet)
           return withOa(o, r, 'os'); }).concat(osxItems()));
         else if (entries.osx.length) await saveRated('offer_sheets', osxItems());
         return rows.length + osxItems().length;   // offres enregistrées dont l'équipe a changé : comptées dans « n ligne(s) enregistrée(s) »
@@ -4155,6 +4381,7 @@
         var g = V.tradeGroups(rows), assetOf = function (r) { var a = assetOf0(r), x = r.dir === 'in' && r.type === 'player' ? oaOut(r, r.pid, r.date) : undefined; if (x !== undefined) { a.oa = x; nOa++; } return a; };   // « OA début » d'un joueur reçu
         var assetOf0 = function (r) { return r.type === 'player' && r.np ? { direction: 'in', asset_type: 'player', new_player: newPlayerPayload(r), retained_salary: nn(r.ret), retained_years: nn(r.ryears) } : r.type === 'player' ? { direction: r.dir, asset_type: 'player', player_id: r.pid, retained_salary: nn(r.ret), retained_years: nn(r.ryears) } : { direction: r.dir, asset_type: 'pick', pick_year: nn(r.year), pick_round: nn(r.round), pick_original_team_id: lk.idByCode[r.orig] || null }; };
         var tiOf = function (k) { return +k.split('|')[2].slice(1); };
+        var assetOf1 = assetOf; assetOf = function (r) { var a = assetOf1(r); if (r.dir === 'in' && r.sl && npmArr('tr', r.sl) && npmHas(r.sl)) a.contract = npmCtPayload('tr', r.sl); return a; };   // contrat du joueur reçu (migration 150)
         g.order.forEach(function (k) { var f = rows[g.g[k][0]]; if (!lk.idByCode[f.partner]) throw new Error(fmt('sb.unknown_team') + ' ' + f.partner); });
         // création (editId vide) et modification en un seul appel transactionnel (ft_save_trades) ; les éléments sont remplacés en entier
         var trItems = g.order.map(function (k) { var f = rows[g.g[k][0]]; return { id: entries.trf[tiOf(k)].editId || null, traded_on: f.date, partner_team_id: lk.idByCode[f.partner], partner_team_code: f.partner, assets: g.g[k].map(function (i) { return assetOf(rows[i]); }) }; });
@@ -4172,9 +4399,9 @@
       if (tab === 'pc') { var p = await client.select('position_change', 'select=changed_on,player_id,from_primary,from_secondary,to_primary,to_secondary&changed_on=gte.' + w.from + '&changed_on=lte.' + w.to + '&order=changed_on');
         DATA.base.pc = DATA.base.pc.filter(function (r) { return seasonOfD(r[0]) !== S; }).concat(p.map(function (r) { return [r.changed_on, r.player_id, r.from_primary, r.from_secondary, r.to_primary, r.to_secondary]; })); n = p.length; }
       if (tab === 'ct') {
-        var c = await client.select('contract', 'select=id,signed_on,player_id,event_type,contract_type,years,aav,first_season,start_on,end_on,chl_contract,planned_end_on&signed_on=gte.' + w.from + '&signed_on=lte.' + w.to + '&order=signed_on'), cy = {};
+        var c = await client.select('contract', 'select=id,signed_on,player_id,event_type,contract_type,years,aav,first_season,start_on,end_on,chl_contract,planned_end_on,trade_id,roster_move_id,offer_sheet_id&signed_on=gte.' + w.from + '&signed_on=lte.' + w.to + '&order=signed_on'), cy = {};
         if (c.length) (await client.select('contract_year', 'select=contract_id,season,clause&contract_id=in.(' + c.map(function (x) { return x.id; }).join(',') + ')')).forEach(function (y) { (cy[y.contract_id] = cy[y.contract_id] || {})[y.season] = y.clause || ''; });
-        DATA.base.ct = DATA.base.ct.filter(function (r) { return seasonOfD(r[1]) !== S; }).concat(c.map(function (r) { var arr = r.years && r.first_season != null ? Array.apply(null, Array(+r.years)).map(function (_, k) { return (cy[r.id] || {})[r.first_season + k] || ''; }) : []; return [r.id, r.signed_on, r.player_id, r.event_type, r.contract_type, r.years, r.aav, r.first_season, r.start_on, r.end_on, arr[0] || null, arr, r.chl_contract ? 1 : 0, r.planned_end_on || null]; })); n = c.length;
+        DATA.base.ct = DATA.base.ct.filter(function (r) { return seasonOfD(r[1]) !== S; }).concat(c.map(function (r) { var arr = r.years && r.first_season != null ? Array.apply(null, Array(+r.years)).map(function (_, k) { return (cy[r.id] || {})[r.first_season + k] || ''; }) : []; return [r.id, r.signed_on, r.player_id, r.event_type, r.contract_type, r.years, r.aav, r.first_season, r.start_on, r.end_on, arr[0] || null, arr, r.chl_contract ? 1 : 0, r.planned_end_on || null, r.trade_id != null ? 'tr' : r.roster_move_id != null ? 'mv' : r.offer_sheet_id != null ? 'os' : null]; })); n = c.length;   // [14] : contrat lié à son événement (migration 150)
       }
       if (tab === 'os') {
         var os_ = await client.select('offer_sheet', 'select=id,signed_on,player_id,event_type,compensation,partner_team_code&signed_on=gte.' + w.from + '&signed_on=lte.' + w.to + '&order=signed_on,id'), pks = [];
@@ -4265,6 +4492,7 @@
         n = (n || 0) + (rest ? await pushTab(client, fid, tab) : 0); if (unsure) setUnsure(null); entries[tab] = []; if (tab === 'mv') entries.mvx = []; if (tab === 'ct') entries.ctx = []; if (tab === 'os') entries.osx = []; if (tab === 'tr') entries.trf = []; persist();
         var seasonsList = Object.keys(touched).map(Number); for (var si = 0; si < seasonsList.length; si++) await pullTab(client, tab, seasonsList[si]);
         if (tab === 'tr' && DATA.draft) await pullPicks(client);   // un échange peut céder ou recevoir un choix : sélections relues (avertissements d'un choix à jour)
+        if (tab === 'mv' || tab === 'os' || tab === 'tr') for (var sj = 0; sj < seasonsList.length; sj++) await pullTab(client, 'ct', seasonsList[sj]);   // contrats créés avec l'arrivée (migration 150)
         say('ok', 'sb.pushed', [n]); state.npBirth = nb; sync.busy = false; return true;
       } catch (e) { if (isNetErr(e)) markUnsure(dtab()); var hm = HO.errText(e, t) || codedError(e); if (hm) { sync.level = 'bad'; sync.msg = hm; } else say('bad', 'sb.failed', [e.message]); sync.busy = false; return false; }
     }
@@ -4310,7 +4538,7 @@
     }
     npConv = convertNp();
 
-    return { oaRestore: oaRestore, oaRef: oaRef, plCtx: plCtx, vcKind: vk, season: function () { return state.season; }, setSeason: function (y) { state.season = y; }, homoAnswer: homoAnswer, npCands: npCands, plTotal: function () { return (DATA.roster || []).length; }, plRows: plRows, plBodyHTML: plBodyHTML, trModel: trModel, pickCtx: pickCtx, openTrade: openTrade, editTrade: editTrade, saveTrade: saveTrade, plOpen: plOpen, plClose: plClose, plSet: plSet, plSave: plSave, plMissing: plMissing, plValidate: plValidate, plPayload: plPayload, plDraft: plDraft, plFirstMissing: plFirstMissing, PLE: PLE, ctItems: ctItems, ctAlerts: ctAlerts, osShown: osShown, osModel: osModel, osPend: osPend, osDepthHref: osDepthHref, osSendThenView: osSendThenView, osSeason: function () { return DATA.franchise.current; }, osExtend: osExtend, osAddFa: osAddFa, osGoto: osGoto, osFold: osFold, osOpen: osOpen, osAlerts: osAlerts, mvItems: mvItems, mvAll: mvAll, newPlayerPayload: newPlayerPayload, npNoBirth: npNoBirth, npComplete: npComplete, btRows: btRows, btCount: btCount, btSet: btSet, btCheck: btCheck, btSave: btSave, BT: function () { return state.bt; }, mvAlerts: mvAlerts, sync: sync, doLogin: doLogin, doLogout: doLogout, doPull: doPull, doPush: doPush, state: state, entries: function () { return entries; }, view: view, t: t, setCell: setCell, removeRow: removeRow, reset: reset, applyPaste: applyPaste, rowAlerts: rowAlerts, derived: derived,
+    return { npmOpen: npmOpen, npmLater: npmLater, npmSubmit: npmSubmit, npmCur: npmCur, npmCtPayload: npmCtPayload, oaRestore: oaRestore, oaRef: oaRef, plCtx: plCtx, vcKind: vk, season: function () { return state.season; }, setSeason: function (y) { state.season = y; }, homoAnswer: homoAnswer, npCands: npCands, plTotal: function () { return (DATA.roster || []).length; }, plRows: plRows, plBodyHTML: plBodyHTML, trModel: trModel, pickCtx: pickCtx, openTrade: openTrade, editTrade: editTrade, saveTrade: saveTrade, plOpen: plOpen, plClose: plClose, plSet: plSet, plSave: plSave, plMissing: plMissing, plValidate: plValidate, plPayload: plPayload, plDraft: plDraft, plFirstMissing: plFirstMissing, PLE: PLE, ctItems: ctItems, ctAlerts: ctAlerts, osShown: osShown, osModel: osModel, osPend: osPend, osDepthHref: osDepthHref, osSendThenView: osSendThenView, osSeason: function () { return DATA.franchise.current; }, osExtend: osExtend, osAddFa: osAddFa, osGoto: osGoto, osFold: osFold, osOpen: osOpen, osAlerts: osAlerts, mvItems: mvItems, mvAll: mvAll, newPlayerPayload: newPlayerPayload, npNoBirth: npNoBirth, npComplete: npComplete, btRows: btRows, btCount: btCount, btSet: btSet, btCheck: btCheck, btSave: btSave, BT: function () { return state.bt; }, mvAlerts: mvAlerts, sync: sync, doLogin: doLogin, doLogout: doLogout, doPull: doPull, doPush: doPush, state: state, entries: function () { return entries; }, view: view, t: t, setCell: setCell, removeRow: removeRow, reset: reset, applyPaste: applyPaste, rowAlerts: rowAlerts, derived: derived,
              snapshot: snapshot, restore: restore, refusal: refusal, pasteCols: pasteCols, storageOk: function () { return !storeErr; }, alertCount: function () { return lastAlerts; }, nameOf: nameOf,
              csvRows: csvRows, csvName: csvName, openOffer: openOffer, offerBase: offerBase, countEntries: countEntries, alertsText: alertsText, pidFromName: pidFromName, SCHEMA: SCHEMA };
   }
@@ -4358,6 +4586,7 @@
       if (res && res.ok === false) { draw([r, c]); return true; }   // refus : on reste sur le champ (bulle du moteur)
       draw(null);
       var card = rootEl.querySelector('.npf[data-np="' + id + '"]'), cells = card ? [].slice.call(card.querySelectorAll('.cell[data-c]')) : [], i = cells.map(function (x) { return x.dataset.c; }).indexOf(c), nx = i >= 0 ? cells[i + 1] : null;
+      if (!nx && rootEl.querySelector('dialog#npm')) nx = rootEl.querySelector('dialog#npm button[data-act="npm-submit"]');   // fenêtre : après la dernière case, Soumettre
       if (!nx) { var p = c.split(':'); nx = p.length === 3 ? rootEl.querySelector('.cell[data-r="' + r + '"][data-c="in:' + (+p[1] + 1) + ':type"]') : rootEl.querySelector('tr[data-row="' + (r + 1) + '"] .cell[data-c]'); }
       if (nx) { nx.focus(); if (nx.select) nx.select(); }
       return true;
@@ -4399,6 +4628,46 @@
       app.btSet(+el.dataset.bt, el.value); el.defaultValue = el.value;
       setTimeout(function () { var a = document.activeElement; host.draw(a && a.dataset && a.dataset.bt ? btSel(a.dataset.bt) : a && a.dataset && a.dataset.act ? 'button[data-act="' + a.dataset.act + '"]' : null); }, 0);
     });
+    // ---- fenêtre de la fiche d'arrivée (maquette fiche_arrivee_modale) : <dialog> dessiné avec la page, ouvert par showModal() après chaque
+    // dessin (le reste de la page devient inerte, le navigateur garde le focus dedans). Focus : la case visée, sinon celle qui l'avait, sinon
+    // la première utile (« Même joueur ? », Prénom, OA début). Fermée : le focus revient au bouton « Fiche » de la ligne.
+    function npmFocusIn(d) {
+      return d.querySelector('.homo:not(.done)') || d.querySelector('.cell[data-c$="np_first"]') || d.querySelector('.cell[data-c$="oa"]') || d.querySelector('.cell, button');
+    }
+    function npmShow(sel, prior) {
+      var d = rootEl.querySelector('dialog#npm'); if (!d) return;
+      if (!d.open) { try { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); } catch (e) { d.setAttribute('open', ''); } }
+      var pick = function (s) { var el = s ? rootEl.querySelector(s) : null; return el && d.contains(el) ? el : null; };
+      var el = pick(sel) || pick(prior) || npmFocusIn(d);
+      if (el && document.activeElement !== el) { if (el.classList.contains('homo') && !el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1'); el.focus(); if (sel && el.select && el === pick(sel)) el.select(); }
+    }
+    function npmPrior() {
+      var a = document.activeElement; if (!a || !a.closest || !a.closest('dialog#npm')) return null;
+      if (a.dataset && a.dataset.c !== undefined && a.dataset.r !== undefined) return '.cell[data-r="' + a.dataset.r + '"][data-c="' + a.dataset.c + '"]';
+      return a.id ? '#' + a.id : a.dataset && a.dataset.act ? 'dialog#npm button[data-act="' + a.dataset.act + '"]' : null;
+    }
+    var draw0 = host.draw;
+    host.draw = function (sel, quiet) { var prior = npmPrior(); draw0.call(host, sel, quiet); npmShow(sel, prior); };
+    if (window.MutationObserver) new MutationObserver(function () { var d = rootEl.querySelector('dialog#npm'); if (d && !d.open) npmShow(null, null); }).observe(rootEl, { childList: true });   // dessins de la coquille (données reçues…)
+    function npmBack(ref) { return ref ? 'button.npm-open[data-ref="' + ref + '"]' : null; }
+    function npmLaterNow() { var ref = gi.edit(function () { return app.npmLater(); }); host.draw(npmBack(ref)); }
+    function npmSubmitNow() {
+      var a0 = document.activeElement; if (a0 && a0.closest && a0.closest('dialog#npm') && a0.classList.contains('cell')) gi.commit(a0);
+      var res = gi.edit(function () { return app.npmSubmit(); });
+      if (res && res.err) host.draw(res.err);
+      else if (res && res.next) host.draw(null);
+      else host.draw(npmBack(res && res.done));
+    }
+    rootEl.addEventListener('cancel', function (e) { if (e.target && e.target.id === 'npm') { e.preventDefault(); npmLaterNow(); } }, true);   // Échap hors d'une case
+    function npmKey(e, el) {
+      if (!el.closest || !el.closest('dialog#npm')) return false;
+      if (e.key === 'Escape') {
+        if (el.getAttribute && el.getAttribute('aria-expanded') === 'true') return false;   // liste ouverte : Échap la ferme d'abord (moteur)
+        e.preventDefault(); e.stopPropagation(); if (el.classList.contains('cell') && el.type !== 'checkbox' && el.value !== el.defaultValue) gi.commit(el); npmLaterNow(); return true;
+      }
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); npmSubmitNow(); return true; }
+      return false;
+    }
     var gi = FTGI.attach({ rootEl: rootEl, host: host, adapter: {
       write: function (r, c, raw) { return app.setCell(r, c, raw) || app.refusal(c, raw); },
       plCtx: function (el) { return el.dataset && el.dataset.r !== undefined ? app.plCtx(+el.dataset.r, el.dataset.c) : null; },   // case « Joueur » : liste #ft-pl
@@ -4438,6 +4707,7 @@
       ctx: function () { return app.state.tab + '|' + app.state.season; },
       onKey: function (e, el) {
         if (el.dataset && el.dataset.bt) return btKey(e, el);   // encadré « Dates de naissance à compléter »
+        if (npmKey(e, el)) return true;                           // fenêtre de la fiche d'arrivée : Échap, Ctrl+Entrée
         if (npKey(e, el)) return true;                            // fiche d'arrivée d'un nouveau joueur
         if (oaKey(e, el)) return true;                            // « OA début » : Échap remet la cote de l'onglet Cotes
         var ple = el.closest && el.closest('.ple');
@@ -4510,6 +4780,14 @@
       var gos = e.target.closest('a.tip-go[data-act="offer-go"]');
       if (gos) { e.preventDefault(); var oid = +gos.dataset.id; if (app.openOffer(oid)) { draw(); var orow = rootEl.querySelector('#os-' + oid), odet = orow && orow.closest('details'); if (odet) odet.open = true;
         if (orow) { var oc = orow.querySelector('.cell') || orow; if (orow.scrollIntoView) orow.scrollIntoView({ block: 'center' }); oc.focus(); } } return; }
+      var nb = e.target.closest('[data-act^="npm-"]');
+      if (nb) {
+        var na = nb.dataset.act;
+        if (na === 'npm-open') { if (app.npmOpen(nb.dataset.ref)) host.draw(null); return; }
+        if (na === 'npm-later') { npmLaterNow(); return; }
+        if (na === 'npm-submit') { npmSubmitNow(); return; }
+        if (na === 'npm-jump') { var jt = rootEl.querySelector(nb.dataset.sel); if (jt) { if (jt.classList.contains('homo')) jt.setAttribute('tabindex', '-1'); jt.focus(); if (jt.scrollIntoView) jt.scrollIntoView({ block: 'nearest' }); } return; }
+      }
       var b = e.target.closest('button'); if (!b) return;
       if (b.dataset.lang) app.state.lang = b.dataset.lang; else if (b.dataset.tab) app.state.tab = b.dataset.tab; else if (b.dataset.rm) { gi.edit(function () { app.removeRow(+b.dataset.rm); }); }
       else if (b.dataset.act === 'edit-trade') { if (app.editTrade(+b.dataset.id)) { draw(); setTimeout(function () { var cs = rootEl.querySelectorAll('.tcard.editing'); if (cs.length && cs[cs.length - 1].scrollIntoView) cs[cs.length - 1].scrollIntoView({ behavior: 'smooth', block: 'start' }); }, 30); } return; }

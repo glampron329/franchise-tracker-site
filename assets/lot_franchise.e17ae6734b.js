@@ -92,7 +92,7 @@
     historical_award_counts: ["franchise_id", "award_code", "counts"],
     retirement: ["id", "franchise_id", "retired_season", "player_id", "player_key", "team_code", "position", "hof_nominee", "hof_year", "gp", "g", "a", "plus_minus", "w", "so", "sv_pct", "gaa", "ms_g05", "ms_a075", "ms_p1", "ms_20g", "ms_30g", "ms_50g", "ms_50p", "ms_75p", "ms_100p", "ms_20w", "ms_30w", "ms_c30w", "ms_40w", "ms_wins"],
     salary_cap_season: ["franchise_id", "season", "effective_on", "cap", "floor", "player_min", "ahl_exemption", "player_max_one_way", "player_max_two_way"],
-    contract: ["id", "franchise_id", "player_id", "signed_on", "event_type", "contract_type", "first_season", "years", "aav", "start_on", "end_on", "planned_end_on", "age_threshold", "source_row", "chl_contract"],
+    contract: ["id", "franchise_id", "player_id", "signed_on", "event_type", "contract_type", "first_season", "years", "aav", "start_on", "end_on", "planned_end_on", "age_threshold", "source_row", "chl_contract", "trade_id", "roster_move_id", "offer_sheet_id"],
     contract_year: ["contract_id", "season", "cap_hit", "clause"],
     offer_sheet: ["id", "franchise_id", "signed_on", "player_id", "event_type", "compensation", "partner_team_id", "partner_team_code"],
     offer_sheet_pick: ["id", "franchise_id", "offer_sheet_id", "slot", "team_code", "pick_year", "pick_round"],
