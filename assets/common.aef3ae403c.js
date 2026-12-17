@@ -675,8 +675,8 @@
       case 'FT094': return L('err.FT094', [W(), d.team]);   // migration 141 : équipe d'une offre hostile = ton équipe
       case 'FT095': case 'FT097': case 'FT099': return L('err.' + c, [W()]);   // migration 145 : cap mort de départ (montant, nom, doublon)
       case 'FT096': return L('err.FT096', [W(), d.value, d.max]);              // saisons restantes hors de 1 à max (16 rachat, 8 retenue)
-      // migration 150 : contrat lié à son événement (Transactions, Mouvements, Offres hostiles)
-      case 'FT100': return d.reason === 'contract_required' ? L('err.FT100.contract_required', [W()]) : d.reason === 'event_only' ? L('err.FT100.event_only', [W(), t('ev.' + d.event), where(d.event === 'offer_sheet' ? 'offer_sheet' : 'roster_move', t)])
+      // migration 150 : contrat lié à son événement ; 154 : fiche d'un joueur historique qui arrive (profile_required) (Transactions, Mouvements, Offres hostiles)
+      case 'FT100': return d.reason === 'contract_required' ? L('err.FT100.contract_required', [W()]) : d.reason === 'profile_required' ? L('err.FT100.profile_required', [W(), d.full_name || '']) : d.reason === 'event_only' ? L('err.FT100.event_only', [W(), t('ev.' + d.event), where(d.event === 'offer_sheet' ? 'offer_sheet' : 'roster_move', t)])
         : L('err.FT100.linked_edit', [W(), t('err.kind.' + (d.kind || 'other')), where(d.kind, t)]);
       case 'FT098': return L('err.FT098', [W(), d.value == null ? '' : d.value]);   // type inconnu
       case 'FT081': return L('err.FT081', [W(), d.value, d.min, d.max]);
@@ -807,6 +807,8 @@
   // CARD_GLOBAL) et les listes de joueurs (CARD_LISTS) ; les vues d'un joueur (player_id) ne sont lues que pour le joueur affiché et celui
   // qu'on lui compare, les vues de l'équipe (CARD_TEAM) à la première ouverture de la fiche Équipe (loadParts). Toute autre vue de CARD_VIEWS
   // a une colonne player_id (cards_core.js:PLAYER_VIEWS, test_cards_core.js le vérifie).
+  // fiche d'un joueur historique dans DATA.hist de la page Événements (migration 154) : même ordre que connect/ft_build.py HIST_PROFILE
+  var HIST_PROFILE = ['first_name', 'last_name', 'position_original', 'position_secondary_original', 'birth_date', 'height_in', 'weight_lb', 'handedness', 'player_type', 'country', 'draft_year', 'draft_round', 'draft_pick', 'draft_team'];
   var CARD_GLOBAL = ['v_radar_thresholds_skater', 'v_radar_thresholds_goalie'];
   var CARD_TEAM = ['v_team_season', 'v_team_career', 'v_team_league_compare', 'v_team_season_hist', 'v_team_season_peak', 'v_team_injury_season'];
   var TEAM_LATE = ['v_team_injury_season'];   // vues de l'équipe dont l'absence masque une section au lieu de faire échouer la fiche (147)
@@ -1323,7 +1325,7 @@
         R.position_change.slice().sort(function (a, b) { return String(a.changed_on).localeCompare(String(b.changed_on)) || a.id - b.id; }).forEach(function (c) { (pb[c.player_id] = pb[c.player_id] || []).push(c); });
         return sortBy(R.player.filter(function (p) { return p.origin === 'franchise'; }), function (p) { return [p.full_name]; }).map(function (p) { var ss = sb[p.id] || [], pc = pb[p.id] || [], f = ss[0] || {}, la = ss[ss.length - 1] || {};
           return [p.id, p.legacy_key, la.jersey_number == null ? null : la.jersey_number, p.position_original, p.position_current, p.position_secondary_original || (pc.length ? pc[0].from_secondary : null), pc.length ? pc[pc.length - 1].to_secondary : null, p.birth_date, p.height_in, p.weight_lb, p.handedness, p.player_type, p.draft_year, p.draft_round, p.draft_pick, p.draft_team, p.country, f.status_at_acquisition || null, f.acquired_on || null, f.acquired_via || null, la.departed_on || null, la.departed_via || null, p.first_name, p.last_name, f.rookie_gp_current == null ? null : f.rookie_gp_current, f.rookie_gp_previous == null ? null : f.rookie_gp_previous]; }); })(),
-      hist: sortBy(R.player.filter(function (p) { return p.origin === 'historical'; }), function (p) { return [p.full_name, p.id]; }).map(function (p) { return [p.id, p.full_name, p.position_group]; }),   // proposés côté « reçus » d'un échange
+      hist: sortBy(R.player.filter(function (p) { return p.origin === 'historical'; }), function (p) { return [p.full_name, p.id]; }).map(function (p) { return [p.id, p.full_name, p.position_group].concat(HIST_PROFILE.map(function (k) { return p[k] == null ? null : p[k]; })); }),   // proposés côté « reçus » d'un échange ; fiche pré-remplie de la fenêtre d'arrivée (migration 154, même ordre que ft_build.HIST_PROFILE)
       stints: R.player_stint.filter(function (s) { return s.acquired_on != null; }).map(function (s) { return [s.player_id, s.acquired_on, s.departed_on, s.jersey_number == null ? null : s.jersey_number]; }),   // [3] numéro du séjour (case « Joueur », 2026-12-08)
       schedule: (function () { var o = {}; R.schedule_game.slice().sort(function (a, b) { return a.season - b.season || a.game_no - b.game_no; }).forEach(function (g) { (o[String(g.season)] = o[String(g.season)] || []).push(g.game_date); }); return o; })(),
       base: {

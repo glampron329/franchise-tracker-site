@@ -2559,6 +2559,10 @@
         res = VCX.listHTML(ctx, { q: q, full: full, cur: el.dataset.v, msg: msg, t: t }); res.ids = res.vals; act = res.act; label = t(ctx.lb); live = VCX.countText(res.count, q, t);
       }
       if (PL.el && (PL.el !== el || PL.w !== w)) close();
+      // case dans une fenêtre modale (<dialog> ouvert par showModal, fiche d'arrivée) : la liste va dans la fenêtre, sinon elle reste sous la
+      // couche du haut (cachée par la fenêtre et son voile, inerte au clic) ; ailleurs, elle revient dans le corps de la page
+      var host = (el.closest && el.closest('dialog[open]')) || doc.body;
+      if (host && b.parentNode !== host) { host.appendChild(b); var lv0 = doc.getElementById(BOX[w] + '-live'); if (lv0) host.appendChild(lv0); }
       PL = { el: el, w: w, ctx: ctx, act: act, ids: res.ids, items: res.items || [], full: !!full };
       b.className = res.cls; b.innerHTML = res.html; b.hidden = false; b.setAttribute('aria-label', label); b.plOwner = click;
       el.setAttribute('aria-expanded', 'true'); var td = el.closest('td,.lcell,.gi-host'); if (td) td.classList.add('pl-open');
@@ -2569,6 +2573,7 @@
     }
     function close() {
       var w = PL.w, b = w && doc.getElementById ? doc.getElementById(BOX[w]) : null; if (b) { b.hidden = true; b.innerHTML = ''; }
+      if (b && doc.body && b.parentNode !== doc.body) { doc.body.appendChild(b); var lv1 = doc.getElementById(BOX[w] + '-live'); if (lv1) doc.body.appendChild(lv1); }   // sortie d'une fenêtre : la liste survit au redessin
       var el = PL.el; PL = { el: null, w: null, ctx: null, act: -1, ids: [], items: [], full: false }; if (!el) return;
       el.setAttribute('aria-expanded', 'false'); el.removeAttribute('aria-activedescendant'); var td = el.closest('td,.lcell,.gi-host'); if (td) td.classList.remove('pl-open');
     }
@@ -3037,7 +3042,12 @@
     function everyRows(tb) { return tb.every ? merge(tb, tb.every(H(), DATA)) : rows(tb); }
     var storeErr = false;   // le navigateur a refusé d'enregistrer (stockage plein ou bloqué) : la barre d'état passe en erreur
     function persist() { try { store && store.set(CFG.storeKey, JSON.stringify(entries)); storeErr = false; } catch (e) { storeErr = true; } }
-    function colDef(tb, c) { return tb.schema.filter(function (d) { return d[0] === c; })[0]; }
+    // tb.gridSchema : colonnes affichées dans la grille quand elles diffèrent des colonnes de données (tb.schema) ; une colonne 'virt' n'existe
+    // qu'à l'écran et s'écrit par tb.writeVirtual (Repêchage › Sélections, 2026-12-17 : case Joueur et bouton Fiche ; les renseignements du
+    // joueur, colonnes de tb.schema, se saisissent dans la fenêtre de la fiche). tb.colAlias(c) : nom de colonne d'un champ hors grille (np_first → first)
+    function colDef(tb, c) { c = realCol(tb, c); return tb.schema.filter(function (d) { return d[0] === c; })[0] || (tb.gridSchema || []).filter(function (d) { return d[0] === c; })[0]; }
+    function realCol(tb, c) { return tb.colAlias ? tb.colAlias(c) : c; }
+    function gridCols(tb) { return tb.gridSchema || tb.schema; }
     // Saisie rapide d'une date de match : « 10-08 », « 8 oct », « 08/10 » : l'année est déduite de la saison (août à décembre = année de début)
     function normDate(v, tb) {
       if (!v || /^\d{4}-\d{2}-\d{2}$/.test(v)) return v;
@@ -3081,7 +3091,11 @@
     // tb.lock : colonnes affichées mais saisies dans un autre onglet (Retraites : l'année d'intronisation se saisit dans Intronisation)
     function locked(tb, c) { return !!(tb.lock && tb.lock[c]); }
     function setCell(r, c, raw) {
-      var tb = tab(), def = colDef(tb, c); if (!def || def[2] === 'ro' || locked(tb, c)) return false;
+      var tb = tab(); c = realCol(tb, c); var def = colDef(tb, c); if (!def || def[2] === 'ro' || locked(tb, c)) return false;
+      if (def[2] === 'virt') {   // colonne d'écran (tb.writeVirtual) : → objet (modifications de la ligne), true (rien à changer), false ou { ok: false… } (refus)
+        var rsV = rows(tb), vp = tb.writeVirtual ? tb.writeVirtual(def, raw, rsV[r], r, vctx(tb)) : false; if (!vp || vp === true || vp.ok === false) return vp;
+        putSlot(tb, slotOf(tb, rsV[r], r), vp); persist(); return true;
+      }
       // tb.roSkip : une case affichée en lecture seule par tb.cellRO (sauf hachurée) ne reçoit rien, même par collage (Repêchage › Sélections :
       // ronde et équipe d'origine d'un choix détenu, 2026-12-10)
       if (tb.roSkip && tb.cellRO) { var rs0 = rows(tb), ro0 = rs0[r] ? tb.cellRO(def, rs0[r], r, rs0, H(), t) : null; if (ro0 && ro0.cls !== 'na') return false; }
@@ -3123,16 +3137,16 @@
     }
     // valeur refusée par setCell : message qui dit comment corriger, selon le type de la colonne (null : case non modifiable)
     function refusal(c, raw) {
-      var def = colDef(tab(), c); if (!def || def[2] === 'ro' || locked(tab(), c)) return null;
+      c = realCol(tab(), c); var def = colDef(tab(), c); if (!def || def[2] === 'ro' || locked(tab(), c)) return null;
       var ty = def[2], k = { money: 'val.bad_money', dec3: 'val.bad_decimal', team: 'val.bad_team', teamlist: 'val.bad_team', player: 'val.bad_player_list', date: 'val.bad_date' }[ty] || (ty === 'int' ? (def[4] === 'dec' ? 'val.bad_decimal' : 'val.bad_int') : null);
       if (c === 'height') k = 'val.bad_height'; else if (c === 'weight') k = 'val.bad_weight'; else if (c === 'svp') k = 'val.bad_svp';
       return { ok: false, k: k || 'val.bad_value', p: [String(raw == null ? '' : raw).trim()] };
     }
     function alertCount() { var tb = tab(), n = 0; (tb.every ? allAlerts(tb).al : alertsOf(tb)).forEach(function (a) { n += (a || []).length; }); return n; }
-    function isNA(r, c) { var tb = tab(), def = colDef(tb, c); if (!def || !tb.cellRO) return false; var rs = rows(tb), ro = rs[r] ? tb.cellRO(def, rs[r], r, rs, H(), t) : null; return !!ro; }
+    function isNA(r, c) { var tb = tab(), def = colDef(tb, realCol(tb, c)); if (!def || !tb.cellRO) return false; var rs = rows(tb), ro = rs[r] ? tb.cellRO(def, rs[r], r, rs, H(), t) : null; return !!ro; }
     function snapshot() { return JSON.stringify(entries); }
     function restore(s) { var o; try { o = JSON.parse(s); } catch (e) { return false; } CFG.tabs.forEach(function (tb) { entries[tb.k] = o[tb.k] || {}; }); persist(); return true; }
-    function pasteCols() { var tb = tab(); return tb.schema.filter(function (d) { return d[2] !== 'ro' && !locked(tb, d[0]); }).map(function (d) { return d[0]; }); }
+    function pasteCols() { var tb = tab(); if (tb.pasteCols) return tb.pasteCols.slice(); return tb.schema.filter(function (d) { return d[2] !== 'ro' && !locked(tb, d[0]); }).map(function (d) { return d[0]; }); }
     // tb.rmSaved(ligne) : × d'une ligne enregistrée = suppression en attente ({ del: 1 }, envoyée avec les autres saisies) ; 2e × = annulée (Cap mort de départ, 2026-12-14)
     function removeRow(r) {
       var tb = tab(), sk = String(seasonOf(tb)); if (tb.mode === 'log') { (entries[tb.k][sk] || []).splice(r, 1); persist(); return; }
@@ -3152,13 +3166,18 @@
       return out;
     }
     function applyPaste(r, c, text) {
-      var tb = tab(), cols = tb.schema.filter(function (d) { return d[2] !== 'ro'; }).map(function (d) { return d[0]; }), c0 = cols.indexOf(c), n = 0, vis = visibleIdx(tb), pos = vis.indexOf(r);
-      String(text).replace(/\r/g, '').split('\n').filter(function (x) { return x.trim() !== ''; }).forEach(function (line, i) {
+      var tb = tab(), cols = tb.pasteCols ? pasteCols() : tb.schema.filter(function (d) { return d[2] !== 'ro'; }).map(function (d) { return d[0]; }), c0 = cols.indexOf(c), n = 0, vis = visibleIdx(tb), pos = vis.indexOf(r);
+      var lines = String(text).replace(/\r/g, '').split('\n').filter(function (x) { return x.trim() !== ''; }), tg = pasteTargets(r, c, lines.map(function (l) { return l.split('\t'); }));
+      if (tg) { tg.forEach(function (x) { if (!isNA(x.r, x.c) && setCell(x.r, x.c, x.v) === true) n++; }); pasteDone(); return n; }   // même placement que le collage de la page (tb.pasteTargets)
+      lines.forEach(function (line, i) {
         var target = tb.mode === 'fixed' ? vis[pos + i] : r + i;
         if (target === undefined) return;
         line.split('\t').forEach(function (cell, j) { if (c0 + j < cols.length && setCell(target, cols[c0 + j], cell)) n++; });
       }); return n;
     }
+    // collage placé par l'onglet (tb.pasteTargets → [{ r, c, v }] ou null : placement habituel) ; tb.pasteDone : fin du collage (connect/grid_input.js : announce)
+    function pasteTargets(r, c, m) { var tb = tab(); return tb.pasteTargets ? tb.pasteTargets(r, c, m, visibleIdx(tb), vctx(tb)) : null; }
+    function pasteDone() { var tb = tab(); if (tb.pasteDone) tb.pasteDone(vctx(tb)); }
     // contrôles : sur toutes les lignes de l'onglet quand il en a une vue complète (tb.every : toutes les retraites, quelle que soit la saison
     // affichée) ; alertsOf rend celles des lignes affichées, dans leur ordre ; allAlerts : { rows, al } de toutes les lignes
     function allAlerts(tb) { var all = everyRows(tb); return { rows: all, al: tb.validate(all, H(), seasonOf(tb)) }; }
@@ -3196,6 +3215,7 @@
     // une case de grille ; dans une mise en page libre (alignement, séries…), lapi.cell la transforme en span.lcell avec la même bulle (maquette 4j)
     function cellHTML(tb, def, r, ri, al) {
       // nom accessible « Colonne, Ligne » (tb.rowName : joueur de la ligne) quand la ligne n'a pas d'en-tête th (revue web-design-guidelines, 2026-12-13)
+      if (def[2] === 'virt' && tb.customCell) return tb.customCell(def, r, ri, al, { t: t, fmt: fmt, esc: esc, lang: state.lang, H: CUR_H, cls: cellClass(al, def[0]) });   // colonne d'écran dessinée par l'onglet
       var c = def[0], type = def[2], cls = 'ci' + cellClass(al, c), rn = tb.rowName ? tb.rowName(r, ri, t) || fmt('ui.row_blank', [ri + 1]) : '', lab = t(def[1]) + (rn ? ', ' + rn : ''), lbl = ' aria-label="' + esc(lab) + '"';
       var roC = tb.cellRO ? tb.cellRO(def, r, ri, CUR_ROWS, CUR_H, t) : null;
       if (roC) return '<td class="d ro' + (roC.cls ? ' ' + roC.cls : '') + '"' + (cellTitle(al, c) || (roC.title ? ' title="' + esc(roC.title) + '"' : '')) + '>' + (roC.html !== undefined ? roC.html : esc(roC.text)) + (roC.cls === 'na' && !roC.html && !roC.text ? '<span class="vh">' + esc(t('ui.na_cell')) + '</span>' : '') + '</td>';   // pas de champ : le title reste ; case hachurée : « Sans objet » pour les lecteurs d'écran
@@ -3241,7 +3261,7 @@
     }
     function dcell(x, k, tb) { var cl = (tb.derivedClass && tb.derivedClass[k]) || ''; return '<td class="num d ' + cl + '" data-d="' + k + '">' + (x && typeof x === 'object' && x.html !== undefined ? x.html : esc(x)) + '</td>'; }
     function gridHTML(tb) {
-      var rs = rows(tb), al = alertsOf(tb), heads = tb.derivedHeads || [], total = 0, n = tb.mode === 'log' ? rs.length + 1 : rs.length, vis = tb.mode === 'log' ? null : visibleIdx(tb), cols = tb.schema.length + heads.length + 2, sh = !!tb.shortHeads;
+      var rs = rows(tb), al = alertsOf(tb), heads = tb.derivedHeads || [], total = 0, n = tb.mode === 'log' ? rs.length + 1 : rs.length, vis = tb.mode === 'log' ? null : visibleIdx(tb), SC = gridCols(tb), cols = SC.length + heads.length + 2, sh = !!tb.shortHeads;
       CUR_ROWS = rs; CUR_H = H();
       // mise en page libre (alignement, tableau des séries) : l'onglet fournit le HTML ; api.cell(ligne, colonne) donne le champ de saisie habituel
       if (tb.layout) {
@@ -3266,7 +3286,7 @@
         hgRow = '<tr class="hg">' + hgRow + '<td class="hg-end" colspan="' + rest + '"></td></tr>';
       }
       var gsCell = function (d, x) { return GS[d[0]] ? x.replace(/^<(td|th) class="/, '<$1 class="gs ').replace(/^<(td|th)(?=[ >])(?! class=)/, '<$1 class="gs"') : x; };
-      var headHTML = hgRow + '<tr' + (HG ? ' class="hc"' : '') + '>' + (tb.rmFirst ? '<th class="rmg"><span class="vh">' + esc(t('ev.remove')) + '</span></th>' : '') + tb.schema.map(function (d) { return gsCell(d, '<th' + (d[2] === 'ro' ? ' class="pl"' : d[2] === 'chk' ? ' class="chk"' : '') + (HG ? ' scope="col"' : '') + (tb.headTip && tb.headTip(d, t) ? ' data-tip="' + esc(tb.headTip(d, t)) + '"' : ' title="' + esc(t(d[1])) + '"') + '>' + (tb.headHTML && tb.headHTML(d, t) != null ? tb.headHTML(d, t) : shortHead(d[1])) + '</th>'); }).join('') + heads.map(function (h, k) { return '<th class="d ' + ((tb.derivedClass && tb.derivedClass[k]) || '') + '"' + (h ? ' title="' + esc(t(h)) + '"' : '') + '>' + (h ? esc(t(h, sh)) : '') + '</th>'; }).join('') + '<th></th>' + (tb.rmFirst ? '' : '<th></th>') + '</tr>';
+      var headHTML = hgRow + '<tr' + (HG ? ' class="hc"' : '') + '>' + (tb.rmFirst ? '<th class="rmg"><span class="vh">' + esc(t('ev.remove')) + '</span></th>' : '') + SC.map(function (d) { return gsCell(d, '<th' + (d[2] === 'ro' ? ' class="pl"' : d[2] === 'chk' ? ' class="chk"' : d[3] && d[2] === 'virt' ? ' class="' + d[3] + '"' : '') + (HG ? ' scope="col"' : '') + (tb.headTip && tb.headTip(d, t) ? ' data-tip="' + esc(tb.headTip(d, t)) + '"' : ' title="' + esc(t(d[1])) + '"') + '>' + (tb.headHTML && tb.headHTML(d, t) != null ? tb.headHTML(d, t) : shortHead(d[1])) + '</th>'); }).join('') + heads.map(function (h, k) { return '<th class="d ' + ((tb.derivedClass && tb.derivedClass[k]) || '') + '"' + (h ? ' title="' + esc(t(h)) + '"' : '') + '>' + (h ? esc(t(h, sh)) : '') + '</th>'; }).join('') + '<th></th>' + (tb.rmFirst ? '' : '<th></th>') + '</tr>';
       function tableOf(idxs, id, lab) {
         var body = '', lastG = null, kcount = {}, lastHead = null;
         idxs.forEach(function (i) {
@@ -3281,7 +3301,7 @@
           if (after) trc = trc ? trc.replace('class="', 'class="has-homo ') : ' class="has-homo"';
           // bouton × : en fin de ligne, ou en tête de ligne (tb.rmFirst, Effectif de départ, maquette 4h) avec la gouttière de l'onglet (tb.gutter : marque, annulation)
           var rmB = (tb.mode === 'log' && rs[i]) || (tb.mode === 'fixed' && ((r._edited && !tb.noReset) || (tb.rmSaved && rs[i] && tb.rmSaved(r)))) ? '<button class="x" data-rm="' + i + '" title="' + esc(tb.rmLabel ? tb.rmLabel(r, t) : t('ev.remove')) + '" aria-label="' + esc(tb.rmLabel ? tb.rmLabel(r, t) : t('ev.remove')) + '">×</button>' : '';
-          body += '<tr data-row="' + i + '"' + trc + (tb.rowAttrs && rs[i] ? tb.rowAttrs(r, i, state.vw[tb.k] || {}) : '') + '>' + (tb.rmFirst ? '<td class="rmg">' + (tb.gutter && rs[i] ? tb.gutter(r, i, t, esc) : '') + rmB + '</td>' : '') + tb.schema.map(function (def) { return gsCell(def, cellHTML(tb, def, r, i, a)); }).join('') + d.map(function (x, k) { return dcell(x, k, tb); }).join('') +
+          body += '<tr data-row="' + i + '"' + trc + (tb.rowAttrs && rs[i] ? tb.rowAttrs(r, i, state.vw[tb.k] || {}) : '') + '>' + (tb.rmFirst ? '<td class="rmg">' + (tb.gutter && rs[i] ? tb.gutter(r, i, t, esc) : '') + rmB + '</td>' : '') + SC.map(function (def) { return gsCell(def, cellHTML(tb, def, r, i, a)); }).join('') + d.map(function (x, k) { return dcell(x, k, tb); }).join('') +
             '<td class="al" title="' + esc(alertsText(a)) + '">' + (a.length ? '<span class="badge' + (a.some(function (x) { return x.level === 'err'; }) ? ' bad' : '') + '">' + a.length + '</span>' : '') + '</td>' + (tb.rmFirst ? '' : '<td>' + rmB + '</td>') + '</tr>';
           if (after) body += after;
         });
@@ -3413,6 +3433,8 @@
         putRow: function (i, o) { var e = entries[tb.k][sk] = entries[tb.k][sk] || {}; e[i] = Object.assign({}, e[i] || {}, o); persist(); },
         // saisies rangées par clé de ligne (Repêchage › Sélections : « Réinitialiser la sélection », 2026-12-12) : la case (saison s, clé k) est remplacée
         putKey: function (s, k, o) { var E = bucket(tb); E[s] = E[s] || {}; E[s][k] = o; persist(); },
+        patchKey: function (s, k, o) { putSlot(tb, { s: String(s), k: k }, o); persist(); },   // ajoute à la case (saison s, clé k) sans remplacer ses autres saisies
+        rowAlerts: function () { return alertsOf(tb); }, H: function () { return H(); },
         dropRow: function (i) { if (entries[tb.k][sk]) { delete entries[tb.k][sk][i]; persist(); } },
         // vue complète (tb.every) : lignes et alertes de toutes les saisons, saisies en attente de l'onglet (par saison), saison affichée
         season: seasonOf(tb), allRows: function () { return everyRows(tb); }, allAlerts: function () { return allAlerts(tb); }, pending: function () { return bucket(tb); } };
@@ -3453,7 +3475,7 @@
         '<main class="entry">' + FTP.panel(t, esc, sync) + (tb.top ? tb.top(vctx(tb)) : '') + '<section class="pick">' + (typeof window !== 'undefined' && window.FT_PAGE ? '' : '<div class="seg tabs" role="group">' + tabs + '</div>') + (list.length ? '<label>' + esc(t(tb.seasonLabel || (tb.seasonKind === 'year' ? 'col.draft_year' : 'ui.season'))) + '<select id="sn">' + opts + '</select></label>' : '') + (tb.pickMid ? tb.pickMid(vctx(tb)) : '') +
         GIA().actions(t, esc, { csvSub: tb.csvSub || (tb.multi ? 'entry.export_csv_sub_all' : 'entry.export_csv_sub_tab'), before: tb.import ? '<button type="button" class="btn" data-act="import">' + esc(t('imp.button')) + '</button><input type="file" id="impfile" accept=".csv,.txt,.xlsx" hidden>' : tb.actionsBefore ? tb.actionsBefore(vctx(tb)) : '' }) + (needP ? '<datalist id="plist">' + plist + '</datalist>' : '') + (needK ? '<datalist id="klist">' + klist + '</datalist>' : '') + (tb.pickEnd ? tb.pickEnd(vctx(tb)) : '') + listsHTML(tb) + '</section>' + (tb.mid ? tb.mid(vctx(tb)) : '') +
         '<section class="card wide">' + (tb.cardTop ? tb.cardTop(vctx(tb)) : '') + (nAuto ? '<p class="note auto-note"><span class="autodot"></span>' + esc(fmt(tb.autoNoteKey || 'pre.auto_note', [nAuto])) + '</p>' : '') + baseHTML(tb) + importHTML(tb) + summaryHTML(tb) + (alt != null ? (hasHelp(tb) ? helpHTML(tb, tb.bodyHint ? tb.bodyHint(vctx(tb)) : null) : '') + alt : toolbarHTML(tb) + (hasHelp(tb) ? helpHTML(tb) : '<p class="note muted">' + hintText(tb) + '</p>') + (tb.banner ? tb.banner(rows(tb), H(), t, DATA) : '') + g.html + datalistsHTML(tb) + (tb.footer ? tb.footer(rows(tb), H(), t, DATA) : '')) +
-        '<p class="note muted">' + esc(t('entry.local_note')) + '</p></section></main>';   // saisies en attente et alertes : barre d'état du moteur commun
+        '<p class="note muted">' + esc(t('entry.local_note')) + '</p></section>' + (tb.modal ? tb.modal(vctx(tb)) : '') + '</main>';   // saisies en attente et alertes : barre d'état du moteur commun ; tb.modal : fenêtre <dialog> de l'onglet (ouverte par showModal après le dessin)
     }
 
     // ---- synchronisation avec Supabase ----
@@ -3550,7 +3572,7 @@
     }
     // saison affichée (null : vue de toutes les saisons) ; la coquille la compare à la saison en cours (bandeau, revue 4g)
     function shownSeason() { var tb = tab(); return tb && !tb.multi && (tb.seasons(DATA) || []).length ? seasonOf(tb) : null; }
-    return { plCtx: plCtx, season: shownSeason, setSeason: function (y) { state.season[state.tab] = y; }, viewAct: viewAct, viewRpc: viewRpc, viewSet: viewSet, homoAnswer: homoAnswer, setStep: setStep, getStep: function () { return state.step; }, stageImport: stageImport, stageImportError: stageImportError, applyImport: applyImport, cancelImport: cancelImport, importState: function () { return state.imp; }, setFilter: setFilter, visibleIdx: function () { return visibleIdx(tab()); }, lists: function () { var tb = tab(); return tb.lists ? tb.lists(H(), DATA, state.lang) : {}; }, sync: sync, doLogin: doLogin, doLogout: doLogout, doPull: doPull, doPush: doPush, state: state, view: view, t: t, tab: tab, rows: function () { return rows(tab()); }, setCell: setCell, removeRow: removeRow, reset: reset, applyPaste: applyPaste, alerts: function () { return alertsOf(tab()); },
+    return { plCtx: plCtx, pasteTargets: pasteTargets, pasteDone: pasteDone, season: shownSeason, setSeason: function (y) { state.season[state.tab] = y; }, viewAct: viewAct, viewRpc: viewRpc, viewSet: viewSet, homoAnswer: homoAnswer, setStep: setStep, getStep: function () { return state.step; }, stageImport: stageImport, stageImportError: stageImportError, applyImport: applyImport, cancelImport: cancelImport, importState: function () { return state.imp; }, setFilter: setFilter, visibleIdx: function () { return visibleIdx(tab()); }, lists: function () { var tb = tab(); return tb.lists ? tb.lists(H(), DATA, state.lang) : {}; }, sync: sync, doLogin: doLogin, doLogout: doLogout, doPull: doPull, doPush: doPush, state: state, view: view, t: t, tab: tab, rows: function () { return rows(tab()); }, setCell: setCell, removeRow: removeRow, reset: reset, applyPaste: applyPaste, alerts: function () { return alertsOf(tab()); },
              allAlerts: function () { return allAlerts(tab()); }, allRows: function () { return everyRows(tab()); }, vs: function () { var k = tab().k; return state.vw[k] || (state.vw[k] = {}); },
              barExtra: function () { var tb = tab(); return tb.barExtra ? tb.barExtra(vctx(tb)) || '' : ''; },
              csvRows: csvRows, csvName: csvName, countEntries: countEntries, isNA: isNA, restoreCell: restoreCell, canRestore: function () { var tb = tab(); if (!tb.restoreCell || !tb.cellMark) return false; var h = H(), rs = rows(tb); return rs.some(function (r, i) { return tb.schema.some(function (d) { if (d[2] === 'ro' || (tb.cellRO && tb.cellRO(d, r, i, rs, h, t))) return false; var m = tb.cellMark(d, r, i, t, esc, h); return !!(m && m.o === 'mine'); }); }); }  /* rappel Échap seulement s'il y a une case à rétablir (DESIGN.md) */, refusal: refusal, alertCount: alertCount, storageOk: function () { return !storeErr; }, ctx: function () { return state.tab + '|' + seasonOf(tab()); }, snapshot: snapshot, restore: restore, pasteCols: pasteCols, derived: function (i) { var tb = tab(), rs = rows(tb); return tb.derived ? tb.derived(rs[i], i, rs, H(), t) : []; }, alertsText: alertsText, seasonOf: function () { return seasonOf(tab()); }, entries: function () { return entries; } };
@@ -3644,6 +3666,9 @@
       rows: function (c) { var l = app.visibleIdx(); return c == null ? l : l.filter(function (r) { return !app.isNA(r, c); }); },   // Entrée et ↑/↓ sautent les cases en lecture seule de la colonne
       grow: function () { return app.tab().mode === 'log'; },
       cols: function () { return app.pasteCols(); },
+      // collage placé par l'onglet (tb.pasteTargets ; Sélections : ligne complète d'Excel, colonne de noms) ; fin du collage annoncée à l'onglet
+      targets: function (el, m) { return el.dataset && el.dataset.r !== undefined ? app.pasteTargets(+el.dataset.r, el.dataset.c, m) : null; },
+      announce: function (kind) { if (kind === 'paste') app.pasteDone(); },
       na: function (r, c) { return app.isNA(r, c); },
       snapshot: function () { return app.snapshot(); }, restore: function (s) { app.restore(s); },
       pending: function () { return app.countEntries(); },
@@ -5532,6 +5557,192 @@
     return '<span class="dpk" data-st="' + (me ? 'own' : 'acq') + '" title="' + esc(tip) + '">' + (me ? '' : PK_IN) + '<span class="c">' + esc(r.orig) + '</span><span class="vh">' + esc(tip) + '</span></span>';
   }
   function pkTyped(r) { return PK_PLAYER.some(function (c) { return filled(r[c]); }); }
+  // ---- Fiche du joueur repêché en fenêtre (maquette docs/maquettes/selections_fiche_modale.html, approuvée par Gabriel le 2026-12-17) ----
+  // La grille ne garde que Ronde, Choix, Équipe d'origine, une case Joueur (colonne d'écran 'pname' : premier mot = prénom, reste = nom) et le
+  // bouton Fiche ; les 10 renseignements (PK_PLAYER, colonnes de données de l'onglet) se saisissent dans la fenêtre de la fiche d'arrivée
+  // (dialog#npm.pk, composants communs .npf, .nf, FTVC pour la nationalité, FTHOMO pour « Même joueur ? »), sans contrat ni OA début.
+  // Nom tapé (ou changé) : la fenêtre s'ouvre d'elle-même ; plusieurs noms collés : enchaînement « Joueur 1 sur 3 ». Ligne complète d'Excel
+  // collée (10 colonnes dès Joueur, 13 dès Ronde) : fiche remplie sans fenêtre, complète si elle passe la validation (npmOk 'paste').
+  // Soumettre (Ctrl+Entrée) : rien n'est écrit dans la base (npmOk) ; Échap ou « Finir plus tard » : saisie gardée, ligne « À compléter »
+  // (pk.npm_incomplete, erreur qui bloque l'envoi). Sélection enregistrée : complète tant qu'elle n'est pas changée puis laissée.
+  // État de la fenêtre (vs.npm, état d'affichage de l'onglet) : { q: [clés de ligne], i, tried, snap, anim, back } ; vs.paste : collage en cours.
+  var PK_PASTE = ['round', 'overall', 'orig', 'pname', 'last', 'pos', 'pos2', 'height', 'weight', 'birth', 'hand', 'country', 'ptype'];   // ordre de l'ancienne grille (collage d'Excel)
+  var PK_FS = [['id', 'pl.grp_identity', ['first', 'last']], ['pr', 'start.grp_profile', ['pos', 'pos2', 'height', 'weight', 'birth', 'hand', 'ptype']]];
+  var PK_LBL = { first: 'col.first_name', last: 'col.last_name', pos: 'col.position', pos2: 'col.position2', height: 'picks.col_height', weight: 'picks.col_weight', birth: 'picks.col_birth', hand: 'picks.col_hand', ptype: 'picks.col_ptype', country: 'picks.col_country' };
+  var PK_IC = {
+    edit: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13l.6-2.8L10.8 3a1.4 1.4 0 0 1 2 0l.2.2a1.4 1.4 0 0 1 0 2L5.8 12.4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>',
+    info: '<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 7v4.4" stroke="currentColor" stroke-width="1.7"/><circle cx="8" cy="4.8" r="1" fill="currentColor"/></svg>',
+    lock: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
+    check: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+  };
+  function pkName(r) { return r ? ((r.first || '') + ' ' + (r.last || '')).trim().replace(/\s+/g, ' ') : ''; }
+  function pkSaved(r) { return r._kind === 'saved' || r._kind === 'stray'; }
+  function pkHomo(r, homo) { var hc = pickCands(r, homo); return { hc: hc, st: HO.status(hc, r.homo) }; }
+  // alertes qui concernent la fenêtre (une erreur l'empêche d'être soumise) : renseignements du joueur et « Même joueur ? »
+  function pkMine(x) { return PK_PLAYER.indexOf(x.c) >= 0; }
+  function pkDone(r, a) {
+    var ok = r.npmOk === true || r.npmOk === 'paste' || (pkSaved(r) && r.npmOk !== false);
+    return ok && !(a || []).some(function (x) { return x.level === 'err' && pkMine(x); });
+  }
+  function pkSlot(ctx, r) { var E = ctx.pending(), o = (E[String(r._sk)] || {})[r._k]; return JSON.stringify(o || null); }
+  function npmEnqueue(vs, k) {
+    var N = vs.npm; if (N && N.q.indexOf(k) >= 0) return;
+    if (N) N.q.push(k); else vs.npm = { q: [k], i: 0, anim: true, snap: null };
+  }
+  // fiche affichée : { ri, r, key } ; null si la ligne n'existe plus (Ctrl+Z, autre année) ou n'a plus de joueur
+  function npmCur(ctx) {
+    var N = ctx.vs.npm; if (!N) return null; var k = N.q[N.i]; if (!k) return null;
+    var rs = ctx.rows(), ri = -1; rs.forEach(function (r, i) { if (r._k === k) ri = i; });
+    return ri < 0 || !pkName(rs[ri]) ? null : { ri: ri, r: rs[ri], key: k };
+  }
+  // erreurs de la fiche → [{ sel, lb }] (résumé de la fenêtre, focus après un refus) ; « Même joueur ? » sans réponse : seulement elle
+  function npmErrs(ctx, x) {
+    var a = (ctx.rowAlerts()[x.ri] || []).filter(function (y) { return y.level === 'err' && pkMine(y); }), hs = pkHomo(x.r, ctx.DATA.homo).st;
+    return a.map(function (y) {
+      if (y.k === 'val.homonym_unanswered') return { sel: '#homo-picks-' + x.ri, lb: ctx.t('ui.homonym_q') };
+      return hs === 'ask' ? null : { sel: 'dialog#npm .cell[data-c="np_' + y.c + '"]', lb: ctx.t(PK_LBL[y.c]) };
+    }).filter(function (y, i, l) { return y && l.map(function (z) { return z && z.sel; }).indexOf(y.sel) === i; });
+  }
+  function npmBack(N, k) { return (N && N.back) || 'table.picks button.npm-open[data-ref="pk:' + k + '"]'; }
+  // actions de la fenêtre (data-vact) → sélecteur du champ qui reçoit le focus après le dessin (null : premier champ utile de la fenêtre)
+  function npmAct(ds, ctx) {
+    var a = ds.vact, vs = ctx.vs;
+    if (a === 'npm-open') { vs.npm = { q: [ds.pk], i: 0, anim: true, snap: null }; var x0 = npmCur(ctx); if (!x0) { vs.npm = null; return false; } vs.npm.snap = pkSlot(ctx, x0.r); return null; }
+    if (a === 'npm-jump') return ds.sel || null;
+    var x = npmCur(ctx), N = vs.npm; if (!x) { vs.npm = null; return null; }
+    if (a === 'npm-submit') {
+      var e = npmErrs(ctx, x); if (e.length) { N.tried = true; N.anim = false; return e[0].sel; }
+      if (!pkSaved(x.r) || x.r._edited) ctx.patchKey(x.r._sk, x.key, { npmOk: true });   // sélection enregistrée intacte : rien à mettre en attente
+      N.i++; N.tried = false; N.anim = false;
+      var nx = npmCur(ctx); if (!nx) { vs.npm = null; return npmBack(N, x.key); }
+      N.snap = pkSlot(ctx, nx.r); return null;
+    }
+    if (a === 'npm-later') {
+      if (N.snap != null && pkSlot(ctx, x.r) !== N.snap && x.r._edited) ctx.patchKey(x.r._sk, x.key, { npmOk: false });   // fiche changée puis laissée : « À compléter »
+      vs.npm = null; return npmBack(N, x.key);
+    }
+    return false;
+  }
+  // case Joueur (colonne d'écran) : nom tapé → prénom, nom ; nom vidé → fiche vidée ; nom changé → fiche à refaire, fenêtre ouverte
+  function pkWriteName(def, raw, r, ri, ctx) {
+    if (def[0] !== 'pname' || !r) return false;
+    var v = String(raw == null ? '' : raw).trim().replace(/\s+/g, ' '), old = pkName(r), P = ctx.vs.paste, full = !!(P && P[r._k] === 'full');
+    if (!v) { if (!old && !pkTyped(r)) return true; var o0 = { homo: null, npmOk: null }; PK_PLAYER.forEach(function (c) { o0[c] = ''; }); return o0; }
+    if (v === old && !full) return true;
+    var sp = v.split(' '), o = { first: sp[0], last: sp.slice(1).join(' ') };
+    if (v !== old) o.homo = null;
+    if (full) { o.npmOk = 'paste'; return o; }   // ligne complète collée : pas de fenêtre ; complète si la validation passe
+    o.npmOk = false; npmEnqueue(ctx.vs, r._k); return o;
+  }
+  // collage : 13 colonnes (dès Ronde) ou ligne de la case Joueur (1 colonne : noms ; 2 et plus : prénom, nom, poste…, ordre de l'ancienne grille) ;
+  // dans la fenêtre : les renseignements à partir du champ visé (première ligne seulement)
+  function pkPasteTargets(ri, c, m, vis, ctx) {
+    var w = Math.max.apply(null, m.map(function (l) { return l.length; })), np = /^np_(\w+)$/.exec(c || '');
+    if (np) { var j0 = PK_PLAYER.indexOf(np[1]); if (j0 < 0) return null; return (m[0] || []).map(function (v, j) { var f = PK_PLAYER[j0 + j]; return f ? { r: ri, c: 'np_' + f, v: v } : null; }).filter(Boolean); }
+    var from = w >= PK_PASTE.length ? 0 : PK_PASTE.indexOf(c); if (from < 0 || from > 3) return null;
+    var pos = vis.indexOf(ri), rs = ctx.rows(), out = [], P = ctx.vs.paste = {};
+    m.forEach(function (line, i) {
+      var tr = vis[pos + i]; if (tr === undefined || !rs[tr]) return;
+      if (line.length > 4 - from && line.length > 1) P[rs[tr]._k] = 'full';
+      line.forEach(function (v, j) { var col = PK_PASTE[from + j]; if (col) out.push({ r: tr, c: col, v: v }); });
+    });
+    return out;
+  }
+  // ---- grille : case Joueur et bouton Fiche ----
+  function pkCell(def, r, ri, al, o) {
+    var t = o.t, nm = pkName(r);
+    if (def[0] === 'pname') {
+      var hs = nm ? pkHomo(r, CUR_HOMO).st : '', st = !nm ? '' : hs === 'ask' ? 'homo' : r.pid || hs === 'yes' ? 'linked' : 'new';
+      var txt = st === 'homo' ? t('ui.homonym_q') : st === 'linked' ? t('ui.pl_state_linked') : st === 'new' ? t('ui.pl_state_new') : '', id = 'pcb-' + ri + '-pname';
+      var ic = st === 'homo' ? PC_IC().warn : st === 'linked' ? PC_IC().ok : st === 'new' ? PC_IC().nw : '';
+      return '<td class="ci' + o.cls + '"><span class="pcb pl" data-st="' + (st || 'free') + '"><span class="pcb-f"><input class="cell pcombo" data-r="' + ri + '" data-c="pname" value="' + esc(nm) + '" autocomplete="off" spellcheck="false" aria-label="' + esc(t('col.player') + (nm ? ', ' + nm : ', ' + TX.fill(t('ui.row_blank'), [ri + 1]))) + '"' + (txt ? ' aria-describedby="' + id + '"' : '') + '>' +
+        (txt ? '<span class="pcb-mk" id="' + id + '" title="' + esc(txt) + '">' + ic + '<span class="vh">' + esc(txt) + '</span></span>' : '') + '</span></span></td>';
+    }
+    if (def[0] === 'npm') {
+      if (!nm) return '<td class="d ro na npm" title="' + esc(t('ui.na_cell')) + '"><span class="vh">' + esc(t('ui.na_cell')) + '</span></td>';
+      var ok = pkDone(r, al);
+      return '<td class="ci npm' + (ok ? '' : ' err') + '"><button type="button" class="npm-open' + (ok ? '' : ' todo') + '" data-act="npm-open" data-vact="npm-open" data-pk="' + esc(r._k) + '" data-ref="pk:' + esc(r._k) + '" title="' + esc(TX.fill(t('pk.npm_row_tip'), [nm])) + '">' + (ok ? PK_IC.check : PC_IC().err) + '<span>' + esc(t(ok ? 'col.npm_sheet' : 'ev.npm_row_todo')) + '</span></button></td>';
+    }
+    return '<td></td>';
+  }
+  var CUR_HOMO = [];   // joueurs homonymes de la page (DATA.homo), lus par pkCell (posé par validate, appelé avant chaque dessin de la grille)
+  function PC_IC() { return (root.FTPC || require('../connect/player_combo.js')).IC; }
+  // ---- la fenêtre (même balisage que events/events_ui.js : npmHTML, npfHTML ; sans Arrivée ni Contrat) ----
+  function pkOverall(r) { return filled(r.overall) ? String(r.overall) : r._est != null ? '≈ ' + r._est : '—'; }
+  function npmModal(ctx) {
+    var x = npmCur(ctx); if (!x) { if (ctx.vs.npm) ctx.vs.npm = null; return ''; }
+    var N = ctx.vs.npm, t = ctx.t, fmt = ctx.fmt, lang = ctx.lang, H = ctx.H(), r = x.r, ri = x.ri, id = 'npx-pk-' + ri, nm = pkName(r), y = +r._sk;
+    if (N.snap == null) N.snap = pkSlot(ctx, r);
+    var al = ctx.rowAlerts()[ri] || [], ho = pkHomo(r, ctx.DATA.homo), hst = ho.st, saved = pkSaved(r);
+    var byF = {}; al.forEach(function (a) { if (!pkMine(a) || (a.k === 'val.required' && !N.tried) || /^val\.homonym_/.test(a.k)) return; if (!byF[a.c] || (byF[a.c].level !== 'err' && a.level === 'err')) byF[a.c] = a; });
+    var g = POSGRP[r.pos] || null, has = function (f) { return filled(r[f]) && String(r[f]).trim() !== ''; };
+    var isReq = function (f) { return f === 'first' || f === 'last' || f === 'pos' || (f === 'birth' && hst === 'no'); };
+    var isNa = function (f) { return f === 'pos2' && r.pos === 'G'; };
+    var dc = function (f) { return ' data-r="' + ri + '" data-c="np_' + f + '" id="' + id + '-' + f + '"'; };
+    var aria = function (f) { var a = byF[f]; return (isReq(f) ? ' aria-required="true"' : '') + (a ? (a.level === 'err' ? ' aria-invalid="true"' : '') + ' aria-describedby="' + id + '-' + f + '-m"' : ''); };
+    var sel = function (f, opts) { var v = r[f] || ''; if (v && !opts.some(function (o) { return o[0] === v; })) opts = opts.concat([[v, v]]); return '<select class="cell"' + dc(f) + aria(f) + '><option value=""></option>' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (o[0] === v ? ' selected' : '') + '>' + esc(o[1]) + '</option>'; }).join('') + '</select>'; };
+    var inp = function (f, v, more) { return '<input class="cell"' + dc(f) + ' value="' + esc(v == null ? '' : v) + '" autocomplete="off"' + aria(f) + (more || '') + '>'; };
+    var opt = function (f) { return (picks.selOptions([f], r, t, lang) || []).map(function (o) { return [o[0], t(o[1])]; }); };
+    var ctl = function (f) {
+      switch (f) {
+        case 'pos': return sel(f, POSOPT.map(function (o) { return [o[0], t(o[1])]; }));
+        case 'pos2': case 'ptype': return sel(f, opt(f));
+        case 'hand': return sel(f, HANDOPT.map(function (o) { return [o[0], t(o[1])]; }));
+        case 'height': return inp(f, picks.fmtCell(['height'], r.height, lang), ' placeholder="' + esc(t('picks.height_ph')) + '"');
+        case 'weight': return inp(f, picks.fmtCell(['weight'], r.weight, lang), ' inputmode="numeric" placeholder="' + esc(t('picks.weight_ph')) + '"');
+        case 'birth': return inp(f, r.birth, ' inputmode="numeric" placeholder="' + esc(t('ui.date_ph')) + '"');
+        case 'country': return VCK.cellHTML({ kind: VCK.countries(lang, FTC), r: ri, c: 'np_country', v: r.country || '', attrs: ' id="' + id + '-country"' + aria(f) }, esc, t);
+        default: return inp(f, r[f]);
+      }
+    };
+    var field = function (f) {
+      var lb = t(PK_LBL[f], f === 'pos2'), full = t(PK_LBL[f]), tip = lb !== full ? ' title="' + esc(full) + '"' : '', a = byF[f];
+      if (isNa(f)) return '<div class="nf na" data-na="np_' + f + '"><span' + tip + '>' + esc(lb) + '</span><span class="na-box" title="' + esc(t('ui.na_cell')) + '"></span><span class="vh">' + esc(t('ui.na_cell')) + '</span></div>';
+      return '<div class="nf' + (isReq(f) ? ' rq' : '') + (a ? (a.level === 'err' ? ' err' : ' wn') : '') + '"><label for="' + id + '-' + f + '"' + tip + '>' + esc(lb) + '</label><span class="nf-in lcell">' + ctl(f) + '</span></div>';
+    };
+    var msgs = function (fs) { var l = fs.filter(function (f) { return byF[f] && !isNa(f); }).map(function (f) { var er = byF[f].level === 'err'; return '<li class="' + (er ? 'er' : 'wn') + '" id="' + id + '-' + f + '-m">' + PC_IC()[er ? 'err' : 'warn'] + '<span><b>' + esc(t(PK_LBL[f], f === 'pos2')) + '</b> : ' + esc(fmt(byF[f].k, byF[f].p)) + '</span></li>'; }); return l.length ? '<ul class="fs-m">' + l.join('') + '</ul>' : ''; };
+    var ro = function (k, lk, html, none) { return '<div class="nf ro" data-ro="np_' + k + '"><span>' + esc(t(lk)) + '</span><span class="rov' + (none ? ' none' : '') + '">' + html + '</span></div>'; };
+    var team = H.teamLabel(H.myCode);
+    var draft = '<fieldset class="npf-fs dr is-ro"><legend>' + esc(t('pl.grp_draft')) + '</legend>' + ro('dy', 'picks.col_year', esc(y)) + ro('dr', 'picks.col_round', esc(filled(r.round) ? r.round : '—'), !filled(r.round)) +
+      ro('dp', 'col.draft_pick', esc(pkOverall(r)), !filled(r.overall)) + ro('orig', 'dft.ord_col_orig', r.orig ? pkChip(r, H, t) : '—', !r.orig) + ro('dteam', 'col.draft_team', esc(team)) +
+      '<p class="npm-from">' + PK_IC.info + '<span>' + esc(t('pk.npm_from_row')) + '</span></p></fieldset>';
+    var fsH = function (x) { return '<fieldset class="npf-fs ' + x[0] + '"><legend>' + esc(t(x[1])) + '</legend>' + x[2].map(field).join('') + msgs(x[2]) + '</fieldset>'; };
+    var body = '', foot = [], gauge = '';
+    if (ho.hc.length) { var hb = { ref: 'picks-' + ri, name: nm, group: POSGRP[r.pos] || ho.hc[0].position_group, cands: ho.hc, answer: hst === 'yes' ? r.homo : hst === 'no' ? 'no' : null }; homoBirthBox(hb, hst, ho.hc, r, nm); body += HO.boxHTML(hb, esc, t); }
+    if (hst === 'ask') {
+      body += '<p class="npm-wait">' + PK_IC.info + '<span>' + esc(t('pk.npm_homo_first')) + '</span></p><p class="npm-ro"><span>' + esc(t('pl.grp_draft')) + ' <b>' + esc(y) + '</b></span><span>' + esc(t('picks.col_round')) + ' <b>' + esc(filled(r.round) ? r.round : '—') + '</b></span><span>' + esc(t('col.draft_pick')) + ' <b>' + esc(pkOverall(r)) + '</b></span><span>' + esc(t('dft.ord_col_orig')) + ' <b>' + esc(r.orig || '—') + '</b></span><span>' + esc(t('col.draft_team')) + ' <b>' + esc(team) + '</b></span></p>';
+    } else if (hst === 'yes') {   // joueur existant (« Oui, c'est lui ») : sa fiche, en lecture seule
+      var c = ho.hc.filter(function (h) { return h.id === r.homo.yes; })[0] || {}, cn = String(c.full_name || nm).split(' ');
+      var kv = { first: cn[0], last: cn.slice(1).join(' '), pos: c.position_group ? t('pc.' + c.position_group) : '', birth: c.birth_date ? String(c.birth_date).slice(0, 10) : '' };
+      var cell = function (f) { var v = kv[f]; return ro(f, PK_LBL[f], esc(v || '—'), !v); };
+      body += '<p class="npm-known"><span>' + PK_IC.lock + '<span>' + esc(fmt('ev.npm_known', [c.full_name || nm])) + '</span></span><span>' + esc(fmt('ev.npm_known_fix', [t('nav.t.roster.players')])) + '</span></p>' +
+        '<div class="npf-grid"><div class="npf-r">' + PK_FS.map(function (x) { return '<fieldset class="npf-fs ' + x[0] + ' is-ro"><legend>' + esc(t(x[1])) + '</legend>' + x[2].map(cell).join('') + '</fieldset>'; }).join('') + '</div><div class="npf-r">' + draft + '</div></div>';
+    } else {
+      var arr = '<fieldset class="npf-fs ar"><legend>' + esc(t('start.grp_arrival')) + '</legend>' + field('country') + ro('status', 'pl.col_status', esc(t('pl.st_prospect'))) + msgs(['country']) + '</fieldset>';
+      body += (saved ? '<p class="npm-saved">' + PK_IC.info + '<span>' + esc(t('pk.npm_saved')) + '</span></p>' : '') + '<div class="npf-grid"><div class="npf-r">' + fsH(PK_FS[0]) + fsH(PK_FS[1]) + '</div><div class="npf-r">' + draft + arr + '</div></div>';
+      // ligne calculée : arrivée d'un joueur repêché datée du 23 juin de l'année (même date que la base, séjour « Draft ») ; âge à cette date ; clé
+      var acq = y + '-06-23', age = r.birth && /^\d{4}-\d{2}-\d{2}$/.test(r.birth) ? FSTAT.ageOn(r.birth, acq) : null, key = g && has('first') && has('last') ? g + ' - ' + nm : '—';
+      body += '<p class="npm-ro"><span>' + esc(t('pl.col_acq_date')) + ' <b>' + acq + '</b></span><span>' + esc(t('pl.col_acq_via')) + ' <b>' + esc(t('via.draft')) + '</b></span><span>' + esc(t('ui.np_age_arrival')) + ' <b>' + (age == null ? '—' : age) + '</b></span><span>' + esc(t('ui.np_key')) + ' <b>' + esc(key) + '</b></span></p>';
+      if (!has('birth') && hst !== 'no') foot.push('<li class="in">' + PK_IC.info + '<span>' + esc(fmt('val.np_birth_unknown', [t('nav.t.roster.players')])).replace(/(« Modifier joueur »|“Edit Player”|"Edit Player"|&quot;Edit Player&quot;)/, '<span class="game">$1</span>') + '</span></li>');
+      var gk = PK_PLAYER.map(function (f) { return { on: isNa(f) || has(f), rq: f === 'first' || f === 'last' || f === 'pos' }; }), nOn = gk.filter(function (q) { return q.on; }).length;
+      gauge = '<span class="npf-gauge"><span class="tk" aria-hidden="true">' + gk.map(function (q) { return '<i class="' + (q.on ? 'on' : '') + (q.rq ? ' rq' : '') + '"></i>'; }).join('') + '</span><span>' + esc(fmt('ui.np_gauge', [nOn, gk.length])) + '</span></span>';
+    }
+    var title = saved || hst === 'yes' || hst === 'ask' ? fmt('pk.npm_title_saved', [nm]) : fmt('ev.np_tag', [nm]);
+    var note = fmt('pk.npm_note', [y, filled(r.round) ? r.round : '—', pkOverall(r)]), chain = '';
+    if (N.q.length > 1) chain = '<ol class="npm-chain"><li class="lb">' + esc(fmt('ev.npm_step', [N.i + 1, N.q.length])) + '</li>' + N.q.map(function (k, j) { var rr = ctx.rows().filter(function (q) { return q._k === k; })[0]; return '<li class="' + (j < N.i ? 'done' : j === N.i ? 'cur' : '') + '"' + (j === N.i ? ' aria-current="step"' : '') + '>' + (j < N.i ? PK_IC.check : '') + '<span>' + esc(pkName(rr) || '—') + '</span></li>'; }).join('') + '</ol>';
+    var errs = N.tried ? npmErrs(ctx, x) : [];
+    var sum = errs.length ? '<p class="npm-sum" role="alert">' + PC_IC().err + '<b>' + esc(t('ev.npm_err_sum')) + '</b>' + errs.map(function (q) { return '<button type="button" class="npm-jump" data-act="npm-jump" data-vact="npm-jump" data-sel="' + esc(q.sel) + '">' + esc(q.lb) + '</button>'; }).join('') + '</p>' : '';
+    var kbd = function (k) { return esc(t(k)).replace(/^([^:]+?)(\s*:)/, '<kbd>$1</kbd>$2'); };
+    var nextN = N.i + 1 < N.q.length ? N.i + 2 : 0, still = !N.anim; N.anim = false;
+    return '<dialog class="npm pk' + (still ? ' still' : '') + '" id="npm" data-ref="pk:' + esc(x.key) + '" data-np="' + id + '" aria-labelledby="' + id + '-h" aria-describedby="' + id + '-arr">' +
+      '<header class="npm-h"><h2 id="' + id + '-h">' + (saved || hst === 'yes' ? PK_IC.edit : PC_IC().nw) + '<span>' + esc(title) + '</span></h2><p class="arr" id="' + id + '-arr">' + esc(note) + '</p>' +
+      '<button type="button" class="btn icon npm-x" data-act="npm-later" data-vact="npm-later" data-vedit="1" title="' + esc(t('ev.npm_close')) + '" aria-label="' + esc(t('ev.npm_close')) + '">×</button>' +
+      (chain || gauge ? '<div class="npm-meta">' + chain + gauge + '</div>' : '') + '</header>' +
+      '<div class="npm-b npf" data-np="' + id + '"><section class="npm-s" aria-labelledby="' + id + '-pl-h"><div class="npm-sh"><h3 id="' + id + '-pl-h">' + esc(t('ev.npm_sec_player')) + '</h3></div>' + body +
+      (foot.length ? '<ul class="npf-msgs npm-in" id="' + id + '-foot" aria-live="polite">' + foot.join('') + '</ul>' : '') + '</section></div>' +
+      '<footer class="npm-f">' + sum + '<p class="npf-keys"><span>' + esc(t('ui.np_req_legend')) + '</span><span>' + kbd('ui.np_keys_enter') + '</span><span>' + kbd('ev.npm_key_submit') + '</span><span>' + kbd('ev.npm_key_later') + '</span></p>' +
+      '<div class="npm-act"><button type="button" class="btn" data-act="npm-later" data-vact="npm-later" data-vedit="1">' + esc(t('ev.npm_later')) + '</button><button type="button" class="btn primary" data-act="npm-submit" data-vact="npm-submit" data-vedit="1">' + esc(nextN ? fmt('ev.npm_submit_next', [nextN]) : t('ev.npm_submit')) + '</button></div></footer></dialog>';
+  }
   var picks = {
     k: 'picks', lbl: 'off.tab_picks', hintKey: 'pk.hint', tableClass: 'picks', mode: 'fixed', multi: true,
     rowName: function (r) { return [r.first, r.last].filter(function (x) { return x != null && String(x).trim(); }).join(' '); },   // nom accessible des cases (grid_engine.js)
@@ -5541,6 +5752,16 @@
     every: picksEvery, migrate: picksMigrate, csvAll: true, csvSub: 'pk.export_sub', roSkip: true,
     // Ronde, Choix et Équipe d'origine en tête (figés à gauche) ; plus de colonne Année (l'export CSV la garde)
     schema: [['round', 'picks.col_round', 'int'], ['overall', 'picks.col_overall', 'int'], ['orig', 'dft.ord_col_orig', 'team'], ['first', 'col.first_name', 'text'], ['last', 'col.last_name', 'text'], ['pos', 'col.position', 'sel', POSOPT], ['pos2', 'col.position2', 'sel', []], ['height', 'picks.col_height', 'text'], ['weight', 'picks.col_weight', 'int'], ['birth', 'picks.col_birth', 'date'], ['hand', 'picks.col_hand', 'sel', HANDOPT], ['country', 'picks.col_country', 'vc'], ['ptype', 'picks.col_ptype', 'sel', []]],
+    // grille réduite (maquette selections_fiche_modale, 2026-12-17) : les colonnes de données restent schema (validation, CSV, envoi) ;
+    // la grille montre Ronde, Choix, Équipe d'origine, Joueur et Fiche (colonnes d'écran 'virt', dessinées par customCell, écrites par writeVirtual)
+    gridSchema: [['round', 'picks.col_round', 'int'], ['overall', 'picks.col_overall', 'int'], ['orig', 'dft.ord_col_orig', 'team'], ['pname', 'col.player', 'virt'], ['npm', 'col.npm_sheet', 'virt', 'npm']],
+    colAlias: function (c) { return /^np_/.test(c) ? c.slice(3) : c; },   // champs de la fenêtre : data-c="np_<colonne>" (largeurs communes de dialog.npm)
+    pasteCols: PK_PASTE,
+    writeVirtual: function (def, raw, r, ri, ctx) { return pkWriteName(def, raw, r, ri, ctx); },
+    pasteTargets: function (ri, c, m, vis, ctx) { return pkPasteTargets(ri, c, m, vis, ctx); },
+    pasteDone: function (ctx) { ctx.vs.paste = null; },
+    customCell: function (def, r, ri, al, o) { return pkCell(def, r, ri, al, o); },
+    modal: npmModal,
     placeholder: function (def, r, i, H, t) { return def[0] === 'height' && t ? t('picks.height_ph') : def[0] === 'weight' && t ? t('picks.weight_ph') : def[0] === 'overall' && r._est != null ? '≈ ' + r._est : ''; },
     // rang : calculé (italique, pk.auto_tip) tant qu'il n'est pas changé ; estimé : case vide, « ≈ N » et pk.est_tip
     cellExtra: function (def, r, i, t) {
@@ -5586,14 +5807,10 @@
     fixed: function (S0, H, DATA) { return pickRows(DATA, +S0, (H.entries || {}).picks); },
     // joueur repêché homonyme d'un joueur connu (même groupe, historiques compris) : question « Même joueur ? » sous la ligne (maquette docs/maquettes/homonymes.html)
     homoCands: function (r, DATA) { return pickCands(r, DATA.homo); },
-    rowAfter: function (r, i, DATA, t, esc_, cols) {
-      var cf = pkrConfirm(r, DATA, t, cols + 2), hc = pickCands(r, DATA.homo); if (!hc.length) return cf;
-      var nm = (r.first + ' ' + r.last).trim(), st = HO.status(hc, r.homo), o = { ref: 'picks-' + i, name: nm, group: hc[0].position_group, cands: hc, answer: st === 'yes' ? r.homo : st === 'no' ? 'no' : null, jumpHint: st === 'ask' };
-      homoBirthBox(o, st, hc, r, nm);
-      return cf + '<tr class="homo-row" data-for="' + i + '"><td colspan="' + (cols + 2) + '">' + HO.boxHTML(o, esc_, t) + '</td></tr>';
-    },
+    // « Même joueur ? » : dans la fenêtre de la fiche (npmModal) ; sous la ligne, seulement l'encadré « Réinitialiser la sélection »
+    rowAfter: function (r, i, DATA, t, esc_, cols) { return pkrConfirm(r, DATA, t, cols + 2); },
     // ↺ (pick-reset-ask), « Réinitialiser la sélection » (pick-reset, data-vedit : saisie en attente, Ctrl+Z), « Garder » / « Fermer » (pick-reset-cancel)
-    act: function (vs, ds, c) { return pkrAct(ds, c); },
+    act: function (vs, ds, c) { return /^npm-/.test(ds.vact || '') ? npmAct(ds, c) : pkrAct(ds, c); },
     // contrôles de la ligne (season_core) ; lignes libres : choix absent des choix détenus (avertissement) ; homonymes
     validate: function (rows, H) {
       // Sélections seulement (2026-12-10) : années de la franchise (première saison + 1 à + 25, comme ft_private.draft_years) ; Loterie et Top 3 gardent draftRange
@@ -5619,9 +5836,14 @@
       rows.forEach(function (r, i) {
         var a = out[i] = out[i] || [];
         if ((r._kind === 'other' || r._kind === 'stray') && r._own && filled(r.round) && r.orig && (r._kind === 'stray' || pkTyped(r)) && !r._own[r.round + '-' + r.orig]) a.push({ c: 'orig', level: 'warn', k: 'val.pick_not_owned', p: [] });
-        var hc = pickCands(r, H.homo); if (!hc.length) return; var x = homoAlert(HO.status(hc, r.homo), hc, r, (r.first + ' ' + r.last).trim());
-        if (x) a.push(x);
+        var hc = pickCands(r, H.homo), hs = hc.length ? HO.status(hc, r.homo) : '';
+        // « Oui, c'est lui » : la fiche est celle du joueur existant (lecture seule) ; ses renseignements ne se contrôlent pas ici
+        if (hs === 'yes') out[i] = a = a.filter(function (x) { return !pkMine(x); });
+        if (hc.length) { var x = homoAlert(hs, hc, r, pkName(r)); if (x) a.push(x); }
+        // fiche pas soumise (Échap, « Finir plus tard », nom tapé) ou pas valide : « À compléter », bloque l'envoi (pk.npm_incomplete)
+        if (pkName(r) && !pkDone(r, a)) a.push({ c: 'npm', level: 'err', k: 'pk.npm_incomplete', p: [pkName(r)] });
       });
+      CUR_HOMO = H.homo || [];
       return out;
     },
     csv: function (rows, _s, H) { return csv('franchise_id,draft_year,round,overall_pick,first_name,last_name,position,height_in,weight_lb,birth_date,handedness,country,player_type', rows.filter(function (r) { return r.first || r.last; }).map(function (r) { return [fidOf(H), r.year, r.round, r.overall, r.first, r.last, r.pos, filled(r.height) ? Math.round(+r.height) : '', filled(r.weight) ? Math.round(+r.weight) : '', r.birth, r.hand, r.country, r.ptype]; })); },
@@ -5696,7 +5918,11 @@
     return '<svg class="trophy" viewBox="0 0 24 24" width="26" height="26" aria-hidden="true"><path d="M6 3h12v5.2a6 6 0 0 1-12 0V3z" fill="' + col + '"/><path d="M6 5H3.2v1.6A3.4 3.4 0 0 0 6.6 10M18 5h2.8v1.6A3.4 3.4 0 0 1 17.4 10" fill="none" stroke="' + col + '" stroke-width="1.6"/><rect x="10.6" y="14" width="2.8" height="4" fill="' + col + '"/><rect x="7.5" y="18" width="9" height="3" rx="1" fill="' + col + '"/><path d="M8.6 5.2v3" stroke="#fff" stroke-opacity=".45" stroke-width="1.4" stroke-linecap="round"/></svg>';
   }
   // candidats homonymes d'une ligne de repêchage : seulement un joueur pas encore lié (sans id) dont le nom et le poste sont remplis
-  function pickCands(r, homo) { var g = POSGRP[r.pos]; return r && !r.pid && r.first && r.last && g ? HO.find(homo, r.first + ' ' + r.last, g) : []; }
+  // poste pas encore choisi (nom tapé dans la grille, fenêtre de la fiche, 2026-12-17) : homonymes de tous les groupes
+  function pickCands(r, homo) {
+    var g = POSGRP[r && r.pos]; if (!r || r.pid || !r.first || !r.last) return [];
+    return g ? HO.find(homo, r.first + ' ' + r.last, g) : ['F', 'D', 'G'].reduce(function (a, x) { return a.concat(HO.find(homo, r.first + ' ' + r.last, x)); }, []);
+  }
   // question « Même joueur ? » (connect/homonym_ui.js) : erreur de naissance après « Non » ([clé, paramètres]), sinon null
   function homoBirthErr(hc, r, nm) {
     if (!r.birth) return ['val.homonym_birth_missing', [nm]];
@@ -5781,7 +6007,7 @@
       var r = c.rows().filter(function (x) { return x._k === k; })[0], st = r && pkrState(r, c.DATA.franchise.current); PKR.ask = null;
       if (!st || st.s !== 'ok') return r ? pkrSel(k) : null;   // état changé entre l'ouverture et le clic : rien n'est mis en attente
       c.putKey(r._sk, k, { reset: { n: pkrName(r), o: st.sel.overall != null ? st.sel.overall : filled(r.overall) ? +r.overall : null } });   // remplace les autres saisies de la ligne
-      return 'table.picks tr[data-pk="' + k + '"] .cell[data-c="first"]';
+      return 'table.picks tr[data-pk="' + k + '"] .cell[data-c="pname"]';
     }
     return false;
   }
@@ -6307,6 +6533,62 @@
     function liveSay(text) { var el = doc.getElementById('pk-live'); if (!el) { el = doc.createElement('p'); el.id = 'pk-live'; el.className = 'vh'; el.setAttribute('role', 'status'); el.setAttribute('aria-live', 'polite'); doc.body.appendChild(el); } el.textContent = ''; setTimeout(function () { el.textContent = text; }, 60); }
     function fmt(k, p) { return TX.fill(app.t(k), p); }
     var FK = [];
+    // ---- fenêtre de la fiche du joueur repêché (dialog#npm.pk, maquette selections_fiche_modale, 2026-12-17) : même conduite que la fiche
+    // d'arrivée d'Événements (events/events_ui.js) : dessinée avec la page, ouverte par showModal() après chaque dessin (le reste de la page
+    // devient inerte) ; focus : la case visée, sinon celle qui l'avait, sinon « Même joueur ? », sinon le Prénom.
+    // Échap (liste fermée) et « Finir plus tard » : ligne « À compléter » ; Ctrl+Entrée : Soumettre ; Entrée : champ suivant (le dernier : Soumettre).
+    var win = typeof window !== 'undefined' ? window : null, gi = B.gi, NEXT_BACK = null;
+    function dlg() { return rootEl.querySelector('dialog#npm.pk'); }
+    function npmFocusIn(d) {
+      return d.querySelector('.homo:not(.done)') || d.querySelector('.cell[data-c="np_first"]') || d.querySelector('.cell, .homo, button.btn.primary, button');
+    }
+    function npmShow(sel, prior) {
+      var d = dlg(); if (!d) return;
+      var N = vs().npm; if (N && !N.back && NEXT_BACK) N.back = NEXT_BACK; NEXT_BACK = null;
+      if (!d.open) { try { if (d.showModal) d.showModal(); else d.setAttribute('open', ''); } catch (e) { d.setAttribute('open', ''); } }
+      var pick = function (s) { var el = s ? rootEl.querySelector(s) : null; return el && d.contains(el) ? el : null; };
+      var alias = function (s) { return s && s.indexOf('[data-c="') >= 0 && s.indexOf('[data-c="np_') < 0 ? s.replace('[data-c="', '[data-c="np_') : null; };   // case de la grille → champ de la fenêtre (« Non » : la naissance)
+      var el = pick(sel) || pick(alias(sel)) || pick(prior) || npmFocusIn(d);
+      if (el && doc.activeElement !== el) { if (el.classList.contains('homo') && !el.hasAttribute('tabindex')) el.setAttribute('tabindex', '-1'); el.focus(); if (sel && el.select && el === pick(sel)) el.select(); }
+    }
+    function npmPrior() {
+      var a = doc.activeElement; if (!a || !a.closest || !a.closest('dialog#npm')) return null;
+      if (a.dataset && a.dataset.c !== undefined && a.dataset.r !== undefined) return '.cell[data-r="' + a.dataset.r + '"][data-c="' + a.dataset.c + '"]';
+      return a.id ? '#' + a.id : a.dataset && a.dataset.act ? 'dialog#npm button[data-act="' + a.dataset.act + '"]' : null;
+    }
+    if (win && rootEl.querySelector) {
+      var draw0 = host.draw;
+      host.draw = function (sel, quiet) { var prior = npmPrior(); draw0.call(host, sel, quiet); if (here()) npmShow(sel, prior); };
+      if (win.MutationObserver) new win.MutationObserver(function () { var d = dlg(); if (d && !d.open && here()) npmShow(null, null); }).observe(rootEl, { childList: true });   // dessins de la coquille (données reçues…)
+    }
+    function npmRun(vact) {
+      var a0 = doc.activeElement; if (a0 && a0.closest && a0.closest('dialog#npm') && a0.classList.contains('cell') && gi && gi.commit) gi.commit(a0);
+      var r; if (gi && gi.edit) gi.edit(function () { r = app.viewAct({ vact: vact }); }); else r = app.viewAct({ vact: vact });
+      if (r !== false) host.draw(typeof r === 'string' ? r : null);
+    }
+    rootEl.addEventListener('cancel', function (e) { if (e.target && e.target.id === 'npm' && here()) { e.preventDefault(); npmRun('npm-later'); } }, true);   // Échap hors d'une case
+    rootEl.addEventListener('keydown', function (e) {
+      var el = e.target; if (!here() || !el || !el.closest) return;
+      if (!el.closest('dialog#npm')) {   // case Joueur de la grille : Entrée ouvre la fiche, puis le focus reviendra à la case Joueur de la ligne suivante
+        if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey && el.dataset && el.dataset.c === 'pname') {
+          var all = [].slice.call(rootEl.querySelectorAll('table.picks .cell[data-c="pname"]')), nx = all[all.indexOf(el) + 1];
+          NEXT_BACK = nx ? '.cell[data-r="' + nx.dataset.r + '"][data-c="pname"]' : null;
+        }
+        return;
+      }
+      if (e.key === 'Escape') {
+        if (el.getAttribute && el.getAttribute('aria-expanded') === 'true') return;   // liste ouverte : Échap la ferme d'abord
+        e.preventDefault(); e.stopPropagation(); npmRun('npm-later'); return;
+      }
+      if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); npmRun('npm-submit'); return; }
+      if (e.key === 'Enter' && !e.altKey && !e.shiftKey && el.tagName === 'INPUT' && el.classList.contains('cell') && el.dataset.c && /^np_/.test(el.dataset.c)) {
+        if (el.getAttribute('aria-expanded') === 'true') return;   // liste ouverte : Entrée choisit (grid_input)
+        e.preventDefault(); e.stopPropagation();
+        var c = el.dataset.c, ri = el.dataset.r; if (gi && gi.commit) gi.commit(el);
+        var d = dlg(), order = d ? [].map.call(d.querySelectorAll('.cell[data-c^="np_"]'), function (x) { return x.dataset.c; }) : [], f = order[order.indexOf(c) + 1];
+        host.draw(f ? '.cell[data-r="' + ri + '"][data-c="' + f + '"]' : 'dialog#npm button[data-act="npm-submit"]');
+      }
+    }, true);
     // « Réinitialiser la sélection » : connexion (franchise active, en ligne), lecture de l'état à l'ouverture, Échap dans l'encadré
     PKR.on = function () { var c = host.client; if (!c || !c.signedIn || !c.signedIn() || (typeof navigator !== 'undefined' && navigator.onLine === false)) return null; return c.franchiseId ? c.franchiseId() : null; };
     PKR.load = function () {
@@ -6333,7 +6615,7 @@
       var r = app.allRows().filter(function (x) { return x._k === k; })[0]; if (!r) return;
       var v = vs(); v.find = ''; v.open = false;
       app.state.tab = 'picks'; app.setSeason(+r._sk); app.vs().found = k;
-      var sel = 'table.picks tr[data-pk="' + k + '"] .cell[data-c="first"]'; host.draw(sel);
+      var sel = 'table.picks tr[data-pk="' + k + '"] .cell[data-c="pname"]'; host.draw(sel);
       var el = rootEl.querySelector(sel), tr = el && el.closest('tr');
       if (tr) { if (tr.scrollIntoView) tr.scrollIntoView({ block: 'center' }); var sc = tr.closest('.scroll'); if (sc) sc.scrollLeft = 0; }
       liveSay(fmt('pk.find_done', [(r.first + ' ' + r.last).trim(), r.year, filled(r.overall) ? r.overall : '–']));
@@ -6457,6 +6739,7 @@
             // (un homonyme est demandé à l'écran, migration 71 ; la base calcule la clé d'un homonyme confirmé)
             var key = !r._edited && r.key ? r.key : keyOf(r), hc = pickCands(r, c.DATA.homo), hs = HO.status(hc, r.homo), id = r.pid || (r.key && existing[r.key]) || (hs === 'yes' ? r.homo.yes : null) || (!r.key && hs !== 'no' && filled(r.round) ? drafted[key.toLowerCase() + '|' + r._sk + '|' + r.round] || null : null), f = fields(r, key), player;
             if (id && !r._edited) player = { id: id };   // sélection enregistrée inchangée : le joueur n'est pas touché
+            else if (id && !r.pid && hs === 'yes') player = { id: id, origin: 'franchise', draft_year: f.draft_year, draft_round: f.draft_round, draft_pick: f.draft_pick, draft_team: f.draft_team };   // « Oui, c'est lui » : sa fiche en lecture seule, seul le repêchage change (2026-12-17)
             else if (id) { player = { id: id }; Object.keys(f).forEach(function (k) { if (f[k] !== null && f[k] !== '' && f[k] !== undefined && (r.pid || ['first_name', 'last_name', 'full_name', 'legacy_key'].indexOf(k) < 0)) player[k] = f[k]; }); if (!r.pid) player.origin = 'franchise'; }
             else { player = Object.assign({}, f, { origin: 'franchise' }); if (!r.pos) player.position_original = null; if (hs === 'no') { player.distinct_from = r.homo.no; delete player.legacy_key; } }
             var po = r.pid != null ? PICK_ORIG[r.pid] : null;   // taille et poids non modifiés : jamais renvoyés (2026-12-02)
