@@ -676,7 +676,7 @@
       case 'FT095': case 'FT097': case 'FT099': return L('err.' + c, [W()]);   // migration 145 : cap mort de départ (montant, nom, doublon)
       case 'FT096': return L('err.FT096', [W(), d.value, d.max]);              // saisons restantes hors de 1 à max (16 rachat, 8 retenue)
       // migration 150 : contrat lié à son événement (Transactions, Mouvements, Offres hostiles)
-      case 'FT100': return d.reason === 'event_only' ? L('err.FT100.event_only', [W(), t('ev.' + d.event), where(d.event === 'offer_sheet' ? 'offer_sheet' : 'roster_move', t)])
+      case 'FT100': return d.reason === 'contract_required' ? L('err.FT100.contract_required', [W()]) : d.reason === 'event_only' ? L('err.FT100.event_only', [W(), t('ev.' + d.event), where(d.event === 'offer_sheet' ? 'offer_sheet' : 'roster_move', t)])
         : L('err.FT100.linked_edit', [W(), t('err.kind.' + (d.kind || 'other')), where(d.kind, t)]);
       case 'FT098': return L('err.FT098', [W(), d.value == null ? '' : d.value]);   // type inconnu
       case 'FT081': return L('err.FT081', [W(), d.value, d.min, d.max]);
