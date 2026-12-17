@@ -764,6 +764,12 @@ table.grid.ev.picks tr.grphead .pk-cap{position:sticky;left:8px;display:inline-b
 .pk-transit .dpk+.dpk{margin-top:0}
 /* barre d'état : alertes d'une autre saison ou d'un autre onglet, bouton « Aller à » */
 .gbar .gbar-where{color:var(--fg)}.gbar .gbar-go{margin-left:2px}
+/* grille réduite (maquette docs/maquettes/selections_fiche_modale.html, approuvée par Gabriel le 2026-12-17) : Ronde, Choix, Équipe d'origine,
+   Joueur (case unique, .cell[data-c="pname"]), Fiche (button.npm-open[data-ref="pk:<clé>"] ; sans joueur : td.na.npm) et l'alerte ; plus de défilement à 900 px */
+table.grid.ev.picks{width:auto}
+table.grid.ev.picks td.ci .pcb.pl input.cell.pcombo{width:216px}
+table.grid.ev.picks td.ci.npm,table.grid.ev.picks th.npm{width:128px}
+table.grid.ev.picks td.d.ro.na.npm{min-width:110px}
 
 /* ===================================================================================================
    Coquille de navigation (phase 4b ; maquettes docs/maquettes/nav_*.html, docs/NAVIGATION.md).
@@ -1547,6 +1553,18 @@ table.grid.ev td.d.ro.npm-rc.none{color:var(--muted)}
 .npm-cl .lcell{display:block}
 .npm-cl.err input.cell{border-color:var(--st-err)}.npm-cl.wn input.cell{border-color:var(--st-warn)}
 button.npm-open span{white-space:nowrap}
+/* fenêtre en mode « sélection » (Repêchage › Sélections, dialog#npm.pk[data-ref="pk:<clé>"], maquette selections_fiche_modale, 2026-12-17) :
+   cases .cell[data-c="np_<champ>"] ; volet Repêchage tiré de la ligne (.nf.ro[data-ro="np_<champ>"]) et statut « Espoir » en lecture seule */
+dialog.npm.pk .npf-fs.dr{flex:1 1 430px}
+dialog.npm.pk .npf-fs.ar{flex:1 1 300px}
+dialog.npm.pk .nf.ro .rov .dpk{height:20px;margin:0 -4px}
+.npm-from{flex-basis:100%;display:flex;gap:6px;align-items:flex-start;margin:0;font-size:var(--fs-1);color:var(--muted)}
+.npm-from svg{width:13px;height:13px;flex:none;margin-top:1px}
+/* sélection déjà enregistrée : bandeau neutre (même vocabulaire que .npm-known, sans cadenas : les cases restent modifiables) */
+.npm-saved{display:flex;gap:8px;align-items:flex-start;margin:0 0 10px;padding:7px 10px;border-radius:var(--r-2);background:var(--panel-2);color:var(--fg)}
+.npm-saved svg{width:15px;height:15px;flex:none;margin-top:2px;color:var(--muted)}
+/* « Même joueur ? » en attente : rappel du choix (lecture seule) sous le message d'attente */
+.npm-wait+.npm-ro{margin-top:10px}
 /* séquence « date de naissance inconnue » : message après l'envoi (sous la barre d'état) */
 .bt-sent{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0 0 var(--sp-3);padding:8px 12px;border:1px solid var(--line);border-left:4px solid var(--st-ok);border-radius:var(--r-2);background:var(--panel);font-size:var(--fs-2)}
 .bt-sent svg{width:15px;height:15px;flex:none}
