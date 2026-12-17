@@ -679,6 +679,9 @@
       case 'FT100': return d.reason === 'contract_required' ? L('err.FT100.contract_required', [W()]) : d.reason === 'profile_required' ? L('err.FT100.profile_required', [W(), d.full_name || '']) : d.reason === 'event_only' ? L('err.FT100.event_only', [W(), t('ev.' + d.event), where(d.event === 'offer_sheet' ? 'offer_sheet' : 'roster_move', t)])
         : L('err.FT100.linked_edit', [W(), t('err.kind.' + (d.kind || 'other')), where(d.kind, t)]);
       case 'FT098': return L('err.FT098', [W(), d.value == null ? '' : d.value]);   // type inconnu
+      // migration 156 : suppression d'une franchise (page Franchise) — abréviation tapée différente ; importation Hockey-Reference en cours
+      case 'FT140': return L('err.FT140', [d.abbreviation == null ? '' : d.abbreviation]);
+      case 'FT141': return L('err.FT141', [d.pages_left == null ? '?' : d.pages_left]);
       case 'FT081': return L('err.FT081', [W(), d.value, d.min, d.max]);
       case 'FT082': return L('err.FT082', [W(), d.pick]);
       case 'FT083': return L('err.FT083', [d.band, d.from, d.to == null ? t('err.range_end') : d.to, d.other_band, d.other_from, d.other_to == null ? t('err.range_end') : d.other_to]);

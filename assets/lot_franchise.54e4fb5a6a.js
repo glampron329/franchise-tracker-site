@@ -1032,6 +1032,7 @@
   var TX = root.FTTEXT || (typeof require !== 'undefined' ? require('../connect/ft_text.js') : null);
   var FSN = root.FTSEASON || (typeof require !== 'undefined' ? require('../connect/ft_season.js') : null);
   var FH = root.FTHELP || (typeof require !== 'undefined' ? require('../connect/ft_help.js') : null);
+  var NAV = root.FTNAV || (typeof require !== 'undefined' ? require('../connect/ft_nav.js') : null);   // saisies en attente d'une franchise (fenêtre de suppression)
   function FE() { return root.FTERR || require('../connect/ft_errors.js'); }   // refus SQL par code FTnnn (dette n° 25)
   var SVG = function (d, c) { return '<svg class="ic' + (c ? ' ' + c : '') + '" viewBox="0 0 16 16" aria-hidden="true" focusable="false">' + d + '</svg>'; };
   var ICON_ADD = SVG('<path d="M8 3v10M3 8h10" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>'),
@@ -1040,8 +1041,18 @@
       ICON_ERR = SVG('<circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>', 'st'),
       ICON_LOCK = SVG('<rect x="3.2" y="7" width="9.6" height="6.8" rx="1.4" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.4 7V5.2a2.6 2.6 0 0 1 5.2 0V7" fill="none" stroke="currentColor" stroke-width="1.6"/>', 'st'),
       ICON_INFO = SVG('<circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 7v4.2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="8" cy="4.9" r="1" fill="currentColor"/>', 'st'),
+      ICON_X = SVG('<path d="M4 4l8 8M12 4l-8 8" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>'),
+      ICON_DEL = SVG('<path d="M2.8 4.2h10.4M6.3 4.2V2.8h3.4v1.4M4.2 4.2l.7 9h6.2l.7-9M6.7 6.6v4.4M9.3 6.6v4.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>'),
+      ICON_KEEP = SVG('<path d="M8 1.8 13 3.8v3.7c0 3.1-2.1 5.6-5 6.7-2.9-1.1-5-3.6-5-6.7V3.8z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M5.6 8 7.3 9.7 10.5 6.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>'),
+      ICON_DOT = SVG('<circle cx="8" cy="8" r="4" fill="currentColor"/>'),
       ICON_NEW = SVG('<rect x="1.8" y="1.8" width="12.4" height="12.4" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M8 5v6M5 8h6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>', 'st');
   var esc = TX.esc;
+  // clés du navigateur à effacer après la suppression de la franchise fid : toutes les clés ft_*_f<fid> (saisies en attente ft_entries_v1_f<id>…,
+  // choix gardés, résumés) ; ft_franchise si elle désignait cette franchise, et alors aussi ft_team et ft_colors (en-tête de l'accueil)
+  function delKeys(keys, fid, get) {
+    var re = /^ft_[a-z0-9_]+_f(\d+)$/i, mine = false; try { mine = String(get('ft_franchise') || '') === String(fid); } catch (e) { mine = false; }
+    return (keys || []).filter(function (k) { var m = re.exec(k); return m ? +m[1] === +fid : mine && (k === 'ft_franchise' || k === 'ft_team' || k === 'ft_colors'); });
+  }
 
   function makeSetupApp(DATA, store) {
     var sync = { user: null, busy: false, msg: '', level: '' };
@@ -1134,7 +1145,7 @@
     // « Nouvelle franchise » : la page passe en mode création ; la franchise active est mise de côté (rien n'est écrit dans la base)
     function openNew() {
       if (state.creating || !canCreate()) return false;
-      state.saved = { franchise: DATA.franchise, has: DATA.hasFranchise, first: state.first, games: state.games, job: state.job };
+      state.saved = { franchise: DATA.franchise, has: DATA.hasFranchise, first: state.first, games: state.games, job: state.job }; state.delDone = null;
       DATA.franchise = null; DATA.hasFranchise = false;       // saveGames / saveLang n'écrivent plus dans la franchise précédente
       state.creating = true; state.createErr = null; state.team = ''; state.dropped = null; state.first = curSeason(); state.games = 82; state.job = null; resetLeague(); state.showLeague = false;
       return true;
@@ -1148,14 +1159,108 @@
     // Export d'une franchise : un CSV par table, réunis dans un ZIP (connect/ft_zip.js, sans dépendance) ; état par franchise dans state.exp[id]
     //   { st: 'run', i, n } → « table i sur n » ; { st: 'done', file } ; { st: 'fail', i } ; { st: 'login' }
     function expName(f) { return 'franchise_' + f.code + '_' + f.first + '-' + (f.current + 1) + '.zip'; }
-    function expHTML(f) {
-      var x = state.exp[f.id] || {}, run = x.st === 'run', sid = 'fra-exp-' + f.id, ic = { done: ICON_OK, fail: ICON_ERR, login: ICON_ERR }[x.st] || '';
-      var h = '<div class="fra-x"><button type="button" class="btn small fra-exp" data-setup="export" data-fid="' + f.id + '"' + (run ? ' aria-disabled="true"' : '') + ' aria-describedby="' + (x.st ? sid : 'fra-exp-note') + '">' + ICON_DL + esc(t('setup.export')) + '</button>';
+    // dlg : bouton de la fenêtre de suppression (ses propres id) ; sinon tuile : export, « Supprimer… », puis l'état de l'export sur sa ligne
+    function expHTML(f, dlg) {
+      var x = state.exp[f.id] || {}, run = x.st === 'run', sid = (dlg ? 'fdel-exp-' : 'fra-exp-') + f.id, ic = { done: ICON_OK, fail: ICON_ERR, login: ICON_ERR }[x.st] || '';
+      var h = '<div class="fra-x"><button type="button" class="btn small fra-exp" data-setup="export" data-fid="' + f.id + '"' + (run ? ' aria-disabled="true"' : '') + ' aria-describedby="' + (x.st ? sid : dlg ? 'fdel-copy-p' : 'fra-exp-note') + '">' + ICON_DL + esc(t('setup.export')) + '</button>' + (dlg ? '' : delBtnHTML(f));
       if (run) h += '<p class="fra-exp-st" id="' + sid + '" role="status"><span class="bar" aria-hidden="true"><span style="width:' + Math.round(100 * x.i / x.n) + '%"></span></span><span class="muted">' + esc(fmt('setup.export_prep', [x.i, x.n])) + '</span></p>';
       else if (x.st) h += '<p class="fra-exp-st ' + (x.st === 'done' ? 'ok' : 'bad') + '" id="' + sid + '" role="status">' + ic + '<span>' + esc(x.st === 'done' ? fmt('setup.export_done', [x.file]) : x.st === 'fail' ? fmt('setup.export_fail', [x.i]) : t('setup.export_login')) + '</span></p>';
       return h + '</div>';
     }
     function expNoteHTML() { return '<p class="note muted" id="fra-exp-note">' + esc(t('setup.export_note')) + '</p>'; }     // une seule fois sous les tuiles (décrit chaque bouton d'export)
+    // ---- suppression d'une franchise depuis sa tuile (maquette docs/maquettes/suppression_franchise.html, approuvée le 2026-12-17 ; migration 156) ----
+    // Fenêtre de confirmation en une étape : ce qui part, ce qui reste, export CSV suggéré (la suppression attend la fin d'un export), abréviation tapée.
+    // state.del = { fid, f, typed, need, st: null | 'run' | 'fail', err, pv (ft_delete_franchise_preview), pvErr, pending } ;
+    // state.delDone = { name, span, next } : message dans la carte Franchise après la suppression. Toute franchise est supprimable (active et dernière comprises).
+    function activeId() { return DATA.hasFranchise && DATA.franchise ? DATA.franchise.id : null; }
+    function delBtnHTML(f) { return '<button type="button" class="btn small fra-del" data-setup="del-open" data-fid="' + f.id + '" aria-haspopup="dialog" aria-label="' + esc(fmt('setup.del_btn_aria', [f.name, fraSeasons(f)])) + '">' + ICON_DEL + esc(t('setup.del_btn')) + '</button>'; }
+    function pendingCount(fid) { if (!NAV || !store) return 0; try { return NAV.pending(function (k) { return store.get(k); }, fid).total || 0; } catch (e) { return 0; } }   // clés ft_*_v1_f<id> (magasin de live_mount : clé complète lue telle quelle)
+    function errText(e) { return FE().text(e, t, { sl: sl }); }
+    function openDel(fid) {
+      var f = franchiseList().filter(function (x) { return x.id === +fid; })[0]; if (!f || state.creating) return false;
+      state.del = { fid: f.id, f: f, typed: '', need: false, st: null, err: null, pv: null, pvErr: null, pending: pendingCount(f.id) }; state.delDone = null; return true;
+    }
+    // aperçu du serveur à l'ouverture : historique gardé ou non, importation en cours, franchises restantes, abréviation à taper
+    async function loadDelPreview(client) {
+      var d = state.del; if (!d) return null;
+      try { var r = await client.rest('POST', 'rpc/ft_delete_franchise_preview', { body: { p_franchise_id: d.fid } }); if (state.del === d) { d.pv = (r && r.data) || null; d.pvErr = null; } }
+      catch (e) { if (state.del === d) d.pvErr = errText(e) || fmt('sb.failed', [e && e.message]); }
+      return d.pv;
+    }
+    function closeDel() { var d = state.del; if (!d || d.st === 'run') return null; state.del = null; return d.fid; }
+    // abréviation attendue : celle du serveur ; sinon celle de l'équipe (vide : nom de la franchise), comme ft_delete_franchise (casse et espaces de bord ignorés)
+    function delCode() { var d = state.del; if (!d) return ''; return String((d.pv && d.pv.confirm_code) || d.f.code || d.f.name || '').trim().toUpperCase(); }
+    function delCodeOk() { var d = state.del; return !!d && String(d.typed || '').trim().toUpperCase() === delCode(); }
+    function delType(v) { var d = state.del; if (!d) return; d.typed = String(v == null ? '' : v); if (delCodeOk()) d.need = false; }
+    // suppression bloquée : export de CETTE franchise en cours, ou importation Hockey-Reference en cours (aperçu, ou refus FT141)
+    function delWait() { var d = state.del; if (!d) return null; var x = state.exp[d.fid]; if (x && x.st === 'run') return 'export'; if (d.pv && d.pv.import_running) return 'import'; return null; }
+    function delOff() { var d = state.del; return !d || d.st === 'run' || !!delWait() || !delCodeOk(); }
+    function delVars() { return state.del ? fraVars(state.del.f) : ''; }
+    // aide sous la case (role=status, mise à jour sur place pendant la frappe) : { cls, html }
+    function delHint() {
+      var d = state.del, w = delWait(); if (!d) return { cls: 'hint', html: '' };
+      if (w) return { cls: 'hint wait', html: ICON_INFO + '<span>' + esc(w === 'export' ? t('setup.del_wait_export') : fmt('setup.del_wait_import', [d.pv.import_running.pages_left == null ? '?' : d.pv.import_running.pages_left])) + '</span>' };
+      if (delCodeOk()) return { cls: 'hint ok', html: ICON_OK + '<span>' + esc(t('setup.del_type_ok')) + '</span>' };
+      return { cls: 'hint', html: '<span>' + esc(d.need ? fmt('setup.del_type_need', [delCode()]) : t('setup.del_type_hint')) + '</span>' };
+    }
+    function fraSpan(f) { return f.first === f.current ? sl(f.first) : sl(f.first) + ' – ' + sl(f.current); }
+    function delOthers() {
+      var d = state.del, list = franchiseList(), rem = d.pv && d.pv.remaining;
+      if (rem) return rem.map(function (r) { var x = list.filter(function (y) { return y.id === r.id; })[0]; return x ? x.name + ' (' + fraSpan(x) + ')' : r.name; });
+      return list.filter(function (x) { return x.id !== d.fid; }).map(function (x) { return x.name + ' (' + fraSpan(x) + ')'; });
+    }
+    // historique réel gardé dans la banque après la suppression : saisons de cette franchise et de la banque existante de l'équipe
+    function delHist() {
+      var b = state.del && state.del.pv && state.del.pv.bank; if (!b) return null;
+      var r = [b.seasons, b.bank_seasons].filter(function (x) { return x && x.length === 2; }); if (!r.length) return null;
+      return [Math.min.apply(null, r.map(function (x) { return +x[0]; })), Math.max.apply(null, r.map(function (x) { return +x[1]; }))];
+    }
+    // contenu de dialog#fdel (en-tête, corps, pied) ; la fenêtre elle-même est hors de la zone redessinée (montage, plus bas)
+    function delHTML() {
+      var d = state.del; if (!d) return '';
+      var f = d.f, n = f.current - f.first + 1, code = delCode(), hi = delHint(), oth = delOthers(), hist = delHist();
+      var h = '<div class="fdel-h"><h2 id="fdel-t">' + esc(t('setup.del_title')) + '</h2>' +
+        (d.st === 'run' ? '' : '<button type="button" class="btn quiet" data-setup="del-close" aria-label="' + esc(t('setup.del_close')) + '" title="' + esc(t('setup.del_close') + ' (' + t('ui.key_esc') + ')') + '">' + ICON_X + '</button>') +
+        '<div class="fdel-who">' + fraCrest(f) + '<div><b>' + esc(f.name) + (f.id === activeId() ? '<span class="fdel-tag">' + ICON_DOT + esc(t('setup.del_active_tag')) + '</span>' : '') + '</b><span>' + esc(fraSeasons(f)) + '</span></div></div></div>';
+      var gone = '<li>' + esc(n === 1 ? fmt('setup.del_gone_season1', [sl(f.first)]) : fmt('setup.del_gone_seasons', [n, sl(f.first), sl(f.current)])) + '</li>' + (d.pending ? '<li>' + esc(d.pending === 1 ? t('setup.del_gone_pending1') : fmt('setup.del_gone_pending', [d.pending])) + '</li>' : '');
+      var kept = (d.pv ? '<li>' + esc(hist ? fmt('setup.del_kept_hist', [sl(hist[0]), sl(hist[1])]) : t('setup.del_kept_nohist')) + '</li>' : '') +
+        '<li>' + esc(oth.length ? fmt('setup.del_kept_others', [oth.join(state.lang === 'en' ? ', ' : ' ; ')]) : t('setup.del_kept_last')) + '</li>';
+      h += '<div class="fdel-b" id="fdel-d"><div class="fdel-sum"><div class="gone"><h3>' + ICON_DEL + esc(t('setup.del_gone_h')) + '</h3><ul>' + gone + '</ul></div>' +
+        '<div class="kept"><h3>' + ICON_KEEP + esc(t('setup.del_kept_h')) + '</h3><ul>' + kept + '</ul></div></div>' +
+        '<section class="fdel-copy" aria-labelledby="fdel-copy-h"><h3 id="fdel-copy-h">' + esc(t('setup.del_copy_h')) + '</h3><p id="fdel-copy-p">' + esc(t('setup.del_copy_p')) + '</p>' + expHTML(f, true) + '</section>' +
+        '<div class="fdel-conf"><label for="fdel-code"><span>' + esc(t('setup.del_type')).split('{0}').join('<kbd>' + esc(code) + '</kbd>') + '</span>' +
+        '<input id="fdel-code" autocomplete="off" autocapitalize="characters" spellcheck="false" size="' + Math.max(6, code.length + 2) + '" value="' + esc(d.typed || '') + '" aria-describedby="fdel-hint"' + (d.need && !delCodeOk() ? ' aria-invalid="true"' : '') + (d.st === 'run' ? ' readonly' : '') + '></label>' +
+        '<p class="' + hi.cls + '" id="fdel-hint" role="status">' + hi.html + '</p></div>' +
+        (d.pvErr ? '<p class="fdel-err" role="alert">' + ICON_ERR + '<span>' + esc(d.pvErr) + '</span></p>' : '') +
+        (d.st === 'fail' ? '<p class="fdel-err" role="alert">' + ICON_ERR + '<span><b>' + esc(t('setup.del_fail_b')) + '</b> ' + esc(d.err || t('setup.del_fail')) + '</span></p>' : '') + '</div>';
+      // pendant la suppression, l'état remplace les boutons (la fonction SQL est une transaction : rien à annuler)
+      if (d.st === 'run') return h + '<div class="fdel-f"><p class="fdel-run" id="fdel-run" tabindex="-1" role="status"><span class="bar ind" aria-hidden="true"><span></span></span>' + esc(t('setup.del_running')) + '</p></div>';
+      var off = delOff();
+      return h + '<div class="fdel-f"><button type="button" class="btn" data-setup="del-cancel">' + esc(t('setup.new_cancel')) + '</button>' +
+        '<button type="button" class="btn danger fdel-go" data-setup="del-confirm"' + (off ? ' aria-disabled="true" aria-describedby="fdel-hint"' : '') + '>' + ICON_DEL + esc(t('setup.del_go')) + '</button></div>';
+    }
+    // « Supprimer définitivement » : { ok, reason } ; réussite : { ok, fid, wasActive, remaining } (la page efface les clés du navigateur et recharge)
+    async function confirmDel(client) {
+      var d = state.del; if (!d || d.st === 'run' || delWait()) return { ok: false, reason: 'busy' };
+      if (!delCodeOk()) { d.need = true; return { ok: false, reason: 'code' }; }
+      d.st = 'run'; d.err = null; var r;
+      try { r = (await client.rest('POST', 'rpc/ft_delete_franchise', { body: { p_franchise_id: d.fid, p_confirm_code: String(d.typed).trim() } })).data || {}; }
+      catch (e) {
+        d.st = 'fail';
+        if (e && e.code === 'FT141') d.pv = Object.assign({}, d.pv, { import_running: Object.assign({ pages_left: null }, e.details || {}) });   // importation lancée depuis l'ouverture
+        d.err = errText(e) || t('setup.del_fail');
+        if (e && e.code === 'FT140') { d.need = true; return { ok: false, reason: 'code' }; }
+        return { ok: false, reason: 'server' };
+      }
+      var f = d.f, wasActive = f.id === activeId(), rem = Array.isArray(r.remaining) ? r.remaining : franchiseList().filter(function (x) { return x.id !== f.id; }).map(function (x) { return { id: x.id, name: x.name }; });
+      state.del = null; state.activeMsg = null; delete state.exp[f.id];
+      state.delDone = { name: f.name, span: fraSpan(f), next: !rem.length ? 'setup.del_done_last' : wasActive && rem.length > 1 ? 'setup.del_done_pick' : null };
+      if (r.quota && r.quota.max) state.quota = { used: +r.quota.used || 0, max: +r.quota.max };
+      if (DATA.franchises) { DATA.franchises = DATA.franchises.filter(function (x) { return x.id !== f.id; }); DATA.franchiseIds = DATA.franchises.map(function (x) { return x.id; }); }
+      if (!rem.length) { state.team = ''; state.dropped = null; state.first = curSeason(); state.games = 82; state.job = null; resetLeague(); state.showLeague = false; }   // retour à « Nouvelle franchise »
+      return { ok: true, fid: f.id, wasActive: wasActive, remaining: rem };
+    }
+    function doneHTML() { var x = state.delDone; return x ? '<p class="fra-done" id="fra-done" role="status">' + ICON_OK + '<span><b>' + esc(fmt('setup.del_done', [x.name, x.span])) + '</b>' + (x.next ? ' ' + esc(t(x.next)) : '') + '</span></p>' : ''; }
     // compteur « Franchises : 1 sur 3 » et bouton « Nouvelle franchise » ; plafond atteint : bouton inactif (aria-disabled, reste au clavier) + explication
     function newRowHTML() {
       var q = state.quota; if (!q) return '';
@@ -1317,6 +1422,31 @@
       return h + divisionsHTML() + '</section>';
     }
 
+    // ---- historique déjà importé pour l'équipe (banque, migration 157 ; maquette docs/maquettes/suppression_franchise.html, état « banque ») ----
+    // Lu à chaque changement de l'équipe ou de la 1re saison (création seulement, connecté) ; une réponse périmée (choix changé entre-temps) est ignorée.
+    // Erreur : aucune note (la création reste possible, l'importation lira tout comme avant).
+    var bankSeq = 0;
+    function bankKey() { return !DATA.hasFranchise && state.team && yearOk() ? state.team + '|' + state.first : null; }
+    async function loadBank(client) {
+      var key = bankKey(), on = client && (client.signedIn ? client.signedIn() : !!sync.user);
+      if (!key || !on) { var had = !!state.bank; state.bank = null; return had; }
+      if (state.bank && state.bank.key === key) return false;          // déjà lu (ou en cours) pour ce choix
+      var my = ++bankSeq; state.bank = { key: key, plan: null, wait: true };
+      var r = null; try { r = await rpc(client, 'ft_history_bank_summary', { p_team: state.team, p_first_season: state.first }); } catch (e) { r = null; }
+      if (my !== bankSeq || bankKey() !== key) return false;             // réponse périmée : un autre choix a été fait entre-temps
+      state.bank = { key: key, plan: (r && r.plan) || null }; return true;
+    }
+    function bankHTML() {
+      var b = state.bank, p = b && b.key === bankKey() ? b.plan : null, re = p && p.team_bank && Array.isArray(p.reuse) && p.reuse.length === 2 ? p.reuse : null;
+      if (!re) return '';                                                 // aucune banque pour l'équipe : pas de note (cas ordinaire)
+      var rng = function (a, z) { return a === z ? fmt('setup.bank_one', [sl(a)]) : fmt('setup.bank_range', [sl(a), sl(z)]); };
+      var fe = (p.fetch || []).filter(function (x) { return Array.isArray(x) && x.length === 2; });
+      var miss = fe.length ? fmt('setup.bank_src', [fe.map(function (x) { return rng(x[0], x[1]); }).join(', ')]) : t('setup.bank_none');
+      return '<div class="bank" id="setup-bank">' + ICON_INFO + '<b>' + esc(t('setup.bank_title')) + '</b><ol>' +
+        '<li data-bank="reuse"><span>' + esc(t('setup.bank_reuse')) + '</span><span>' + esc(rng(re[0], re[1])) + '</span></li>' +
+        '<li data-bank="fetch"><span>' + esc(t('setup.bank_fetch')) + '</span><span>' + esc(miss) + '</span></li></ol></div>';
+    }
+
     // Crée la franchise si besoin, puis lance l'importation (la base fait le reste toute seule)
     async function start(client) {
       sync.busy = true; sync.msg = ''; state.fieldErr = null;
@@ -1327,7 +1457,7 @@
         if (!DATA.hasFranchise && leagueOn() && state.team && !inLeague(state.team, state.first)) return onField('setup-team', 'setup.team_dropped', [teamName(state.team), sl(state.first)]);
         if (!DATA.hasFranchise && !gamesOk()) return onField('setup-games', 'setup.games_invalid');
         if (!yearOk()) return onField('setup-first', 'setup.year_invalid', yearBounds());
-        var first = state.first; state.noHistory = !DATA.hasFranchise && !hasHistory();
+        var first = state.first, created = null; state.noHistory = !DATA.hasFranchise && !hasHistory();
         if (!DATA.hasFranchise) {
           if (!leagueSizeOk()) { var cc = confCounts(); if (leagueOn() && (cc.EAST < 8 || cc.WEST < 8)) say('warn', 'setup.cu_err_conf', [cc.EAST, cc.WEST]); else say('warn', 'setup.cu_err_size'); state.createErr = sync.msg; return false; }   // sans case précise : dans la carte Importation (role=alert)
           state.createErr = null;
@@ -1337,11 +1467,20 @@
           state.creating = false; state.saved = null;
           await refreshFranchise(client); await loadQuota(client); state.first = first;
           if (state.favLang !== DATA.franchise.locale) await saveLang(client);
+          created = newId != null ? newId : DATA.franchise.id;
         }
         // équipe sans franchise historique (db/109, décision D bis 4) : importation « ligue seulement » (classement réel de la LNH et honneurs)
-        var hr = { p_team: DATA.franchise.code, p_first_season: first, p_replace: true, p_franchise_id: DATA.franchise.id };
-        if (state.noHistory) hr.p_league_only = true;
-        await rpc(client, 'start_hr_import', hr);
+        if (created) {
+          // nouvelle franchise (migration 157) : l'historique déjà importé par ce compte (banque) est repris, puis Hockey-Reference ne lit que ce qui manque
+          var fh = { p_franchise_id: created }; if (state.noHistory) fh.p_league_only = true;
+          await rpc(client, 'ft_start_history', fh);
+          state.bank = null;
+        } else {
+          // franchise existante (« Recommencer l'importation ») : importation complète, sans la banque
+          var hr = { p_team: DATA.franchise.code, p_first_season: first, p_replace: true, p_franchise_id: DATA.franchise.id };
+          if (state.noHistory) hr.p_league_only = true;
+          await rpc(client, 'start_hr_import', hr);
+        }
         await poll(client); say('ok', 'setup.started'); return true;
       } catch (e) { fail(e); return false; } finally { sync.busy = false; }
     }
@@ -1376,7 +1515,7 @@
       lg: { where: ['lg_where'], order: ['lg_order_1', 'lg_order_2'], errors: ['lg_err_reset', 'lg_err_fields'], alerts: ['lg_al_format', 'lg_al_conf', 'lg_al_divs'] },
       ex: { order: ['ex_order_1', 'ex_order_2'], errors: ['ex_err_year', 'err_games', 'ex_err_active'], alerts: ['ex_al_confirm'] },
       im: { where: ['im_where'], order: ['im_order_1', 'im_order_2', 'im_order_3'], errors: ['im_err_blocked', 'im_err_failed', 'im_err_stuck', 'im_err_names'], alerts: ['im_al_status'] },
-      mf: { order: ['mf_order_new', 'mf_order_switch', 'mf_order_export'], errors: ['mf_err_max', 'mf_err_export'], alerts: ['mf_al_full', 'mf_al_name'] }      // plusieurs franchises : dès que le compte en a une
+      mf: { order: ['mf_order_new', 'mf_order_switch', 'mf_order_export', 'mf_order_delete'], errors: ['mf_err_max', 'mf_err_export'], alerts: ['mf_al_full', 'mf_al_name'] }      // plusieurs franchises : dès que le compte en a une
     };
     var HELP_COMMON = ['c_save', 'c_locked', 'c_msg'];
     function helpHTML() {
@@ -1413,15 +1552,16 @@
       // mode création : les tuiles laissent la place au rappel, avec « Annuler » (retour à la franchise précédente)
       if (state.creating) return '<div class="fra fra-mode">' + ICON_NEW + '<p id="fra-mode" role="status">' + esc(t('setup.new_mode')) + '</p><button type="button" class="btn" data-setup="new-cancel">' + esc(t('setup.new_cancel')) + '</button></div>';
       // tuile : <div> (un bouton ne peut pas être dans le <label> du choix) = choix (label) + export (bouton et état)
-      if (fs.length === 1) { var f = fs[0]; return '<div class="fra"><span class="fra-lbl">' + esc(t('setup.active')) + '</span><div class="fra-one" style="' + fraVars(f) + '"><div class="fra-pick">' + fraCrest(f) + '<div class="fra-txt"><div class="fra-name">' + esc(f.name) + '</div><div class="fra-meta">' + esc(fraSeasons(f)) + '</div></div></div>' + expHTML(f) + '</div>' + expNoteHTML() + newRowHTML() + '</div>'; }
-      return '<div class="fra"><fieldset class="fra-list" aria-describedby="fra-help"><legend class="fra-lbl">' + esc(t('setup.active')) + '</legend><div class="fra-opts">' +
+      if (fs.length === 1) { var f = fs[0]; return '<div class="fra">' + doneHTML() + '<span class="fra-lbl">' + esc(t('setup.active')) + '</span><div class="fra-one" style="' + fraVars(f) + '"><div class="fra-pick">' + fraCrest(f) + '<div class="fra-txt"><div class="fra-name">' + esc(f.name) + '</div><div class="fra-meta">' + esc(fraSeasons(f)) + '</div></div></div>' + expHTML(f) + '</div>' + expNoteHTML() + newRowHTML() + '</div>'; }
+      // franchise active supprimée (plusieurs restantes) : aucune tuile cochée, la consigne « Choisis… » en tête de la liste
+      return '<div class="fra">' + doneHTML() + '<fieldset class="fra-list" aria-describedby="fra-help"><legend class="fra-lbl">' + esc(t('setup.active')) + '</legend>' + (activeId == null && state.delDone && state.delDone.next === 'setup.del_done_pick' ? '<p class="fra-pickme">' + esc(t('setup.del_done_pick')) + '</p>' : '') + '<div class="fra-opts">' +
         fs.map(function (f) { return '<div class="fra-opt" style="' + fraVars(f) + '"><label class="fra-pick"><input type="radio" name="ft-active" id="fra-' + f.id + '" value="' + f.id + '"' + (f.id === activeId ? ' checked' : '') + '>' + fraCrest(f) + '<span class="fra-txt"><span class="fra-name">' + esc(f.name) + '</span><span class="fra-meta">' + esc(fraSeasons(f)) + '</span></span></label>' + expHTML(f) + '</div>'; }).join('') +
         '</div></fieldset>' + expNoteHTML() + '<p class="note muted" id="fra-help">' + esc(t('setup.active_help')) + '</p>' + (state.activeMsg ? '<p class="ok" role="status">' + esc(state.activeMsg) + '</p>' : '') + newRowHTML() + '</div>';
     }
     // choix d'une autre franchise active (comptes à plusieurs franchises) : mémorisée, puis la page relit ses données
     function chooseActive(client, id) {
       var f = franchiseList().filter(function (x) { return x.id === +id; })[0]; if (!f || !client) return false;
-      client.chooseFranchise(f.id); state.activeMsg = fmt('setup.active_set', [f.name]); return true;
+      client.chooseFranchise(f.id); state.activeMsg = fmt('setup.active_set', [f.name]); state.delDone = null; return true;
     }
     function fieldErr(id) { var e = state.fieldErr; return e && e.id === id ? e : null; }
     function errAttrs(id) { return fieldErr(id) ? ' aria-invalid="true" aria-describedby="' + id + '-err"' : ''; }
@@ -1443,12 +1583,12 @@
       }
       var locked = !!(DATA.hasFranchise && f), cur = locked ? f.code : state.team, list = DATA.teams.filter(function (x) { return x.active !== 0; });
       if (locked && !list.some(function (x) { return x.code === f.code; })) list.push({ code: f.code, en: f.name, fr: f.name });
-      h += '<div class="setup-grid' + (!DATA.hasFranchise && leagueOn() ? '' : ' no-league') + '"><div class="ar a-fr"><section class="card"><h3>' + esc(t('setup.franchise')) + '</h3>' + activeHTML(franchiseList(), f && f.id) + '<p class="muted">' + esc(t('setup.intro')) + '</p>';
+      h += '<div class="setup-grid' + (!DATA.hasFranchise && leagueOn() ? '' : ' no-league') + '"><div class="ar a-fr"><section class="card"><h3>' + esc(t('setup.franchise')) + '</h3>' + (franchiseList().length || state.creating ? '' : doneHTML()) + activeHTML(franchiseList(), f && f.id) + '<p class="muted">' + esc(t('setup.intro')) + '</p>';
       var lt = !locked && leagueOn() ? leagueTeams(state.first) : null, firstSel = '<label class="fld">' + esc(t(locked ? 'setup.load_before' : 'setup.first')) + (locked || !leagueOn() ? '<input id="setup-first" type="number" min="1917"' + (locked ? ' max="' + f.first + '"' : '') + errAttrs('setup-first') + ' value="' + state.first + '">' : '<select id="setup-first"' + errAttrs('setup-first') + '>' + seasonChoices().map(function (y) { return '<option value="' + y + '"' + (y === state.first ? ' selected' : '') + '>' + esc(sl(y)) + '</option>'; }).join('') + '</select>') + '</label>' + errHTML('setup-first');
       var teamList = lt ? lt.map(function (x) { return { code: x.code, name: x.name }; }) : list.map(function (x) { return { code: x.code, name: state.lang === 'fr' ? x.fr : x.en }; }), curTeam = teamList.filter(function (x) { return x.code === cur; })[0];
       h += (locked ? '' : firstSel + (lt ? '<p class="note muted">' + esc(fmt('setup.league_info', [lt.length, sl(state.first)])) + '</p>' : '')) +
         '<label class="fld">' + esc(t('setup.team')) + VC.cellHTML({ kind: teamKind('setup-team', teamList), v: curTeam ? curTeam.code : '', raw: curTeam || !cur ? null : '', cls: 'tcombo', ph: t('setup.team_ph'), disabled: locked, attrs: ' id="setup-team"' + errAttrs('setup-team') }, esc, t) + '</label>' + errHTML('setup-team') +
-        expansionHTML(locked, f) +
+        expansionHTML(locked, f) + (locked ? '' : bankHTML()) +
         (state.dropped ? '<p class="note bad">' + esc(fmt('setup.team_dropped', [state.dropped, sl(state.first)])) + '</p>' : '') +
         (locked ? '<p class="note muted">' + esc(t('setup.team_locked')) + '</p>' : '') +
         (locked ? firstSel : '') +
@@ -1465,10 +1605,10 @@
         (hasJob() && st === 'done' ? '<p><a href="#history_fix">' + esc(t('setup.edit_link')) + '</a></p>' : '') + '</section></div></div></main>';
       return h;
     }
-    return { expState: expState, loadQuota: loadQuota, needsList: needsList, canCreate: canCreate, openNew: openNew, cancelNew: cancelNew, expName: expName, chooseActive: chooseActive, franchiseList: franchiseList, teamChoices: teamChoices, confCounts: confCounts, lotterySize: lotterySize, conferencesOk: conferencesOk, leagueSizeOk: leagueSizeOk, preview: preview, openForm: openForm, setForm: setForm, setFormLogo: setFormLogo, saveForm: saveForm, validateForm: validateForm, removeCustom: removeCustom, setDivision: setDivision, resetDivisions: resetDivisions, defunctFranchises: defunctFranchises, divCounts: divCounts, payload: payload, hasHistory: hasHistory, leagueTeams: leagueTeams, inLeague: inLeague, seasonChoices: seasonChoices, saveGames: saveGames, saveLang: saveLang, sync: sync, state: state, view: view, t: t, fmt: fmt, setField: setField, poll: poll, start: start, resume: resume, doLogin: doLogin, active: active, counts: counts };
+    return { loadBank: loadBank, bankHTML: bankHTML, openDel: openDel, loadDelPreview: loadDelPreview, closeDel: closeDel, delCode: delCode, delCodeOk: delCodeOk, delType: delType, delWait: delWait, delOff: delOff, delHint: delHint, delHTML: delHTML, delVars: delVars, confirmDel: confirmDel, expState: expState, loadQuota: loadQuota, needsList: needsList, canCreate: canCreate, openNew: openNew, cancelNew: cancelNew, expName: expName, chooseActive: chooseActive, franchiseList: franchiseList, teamChoices: teamChoices, confCounts: confCounts, lotterySize: lotterySize, conferencesOk: conferencesOk, leagueSizeOk: leagueSizeOk, preview: preview, openForm: openForm, setForm: setForm, setFormLogo: setFormLogo, saveForm: saveForm, validateForm: validateForm, removeCustom: removeCustom, setDivision: setDivision, resetDivisions: resetDivisions, defunctFranchises: defunctFranchises, divCounts: divCounts, payload: payload, hasHistory: hasHistory, leagueTeams: leagueTeams, inLeague: inLeague, seasonChoices: seasonChoices, saveGames: saveGames, saveLang: saveLang, sync: sync, state: state, view: view, t: t, fmt: fmt, setField: setField, poll: poll, start: start, resume: resume, doLogin: doLogin, active: active, counts: counts };
   }
 
-  if (typeof module !== 'undefined' && module.exports) module.exports = { makeSetupApp: makeSetupApp };
+  if (typeof module !== 'undefined' && module.exports) module.exports = { makeSetupApp: makeSetupApp, delKeys: delKeys };
 
   // volet de la page Franchise (connect/ft_shell.js : monté à sa première ouverture ; sans coquille, tout de suite sur #app)
   if (typeof document !== 'undefined') root.FTSHELL.mountPane('setup', function (rootEl) {
@@ -1483,7 +1623,7 @@
       if (el.dataset && el.dataset.div) { a.setDivision(el.dataset.div, el.value); host.draw(); return; }
       if (el.id === 'cust-logo') { readLogo(el.files && el.files[0], a); return; }
       if (el.name === 'ft-active') { var fid = +el.value; if (a.chooseActive(host.client, fid)) { focusAfter = 'fra-' + fid; host.reload().then(focusPending); } return; }   // les tuiles reviennent avec la liste relue : le focus suit (focusPending)
-      if (el.id === 'setup-first') { a.setField('first', el.value); host.draw(); }   // l'année change les équipes proposées : on redessine
+      if (el.id === 'setup-first') { a.setField('first', el.value); host.draw(); bankCheck(); }   // l'année change les équipes proposées : on redessine
       else if (el.id === 'setup-expansion') { a.setField('expansion', el.checked); host.draw(); }
       else if (el.id === 'setup-games') { a.setField('games', el.value); a.saveGames(host.client).then(function () { redraw(); }); }
       else if (el.id === 'setup-lang') { a.setField('lang', el.value); host.draw(); a.saveLang(host.client).then(function () { redraw(); }); }
@@ -1496,7 +1636,7 @@
         var a = host.app(), k = FTVC.get(el.dataset.vd); if (!a || !k) return null;
         var res = FTVC.resolve(el.value, k, el.dataset.v); if (!res.ok && res.stay) return res;
         var v = res.ok ? res.v : el.dataset.v || '';
-        if (el.id === 'setup-team') a.setField('team', v); else if (el.dataset.cf) a.setForm(el.dataset.cf, v);
+        if (el.id === 'setup-team') { a.setField('team', v); bankCheck(); } else if (el.dataset.cf) a.setForm(el.dataset.cf, v);
         if (how === 'tab' || how === 'blur') setTimeout(function () { host.draw(focusSel()); }, 0); else host.draw(el.id ? '#' + el.id : '[data-cf="' + el.dataset.cf + '"]');   // Tab : redessiner APRÈS le déplacement du focus
         return res.ok ? { ok: true } : res;
       }
@@ -1520,12 +1660,86 @@
       else if (b.dataset.setup === 'divs-reset') { a.resetDivisions(); host.draw(); }
       else if (b.dataset.setup === 'new-open') { if (b.getAttribute('aria-disabled') === 'true') return; if (a.openNew()) { host.draw(); var y = document.getElementById('setup-first'); if (y) y.focus(); } }   // focus : 1er champ du formulaire
       else if (b.dataset.setup === 'new-cancel') { var hadErr = !!a.state.createErr; if (a.cancelNew()) { if (hadErr) host.reload(true); host.draw(); var n = rootEl.querySelector('[data-setup="new-open"]'); if (n) n.focus(); } }     // focus : retour sur « Nouvelle franchise »
-      else if (b.dataset.setup === 'export') { if (b.getAttribute('aria-disabled') === 'true') return; var fid = b.dataset.fid; FTEXPORT.run(host.client, a, +fid, function () { host.draw(); var x = rootEl.querySelector('[data-setup="export"][data-fid="' + fid + '"]'); if (x && document.activeElement === document.body) x.focus(); }); }
+      else if (b.dataset.setup === 'export') { if (b.getAttribute('aria-disabled') === 'true') return; runExport(a, b.dataset.fid); }
+      else if (b.dataset.setup === 'del-open') { openDel(a, b.dataset.fid); }
       else if (b.dataset.setup === 'start') {
         if (a.state.job && a.state.job.id && !window.confirm(a.t('setup.confirm'))) return;
         a.sync.busy = true; host.draw(); a.start(host.client).then(function () { host.draw(); var fe = a.state.fieldErr, el = fe && document.getElementById(fe.id); if (el) el.focus(); });
       } else if (b.dataset.setup === 'resume') { a.sync.busy = true; host.draw(); a.resume(host.client).then(function () { host.draw(); }); }
     });
+    // export d'une franchise (tuile ou fenêtre de suppression) : la page et la fenêtre suivent l'avancement
+    function runExport(a, fid) {
+      FTEXPORT.run(host.client, a, +fid, function () {
+        host.draw(); drawDel();
+        var x = rootEl.querySelector('[data-setup="export"][data-fid="' + fid + '"]'); if (x && document.activeElement === document.body && !dlg.open) x.focus();
+      });
+    }
+    // ---- fenêtre de suppression d'une franchise : <dialog id="fdel"> natif (showModal : page inerte, Échap = Annuler), HORS de la zone
+    // redessinée (le suivi de l'importation redessine la page toutes les 5 s) ; son contenu vient de app.delHTML()
+    var dlg = document.createElement('dialog'); dlg.id = 'fdel'; dlg.className = 'fdel'; dlg.setAttribute('aria-labelledby', 'fdel-t'); dlg.setAttribute('aria-describedby', 'fdel-d');
+    document.body.appendChild(dlg);
+    function dlgSel(el) { return el && dlg.contains(el) ? (el.id ? '#' + el.id : el.dataset && el.dataset.setup ? '[data-setup="' + el.dataset.setup + '"]' : null) : null; }
+    // dessine la fenêtre (ou la ferme s'il n'y a plus de suppression ouverte) ; le focus reste sur le même élément (ou va à sel), le curseur de la case aussi
+    function drawDel(sel) {
+      var a = host.app(), d = a && a.state.del;
+      if (!d) { if (dlg.open) dlg.close(); dlg.innerHTML = ''; return; }
+      var ae = document.activeElement, keep = sel || dlgSel(ae), pos = ae && ae.id === 'fdel-code' ? [ae.selectionStart, ae.selectionEnd] : null;
+      dlg.setAttribute('style', a.delVars()); dlg.dataset.fid = d.fid; dlg.innerHTML = a.delHTML();
+      if (!dlg.open) { dlg.classList.remove('still'); try { dlg.showModal(); } catch (e) { dlg.setAttribute('open', ''); } } else dlg.classList.add('still');
+      var el = keep && dlg.querySelector(keep); if (el) { el.focus(); if (pos && el.id === 'fdel-code' && el.setSelectionRange) try { el.setSelectionRange(pos[0], pos[1]); } catch (x) { /* ignore */ } }
+    }
+    // pendant la frappe : seuls le bouton et l'aide changent (pas de redessin, la case garde son curseur et l'aide reste la même région annoncée)
+    function syncDel() {
+      var a = host.app(), go = dlg.querySelector('[data-setup="del-confirm"]'), hint = dlg.querySelector('#fdel-hint'), inp = dlg.querySelector('#fdel-code'); if (!a || !a.state.del) return;
+      if (go) { if (a.delOff()) { go.setAttribute('aria-disabled', 'true'); go.setAttribute('aria-describedby', 'fdel-hint'); } else { go.removeAttribute('aria-disabled'); go.removeAttribute('aria-describedby'); } }
+      if (hint) { var h = a.delHint(); hint.className = h.cls; hint.innerHTML = h.html; }
+      if (inp) { if (a.state.del.need && !a.delCodeOk()) inp.setAttribute('aria-invalid', 'true'); else inp.removeAttribute('aria-invalid'); }
+    }
+    // ouverture : focus sur l'action conseillée et sans danger (Exporter) ; copie déjà faite ou en cours : sur la case de l'abréviation
+    function openDel(a, fid) {
+      if (!a.openDel(fid)) return; var x = a.state.exp[+fid];
+      host.draw(); drawDel(x && x.st ? '#fdel-code' : '[data-setup="export"]');
+      a.loadDelPreview(host.client).then(function () { drawDel(); });
+    }
+    // fermeture (Annuler, ×, Échap) : impossible pendant la suppression ; le focus revient au bouton « Supprimer… » de la tuile
+    function closeDel() {
+      var a = host.app(), fid = a && a.closeDel(); if (fid == null) return;
+      drawDel(); host.draw(); var b = rootEl.querySelector('[data-setup="del-open"][data-fid="' + fid + '"]'); if (b) b.focus();
+    }
+    function confirmDel() {
+      var a = host.app(), d = a && a.state.del; if (!d || d.st === 'run' || a.delWait()) return;
+      if (!a.delCodeOk()) { d.need = true; drawDel('#fdel-code'); return; }
+      var p = a.confirmDel(host.client); drawDel('#fdel-run');      // le bouton disparaît : le focus va à l'état, dans la fenêtre
+      p.then(function (r) {
+        if (!r.ok) { drawDel(r.reason === 'code' ? '#fdel-code' : '[data-setup="del-confirm"]'); return; }
+        purgeLocal(r.fid); drawDel();      // saisies en attente et choix de cette franchise effacés ; la fenêtre se ferme
+        var rem = r.remaining || [];
+        // focus : dernière franchise → 1re case de « Nouvelle franchise » ; une seule restante (choisie d'office) → son export ;
+        // franchise active supprimée parmi plusieurs → 1re tuile (aucune cochée) ; sinon → la franchise active
+        focusAfter = !rem.length ? '#setup-first' : rem.length === 1 ? '[data-setup="export"]' : r.wasActive ? '#fra-' + rem[0].id : '#fra-' + host.client.franchiseId();
+        if (r.wasActive) { host.client.setFranchise(null); host.reload(true).then(function () { redraw(); focusPending(); }); }
+        else { host.draw(); focusPending(); }
+      });
+    }
+    function purgeLocal(fid) {
+      try { var ks = [], L = window.localStorage; for (var i = 0; i < L.length; i++) ks.push(L.key(i)); delKeys(ks, fid, ls.get).forEach(function (k) { ls.remove(k); }); } catch (e) { /* stockage indisponible */ }
+    }
+    dlg.addEventListener('click', function (e) {
+      var b = e.target.closest ? e.target.closest('button') : null, a = host.app(); if (!b || !a) return;
+      var act = b.dataset.setup, dis = b.getAttribute('aria-disabled') === 'true';
+      if (act === 'export') { if (!dis) runExport(a, b.dataset.fid); }
+      else if (act === 'del-cancel' || act === 'del-close') closeDel();
+      else if (act === 'del-confirm') { if (dis && !a.delWait() && a.state.del && a.state.del.st !== 'run' && !a.delCodeOk()) { a.state.del.need = true; syncDel(); var i = dlg.querySelector('#fdel-code'); if (i) i.focus(); } else if (!dis) confirmDel(); }
+    });
+    dlg.addEventListener('input', function (e) { var a = host.app(); if (a && e.target.id === 'fdel-code') { a.delType(e.target.value); syncDel(); } });
+    // Entrée dans la case : jamais de suppression directe ; elle « descend » au bouton (abréviation juste), sinon l'aide dit quoi taper
+    dlg.addEventListener('keydown', function (e) {
+      var a = host.app(); if (!a || !a.state.del || e.target.id !== 'fdel-code' || e.key !== 'Enter') return;
+      e.preventDefault(); if (a.delCodeOk() && !a.delWait()) { var g = dlg.querySelector('[data-setup="del-confirm"]'); if (g) g.focus(); } else { a.state.del.need = !a.delWait(); syncDel(); }
+    });
+    dlg.addEventListener('cancel', function (e) { e.preventDefault(); closeDel(); });     // Échap = Annuler (rien pendant la suppression)
+    // fermeture forcée par le navigateur (Échap répété) : pendant la suppression, la fenêtre se rouvre ; sinon, comme Annuler
+    dlg.addEventListener('close', function () { var a = host.app(), d = a && a.state.del; if (!d) return; if (d.st === 'run') drawDel('#fdel-run'); else closeDel(); });
     // redessin périodique (suivi de l'importation) : le focus revient sur le même élément (sinon il retombe sur la page toutes les 5 s)
     function focusSel() {
       var el = document.activeElement; if (!el || el === document.body || !rootEl.contains(el)) return null;
@@ -1538,9 +1752,11 @@
     // l'état (quota) survit au rechargement (live_mount), pas la liste : après un changement de franchise, elle est relue
     function ensureQuota() { var a = host.app(); if (!a || quotaBusy || (a.state.quota && !a.needsList()) || !host.client.signedIn()) return; quotaBusy = true; a.loadQuota(host.client).then(function () { quotaBusy = false; if (host.app() && host.app().state.quota) { redraw(); focusPending(); } }, function () { quotaBusy = false; }); }
     var focusAfter = null;
-    function focusPending() { var r = focusAfter && document.getElementById(focusAfter); if (r) { r.focus(); focusAfter = null; } }
+    // historique déjà importé (banque) : lu sans bloquer la saisie ; la page est redessinée seulement si la note change (le focus et le curseur restent)
+    function bankCheck() { var a = host.app(); if (a) a.loadBank(host.client).then(function (ch) { if (ch) redraw(); }); }
+    function focusPending() { var r = focusAfter && (/^[#\[]/.test(focusAfter) ? rootEl.querySelector(focusAfter) : document.getElementById(focusAfter)); if (r) { r.focus(); focusAfter = null; } }   // id, ou sélecteur (#… / […])
     // suivi : on interroge la base toutes les 5 secondes tant que la page est ouverte et connectée
-    setInterval(function () { var a = host.app(); ensureQuota(); if (a && host.client.signedIn() && !a.sync.busy && (a.active() || !a.state.job)) a.poll(host.client).then(function () { redraw(); }); }, 5000);
+    setInterval(function () { var a = host.app(); ensureQuota(); bankCheck(); if (a && host.client.signedIn() && !a.sync.busy && (a.active() || !a.state.job)) a.poll(host.client).then(function () { redraw(); }); }, 5000);
     host.start();
     setTimeout(function () { var a = host.app(); if (a && host.client.signedIn()) a.poll(host.client).then(function () { redraw(); }); }, 2500);
   });

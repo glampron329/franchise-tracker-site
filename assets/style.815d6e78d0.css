@@ -270,6 +270,94 @@ header.top{padding:8px 24px;gap:6px 16px}header.top .seg button,header.top .seg 
 @supports (color:oklch(from red l c h)){.fra-opt{--opt:oklch(from var(--o1) min(l,.5) c h)}
   @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .fra-opt{--opt:oklch(from var(--o1) max(l,.75) min(c,.12) h)}}
   :root[data-theme="dark"] .fra-opt{--opt:oklch(from var(--o1) max(l,.75) min(c,.12) h)}}
+/* Supprimer une franchise depuis sa tuile (maquette docs/maquettes/suppression_franchise.html, approuvée le 2026-12-17 : fenêtre, une étape,
+   abréviation tapée, export suggéré). Aucune couleur nouvelle : statut = --st-err / --st-err-ink / --st-ok / --st-ok-ink, toujours avec icône et mot ;
+   couleurs de CETTE franchise = --o1 / --o2 (style en ligne, depuis les données) et --opt (variante lisible, même méthode que la tuile).
+   Sélecteurs stables (le rendu remplace innerHTML) : button[data-setup="del-open"][data-fid] (tuile) ; dialog#fdel[data-fid] (hors de la zone redessinée) ;
+   input#fdel-code ; #fdel-hint ; #fdel-run ; button[data-setup="del-confirm"|"del-cancel"|"del-close"] ; dialog#fdel [data-setup="export"][data-fid]. */
+/* 1. Bouton de la tuile : discret (texte gris, sans bordure), poubelle --st-err, poussé à droite de la rangée, loin du choix et d'« Exporter » */
+.btn.fra-del{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;margin-left:auto;border-color:transparent;background:transparent;color:var(--muted);font-weight:var(--w-reg)}
+.btn.fra-del .ic{color:var(--st-err)}
+.btn.fra-del:where(:not([aria-disabled="true"])):hover{color:var(--st-err-ink);border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 8%,var(--panel))}
+.btn.fra-del:focus-visible{color:var(--st-err-ink)}
+/* 2. Fenêtre de confirmation : <dialog> natif (showModal), même famille que dialog.npm ; liseré du haut aux deux couleurs de CETTE franchise */
+dialog.fdel{--opt:color-mix(in srgb,var(--o1) 55%,#000);box-sizing:border-box;width:min(620px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);margin:auto;padding:0;
+  border:1px solid var(--line-strong);border-radius:var(--r-3);background:var(--panel);color:var(--fg);box-shadow:var(--sh-2);font-size:var(--fs-2);overflow:hidden}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) dialog.fdel{--opt:color-mix(in srgb,var(--o1) 45%,#fff)}}
+:root[data-theme="dark"] dialog.fdel{--opt:color-mix(in srgb,var(--o1) 45%,#fff)}
+@supports (color:oklch(from red l c h)){dialog.fdel{--opt:oklch(from var(--o1) min(l,.5) c h)}
+  @media (prefers-color-scheme:dark){:root:not([data-theme="light"]) dialog.fdel{--opt:oklch(from var(--o1) max(l,.75) min(c,.12) h)}}
+  :root[data-theme="dark"] dialog.fdel{--opt:oklch(from var(--o1) max(l,.75) min(c,.12) h)}}
+dialog.fdel[open]{display:flex;flex-direction:column}
+dialog.fdel::backdrop{background:var(--scrim)}
+@media (prefers-reduced-motion:no-preference){dialog.fdel[open]:not(.still){animation:fdel-in .14s ease-out}@keyframes fdel-in{from{opacity:0;transform:translateY(6px)}}}   /* .still : redessin d'une fenêtre déjà ouverte */
+.fdel-h{flex:none;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:center;padding:18px 12px 12px 20px;border-bottom:1px solid var(--line);
+  box-shadow:inset 0 5px 0 var(--o1),inset 0 8px 0 var(--o2)}
+.fdel-h h2{grid-column:1/3;margin:0;font-size:var(--fs-4);line-height:1.25;font-weight:var(--w-bold)}
+.fdel-h [data-setup="del-close"]{grid-column:3;grid-row:1;align-self:start;color:var(--muted)}.fdel-h [data-setup="del-close"]:hover{color:var(--fg)}
+.fdel-who{grid-column:1/-1;display:flex;align-items:center;gap:12px;min-width:0}
+.fdel-who .crest{width:40px;height:40px;border-radius:50%;flex:none;background:var(--o1);box-shadow:inset 0 0 0 4px var(--o2),0 0 0 1px var(--line)}
+.fdel-who .crest.logo{background:var(--logo-bg);padding:3px;box-shadow:0 0 0 1px var(--line)}.fdel-who .crest.logo img{width:100%;height:100%;object-fit:contain;display:block}
+.fdel-who b{display:block;font-size:var(--fs-3)}
+.fdel-who span{color:var(--fg);font-variant-numeric:tabular-nums}
+.fdel-tag{display:inline-flex;align-items:center;gap:4px;margin-left:8px;padding:0 8px;border:1px solid var(--opt);border-radius:var(--r-pill);font-size:var(--fs-1);font-weight:var(--w-semi);color:var(--fg);line-height:20px;white-space:nowrap}
+.fdel-tag .ic{width:12px;height:12px;color:var(--opt)}
+.fdel-b{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:14px 20px 16px;container-type:inline-size}
+/* ce qui part / ce qui reste : deux colonnes dès qu'il y a la place (requête de conteneur) */
+.fdel-sum{display:grid;grid-template-columns:1fr;gap:12px;margin:0 0 14px}
+@container (min-width:500px){.fdel-sum{grid-template-columns:1fr 1fr;gap:20px}}
+.fdel-sum h3{display:flex;align-items:center;gap:6px;margin:0 0 6px;font-size:var(--fs-2);font-weight:var(--w-bold);color:var(--fg);text-transform:none;letter-spacing:0}
+.fdel-sum .gone h3 .ic{color:var(--st-err)}.fdel-sum .kept h3 .ic{color:var(--st-ok)}
+.fdel-sum ul{margin:0;padding:0 0 0 18px;line-height:1.45}.fdel-sum li+li{margin-top:4px}
+.fdel-sum li::marker{color:var(--muted)}
+/* suggestion d'export : le seul encadré de la fenêtre (l'étape conseillée) */
+.fdel-copy{padding:10px 12px;border:1px solid var(--line-strong);border-left:4px solid var(--opt);border-radius:var(--r-2);background:var(--panel-2)}
+.fdel-copy h3{margin:0 0 2px;font-size:var(--fs-2);font-weight:var(--w-bold);text-transform:none;letter-spacing:0;color:var(--fg)}
+.fdel-copy p{margin:0 0 8px;line-height:1.45}
+.fdel-copy .fra-x{padding:0}
+.fdel-copy .fra-exp-st{max-width:none;margin:0}
+.fdel-copy .fra-exp-st.ok,.fdel-copy .fra-exp-st.bad{font-weight:500}
+.fdel-copy .bar>span{background:var(--opt)}
+/* confirmation tapée : l'abréviation de l'équipe (pas de limite de longueur : une équipe personnalisée peut en avoir plus de 3) */
+.fdel-conf{margin:14px 0 0}
+.fdel-conf label{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-weight:var(--w-semi)}
+.fdel-conf input{font:inherit;font-size:var(--fs-3);height:34px;min-width:8ch;max-width:100%;padding:0 8px;text-transform:uppercase;letter-spacing:.06em;
+  border:1px solid var(--field-line);border-radius:var(--r-2);background:var(--panel);color:var(--fg)}
+.fdel-conf input[aria-invalid="true"]{border-color:var(--st-err)}
+.fdel-conf kbd{font:inherit;font-weight:var(--w-bold)}
+.fdel-conf .hint{display:flex;align-items:flex-start;gap:6px;margin:6px 0 0;color:var(--muted);font-size:var(--fs-1);line-height:1.4}
+.fdel-conf .hint.wait{color:var(--fg)}.fdel-conf .hint .ic{width:14px;height:14px;margin-top:1px}
+.fdel-conf .hint.ok{color:var(--st-ok-ink);font-weight:var(--w-semi)}.fdel-conf .hint.ok .ic{color:var(--st-ok)}
+.fdel-err{display:flex;align-items:flex-start;gap:8px;margin:12px 0 0;padding:8px 10px;border:1px solid var(--st-err);border-left-width:4px;border-radius:var(--r-2);
+  background:color-mix(in srgb,var(--st-err) 8%,var(--panel));color:var(--fg);line-height:1.45}
+.fdel-err b{color:var(--st-err-ink)}.fdel-err .ic{color:var(--st-err);margin-top:2px}
+/* pied : Annuler à gauche de l'action définitive ; pendant la suppression, l'état remplace les boutons */
+.fdel-f{flex:none;display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px 10px;padding:10px 20px 12px;border-top:1px solid var(--line);background:var(--panel)}
+.fdel-f .fdel-run{margin:0 auto 0 0;min-height:34px;display:flex;align-items:center;gap:8px;color:var(--fg);font-weight:var(--w-semi)}
+.fdel-f .fdel-run:focus{outline:none}.fdel-f .fdel-run .bar{width:80px;height:6px;margin:0}
+/* action définitive : remplie, couleur d'ERREUR (jamais d'équipe) ; texte = --panel (7:1 en clair, 8:1 et plus en sombre) */
+.btn.danger.fdel-go{display:inline-flex;align-items:center;gap:6px;background:var(--st-err-ink);border-color:var(--st-err-ink);color:var(--panel)}
+.btn.danger.fdel-go:where(:not([aria-disabled="true"])):hover{background:color-mix(in srgb,var(--st-err-ink) 86%,var(--fg));border-color:var(--st-err-ink)}
+.btn.danger.fdel-go[aria-disabled="true"]{background:transparent;color:var(--muted);border-color:var(--muted)}
+dialog.fdel :is(button,input,a):focus-visible{outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo)}
+/* barre indéterminée (suppression : durée inconnue) */
+.bar.ind{position:relative;overflow:hidden;background:var(--panel-2);border-radius:var(--r-pill);box-shadow:inset 0 0 0 1px var(--line)}
+.bar.ind>span{position:absolute;inset:0 auto 0 0;width:35%;border-radius:inherit;background:var(--st-err)}
+@media (prefers-reduced-motion:no-preference){.bar.ind>span{animation:fdel-bar 1.1s ease-in-out infinite alternate}@keyframes fdel-bar{from{left:0}to{left:65%}}}
+@media (max-width:520px){.fdel-h{padding:16px 8px 10px 14px}.fdel-b{padding:12px 14px}.fdel-f{padding:10px 14px}.fdel-f .btn{flex:1 1 auto}}
+/* 3. Message après la suppression (dans .fra, role=status) : coche --st-ok + texte ; ce qui suit est dit en clair */
+.fra-done{display:flex;align-items:flex-start;gap:6px;margin:0 0 10px;padding:6px 10px;border-left:3px solid var(--st-ok);background:color-mix(in srgb,var(--st-ok) 7%,var(--panel));
+  border-radius:0 var(--r-1) var(--r-1) 0;font-size:var(--fs-2);line-height:1.45;color:var(--fg)}
+.fra-done .ic{color:var(--st-ok);margin-top:2px}.fra-done b{color:var(--st-ok-ink)}
+.fra-pickme{margin:6px 0 0;font-size:var(--fs-2);font-weight:var(--w-semi);color:var(--fg)}
+/* 4. Création d'une franchise : historique déjà importé pour l'équipe (banque, migration 157 ; maquette suppression_franchise.html, état « banque »).
+   Note neutre (pas un statut) : filet et icône --ink1 (variante lisible de la couleur d'équipe), fond --panel-2. Rien sans banque pour l'équipe.
+   Sélecteur stable : #setup-bank (après la case de l'équipe) ; lignes [data-bank="reuse"|"fetch"]. */
+.bank{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 8px;margin:8px 0 0;padding:8px 12px;max-width:62ch;border-left:3px solid var(--ink1);
+  background:var(--panel-2);border-radius:0 var(--r-1) var(--r-1) 0;font-size:var(--fs-2);line-height:1.45;color:var(--fg)}
+.bank .ic{color:var(--ink1);margin-top:2px}.bank b{font-weight:var(--w-bold)}
+.bank ol{grid-column:2;margin:2px 0 0;padding:0;list-style:none;display:grid;gap:2px;font-variant-numeric:tabular-nums}
+.bank li{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:8px}.bank li span:first-child{color:var(--muted)}
 /* (couleurs de statut : section 3, en tête du fichier) */
 [hidden]{display:none!important}   /* un composant en display:flex ne doit pas réapparaître quand il est masqué */
 /* texte lu par les lecteurs d'écran seulement */
