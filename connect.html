@@ -109,6 +109,32 @@ kbd{font:inherit;font-size:var(--fs-1);padding:0 5px;border:1px solid var(--fiel
 .seg button{border:0;background:transparent;color:var(--on-base1);padding:4px 10px;border-radius:var(--r-1);font:inherit;font-size:var(--fs-2);cursor:pointer}
 .seg button[aria-pressed=true]{background:var(--on-base1);color:var(--base1);font-weight:var(--w-bold)}
 .seg button:focus-visible{outline:3px solid var(--on-base1);outline-offset:2px}
+/* Glace : « coups de patins » de l'en-tête et du bandeau du champion (.winband, events/style_events.css) ; maquette docs/maquettes/4l_bandeaux.html,
+   décision de Gabriel du 2026-12-15 (intensité « texture », reflets compris, pastille C) : MÊME rendu pour toutes les équipes, aucun réglage par équipe.
+   Masques SVG (docs/maquettes/4l_bandeaux_masks.py) ; reflets et fin du trait de lame en dégradé : exception acceptée par Gabriel pour ces deux bandeaux.
+   --ice-marks  rayures de lames et reflets, peints en blanc à --ice-a (14 %) ;
+   --ice-carve  trait de lame en --base2 qui se décolle du soulignement et remonte d'au plus 12 px, dans la marge basse où il n'y a jamais de texte.
+   Décor DERRIÈRE tout le contenu : pseudo-éléments en z-index -1 dans le contexte d'empilement (isolation). Texte posé dessus : halo --ice-halo de
+   la couleur de fond autour des lettres (même règle pour toutes les équipes), qui garde le contraste du texte sur l'aplat (4,5:1 et plus, onColor)
+   là où une rayure claire le ferait baisser (OTT, MIN… : texte blanc proche de 4,5:1). Masqué à l'impression et en couleurs forcées. */
+:root{--ice-a:.14;
+  --ice-marks:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2400 80' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g'%3E%3Cstop offset='0' stop-opacity='0'/%3E%3Cstop offset='0.12' stop-opacity='0.5'/%3E%3Cstop offset='0.3' stop-opacity='0'/%3E%3Cstop offset='0.55' stop-opacity='0'/%3E%3Cstop offset='0.7' stop-opacity='0.45'/%3E%3Cstop offset='0.86' stop-opacity='0'/%3E%3Cstop offset='1' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='2400' height='80' fill='url(%23g)'/%3E%3Cg fill='none' stroke='%23fff' stroke-linecap='round'%3E%3Cpath d='M-120 14.9C-2 38.7 116 50.6 237 50.9' stroke-width='0.91' stroke-opacity='0.51'/%3E%3Cpath d='M-111 21.9C-17 45.7 77 57.6 175 57.9' stroke-width='0.73' stroke-opacity='0.36'/%3E%3Cpath d='M22 10.5C115 9.3 207 17.2 303 34.6' stroke-width='0.75' stroke-opacity='0.45'/%3E%3Cpath d='M226 32.6C369 59.0 512 72.8 659 74.3' stroke-width='1.04' stroke-opacity='0.48'/%3E%3Cpath d='M241 38.0C355 64.5 469 78.3 587 79.8' stroke-width='0.83' stroke-opacity='0.34'/%3E%3Cpath d='M414 45.9C517 36.9 621 24.4 728 7.9' stroke-width='0.92' stroke-opacity='0.38'/%3E%3Cpath d='M437 51.7C520 42.7 603 30.2 688 13.7' stroke-width='0.74' stroke-opacity='0.26'/%3E%3Cpath d='M555 46.2C672 39.2 789 26.7 909 8.2' stroke-width='1.02' stroke-opacity='0.66'/%3E%3Cpath d='M575 53.5C668 46.5 762 34.0 858 15.5' stroke-width='0.81' stroke-opacity='0.47'/%3E%3Cpath d='M750 24.7C908 51.9 1066 68.3 1229 74.6' stroke-width='0.87' stroke-opacity='0.69'/%3E%3Cpath d='M759 31.7C885 58.8 1012 75.3 1142 81.5' stroke-width='0.69' stroke-opacity='0.48'/%3E%3Cpath d='M920 45.3C1082 57.7 1243 64.8 1410 67.0' stroke-width='0.98' stroke-opacity='0.62'/%3E%3Cpath d='M1065 72.0C1234 56.2 1403 45.1 1577 38.1' stroke-width='0.72' stroke-opacity='0.67'/%3E%3Cpath d='M1274 24.5C1441 31.0 1608 42.2 1781 58.5' stroke-width='0.71' stroke-opacity='0.56'/%3E%3Cpath d='M1283 30.0C1417 36.5 1551 47.7 1689 64.0' stroke-width='0.57' stroke-opacity='0.39'/%3E%3Cpath d='M1456 21.8C1555 22.6 1654 33.9 1755 55.8' stroke-width='0.73' stroke-opacity='0.55'/%3E%3Cpath d='M1652 66.2C1819 54.7 1986 40.8 2158 24.0' stroke-width='0.84' stroke-opacity='0.75'/%3E%3Cpath d='M1760 20.7C1864 32.3 1967 43.6 2073 54.7' stroke-width='0.94' stroke-opacity='0.47'/%3E%3Cpath d='M1777 27.4C1859 39.0 1942 50.2 2027 61.4' stroke-width='0.75' stroke-opacity='0.33'/%3E%3Cpath d='M1918 53.7C2099 37.9 2279 25.3 2464 15.7' stroke-width='0.97' stroke-opacity='0.37'/%3E%3Cpath d='M2102 61.4C2274 54.6 2447 45.0 2624 32.3' stroke-width='0.74' stroke-opacity='0.64'/%3E%3Cpath d='M2115 66.7C2252 59.9 2390 50.3 2532 37.5' stroke-width='0.59' stroke-opacity='0.44'/%3E%3Cpath d='M2211 7.8C2331 28.8 2450 40.0 2573 41.8' stroke-width='0.74' stroke-opacity='0.51'/%3E%3Cpath d='M2233 16.3C2329 37.3 2424 48.5 2523 50.3' stroke-width='0.59' stroke-opacity='0.36'/%3E%3Cpath d='M2319 29.0C2430 50.8 2541 62.0 2655 63.0' stroke-width='1.04' stroke-opacity='0.80'/%3E%3C/g%3E%3C/svg%3E");
+  --ice-carve:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 2400 80' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='f30' gradientUnits='userSpaceOnUse' x1='30' x2='670'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='.75' stop-color='%23fff' stop-opacity='.9'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3ClinearGradient id='f1280' gradientUnits='userSpaceOnUse' x1='1280' x2='2040'%3E%3Cstop offset='0' stop-color='%23fff'/%3E%3Cstop offset='.75' stop-color='%23fff' stop-opacity='.9'/%3E%3Cstop offset='1' stop-color='%23fff' stop-opacity='0'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cg fill='none' stroke-linecap='round'%3E%3Cpath d='M30 80C222 79.5 414 74 670 68' stroke-width='1.6' stroke='url(%23f30)'/%3E%3Cpath d='M1280 80C1508 79.5 1736 74 2040 68' stroke-width='1.6' stroke='url(%23f1280)'/%3E%3C/g%3E%3C/svg%3E");}
+header.top{isolation:isolate}
+header.top::before,header.top::after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none}
+header.top::before{background:#fff;opacity:var(--ice-a);-webkit-mask:var(--ice-marks) left center/2400px 100% repeat-x;mask:var(--ice-marks) left center/2400px 100% repeat-x}
+header.top::after{background:var(--base2);-webkit-mask:var(--ice-carve) left bottom/2400px 100% repeat-x;mask:var(--ice-carve) left bottom/2400px 100% repeat-x}
+header.top{--ice-halo:1px 0 var(--base1),-1px 0 var(--base1),0 1px var(--base1),0 -1px var(--base1),1px 1px var(--base1),-1px -1px var(--base1),1px -1px var(--base1),-1px 1px var(--base1),0 0 3px var(--base1)}   /* liseré plein de 1 px de la couleur de fond autour des lettres, puis 3 px adoucis */
+header.top{text-shadow:var(--ice-halo)}   /* hérité par tout le texte posé sur --base1 ; retiré là où le texte a son propre fond : */
+header.top :is(.ft-find,.ft-panel,.ft-sugg,.ft-pend b,[aria-pressed=true],input,kbd){text-shadow:none}
+@media print{header.top::before,header.top::after{display:none}}
+@media (forced-colors:active){header.top::before,header.top::after{display:none}}
+/* Pastille du logo sur une couleur d'équipe (en-tête, bandeau du champion), piste C de la maquette 4l : « rondelle de glace » (blanc et rayures
+   neutres à 9 %, --ring-tex), anneau intérieur de 3 px de la couleur 2 assombrie (--ring, clarté oklch ≤ 0,62 : visible même quand la couleur 2
+   est blanche, DET, TBL, TOR ; ≈ 3,6:1 et plus contre le blanc), filet extérieur de 1,5 px en --on-base1 qui la détache de --base1. */
+:root{--ring:color-mix(in srgb,var(--base2) 80%,#000);
+  --ring-tex:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 60' preserveAspectRatio='none'%3E%3Cg fill='none' stroke='%23151922' stroke-opacity='.09' stroke-linecap='round'%3E%3Cpath d='M-4 44C30 30 62 24 124 22'/%3E%3Cpath d='M-4 50C40 36 70 31 124 30' stroke-opacity='.06'/%3E%3Cpath d='M10 8C40 20 80 40 118 58'/%3E%3Cpath d='M-2 26C38 14 80 10 124 12' stroke-opacity='.05'/%3E%3C/g%3E%3C/svg%3E")}
+@supports (color:oklch(from red l c h)){:root{--ring:oklch(from var(--base2) min(l,.62) c h)}}
 /* Focus commun (décisions du 2026-11-11 et du 2026-11-18) : double anneau, aucun décalage de mise en page. Sur l'en-tête : couleur du texte de l'en-tête. */
 :is(a,button,[role=tab],summary):focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 5px var(--focus-halo)}
 header.top :is(a,button):focus-visible{outline:3px solid var(--on-base1);outline-offset:2px;box-shadow:none}
@@ -150,7 +176,7 @@ tr.me td{background:var(--tint1);font-weight:600}
 /* Logo de l'équipe à la place du disque : pastille --logo-bg, repli sur le disque aux deux couleurs si l'image ne charge pas.
    --crest-d = diamètre de la pastille ; marge intérieure = (1 - 1/√2) / 2 du diamètre : la boîte de l'image est le carré inscrit dans le cercle,
    si bien qu'un logo carré (bouclier de VGK…) n'est jamais rogné par le cercle (constat de Gabriel, 2026-12-06 ; avant : 5 px, coins coupés). */
-.crest.logo{width:var(--crest-d,58px);height:var(--crest-d,58px);border-radius:50%;background:var(--logo-bg);box-shadow:none;padding:calc(var(--crest-d,58px) * .1465);flex:none;display:inline-flex;align-items:center;justify-content:center;overflow:hidden}.crest.logo img{width:100%;height:100%;object-fit:contain;display:block}.top .crest.logo{box-shadow:0 0 0 2px var(--on-base1)}
+.crest.logo{width:var(--crest-d,58px);height:var(--crest-d,58px);border-radius:50%;background:var(--logo-bg);box-shadow:none;padding:calc(var(--crest-d,58px) * .1465);flex:none;display:inline-flex;align-items:center;justify-content:center;overflow:hidden}.crest.logo img{width:100%;height:100%;object-fit:contain;display:block}.top .crest.logo{background:var(--ring-tex) center/120px 100%,var(--logo-bg);box-shadow:inset 0 0 0 3px var(--ring),0 0 0 1.5px var(--on-base1)}   /* pastille C (2026-12-15, voir « Glace » en section 5) */
 /* Sélecteurs en pilules (langue, thème, type de données, période) : même composant partout ; « page » = sur le fond de la page */
 .seg.page{background:var(--panel-2);box-shadow:inset 0 0 0 1px var(--line)}.seg.page button{color:var(--fg)}.seg.page button[aria-pressed=true]{background:var(--panel);color:var(--ink1);box-shadow:var(--sh-1),inset 0 0 0 1px var(--line-strong)}
 .slicer{display:flex;flex-direction:column;gap:4px;font-size:var(--fs-1);color:var(--muted)}.slicer .lbl{padding-left:2px}
@@ -163,7 +189,7 @@ tr.me td{background:var(--tint1);font-weight:600}
 .btn:hover{background:var(--panel-2)}.btn.ghost{color:var(--muted);font-weight:var(--w-reg)}.btn:disabled{opacity:.55;cursor:default}.btn:disabled:hover{background:var(--panel)}
 .btn.small{min-height:28px;padding:0 10px;font-size:var(--fs-1)}
 .btn.primary{background:var(--base1);color:var(--on-base1);border-color:var(--ink1)}
-.btn.primary:hover{background:color-mix(in srgb,var(--base1) 86%,var(--on-base1))}
+.btn.primary:hover{background:var(--base1-hv,color-mix(in srgb,var(--base1) 86%,var(--on-base1)))}   /* --base1-hv : theme() (connect/live_mount.js, FTFX.hoverOn), texte à 4,5:1 et plus pour les 32 équipes (maquette effets_visuels, 2026-12-13) */
 .btn.quiet{border-color:transparent;background:transparent;color:var(--ink1);padding:0 8px}.btn.quiet:hover{background:var(--panel-2)}
 .btn.danger{color:var(--st-err-ink);border-color:var(--st-err)}.btn.danger:hover{background:color-mix(in srgb,var(--st-err) 10%,var(--panel))}
 .btn.two{min-height:0;padding:5px 14px}
@@ -295,6 +321,7 @@ html:has(.gbar) #scrollmain{max-height:calc(100vh - 210px - var(--gbar-h))}
 .gbar-pend b{display:inline-block;min-width:22px;padding:1px 7px;border-radius:var(--r-pill);background:var(--base1);color:var(--on-base1);text-align:center;font-variant-numeric:tabular-nums}
 .gbar-pend[data-n="0"]{color:var(--muted)}
 .gbar-saved{color:var(--muted)}
+.gbar-unsaved{color:var(--st-warn-ink);font-weight:var(--w-semi)}.gbar-unsaved svg{color:var(--st-warn)}   /* Historique : rien n'est gardé dans le navigateur (maquette campagne_saisie_2026-12-13) */
 .gbar-al{font-weight:600;color:var(--st-ok-ink)}.gbar-al.bad{color:var(--st-err-ink)}
 .gbar-live{flex:0 1 auto;color:var(--fg)}.gbar-live:empty{display:none}
 .gbar-live.bad{color:var(--st-err-ink);font-weight:600}
@@ -577,6 +604,70 @@ main.entry>.pick .ret-find input{width:100%;padding:0 10px 0 32px;font-weight:va
 /* ligne trouvée : fond --tint1 et filet gauche --ink1 (marque de la ligne de l'équipe suivie) jusqu'à la prochaine action */
 table.grid tr.found>td{background:var(--tint1)}
 table.grid tr.found>td:first-child{box-shadow:inset 3px 0 0 var(--ink1)}
+/* ===== Début de saison › Calendrier : vue Calendrier en lecture seule (season/schedule_cal.js ; maquette docs/maquettes/vue_calendrier.html, approuvée le 2026-12-14)
+   Sélecteurs stables : .seg[data-sched-view] [data-sv], #sched-month, #sched-month-list .pl-opt[data-m], section.cal-m[data-m], button.cal-day[data-cal-game].
+   Couleur de l'adversaire en style en ligne (--oc thème clair, --ocd thème sombre ; règle « variante A » dans le JS) ; aucune couleur d'équipe ici. */
+main.entry>.pick .sch-v{display:flex;flex-direction:column;gap:4px;font-size:var(--fs-1);color:var(--muted)}
+main.entry>.pick .sch-v .seg.page{align-self:flex-start}
+main.entry>.pick label.cal-go{position:relative;flex:0 0 auto}
+main.entry>.pick .fc-pickf.cal-gof{width:210px}
+main.entry>.pick .fc-pickf input.fc-pick{padding:0 30px 0 10px}   /* la règle des champs de la barre masquerait le texte sous la loupe */
+.pl-list.ml{position:absolute;left:0;top:calc(100% + 4px);width:max(100%,260px)}
+.pl-list.ml .pl-opt{grid-template-columns:minmax(0,1fr) auto}
+.pl-list.ml .pl-opt .n{color:var(--muted);font-size:var(--fs-1);font-variant-numeric:tabular-nums;text-align:right}
+.pl-list.ml .pl-opt[aria-selected=true] .n{color:var(--fg)}
+.cal{--cal-top:calc(var(--ft-top-h,0px) + var(--ft-tabs-h,0px));--cal-mh:46px;--cal-dh:26px}
+.cal-hint{display:flex;flex-wrap:wrap;gap:4px 18px;align-items:center;margin:0 0 var(--sp-2);font-size:var(--fs-2);color:var(--muted)}
+.cal-hint .k{display:inline-flex;align-items:center;gap:6px;color:var(--fg)}
+.cal-hint .k .pd{width:7px;height:7px;border-radius:50%;background:var(--ink1)}
+.cal-m{margin:0 0 var(--sp-4)}
+.cal-m:last-child{margin-bottom:0}
+.cal-mh{position:sticky;top:var(--cal-top);z-index:3;display:flex;align-items:baseline;gap:var(--sp-3);height:var(--cal-mh);margin:0 -18px;padding:0 18px;background:var(--panel)}
+.cal-mh h3{margin:0;font-size:var(--fs-4);font-weight:var(--w-bold);line-height:var(--cal-mh);outline-offset:2px}
+.cal-mh h3:focus-visible{outline:2px solid var(--focus);box-shadow:0 0 0 5px var(--focus-halo);border-radius:var(--r-1)}
+.cal-mh .n{font-size:var(--fs-2);color:var(--muted);font-variant-numeric:tabular-nums}
+.cal-g{table-layout:fixed;border-collapse:separate;border-spacing:4px;width:calc(100% + 8px);margin:-4px -4px 0}
+/* jours de la semaine collés sous le titre ; les ombres de la couleur du panneau bouchent l'espacement des cases, le filet --line-strong court d'un bord à l'autre */
+.cal-g thead th{position:sticky;top:calc(var(--cal-top) + var(--cal-mh));z-index:2;height:var(--cal-dh);padding:0 6px;background:var(--panel);
+  box-shadow:-4px 0 0 var(--panel),4px 0 0 var(--panel),-4px -4px 0 var(--panel),4px -4px 0 var(--panel),-4px 4px 0 var(--panel),4px 4px 0 var(--panel),-4px 5px 0 var(--line-strong),4px 5px 0 var(--line-strong);
+  text-align:left;font-size:var(--fs-1);font-weight:var(--w-semi);color:var(--muted)}
+.cal-g thead abbr{text-decoration:none}
+.cal-g td{height:70px;padding:4px;vertical-align:top;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-1)}
+.cal-g td.out{background:none;border-color:transparent}
+.cal-g .dn{display:block;padding:0 2px;font-size:var(--fs-1);line-height:16px;color:var(--muted);font-variant-numeric:tabular-nums}
+.cal-g td.has .dn{color:var(--fg);font-weight:var(--w-semi)}
+/* v2 (Gabriel, 2026-12-14, maquette docs/maquettes/vue_calendrier_v2.html, variante A sans code) : la case du jour de match EST le bouton (button.cal-day[data-cal-game]) ;
+   filet de l'adversaire sur toute la hauteur du bord gauche, n° du jour en haut à gauche, logo centré, n° du match discret en haut à droite (masqué sous 900 px).
+   Un seul match par jour (deux matchs le même jour : impossible dans le jeu). */
+.cal{--cal-ch:70px;--cal-lg:54px}
+.cal-g td.has{height:var(--cal-ch);padding:0;border-color:var(--line-strong)}
+.cal-g td.has:hover{border-color:var(--field-line)}
+.cal-day{--f:var(--oc,var(--muted));position:relative;display:block;width:100%;height:calc(var(--cal-ch) - 2px);margin:0;padding:0;font:inherit;color:var(--fg);background:none;border:0;border-radius:var(--r-1);cursor:pointer;
+  scroll-margin-top:calc(var(--cal-top) + var(--cal-mh) + var(--cal-dh) + 26px);scroll-margin-bottom:calc(var(--gbar-h,48px) + 12px);transition:background-color .12s}
+.cal-day::before{content:"";position:absolute;left:-1px;top:-1px;bottom:-1px;width:5px;background:var(--f);border-radius:var(--r-1) 0 0 var(--r-1);pointer-events:none}
+.cal-day.e1::before{box-shadow:inset 0 0 0 1px var(--field-line)}   /* couleurs trop proches du fond : contour 3:1 (WCAG 1.4.11) */
+:root[data-theme="dark"] .cal-day{--f:var(--ocd,var(--muted))}
+:root[data-theme="dark"] .cal-day::before{box-shadow:none}
+:root[data-theme="dark"] .cal-day.d1::before{box-shadow:inset 0 0 0 1px var(--field-line)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .cal-day{--f:var(--ocd,var(--muted))}
+  :root:not([data-theme="light"]) .cal-day::before{box-shadow:none}
+  :root:not([data-theme="light"]) .cal-day.d1::before{box-shadow:inset 0 0 0 1px var(--field-line)}}
+.cal-day .dn{position:absolute;left:10px;top:4px;padding:0;font-size:var(--fs-1);line-height:16px;font-weight:var(--w-semi);color:var(--fg);font-variant-numeric:tabular-nums}
+.cal-day .lg{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);display:flex}
+.cal-day .ft-team{gap:0}
+.cal-day .ft-team .tl{width:var(--cal-lg);height:var(--cal-lg)}
+.cal-day .ft-team .tl.logo{padding:3px}
+.cal-day .ft-team .tl.logo.dk,.cal-day .ft-team .tl.logo.nd{padding:1px}
+.cal-day .no{position:absolute;right:6px;top:4px;font-size:var(--fs-1);line-height:16px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.cal-day .pd{position:absolute;right:7px;bottom:7px;width:7px;height:7px;border-radius:50%;background:var(--ink1)}   /* marque « en attente » */
+.cal-day:hover{background:var(--panel-2)}
+.cal-day:active{transform:translateY(1px)}
+.cal-day:focus-visible{z-index:1;outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo)}
+@media (max-width:899px){.cal-day .no{display:none}}   /* n° du match : reste dans aria-label et title */
+@media (max-width:1100px){.cal{--cal-ch:66px;--cal-lg:50px}.cal-g td{height:66px;padding:3px}}
+@media (max-width:700px){.cal{--cal-lg:40px}}
+.cal-m.ft-rv .cal-mh{position:static}   /* pendant l'apparition (transform), le titre ne colle pas */
+.cal .ft-empty{margin:var(--sp-2) 0}
 /* Retraites : « Candidat » en case à cocher ; année d'intronisation en lecture seule (bande calculée), saisie dans Intronisation */
 table.grid.ev.retire td.ro.hofro{text-align:right;padding-right:10px;color:var(--fg);font-weight:var(--w-reg);font-style:italic}
 table.grid.ev.retire td.ro.hofro.none{color:var(--muted)}
@@ -746,17 +837,17 @@ a.ft-side-t:hover .ic{color:var(--ink1)}
 .ft-side-close:hover{background:var(--panel-2)}
 /* titre de page (revue de design du 2026-12-05, décision de Gabriel ; remplace « titre = onglet » du 2026-11-26) : le titre est le GROUPE,
    précédé sur la même ligne du fil « Saisir › » (span.grp, après le h1 dans le DOM, placé avant par order) ; l'onglet est le sujet, dans la rangée d'onglets.
-   Au-delà de 1500 px (barre verticale ouverte, pas de rangée d'onglets) : l'onglet affiché suit le titre (span.ft-ptab, icône et nom). */
+   Au-delà de 1500 px (barre verticale ouverte, pas de rangée d'onglets) : l'onglet affiché suit le titre (h2.ft-ptab, icône et nom ; en dessous, caché seulement à l'écran). */
 .ft-ptitle{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px var(--sp-2);margin:0 0 var(--sp-2)}
 .ft-ptitle h1{margin:0;font-size:var(--fs-4);font-weight:var(--w-bold);line-height:1.2}
 .ft-ptitle h1:focus{outline:none}
 .ft-ptitle h1:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
 main:focus{outline:none}
 .ft-ptitle .grp{order:-1;font-size:var(--fs-2);color:var(--muted)}
-.ft-ptab{display:none;align-items:center;gap:6px;font-size:var(--fs-4);font-weight:var(--w-reg);color:var(--fg);line-height:1.2}
+.ft-ptab{display:inline-flex;align-items:center;gap:6px;margin:0;font-size:var(--fs-4);font-weight:var(--w-reg);color:var(--fg);line-height:1.2;position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .ft-ptab::before{content:"›";color:var(--muted);margin-right:2px}
 .ft-ptab .ic{width:18px;height:18px;color:var(--nav-on-ink,var(--ink1));align-self:center}
-@media (min-width:1501px){.ft-ptab{display:inline-flex}}
+@media (min-width:1501px){.ft-ptab{position:static;width:auto;height:auto;overflow:visible;clip-path:none}}
 /* bouton de menu (bande du haut), caché sur grand écran */
 .ft-menu{display:none;flex:none;align-items:center;gap:6px;height:34px;padding:0 12px;border-radius:var(--r-2);border:0;background:transparent;color:var(--on-base1);font:inherit;font-size:var(--fs-2);font-weight:var(--w-semi);cursor:pointer;
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--on-base1) 55%,transparent)}
@@ -1226,6 +1317,22 @@ td.ci.wrn:focus-within>.gi-tip,td.ci.wrn:hover>.gi-tip{display:block}
 .chk.sub:has(input:disabled) .hint{color:var(--fg)}
 .chk.sub:has(input:disabled) .hint svg{color:var(--muted)}
 .chk.sub .hint{display:inline-flex;gap:6px;align-items:flex-start}.chk.sub .hint svg{width:14px;height:14px;flex:none;margin-top:1px}
+/* case « Équipe d'expansion » sous le champ Équipe de la carte Franchise (maquette campagne_saisie_2026-12-13, variante B, approuvée par Gabriel) */
+.chk.sub>span{flex:1 1 0;min-width:0}   /* le texte reste à côté de la case (sans cela il passait dessous) */
+.chk.sub.exp{margin:-2px 0 10px 0;max-width:520px}
+.chk.sub.exp input{margin-top:3px}
+.chk.sub.exp input:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 5px var(--focus-halo)}
+/* franchise existante : ligne en lecture seule (fixée à la création) */
+.fld-ro{display:flex;align-items:center;gap:6px;margin:8px 0 10px;font-size:var(--fs-1);color:var(--muted)}.fld-ro b{color:var(--fg);font-weight:var(--w-semi)}
+.fld-ro svg{width:14px;height:14px;flex:none}
+/* erreur à côté de la case (même maquette, points 2 et 4) : message sous le champ (icône ⊗ + texte qui dit comment corriger) ;
+   le champ porte aria-invalid="true" et aria-describedby */
+.fld :is(input,select)[aria-invalid="true"],.cust-grid .fld input[aria-invalid="true"]{border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 8%,var(--panel))}
+.colrow:has(input[aria-invalid="true"]) input:not([type=color]){border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 8%,var(--panel))}
+.fld-err{display:flex;align-items:flex-start;gap:6px;margin:2px 0 0;font-size:var(--fs-1);line-height:1.4;color:var(--st-err-ink);font-weight:var(--w-semi);max-width:62ch}
+.fld-err svg{width:14px;height:14px;flex:none;margin-top:1px;color:var(--st-err)}
+.cust-form fieldset:has(.fld-err){border-color:var(--st-err)}
+.cust-grid:has(.fld-err){align-items:start}
 .chk input{width:16px;height:16px;margin:2px 0 0;accent-color:var(--ink1)}
 .ft-stack{display:grid;gap:var(--sp-5)}
 .ft-stack .help-sh{margin:0 0 6px}
@@ -1326,6 +1433,123 @@ main.entry>.card.wide:has(.npf){container-type:inline-size}
 .npf-msgs .game{font-weight:var(--w-semi)}
 .npf-keys{flex:0 1 auto;display:flex;flex-wrap:wrap;gap:4px 12px;font-size:var(--fs-1);color:var(--muted)}
 .npf-keys kbd{font:inherit;font-weight:var(--w-semi);color:var(--fg)}
+/* ---- Fenêtre de la fiche d'arrivée (maquette docs/maquettes/fiche_arrivee_modale.html, approuvée par Gabriel le 2026-12-16) ----
+   Fenêtre de la fiche d'arrivée (dialog.npm) : <dialog> natif ouvert par showModal() : le reste de la page devient inerte (piège de focus natif),
+   Échap déclenche « cancel » (= Finir plus tard), ::backdrop = voile commun --scrim. Aucune couleur nouvelle : neutres, --base1 (liseré du haut,
+   décoratif), --ink1 (texte et traits d'équipe), statuts toujours doublés d'une icône et d'un mot.
+   Sélecteurs stables : dialog#npm[data-np="npx-<onglet>-<ligne>" | "npx-<carte>-<élément>"] ; cases .cell[data-r][data-c="np_<champ>"] (identiques à .npf),
+   contrat .cell[data-c="np_ct_<champ>"] (ctype, chl, years, aav, cl1…cl8, none), OA .cell[data-c="oa"] ; boutons button[data-act="npm-submit|npm-later|npm-close|npm-jump"] ;
+   sur la ligne : button.npm-open[data-np] dans td.ci.npm ; cases de contrat en lecture seule td.d.ro.npm-rc[data-np]. */
+dialog.npm{box-sizing:border-box;width:min(1120px,calc(100vw - 32px));max-width:none;max-height:calc(100dvh - 32px);margin:auto;padding:0;
+  border:1px solid var(--line-strong);border-top:4px solid var(--base1);border-radius:var(--r-3);background:var(--panel);color:var(--fg);
+  box-shadow:var(--sh-2);font-size:var(--fs-2);overflow:hidden}
+dialog.npm[open]{display:flex;flex-direction:column}
+dialog.npm::backdrop{background:var(--scrim)}
+@media (prefers-reduced-motion:no-preference){dialog.npm[open]:not(.still){animation:npm-in .14s ease-out}@keyframes npm-in{from{opacity:0;transform:translateY(6px)}}}   /* .still : redessin d'une fenêtre déjà ouverte */
+/* en-tête (fixe) : titre, phrase d'arrivée, rang dans l'enchaînement, jauge ; × à droite */
+.npm-h{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 16px;align-items:start;padding:12px 14px 10px 20px;border-bottom:1px solid var(--line)}
+.npm-h h2{margin:0;font-size:var(--fs-4);line-height:1.25;font-weight:var(--w-bold);display:flex;align-items:center;gap:8px;min-width:0}
+.npm-h h2 svg{width:18px;height:18px;flex:none;color:var(--ink1)}
+.npm-h .arr{margin:0;color:var(--muted);font-size:var(--fs-2)}
+.npm-h .npm-x{grid-row:1/3;grid-column:2;align-self:start}
+.npm-meta{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:6px 20px;margin-top:6px}
+.npm-meta .npf-gauge{margin-left:auto}
+/* enchaînement (plusieurs nouveaux joueurs) : « Joueur 2 sur 3 », puis les noms ; fait = coche, en cours = gras et filet --ink1, à venir = cercle creux */
+.npm-chain{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:0;padding:0;list-style:none;font-size:var(--fs-2)}
+.npm-chain .lb{font-weight:var(--w-bold);color:var(--fg);font-variant-numeric:tabular-nums}
+.npm-chain li{display:inline-flex;align-items:center;gap:5px;color:var(--muted);padding:2px 0}
+.npm-chain li svg{width:14px;height:14px;flex:none}
+.npm-chain li.done svg{color:var(--st-ok)}
+.npm-chain li.cur{color:var(--fg);font-weight:var(--w-semi);box-shadow:inset 0 -2px 0 var(--ink1)}
+.npm-chain li.cur svg{color:var(--ink1)}
+/* corps : seul à défiler (l'en-tête et le pied restent visibles) */
+.npm-b{flex:1 1 auto;min-height:0;overflow:auto;overscroll-behavior:contain;padding:4px 20px 16px;scroll-padding:16px}
+.npm-s{padding:12px 0 0}
+.npm-s+.npm-s{margin-top:14px;border-top:1px solid var(--line)}
+.npm-sh{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;margin:0 0 8px}
+.npm-sh h3{margin:0;font-size:var(--fs-3);font-weight:var(--w-bold)}
+/* .npf réutilisé tel quel dans la fenêtre, sans son cadre de bloc inséré */
+dialog.npm .npf{position:static;max-width:none;border:0;border-radius:0;background:none}
+dialog.npm .npm-b.npf{padding:4px 20px 16px}
+/* question « Même joueur ? » en tête : composant .homo, pleine largeur */
+dialog.npm .homo{position:static;width:auto;max-width:none;margin:12px 0 0}
+dialog.npm .homo.done{width:auto}
+.npm-wait{display:flex;gap:8px;align-items:flex-start;margin:0;padding:10px 12px;border:1px dashed var(--line-strong);border-radius:var(--r-2);color:var(--muted)}
+.npm-wait svg{width:15px;height:15px;flex:none;margin-top:2px}
+/* joueur déjà connu : valeurs de sa fiche, lecture seule (même fond que cellRO), et renvoi vers la Liste des joueurs */
+.npm-known{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;margin:0 0 10px;padding:7px 10px;border-radius:var(--r-2);background:var(--panel-2);color:var(--fg)}
+.npm-known svg{width:15px;height:15px;flex:none;color:var(--muted)}
+.npm-known>span{display:inline-flex;gap:7px;align-items:flex-start}
+.npm-known a{color:var(--ink1);font-weight:var(--w-semi)}
+.nf.ro .rov{display:flex;align-items:center;height:30px;box-sizing:border-box;padding:0 8px;border-radius:var(--r-1);background:var(--panel-2);color:var(--fg);font-size:var(--fs-2);white-space:nowrap;font-variant-numeric:tabular-nums}
+.nf.ro .rov.none{color:var(--muted)}
+.npf-fs.is-ro legend{color:var(--muted)}
+/* Arrivée : OA début (seule case saisissable), puis les valeurs calculées */
+.npm-arr{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 18px}
+.npm-arr .nf input.cell{width:4.4em;text-align:right;font-variant-numeric:tabular-nums}
+.npm-ro{display:flex;flex-wrap:wrap;align-items:center;gap:3px 18px;flex:1 1 420px;min-height:30px;margin:0;padding:5px 10px;border-radius:var(--r-2);background:var(--panel-2);color:var(--muted)}
+.npm-ro b{color:var(--fg);font-weight:var(--w-semi);font-variant-numeric:tabular-nums}
+.npm-ro span{white-space:nowrap}
+/* Contrat : « Aucun contrat » à droite du titre ; puis valeurs tirées de l'événement, Information de base, Clauses */
+label.npm-none{display:inline-flex;align-items:center;gap:7px;font-size:var(--fs-2);color:var(--fg);cursor:pointer}
+label.npm-none input{width:16px;height:16px;margin:0;accent-color:var(--ink1)}
+.npm-ct .npm-ro{margin:0 0 10px}
+.npm-ctg{display:flex;flex-direction:column;gap:10px}
+.npf .nf-in [data-c="np_ct_ctype"]{width:128px}.npf .nf-in [data-c="np_ct_years"]{width:72px}
+.npf .nf-in [data-c="np_ct_aav"]{width:132px;text-align:right;font-variant-numeric:tabular-nums}
+.nf .hint{font-size:var(--fs-1);color:var(--muted);white-space:normal;max-width:30ch}
+/* Clauses : une case par année du contrat, la saison sous le numéro ; au-delà de la durée, hachurée (sans objet) */
+.npf-fs.cls{display:block}
+.npm-cls{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}
+.npm-cl{display:flex;flex-direction:column;gap:3px;min-width:0}
+.npm-cl .lb{display:flex;justify-content:space-between;gap:4px;font-size:var(--fs-1);color:var(--muted);white-space:nowrap}
+.npm-cl .lb b{color:var(--fg);font-weight:var(--w-semi)}
+.npm-cl .lb span{font-variant-numeric:tabular-nums}
+.npf .npm-cl input.cell{width:100%;min-width:0}
+.npm-cl.na .lb b{color:var(--muted);font-weight:var(--w-reg)}
+.npm-cl.na .na-box{display:block;height:30px;border:1px solid var(--line);border-radius:var(--r-1);background:repeating-linear-gradient(135deg,transparent 0 5px,var(--hatch) 5px 6px)}
+.npm-cl-note{display:flex;gap:6px;align-items:flex-start;margin:6px 0 0;font-size:var(--fs-1);color:var(--muted)}
+.npm-cl-note svg{width:13px;height:13px;flex:none;margin-top:1px}
+.npm-nonote{display:flex;gap:8px;align-items:flex-start;margin:0;padding:8px 10px;border:1px dashed var(--line-strong);border-radius:var(--r-2);color:var(--fg)}
+.npm-nonote svg{width:15px;height:15px;flex:none;margin-top:2px;color:var(--muted)}
+/* pied (fixe) : messages, touches, actions */
+.npm-f{flex:none;display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 18px;padding:10px 20px 12px;border-top:1px solid var(--line);background:var(--panel)}
+.npm-in{margin:10px 0 0!important}
+.npm-f .npf-keys{flex:1 1 300px;align-self:center}
+.npm-act{display:flex;gap:8px;margin-left:auto}
+/* résumé des erreurs à la soumission : même vocabulaire que .homo.er (filet gauche, teinte 6 %, icône, texte) ; chaque case nommée est un bouton qui y mène */
+.npm-sum{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0;padding:8px 10px;border:1px solid color-mix(in srgb,var(--st-err) 45%,var(--line));border-left:4px solid var(--st-err);border-radius:var(--r-2);background:color-mix(in srgb,var(--st-err) 6%,var(--panel));color:var(--fg)}
+.npm-sum>svg{width:15px;height:15px;flex:none;color:var(--st-err)}
+.npm-sum b{color:var(--st-err-ink)}
+button.npm-jump{font:inherit;font-size:var(--fs-2);font-weight:var(--w-semi);padding:1px 6px;border:0;border-radius:var(--r-1);background:none;color:var(--st-err-ink);text-decoration:underline;text-underline-offset:2px;cursor:pointer}
+dialog.npm :is(button,a,input[type=checkbox]):focus-visible{outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo)}
+/* téléphone : plein écran, actions sur toute la largeur */
+@media (max-width:600px){
+  dialog.npm{width:100vw;max-height:100dvh;height:100dvh;border-radius:0;border-left:0;border-right:0}
+  .npm-h{padding:10px 8px 8px 12px}dialog.npm .npm-b.npf{padding:4px 12px 14px}.npm-f{padding:8px 12px 10px}
+  .npm-meta .npf-gauge{margin-left:0}
+  .npm-cls{grid-template-columns:repeat(4,minmax(0,1fr))}
+  .npm-f .npf-keys{display:none}
+  .npm-act{flex:1 1 100%}.npm-act .btn{flex:1 1 0}
+}
+@media (min-width:601px) and (max-width:900px){.npm-cls{grid-template-columns:repeat(4,minmax(0,1fr))}}
+/* ===== Sur la ligne (Contrats, Mouvements, Offres hostiles, volet Reçu d'une carte d'échange) : colonne « Fiche » à la place de « OA début » ===== */
+table.grid.ev td.ci.npm{white-space:nowrap}
+button.npm-open{font:inherit;font-size:var(--fs-1);font-weight:var(--w-semi);display:inline-flex;align-items:center;gap:5px;height:26px;padding:0 9px;border:1px solid var(--field-line);border-radius:var(--r-2);background:var(--panel);color:var(--fg);cursor:pointer}
+button.npm-open svg{width:13px;height:13px;flex:none;color:var(--st-ok)}
+button.npm-open:hover{background:var(--panel-2)}
+button.npm-open.todo{border-color:var(--st-err);color:var(--st-err-ink);background:color-mix(in srgb,var(--st-err) 8%,var(--panel))}
+button.npm-open.todo svg{color:var(--st-err)}
+button.npm-open:focus-visible{outline:2px solid var(--focus-ink);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo)}
+/* cases du contrat d'une ligne d'agent libre : lecture seule (cellRO), un clic rouvre la fenêtre (au clavier : le bouton « Fiche ») */
+table.grid.ev td.d.ro.npm-rc{cursor:pointer;text-align:right;font-variant-numeric:tabular-nums}
+table.grid.ev td.d.ro.npm-rc.txt{text-align:left}
+table.grid.ev td.d.ro.npm-rc:hover{box-shadow:inset 0 0 0 1px var(--field-line)}
+table.grid.ev td.d.ro.npm-rc.none{color:var(--muted)}
+.npm-h h2 span{min-width:0}
+.npm-cl .lcell{display:block}
+.npm-cl.err input.cell{border-color:var(--st-err)}.npm-cl.wn input.cell{border-color:var(--st-warn)}
+button.npm-open span{white-space:nowrap}
 /* séquence « date de naissance inconnue » : message après l'envoi (sous la barre d'état) */
 .bt-sent{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0 0 var(--sp-3);padding:8px 12px;border:1px solid var(--line);border-left:4px solid var(--st-ok);border-radius:var(--r-2);background:var(--panel);font-size:var(--fs-2)}
 .bt-sent svg{width:15px;height:15px;flex:none}
@@ -1382,15 +1606,59 @@ main.entry>.card.wide:has(.npf){container-type:inline-size}
    se confondait avec le rouge d'erreur ; l'équipe reste signalée par le filet --ink1 de l'étiquette. */
 table.grid.ev.p0 td.ci .p0-own input.cell[type=checkbox]{flex:none;width:14px;height:14px;min-width:0;margin:0;padding:0;border:0;border-radius:var(--r-1);background:none;box-shadow:none;accent-color:var(--fg);cursor:pointer}
 table.grid.ev.p0 td.ci .p0-own input.cell[type=checkbox]:focus{outline:none;box-shadow:none}   /* l'anneau est porté par l'étiquette (.p0-own:has(:focus-visible)) */
-.p0-own{height:22px;gap:7px;padding:0 8px 0 8px}
+.p0-own{height:24px;gap:7px;padding:0 8px 0 8px}   /* cibles de 24 px au moins (WCAG 2.5.8 ; maquette campagne_saisie_2026-12-13 approuvée) */
 /* liste d'une autre équipe + bouton × collé à droite ; les deux font 22 px de haut, comme l'étiquette */
-.p0-oth{display:flex;align-items:center;gap:2px;margin-top:3px}
-table.grid.ev.p0 td.ci .p0-oth select.cell.oth{flex:1 1 auto;width:auto;min-width:0;height:22px}
-.p0-del{flex:none;display:inline-grid;place-items:center;width:22px;height:22px;padding:0;border:1px solid transparent;border-radius:var(--r-1);background:transparent;color:var(--muted);cursor:pointer}
-.p0-del svg{width:9px;height:9px}
+.p0-oth{display:flex;align-items:center;gap:4px;margin-top:4px}
+table.grid.ev.p0 td.ci .p0-oth :is(select.cell.oth,input.cell.oth){flex:1 1 auto;width:auto;min-width:0;height:24px}
+.p0-del{flex:none;display:inline-grid;place-items:center;width:24px;height:24px;padding:0;border:1px solid transparent;border-radius:var(--r-1);background:transparent;color:var(--muted);cursor:pointer}
+.p0-del svg{width:10px;height:10px}
 .p0-del:hover{color:var(--fg);background:var(--panel-2);border-color:var(--line-strong)}
 .p0-del:focus-visible{outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo);color:var(--fg)}
-.p0-add{height:22px}.p0-oth+.p0-add{height:18px}
+.p0-add,.p0-oth+.p0-add{height:24px;margin-top:4px;font-size:var(--fs-1)}
+
+/* ---- Situation initiale : cap mort de départ (table.grid.ev.dc0 ; maquette docs/maquettes/cap_mort_depart.html, approuvée le 2026-12-14) ----
+   Aucune couleur nouvelle : neutres du thème, --ink1, couleurs de statut (toujours avec icône et texte). */
+table.grid.ev.dc0 select.cell[data-c="kind"]{width:128px}
+table.grid.ev.dc0 input.cell[data-c="name"]{width:260px;min-width:260px;text-align:left}
+table.grid.ev.dc0 input.cell.money{width:110px;text-align:right;font-variant-numeric:tabular-nums}
+table.grid.ev.dc0 input.cell.int{width:48px;text-align:right}
+table.grid.ev.dc0 td.d{white-space:nowrap;padding:0 8px;font-variant-numeric:tabular-nums;background:var(--panel-2)}
+table.grid.ev.dc0 td.d.last{text-align:left}
+table.grid.ev.dc0 td.d.total{text-align:right}
+table.grid.ev.dc0 tr[data-del] td.ro.del{text-decoration:line-through;color:var(--muted)}
+table.grid.ev.dc0 .dc0-card{margin-left:2px}
+.dc0-sch{margin:var(--sp-4) 0 0;max-width:760px}
+.dc0-sch h4{margin:0 0 2px;font-size:var(--fs-2);font-weight:var(--w-semi)}
+.dc0-sch .dc0-sub{margin:0 0 var(--sp-2);font-size:var(--fs-1);color:var(--muted)}
+.dc0-sch table{border-collapse:collapse;width:100%;font-size:var(--fs-2)}
+.dc0-sch :is(th,td){height:28px;padding:0 8px;border-bottom:1px solid var(--line);text-align:left;font-weight:var(--w-reg);white-space:nowrap}
+.dc0-sch th[scope=row]{width:1%;font-variant-numeric:tabular-nums}
+.dc0-sch td.dc0-am{width:1%;text-align:right;font-variant-numeric:tabular-nums}
+.dc0-sch td.dc0-bc{width:60%;min-width:120px;padding:0 10px}
+.dc0-sch td.dc0-nt{width:1%;color:var(--muted);font-size:var(--fs-1)}
+.dc0-sch tr.over td.dc0-am{font-weight:var(--w-bold);color:var(--fg)}
+.dc0-sch tr.over td.dc0-nt{color:var(--st-warn-ink);font-weight:var(--w-semi)}
+.dc0-sch td.dc0-nt .ic{width:14px;height:14px;vertical-align:-2px;margin-right:4px;color:var(--st-warn-ink)}
+.dc0-trk{position:relative;display:flex;height:8px;border-radius:2px;background:color-mix(in srgb,var(--fg) 6%,var(--panel))}
+.dc0-trk>i{display:block;height:100%}
+.dc0-trk>i.b{background:var(--ink1)}
+.dc0-trk>i.r{background:repeating-linear-gradient(135deg,var(--ink1) 0 2px,transparent 2px 5px);box-shadow:inset 0 0 0 1px var(--ink1)}
+.dc0-trk>.lim{position:absolute;top:-4px;bottom:-4px;width:0;border-left:2px dotted var(--fg)}
+.dc0-key{display:flex;flex-wrap:wrap;gap:4px 16px;margin:6px 0 0;font-size:var(--fs-1);color:var(--muted)}
+.dc0-key>span{display:inline-flex;align-items:center;gap:6px}
+.dc0-key i{display:inline-block;width:14px;height:10px;border-radius:2px}
+.dc0-key i.b{background:var(--ink1)}.dc0-key i.r{background:repeating-linear-gradient(135deg,var(--ink1) 0 2px,transparent 2px 5px);box-shadow:inset 0 0 0 1px var(--ink1)}
+.dc0-key i.lim{width:0;height:14px;border-left:2px dotted var(--fg);border-radius:0}
+@media (max-width:640px){.dc0-sch td.dc0-bc{min-width:60px;padding:0 6px}}
+.dc0-empty{display:flex;align-items:flex-start;gap:10px;margin:0 0 var(--sp-3);padding:10px 14px;max-width:760px;border:1px dashed var(--line-strong);border-radius:var(--r-2);background:var(--panel-2);font-size:var(--fs-2)}
+.dc0-empty>.ic{width:16px;height:16px;flex:none;margin-top:2px;color:var(--muted)}
+.dc0-empty p{margin:0}
+.dc0-empty .lnk{font:inherit;color:var(--ink1);background:none;border:0;padding:0;text-decoration:underline;text-underline-offset:2px;cursor:pointer;font-weight:var(--w-semi)}
+.dc0-empty .lnk:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 4px var(--focus-halo);border-radius:2px}
+/* lien externe (aide : PuckPedia), nouvel onglet */
+a.ft-ext{color:var(--ink1);font-weight:var(--w-semi);text-decoration:underline;text-underline-offset:2px}
+a.ft-ext::after{content:" ↗";speak:never}
+a.ft-ext:focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 4px var(--focus-halo);border-radius:2px}
 
 /* ---------- B. Choix détenus : en-tête du tableau collé sous l'en-tête de la page ----------
    Défaut : .ft-ledger-wrap (overflow:auto) était le conteneur de défilement de l'en-tête collant, sans hauteur limitée : rien ne collait.
@@ -1967,6 +2235,9 @@ table.ae-ct.sum tbody tr.part>td{color:var(--ink2);font-weight:var(--w-semi)}
 .ae-chart text.lg{fill:var(--fg)}
 .ae-note{display:flex;gap:6px;align-items:flex-start;margin:var(--sp-2) 0 0;font-size:var(--fs-1);line-height:1.4;color:var(--muted);max-width:110ch}
 .ae-note svg{width:12px;height:12px;flex:none;margin-top:2px}
+/* bandeau des contrats en attente (Hiérarchie ouverte depuis le panneau Saison morte, maquette saison_morte_hierarchie, 2026-12-14) */
+.ae-pend{margin:0 0 var(--sp-3);font-size:var(--fs-2);color:var(--fg)}
+.ae-pend svg{width:14px;height:14px;margin-top:2px;color:var(--st-warn-ink)}
 
 /* ---------- 1.6 Écran étroit (900 px et moins) : la page ne défile jamais à l'horizontale ; les tableaux larges défilent dans leur cadre ---------- */
 @media (max-width:900px){main.ae{padding:var(--sp-3) var(--sp-3) var(--sp-4)}.ae .fc-tools{margin:0 calc(-1 * var(--sp-3)) var(--sp-3);padding:var(--sp-2) var(--sp-3)}
@@ -2911,6 +3182,253 @@ header.top :is(.ft-panel,.ft-sugg) :is(a,button,input,[role=option]):focus-visib
 .ft-stats tr.is-me>td{background:var(--nav-on-bg);font-weight:var(--w-bold)}
 .ft-stats tr.is-me>td:first-child{box-shadow:inset 3px 0 0 var(--nav-on-ink)}
 .ft-stats tr.is-me.lg-out>td{border-top:2px dashed var(--line-strong)}
+
+/* =====================================================================================================
+   Effets visuels (maquette docs/maquettes/effets_visuels.html, approuvée par Gabriel le 2026-12-13). JS : connect/ft_fx.js (FTFX), appelé par la coquille.
+   Aucune couleur d'équipe en dur, aucune nouvelle taille ni nouveau rayon ; --base1-hv posée par theme() (live_mount.js), --ft-tabs-h par FTFX.stickyTabs.
+   Section 6 (verre en thème sombre) : maquette docs/maquettes/verre_sombre.html, approuvée par Gabriel le 2026-12-15.
+   ===================================================================================================== */
+/* 1. Halo qui suit la souris (thème sombre, souris, fond de page seulement). div.ft-spot : premier enfant de body, fixe, z-index -1 : au-dessus du fond
+   de page (porté par le canevas) et SOUS tout bloc qui a un fond (panneaux, tableaux, grilles, barre verticale, en-tête). --spot / --spot-mid : couleur
+   et opacité de FTFX.spotPick (règle R1 : --base1 ou --base2, la plus contrastée avec --bg parmi les couleurs chromatiques ; encre sombre ; 1,07:1 au centre).
+   Déplacement : transform seulement (composité), variables posées sur cet élément sans enfant, une fois par image. */
+.ft-spot{display:none}
+html.ft-spot-ok .ft-spot{display:block;position:fixed;left:0;top:0;z-index:-1;width:800px;height:800px;margin:-400px 0 0 -400px;pointer-events:none;
+  background:radial-gradient(closest-side,var(--spot,transparent),var(--spot-mid,transparent) 45%,transparent);
+  transform:translate3d(var(--mx,-999px),var(--my,-999px),0);opacity:0;transition:opacity .3s ease-out;will-change:transform}
+html.ft-spot-ok .ft-spot.on{opacity:1}
+:root[data-theme="light"] .ft-spot{display:none!important}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]) .ft-spot{display:none!important}}
+@media (pointer:coarse),(prefers-reduced-motion:reduce),print{.ft-spot{display:none!important}}
+
+/* 2. Apparition des blocs de consultation au défilement (fondu + 6 px, 180 ms, une fois). Classe posée par FTFX.reveal seulement (blocs encore sous
+   l'écran au premier dessin d'un onglet de consultation), retirée à la fin de la transition. Sans JS ou avec la réduction des animations : rien n'est caché. */
+.ft-rv{opacity:0;transform:translateY(6px)}
+.ft-rv.ft-rv-in{opacity:1;transform:none;transition:opacity .18s ease-out,transform .18s cubic-bezier(.2,.7,.3,1)}
+@media (prefers-reduced-motion:reduce),print{.ft-rv{opacity:1!important;transform:none!important}}
+
+/* 3. Rangée d'onglets collée sous l'en-tête (1500 px et moins). Même construction que .fc-tools (fond de page, déborde dans les marges --pad-x).
+   z-index 41 : au-dessus de .fc-tools (40) et des en-têtes collants des tableaux (2 à 9) ; sous les bulles des cases (45), .pl-list (46), .gbar (50),
+   le voile et la barre du menu (54, 55) et l'en-tête (60). Ombre --sh-1 quand le titre est passé sous l'en-tête (html.ft-stuck), sur la barre la plus
+   basse de la pile : .fc-tools quand la page en a une. */
+@media (max-width:1500px){
+  .ft-tabs{position:sticky;top:var(--ft-top-h,0px);z-index:41;margin-left:calc(-1 * var(--pad-x));margin-right:calc(-1 * var(--pad-x));padding:0 var(--pad-x);background:var(--bg)}
+  html.ft-stuck .ft-tabs{box-shadow:var(--sh-1)}
+  html.ft-stuck:has(.fc-tools) .ft-tabs{box-shadow:none}
+  html.ft-stuck .fc-tools{box-shadow:var(--sh-1)}
+  .fc-tools{top:calc(var(--ft-top-h,0px) + var(--ft-tabs-h,0px))}
+  table.ft-ledger thead th{top:calc(var(--ft-top-h,0px) + var(--ft-tabs-h,0px))}
+  html{scroll-padding-top:calc(var(--ft-top-h,64px) + var(--ft-tabs-h,0px) + 8px)}
+}
+@container (min-width:1120px){@media (max-width:1500px){.ah-tl-wrap{top:calc(var(--ft-top-h,0px) + var(--ft-tabs-h,0px) + var(--ah-tools-h,120px))}}}
+
+/* 4. Survol et état pressé des boutons : 120 ms sur le fond, le contour et la couleur ; ni ombre ni soulèvement. Pressé : 1 px vers le bas (boutons),
+   fond plus marqué (liens de la barre verticale, qui ne bougent pas). :disabled et aria-disabled : règles d'avant, exclus ici. :where() garde la
+   spécificité des règles d'avant (.btn:hover = 0,2,0) : les survols propres à une page (.btn.fra-add:hover…) l'emportent toujours. */
+.btn,a.ft-side-t,.ft-side-gb{transition:background-color .12s ease-out,border-color .12s ease-out,color .12s ease-out}
+.btn:where(:not(:disabled,[aria-disabled="true"])):hover{background:var(--panel-2);border-color:var(--muted)}
+.btn.primary:where(:not(:disabled,[aria-disabled="true"])):hover{background:var(--base1-hv,color-mix(in srgb,var(--base1) 86%,var(--on-base1)));border-color:var(--ink1)}
+.btn.quiet:where(:not(:disabled,[aria-disabled="true"])):hover{background:var(--panel-2);border-color:transparent}
+.btn.danger:where(:not(:disabled,[aria-disabled="true"])):hover{background:color-mix(in srgb,var(--st-err) 14%,var(--panel));border-color:var(--st-err-ink)}
+.btn:where(:not(:disabled,[aria-disabled="true"])):active{transform:translateY(1px)}
+.btn:where(:not(.primary,.danger)):where(:not(:disabled,[aria-disabled="true"])):active{background:color-mix(in srgb,var(--fg) 10%,var(--panel))}
+a.ft-side-t:where(:not([aria-disabled="true"])):active,.ft-side-gb:active{background:color-mix(in srgb,var(--fg) 10%,var(--panel))}
+
+/* 5. Bouton « Retour en haut » (button.ft-totop[data-totop], nom t('nav.to_top')) : vrai .btn, carré de 40 px, icône seule ; caché (visibility, donc
+   hors de l'ordre de tabulation) tant que la zone n'a pas défilé d'une hauteur. Consultation : flottant en bas à droite, z-index 44 (sous les bulles 45
+   et la barre d'état 50). Saisie (page avec .gbar) : celui de la barre d'état (.in-bar, FTSHELL.barExtra), en dernier, 34 px ; le flottant est masqué. */
+.ft-totop{position:fixed;right:var(--sp-4);bottom:var(--sp-4);z-index:44;width:40px;min-height:40px;height:40px;padding:0;box-shadow:var(--sh-1);
+  opacity:0;visibility:hidden;transform:translateY(4px);transition:opacity .12s ease-out,transform .12s ease-out,visibility 0s linear .12s,background-color .12s ease-out,border-color .12s ease-out}
+html.ft-top-on .ft-totop{opacity:1;visibility:visible;transform:none;transition:opacity .12s ease-out,transform .12s ease-out,background-color .12s ease-out,border-color .12s ease-out}
+.ft-totop .ic{width:18px;height:18px}
+html.ft-top-on .ft-totop:not(:disabled):active{transform:translateY(1px)}
+html:has(.gbar) .ft-totop:not(.in-bar){display:none}
+.gbar .ft-totop.in-bar{position:static;order:99;width:34px;height:34px;min-height:34px;box-shadow:none;transform:none}
+html.ft-top-on .gbar .ft-totop.in-bar:active{transform:translateY(1px)}
+@media print{.ft-totop{display:none}}
+
+/* 6. Verre en thème sombre (maquette docs/maquettes/verre_sombre.html, approuvée par Gabriel le 2026-12-15). Sur les onglets FTFX.GLASS (html.ft-glass,
+   posée par fx() de connect/ft_shell.js), les CADRES deviennent translucides (verre A, 60 %) et le halo passe à 5 fois son opacité (--spot5, FTFX) ; la
+   DONNÉE EN LIGNES reste sur une feuille pleine (tableaux, jours de match, en-têtes collants).
+   - Seulement sous html.ft-spot-ok (thème sombre, souris, sans réduction des animations : posée par FTFX.spotlight) et à l'écran (@media screen) :
+     thème clair, doigt, réduction des animations, impression → rien ne change.
+   - Aucune backdrop-filter (le flou d'un dégradé lisse n'ajoute rien et serait recalculé à chaque image) : seul le transform de div.ft-spot bouge.
+   - Aucune couleur d'équipe ici (le halo garde la règle R1 de FTFX.spotPick) ; aucun nouveau rayon, aucune nouvelle taille.
+   Jetons :
+     --glass-a     opacité du panneau en verre (60 % ; = SPOT.glassA de connect/ft_fx.js, qui calcule le verre éclairé pour chartInks des fiches)
+     --glass       remplissage d'un cadre en verre : --panel à --glass-a sur transparent
+     --glass-solid même couleur, PLEINE (--panel à --glass-a sur --bg) : en-têtes collants posés sur du verre, qui doivent cacher ce qui défile dessous
+     --glass-edge  liseré du cadre : --fg à 14 % (remplace --line, opaque, qui dessinerait un trait plus sombre que le verre éclairé)
+     --glass-sheen reflet intérieur d'un pixel en haut : --fg à 7 % */
+:root{--glass-a:60%;--glass:color-mix(in srgb,var(--panel) var(--glass-a),transparent);--glass-solid:color-mix(in srgb,var(--panel) var(--glass-a),var(--bg));
+  --glass-edge:color-mix(in srgb,var(--fg) 14%,transparent);--glass-sheen:inset 0 1px 0 color-mix(in srgb,var(--fg) 7%,transparent)}
+@media screen{
+  /* halo ×5 (couleur et opacité calculées par FTFX : --spot5 = opacité R1 × SPOT.glass) */
+  html.ft-spot-ok.ft-glass .ft-spot{background:radial-gradient(closest-side,var(--spot5,transparent),var(--spot5-mid,transparent) 45%,transparent)}
+
+  /* cadres en verre : Fiches (chiffres clés, carte d'identité), Analyse (Évolution : cartes et tuiles ; Composition), Repêchage › Analyse (cadres des
+     graphiques), Calendrier (vue Calendrier : la carte des mois), Records de l'équipe et de la ligue (cartes) */
+  html.ft-spot-ok.ft-glass :is(.fc-kpi,.card.fc-id,.ah-card,.ah-tile,.rc-board,.rc-tcard:not(.na)),
+  html.ft-spot-ok.ft-glass body[data-page=draft] .card:has(>.ft-chart),
+  html.ft-spot-ok.ft-glass body[data-page=preseason] .card:has(>.cal){background:var(--glass);border-color:var(--glass-edge);box-shadow:var(--glass-sheen)}
+
+  /* en-têtes collants de la page (rangée d'onglets, barre d'outils) : transparents tant que rien n'a défilé (html.ft-stuck absente : rien ne peut
+     passer dessous), pleins (--bg) dès que le titre est passé sous l'en-tête. Sans cela, le halo ×5 serait coupé net par leur bord. */
+  html.ft-spot-ok.ft-glass:not(.ft-stuck) :is(.ft-tabs,.fc-tools){background:transparent}
+
+  /* Calendrier : titre du mois et jours de la semaine collants = PLEINS, couleur du verre au repos (--glass-solid) : aucun fantôme des cases qui
+     défilent dessous. Jours sans match : en verre (fond retiré) ; jours de match : PLEINS (--panel) : le filet de l'adversaire reste sur un fond neutre. */
+  html.ft-spot-ok.ft-glass .cal-mh{background:var(--glass-solid)}
+  html.ft-spot-ok.ft-glass .cal-g thead th{background:var(--glass-solid);
+    box-shadow:-4px 0 0 var(--glass-solid),4px 0 0 var(--glass-solid),-4px -4px 0 var(--glass-solid),4px -4px 0 var(--glass-solid),-4px 4px 0 var(--glass-solid),4px 4px 0 var(--glass-solid),-4px 5px 0 var(--line-strong),4px 5px 0 var(--line-strong)}
+  html.ft-spot-ok.ft-glass .cal-g td:not(.has,.out){background:transparent;border-color:var(--glass-edge)}
+
+  /* Records (et tableaux d'une carte en verre) : la FEUILLE reste pleine (--panel) ; le verre n'est que le cadre et l'en-tête (titre, plaque du record).
+     La marque du record (--best-bg + filet --ink1) reste sur le même fond qu'avant, jamais sur la lueur aux couleurs de l'équipe. Tableau sans cadre
+     défilant (Records de la ligue, cartes d'équipe) : fond plein élargi de 4 px par une ombre, coins --r-1. */
+  html.ft-spot-ok.ft-glass :is(.rc-board,.rc-tcard,.ah-card) .ft-scroll{background:var(--panel)}
+  html.ft-spot-ok.ft-glass :is(.rc-board>table.rc-t,.rc-tcard table.rc-tt){background:var(--panel);border-radius:var(--r-1);box-shadow:0 0 0 4px var(--panel)}
+}
+
+/* ===== Analyse de l'effectif › Historique des transactions : refonte (maquette docs/maquettes/historique_transactions.*, approuvée par Gabriel le 2026-12-17) =====
+   Placé après le bloc .ah-* d'origine, qu'il complète et remplace en partie (même ordre d'application que dans la maquette).
+   Aucune couleur d'équipe en dur (--ink1, --base1, --on-base1 seulement), aucune taille, aucun rayon ni ombre hors des jetons.
+   Seuil unique : 760 px de fenêtre (le même que narrow() de analysis/history_ui.js et du montage dans analysis/analysis_ui.js). Mobile d'abord : la vue étroite est la base.
+   Chargées après common/style.css ; aucune couleur d'équipe en dur (--ink1, --base1, --on-base1 seulement), aucune taille, aucun rayon ni ombre hors des jetons.
+   Seuil unique : 760 px de fenêtre (le même que narrow() de history_ui.js et MQ de analysis/analysis_ui.js). Mobile d'abord : la vue étroite est la base.
+
+   Comportement collant (de haut en bas : header.top 60 > .ft-tabs 41 > .ah-tools 40 > têtes 3) :
+   | largeur          | bandeau réduit | bandeau ouvert | liste                              | détail                               |
+   | < 760 px         | collé          | NON collé      | défile avec la page ; saison collée | plein écran ; tête (Retour, n°, ‹ ›) collée |
+   | ≥ 760 px         | collé          | collé          | colonne collée, défilement propre   | défile avec la page ; tête collée     |
+   --ah-tools-h : hauteur RÉELLE du bandeau (ResizeObserver, analysis/analysis_ui.js) ; 0 quand il n'est pas collé. */
+
+:root{--ah-list-w:340px;--ah-head-h:52px}
+.ae[data-tab=trades]{--ah-stack:calc(var(--ft-top-h,0px) + var(--ft-tabs-h,0px) + var(--ah-tools-h,0px))}
+
+/* ---------- HT-1 bandeau : rangée principale + rangée repliable ---------- */
+.ah-tools .fc-row{align-items:flex-end}
+.ah-tools .sp{flex:1 1 0;min-width:0}
+.ah-tools-more{margin-top:var(--sp-2);padding-top:var(--sp-2);border-top:1px solid var(--line)}
+.ah-tools-more[hidden]{display:none}
+.ah-tools-more .fc-sel[data-ctl=fk]{min-width:220px}
+.ah-tools-more .fc-sel[data-ctl=ft]{min-width:200px}
+.ah-tools-more .ah-fclr .btn{height:34px}
+.ah-tools .ae-derr{margin:var(--sp-2) 0 0}
+/* bouton Filtres : bouton secondaire, chevron qui tourne, pastille du nombre de filtres cachés actifs (même pastille que le compteur de saisies) */
+.ah-fbtn{display:inline-flex;align-items:center;gap:6px}
+.ah-fbtn svg{width:16px;height:16px;flex:none}
+.ah-fbtn>svg:last-child{width:12px;height:12px;color:var(--muted);transition:transform .15s}
+.ah-fbtn[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
+.ah-fn{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:var(--r-pill,999px);background:var(--base1);color:var(--on-base1);font-size:var(--fs-1);font-weight:var(--w-bold);font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){.ah-fbtn>svg:last-child{transition:none}}
+
+/* ---------- HT-2 / HT-5 têtes de la liste et du détail : même hauteur, même filet ---------- */
+.ah-tl-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px var(--sp-3);min-height:var(--ah-head-h);padding:6px var(--sp-3);border-bottom:1px solid var(--line-strong);background:var(--panel-2)}
+.ah-tl-head .ah-count{height:auto;align-self:center}
+.ah-tl-head .ah-ord{font-size:var(--fs-1);color:var(--muted)}
+.ah-tl-head .ah-lnk svg{width:12px;height:12px}
+.ah-td-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);min-height:var(--ah-head-h);margin:0;padding:6px var(--sp-4);border-bottom:1px solid var(--line-strong);background:var(--panel)}
+.ah-td-no{margin:0}
+.ah-td-nav{flex:none;display:flex;gap:6px}
+.ah-td-nav .btn{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 10px;font-size:var(--fs-2)}
+.ah-td-nav .btn svg,.ah-back svg{width:14px;height:14px}
+.ah-td-meta{display:flex;flex-wrap:wrap;gap:2px var(--sp-4);align-items:baseline;margin:0 0 var(--sp-3);font-size:var(--fs-2);color:var(--muted)}
+.ah-td-body{padding:var(--sp-3) var(--sp-4) var(--sp-4)}
+.ah-back{display:none}
+.ah-td-head h2:focus-visible{outline:2px solid var(--focus);outline-offset:3px;border-radius:var(--r-1)}
+.ah-paths{display:flex;justify-content:flex-end;margin:var(--sp-2) 0 0}
+.ah-paths .ah-lnk[data-v=close] svg{transform:rotate(180deg)}
+
+/* ---------- liste : lignes ---------- */
+.ah-tl button{grid-template-columns:4.2ch minmax(0,1fr) auto;min-height:44px}
+.ah-tl .ic-go{display:none}
+.ah-tl button[aria-current=true] .no{color:var(--ink1)}
+
+/* ---------- HT-6 résumé par équipe : cartes alignées (sous-grille), deux chiffres côte à côte ---------- */
+.ah-td{container-type:inline-size}
+.ah-sum{grid-template-rows:repeat(4,auto);row-gap:0;column-gap:var(--sp-3);align-items:stretch}
+.ah-team{display:grid;grid-row:span 4;grid-template-rows:subgrid;align-content:start}
+.ah-team>.ah-team-h,.ah-team>.ah-recv,.ah-team>.ah-items,.ah-team>.ae-note,.ah-team>.ah-it-meta{margin-top:0;margin-bottom:var(--sp-2)}
+.ah-team>.ah-items{align-self:start}
+.ah-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0}
+.ah-stats>div{display:grid;grid-template-rows:auto 1fr;align-items:start;justify-content:stretch;gap:4px;padding:8px 10px}
+.ah-stats dt{font-weight:var(--w-semi);color:var(--fg)}
+.ah-stats dt small{font-weight:var(--w-reg);color:var(--muted)}
+.ah-stats dd{margin:0;text-align:left;align-self:end}
+@container (max-width:700px){.ah-sum{grid-template-columns:minmax(0,1fr);grid-template-rows:none}.ah-team{grid-row:auto;grid-template-rows:none;display:block}}
+
+/* ---------- HT-7 arborescence : étiquette de la case centrale (texte selon le cas, même rendu) ---------- */
+
+/* =================== vue étroite (base, < 760 px) =================== */
+@media (max-width:759.98px){
+  /* bandeau : réduit = 2 rangées (Affichage + Filtres ; Joueur ou « Joueur ou choix » sur toute la largeur), collé ; ouvert = pas collé */
+  .ah-tools[data-fold="0"]{position:static}
+  .ah-tools-main{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--sp-2);align-items:end}
+  .ah-tools-main>.sp{display:none}
+  .ah-tools-main>.fc-fld:first-child{grid-column:1;grid-row:1;justify-self:start}
+  .ah-tools-main>.ah-fbtn{grid-column:2;grid-row:1}
+  .ah-tools-main>.fc-fld:nth-child(2){grid-column:1/-1;grid-row:2}
+  .ah-tools-main>.fc-fld:first-child>span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}   /* « Affichage » : lu, pas affiché */
+  .ah-tools-main .fc-pickf,.ah-tools-main .fc-sel{width:100%;min-width:0}
+  .ah-tools-more{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2)}
+  .ah-tools-more .fc-fld:has(.fc-sel){grid-column:1/-1}
+  .ah-tools-more .fc-sel,.ah-tools-more .ae-date,.ah-tools-more .ah-fld-num{width:100%;min-width:0}
+  .ah-tools-more .ah-fclr .btn{width:100%}
+  .ah-tools[data-mode=tree] .ah-tools-more .fc-fld{grid-column:auto}
+  /* liste seule ; une transaction touchée remplace la liste par son détail (data-open="1") ; le bandeau laisse la place à la tête du détail */
+  .ah-tr{display:block}
+  .ah-tr[data-open="0"] .ah-td,.ah-tr[data-open="1"] .ah-tl-wrap{display:none}
+  .ae[data-tab=trades]:has(.ah-tr[data-open="1"]) .ah-tools{display:none}
+  .ae[data-tab=trades]:has(.ah-tr[data-open="1"]){--ah-tools-h:0px}
+  .ah-tl-wrap{overflow:clip}   /* overflow:hidden empêcherait les intertitres de saison de coller */
+  .ah-tl-scroll{max-height:none;overflow:visible}
+  .ah-tl .sep{top:var(--ah-stack);z-index:3}
+  .ah-tl-head{background:var(--panel)}
+  .ah-tl button{grid-template-columns:4.2ch minmax(0,1fr) auto 16px;scroll-margin-top:calc(var(--ah-stack) + 32px)}
+  .ah-tl .val{grid-column:3}
+  .ah-tl .sm{grid-column:2/4}
+  .ah-tl .ic-go{display:block;grid-column:4;grid-row:1/3;align-self:center;width:16px;height:16px;color:var(--muted)}
+  /* détail plein écran : tête collée d'une seule rangée (Liste, n°, ‹ ›) */
+  .ah-td{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-3)}
+  .ah-td-head{position:sticky;top:calc(var(--ft-top-h,0px) + var(--ft-tabs-h,0px));z-index:3;flex-wrap:nowrap;gap:var(--sp-2);padding:6px var(--sp-2);border-radius:var(--r-3) var(--r-3) 0 0}
+  .ah-back{display:inline-flex;align-items:center;gap:2px;flex:none;padding:0 8px 0 4px}
+  .ah-td-no{flex:1 1 auto;min-width:0;justify-content:center;font-size:var(--fs-2)}
+  .ah-td-no b{font-size:var(--fs-4)}
+  .ah-td-nav .btn{width:34px;height:34px;padding:0;justify-content:center}
+  .ah-td-nav .btn span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}   /* icône seule, nom lu */
+  .ah-td-body{padding:var(--sp-3)}
+  .ah-td-meta{flex-direction:column;gap:2px}
+}
+
+/* =================== vue large (≥ 760 px) : une feuille, liste à gauche, détail à droite =================== */
+@media (min-width:760px){
+  /* la feuille : un seul cadre ; la colonne de la liste en creux (panel-2), le détail sur le panneau ; le filet vertical est porté par les lignes,
+     et la ligne choisie, sur le panneau, l'interrompt : elle « ouvre » sur le détail */
+  .ah-tr{grid-template-columns:var(--ah-list-w) minmax(0,1fr);gap:0;align-items:stretch;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-3)}
+  .ah-tl-wrap{position:sticky;top:var(--ah-stack);align-self:start;display:flex;flex-direction:column;height:calc(100vh - var(--ah-stack) - max(var(--sp-3), var(--ah-below,0px)));height:calc(100dvh - var(--ah-stack) - max(var(--sp-3), var(--ah-below,0px)));   /* --ah-below : espace sous la liste (analysis_ui.js) */
+    border:0;border-radius:var(--r-3) 0 0 var(--r-3);background:var(--panel-2);box-shadow:inset -1px 0 0 var(--line-strong);overflow:clip}
+  .ah-tl-head{flex:none;box-shadow:inset -1px 0 0 var(--line-strong)}
+  .ah-tl-scroll{flex:1 1 auto;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+  .ah-tl .sep{background:var(--panel-2);box-shadow:inset -1px 0 0 var(--line-strong)}
+  .ah-tl button{background:transparent;box-shadow:inset -1px 0 0 var(--line-strong);border-bottom-color:var(--line)}
+  .ah-tl button:hover{background:color-mix(in srgb,var(--fg) 4%,var(--panel-2))}
+  .ah-tl button[aria-current=true]{background:var(--panel);box-shadow:none;border-left-color:var(--ink1)}
+  .ah-td{border-radius:0 var(--r-3) var(--r-3) 0}
+  .ah-td-head{position:sticky;top:var(--ah-stack);z-index:3;border-radius:0 var(--r-3) 0 0}
+  .ah-td-no{flex:none}
+}
+/* liste plus large quand la place le permet (1280 px et plus) */
+@media (min-width:1280px){:root{--ah-list-w:380px}}
+@media print{.ah-tl-wrap,.ah-td-head{position:static;height:auto}}
+/* impact sur la masse salariale en vue étroite : la colonne des noms ne prend plus toute la largeur (190 px de min. et pas de retour à la ligne) */
+@media (max-width:759.98px){table.ft-stats.ah-capt th:first-child{min-width:130px;white-space:normal}}
+/* arborescence en vue large : une seule rangée (Affichage, Joueur ou choix, Options, Générations) ; Options (avant, dans l’ordre de Tab) masque Générations */
+@media (min-width:760px){
+  .ah-tools[data-mode=tree]{display:flex;flex-wrap:wrap;align-items:flex-end;column-gap:var(--sp-4)}
+  .ah-tools[data-mode=tree] .ah-tools-more{margin:0;padding:0;border:0}
+  .ah-tools[data-mode=tree] .ah-tools-main{display:contents}
+}
 main.entry .pick{margin-bottom:var(--sp-3)}   /* largeur : conteneur commun (--wrap, common/style.css) */
 .acts{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}
 /* (boutons : composant commun .btn de common/style.css) */
@@ -2953,7 +3471,8 @@ input.cell.player{width:230px}
 /* Effectif de départ (maquette 4k acceptée le 2026-12-07, variante a) : case à cocher de grille (Non repêché, Contrat LCH) ; origine d'une valeur :
    point neutre --muted de 6 px (tiré de l'historique, td.ci.auto), anneau --ink1 (changé à la main, td.ci.mine), bulle neutre .al-tip.src,
    bouton ↺ au survol (Échap au clavier), légende .r0-key. Une forme, pas seulement une couleur ; aucune couleur ni taille nouvelle. */
-table.grid td.ci.chk{text-align:center}table.grid td.ci.chk input[type=checkbox]{width:16px;height:16px;margin:0;vertical-align:middle}table.grid td.ci.chk .cw{padding:3px}
+table.grid td.ci.chk{text-align:center}table.grid td.ci.chk>label.chkc{display:flex;align-items:center;justify-content:center;min-height:24px;cursor:pointer}   /* toute la cellule est cliquable (revue web-design-guidelines, 2026-12-13) */
+table.grid td.ci.chk input[type=checkbox]{width:16px;height:16px;margin:0;vertical-align:middle}table.grid td.ci.chk .cw{padding:3px}
 table.grid td.ci .cw>select.cell{display:block}
 table.grid td.ci.mine .cw::after{content:'';position:absolute;top:-3px;right:-3px;width:9px;height:9px;box-sizing:border-box;border-radius:50%;border:2px solid var(--ink1);background:var(--panel);box-shadow:0 0 0 2px var(--panel);pointer-events:none}
 table.grid td.ci .rv{display:none;position:absolute;z-index:5;top:-6px;right:-5px;width:20px;height:20px;padding:0;align-items:center;justify-content:center;border:1px solid var(--ink1);border-radius:50%;background:var(--panel);color:var(--ink1);cursor:pointer;box-shadow:0 0 0 2px var(--panel)}
@@ -3091,9 +3610,23 @@ table.grid.ev.awards td:hover .tip,table.grid.ev.awards td:focus-within .tip{dis
 .slot{flex:1;min-width:0;display:flex;flex-direction:column;gap:5px;align-items:stretch}.slbl{align-self:center;font-weight:800;font-size:var(--fs-1);letter-spacing:.08em;color:var(--ink1);border-bottom:2px solid var(--c1);padding:0 10px 1px}
 .slot input.cell,.slot select.cell{width:100%}.slot .steam{display:flex;align-items:center;gap:6px}.slot .steam select.cell{flex:1;min-width:0}.slot .steam .tlogo .tl{width:30px;height:30px}.slot.empty .slbl{color:var(--muted);border-color:var(--line)}
 /* ===== bandeau du gagnant ===== */
-/* aplat --o1 et liseré --o2 de 6 px, comme l'en-tête (revue de design, suite, 3-V1, 2026-12-06 ; remplace le dégradé) : tout le texte est posé sur --o1, pour lequel
-   --on-o1 (onColor, 4,5:1 et plus) est calculé. Logo : _light sur la pastille blanche de .wlogo dans les deux thèmes (décision du 2026-12-06). */
-.winband{display:flex;align-items:center;gap:18px;border-radius:var(--r-3);padding:12px 22px;margin:0 0 14px;color:var(--on-o1,var(--fg));background:var(--o1,var(--panel-2));box-shadow:inset 0 -6px 0 var(--o2,var(--line-strong));padding-bottom:18px;border:1px solid var(--line)}.winband .wlogo{display:inline-flex;background:var(--logo-bg);border-radius:50%;padding:8px;box-shadow:0 0 0 2px var(--on-o1,var(--line))}.winband .wlogo .tlogo .tl{width:72px;height:72px}.winband .wlogo .tlogo .tl.logo{background:none;padding:0;box-shadow:none}   /* la pastille blanche et l'anneau --on-o1 sont ceux de .wlogo ; repli : disque aux couleurs sur cette pastille, lisible sur l'aplat */
+/* Résultats › Séries et Gagnants de la Coupe Stanley (un seul composant : teamBanner, season/screens_cfg.js). Maquette docs/maquettes/4l_bandeaux.html,
+   décision de Gabriel du 2026-12-15 : « comme le bandeau d'ancrage » (aplat --o1, glace en intensité « texture », pastille C), avec une fine ligne de la
+   couleur 2 qui entoure tout le bandeau et se fond rapidement dans --o1 vers l'intérieur, à la place du liseré bas de 6 px (2026-12-06, 3-V1) ; pas de décalque.
+   Contour : 2 px pleins de --o2, puis un fondu de --o2 (ombre intérieure floue de 10 px) qui s'éteint à 12 px du bord, en deçà de la marge du texte (14 px) ;
+   fondu demandé par Gabriel (exception aux dégradés, comme les reflets de la glace). Glace : mêmes masques et même rendu que l'en-tête (common/style.css,
+   section 5, « Glace »), pour toutes les équipes ; halo --o1 autour des lettres (texte à 4,5:1 et plus sur l'aplat, onColor, malgré les rayures claires).
+   Logo : _light sur la pastille C (--ring-tex, anneau --o-ring, filet --on-o1) dans les deux thèmes (décision du 2026-12-06). */
+.winband{position:relative;isolation:isolate;display:flex;align-items:center;gap:18px;border-radius:var(--r-3);padding:14px 22px;margin:0 0 14px;color:var(--on-o1,var(--fg));background:var(--o1,var(--panel-2));
+  --o-ring:color-mix(in srgb,var(--o2,var(--line-strong)) 80%,#000);
+  box-shadow:inset 0 0 0 2px var(--o2,var(--line-strong)),inset 0 0 10px 2px color-mix(in srgb,var(--o2,var(--line-strong)) 60%,transparent)}
+@supports (color:oklch(from red l c h)){.winband{--o-ring:oklch(from var(--o2,var(--line-strong)) min(l,.62) c h)}}
+.winband{text-shadow:1px 0 var(--o1,var(--panel-2)),-1px 0 var(--o1,var(--panel-2)),0 1px var(--o1,var(--panel-2)),0 -1px var(--o1,var(--panel-2)),1px 1px var(--o1,var(--panel-2)),-1px -1px var(--o1,var(--panel-2)),1px -1px var(--o1,var(--panel-2)),-1px 1px var(--o1,var(--panel-2)),0 0 3px var(--o1,var(--panel-2))}   /* même halo que l'en-tête (--ice-halo) sur --o1 */
+.winband::before{content:"";position:absolute;inset:0;z-index:-1;border-radius:inherit;pointer-events:none;background:#fff;opacity:var(--ice-a);
+  -webkit-mask:var(--ice-marks) left center/2400px 100% repeat-x;mask:var(--ice-marks) left center/2400px 100% repeat-x}
+@media print{.winband::before{display:none}}
+@media (forced-colors:active){.winband::before{display:none}}
+.winband .wlogo{display:inline-flex;background:var(--ring-tex) center/120px 100%,var(--logo-bg);border-radius:50%;padding:9px;box-shadow:inset 0 0 0 3px var(--o-ring),0 0 0 1.5px var(--on-o1,var(--line))}.winband .wlogo .tlogo .tl{width:72px;height:72px}.winband .wlogo .tlogo .tl.logo{background:none;padding:0;box-shadow:none}   /* la pastille et ses anneaux sont ceux de .wlogo ; repli : disque aux couleurs sur cette pastille, lisible sur l'aplat */
 .winband .wt{font-size:var(--fs-2);font-weight:600}.winband .wn{font-size:var(--fs-5);font-weight:800;line-height:1.15}
 /* ===== arbre des séries ===== */
 /* 900 px (barre de défilement classique comprise) : 7 colonnes de 112 px au moins, gouttières de 4 px, aucun min-width fixe (l'ancien 860 px débordait de 22 px dans les 838 px visibles) ;
@@ -3166,7 +3699,10 @@ table.grid.ev.mv select.cell[data-c="pid"]{min-width:200px}table.grid.ev.mv td.n
 /* contrats et offres hostiles */
 table.grid.ev.ct tr.saved.edited>td{background:color-mix(in srgb,var(--st-warn) 11%,transparent)}
 table.grid.ev.ct select.cell[data-c="pid"],table.grid.ev.os select.cell[data-c="pid"]{min-width:190px}table.grid.ev.ct select.cell[data-c^="cl"]{min-width:104px;font-size:var(--fs-1)}table.grid.ev.ct th,table.grid.ev.os th{white-space:normal;line-height:1.15;vertical-align:bottom}
-table.grid.ev.ct select.cell[data-c="years"],table.grid.ev.ct select.cell[data-c="first"]{min-width:90px}table.grid.ev.os input.cell.tcombo{min-width:120px}table.grid.ev.os input.cell.int{width:70px}table.grid.ev.os select.cell[data-c$="r"]{min-width:56px}
+table.grid.ev.ct select.cell[data-c="years"]{min-width:90px}table.grid.ev.os input.cell.tcombo{min-width:120px}table.grid.ev.os input.cell.int{width:70px}table.grid.ev.os select.cell[data-c$="r"]{min-width:56px}
+/* Contrats › Première saison : case à liste (value_combo) depuis cf45ee6, la règle select.cell ne s'appliquait plus et la case gardait les 56 px de input.cell.
+   Largeur = « 2048-49 » entier (7 caractères, 8ch par sécurité) + rembourrage 6 px + flèche 22 px + contour 2 px (Gabriel, 2026-12-15). */
+table.grid.ev.ct input.cell.vcombo[data-c="first"]{width:calc(8ch + 30px);min-width:calc(8ch + 30px)}
 
 /* transactions : formulaire à deux équipes et liste en cartes */
 .tcard{border:1px solid var(--line);border-radius:var(--r-3);padding:10px 12px;margin:0 0 14px;background:var(--panel)}.tcard.editing{border-color:var(--st-warn);box-shadow:0 0 0 2px color-mix(in srgb,var(--st-warn) 25%,transparent)}
@@ -3368,7 +3904,7 @@ table.grid.ev.pl tr.ple-row>td{height:auto;padding:0 0 14px;white-space:normal;b
 /* ===== Saison morte : classement (maquette validée : docs/maquettes/classement.html) =====
    Aucune nouvelle couleur : neutres (--fg, --muted, --line, --panel), accent d'équipe lisible --ink1 (4,5:1 et plus avec toute équipe), statuts du moteur commun.
    Sélecteurs stables (le rendu remplace innerHTML) : table.grid.ev.standings ; cellules .cell[data-r][data-c="team|w|l"] ; calculées td.d[data-d="0..6"] ;
-   lettre de qualification .std-q[data-q="Z|Y|X|W"] ; ligne de la franchise tr:has(td.lg.mine). */
+   lettre de qualification .std-q[data-q="P|Z|Y|X|W"] ; ligne de la franchise tr:has(td.lg.mine). */
 table.grid.ev.standings th,table.grid.ev.standings td{padding:0 4px}
 table.grid.ev.standings thead th{text-align:left;vertical-align:bottom;padding-bottom:5px}table.grid.ev.standings td.d:has(.std-q){text-align:center}
 table.grid.ev.standings thead th.pl{text-align:right}
@@ -3386,7 +3922,7 @@ table.grid.ev.standings td.d.sc-conf,table.grid.ev.standings td.d.sc-div{min-wid
 /* une valeur absente (ligne incomplète) : tiret, jamais 0 */
 table.grid.ev.standings td.d .na{color:var(--muted)}
 /* Qualification : lettre dans une pastille (une lettre seule se lit mal dans un tableau de chiffres et se confond avec V/W).
-   P, Z et Y (1re de la ligue, de l'autre association, des autres divisions) : pleines ; X et W (2e-3e de division, quatrième as) : contour ; non qualifiée : tiret. Info-bulle std.clinch_*. */
+   Z et Y (premières de la ligue, de l'association) : pleines ; X et W (division, quatrième as) : contour ; non qualifiée : tiret. Info-bulle std.clinch_*. */
 .std-q{display:inline-block;min-width:20px;height:20px;padding:0 3px;box-sizing:border-box;border:1.5px solid var(--fg);border-radius:var(--r-1);font-size:var(--fs-1);font-weight:800;line-height:17px;text-align:center;color:var(--fg);cursor:help}
 .std-q[data-q="P"],.std-q[data-q="Z"],.std-q[data-q="Y"]{background:var(--fg);color:var(--panel)}
 .std-q[data-q=""]{border-color:transparent;color:var(--muted);font-weight:400}
@@ -3428,6 +3964,11 @@ table.grid.ev.ct input.cell.money{width:100px}
 .osn-h .sub{display:block;margin-top:2px;font-size:var(--fs-2);font-weight:var(--w-reg);color:var(--muted)}
 .osn-h .sub b{color:var(--fg);font-weight:var(--w-semi)}
 .osn-h .acts{margin-left:auto;display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+/* va-et-vient avec la Hiérarchie (maquette saison_morte_hierarchie, 2026-12-14) : lien en tête des actions ; avis des contrats en attente sur toute la largeur */
+.osn-h .acts{align-items:center}
+.osn-h>.ft-warn{flex:1 1 100%;margin:0;max-width:none}
+.osn-h>.ft-warn>.btn{white-space:nowrap}
+@media (max-width:900px){.osn-h .acts{margin-left:0}}
 .osn-tg{display:inline-flex;align-items:center;gap:6px;margin:0 0 0 -4px;padding:2px 6px 2px 4px;border:0;border-radius:var(--r-1);background:transparent;color:var(--fg);font:inherit;font-weight:var(--w-bold);cursor:pointer}
 .osn-tg:hover{background:var(--panel-2)}
 .osn-tg .osn-chev{width:14px;height:14px;flex:none;transition:transform .15s}
@@ -3468,15 +4009,24 @@ table.osb td.ci.warn input.cell{border-color:var(--st-warn);background:color-mix
 table.osb input.cell:focus{outline:2px solid var(--focus-ink);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo);position:relative;z-index:2}
 table.osb tr.edited>td{background:color-mix(in srgb,var(--st-warn) 11%,transparent)}
 table.osb tr:is(.found,.focus)>td{background:var(--tint1)}table.osb tr:is(.found,.focus)>td:first-child{box-shadow:inset 3px 0 0 var(--ink1)}
+
+/* ===== Historique : grille sur le moteur commun (maquette docs/maquettes/campagne_saisie_2026-12-13.html, point 5, approuvée par Gabriel) =====
+   table.grid.ev.hist reprend la case « feuille de match » commune ; les règles table.hist de common/style.css ne servent plus qu'à l'onglet Noms */
+table.grid.ev.hist th.pl{min-width:190px}
+table.grid.ev.hist th.pl .muted{font-weight:var(--w-reg);margin-left:4px}
+table.grid.ev.hist td.ci input.cell{width:58px;text-align:right;padding:0 6px;font:inherit;font-size:var(--fs-2)}
+table.grid.ev.hist td.ci input.cell:is([data-c="toi_minutes"],[data-c="minutes"]){width:78px}
+table.grid.ev.hist td.ci.ed input.cell{font-weight:var(--w-bold);border-color:var(--st-warn);background:color-mix(in srgb,var(--st-warn) 14%,var(--panel))}
+table.grid.ev.hist .badge{display:inline-block;font-size:var(--fs-1);line-height:16px;padding:0 7px;margin-left:6px;border-radius:var(--r-pill);background:color-mix(in srgb,var(--st-warn) 16%,var(--panel));color:var(--st-warn-ink);font-weight:var(--w-semi)}
 .fld{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted);margin:10px 0;max-width:520px}.fld input{font:inherit;font-size:15px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg)}.ok{color:#1e8449;font-weight:600}.bad{color:#c0392b;font-weight:600}tr.badrow td{background:color-mix(in srgb,#c0392b 12%,transparent)}main.entry{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}</style></head>
 <body><div id="app"></div>
-<script id="cfg" type="application/json">{"home": "index.html", "url": "https://zbvpzklmbvvodnrlhumi.supabase.co", "key": "sb_publishable_7fo7NGJa5V5Tq9jc5ABsPQ_RNzdhCt5", "expected": {"award": 14, "franchise": 1, "historical_award_counts": 14, "label": 6554, "league_season_hist": 0, "nhl_career_record_ref": 0, "player": 1257, "player_rating": 1554, "player_stint": 348, "position_change": 10, "record_threshold": 7, "ref_player_team_season": 0, "retirement": 384, "role_assignment": 648, "roster_move": 672, "salary_cap_season": 25, "schedule_game": 2050, "skater_season_stats": 5459, "stanley_cup_member": 575, "team": 39, "team_rating_param": 3, "team_rating_weight": 9, "team_season_stats": 50, "trade": 174, "trade_asset": 782, "all_star_selection": 300, "award_win": 337, "contract": 713, "contract_year": 1444, "cup_final_hist": 0, "data_issue": 604, "data_version": 0, "draft_lottery": 384, "draft_pick": 181, "draft_pick_initial": 182, "draft_pick_value": 224, "draft_success_rate": 11, "draft_top3": 72, "goalie_season_stats": 494, "hall_of_fame": 0, "historical_award_player": 471, "nhl_career_record": 357, "offer_sheet": 0, "offer_sheet_pick": 0, "playoff_series": 375, "standing": 800, "stanley_cup_result": 25}, "views": ["v_contract_year_level", "v_radar_thresholds_skater", "v_skater_season", "v_goalie_season", "v_team_season", "v_skater_career", "v_goalie_career", "v_team_career", "v_radar_goalie", "v_radar_thresholds_goalie"]}</script>
+<script id="cfg" type="application/json">{"home": "index.html", "url": "https://zbvpzklmbvvodnrlhumi.supabase.co", "key": "sb_publishable_7fo7NGJa5V5Tq9jc5ABsPQ_RNzdhCt5", "expected": {"award": 14, "franchise": 1, "historical_award_counts": 14, "label": 6920, "league_season_hist": 0, "nhl_career_record_ref": 0, "player": 1257, "player_rating": 1554, "player_stint": 348, "position_change": 10, "record_threshold": 7, "ref_player_team_season": 0, "retirement": 384, "role_assignment": 648, "roster_move": 672, "salary_cap_season": 25, "schedule_game": 2050, "skater_season_stats": 5459, "stanley_cup_member": 575, "team": 39, "team_rating_param": 3, "team_rating_weight": 9, "team_season_stats": 50, "trade": 174, "trade_asset": 782, "all_star_selection": 300, "award_win": 337, "contract": 713, "contract_year": 1444, "cup_final_hist": 0, "data_issue": 604, "data_version": 0, "draft_lottery": 384, "draft_pick": 181, "draft_pick_initial": 182, "draft_pick_value": 224, "draft_success_rate": 11, "draft_top3": 72, "goalie_season_stats": 494, "hall_of_fame": 0, "historical_award_player": 471, "nhl_career_record": 357, "offer_sheet": 0, "offer_sheet_pick": 0, "opening_dead_cap": 0, "playoff_series": 375, "standing": 800, "stanley_cup_result": 25}, "views": ["v_contract_year_level", "v_radar_thresholds_skater", "v_skater_season", "v_goalie_season", "v_team_season", "v_skater_career", "v_goalie_career", "v_team_career", "v_radar_goalie", "v_radar_thresholds_goalie"]}</script>
 <script>/* Petit client Supabase sans dépendance : connexion par courriel, lecture, écriture, comptage. Utilise seulement fetch. */
 (function (root) {
   // Tables propres à une franchise : chaque lecture et chaque modification est filtrée sur la franchise active (franchise_id).
   var SCOPED = ['v_retirement_honors_before', 'v_league_player_honors', 'player', 'player_stint', 'skater_season_stats', 'goalie_season_stats', 'team_season_stats', 'standing', 'playoff_series', 'award_win', 'all_star_selection',
     'stanley_cup_result', 'stanley_cup_member', 'salary_cap_season', 'contract', 'offer_sheet', 'offer_sheet_pick', 'data_issue', 'trade', 'roster_move',
-    'player_rating', 'schedule_game', 'position_change', 'role_assignment', 'draft_pick_initial', 'draft_pick_value', 'draft_pick', 'draft_lottery', 'draft_top3', 'retirement', 'franchise_league_team',
+    'player_rating', 'schedule_game', 'position_change', 'role_assignment', 'draft_pick_initial', 'opening_dead_cap', 'draft_pick_value', 'draft_pick', 'draft_lottery', 'draft_top3', 'retirement', 'franchise_league_team',
     'historical_award_counts', 'v_contract_year_level', 'hr_job', 'v_player_career',
     'nhl_career_record', 'record_threshold', 'team_rating_param', 'team_rating_weight', 'v_skater_season', 'v_goalie_season', 'v_team_season', 'v_skater_career',
     'v_goalie_career', 'v_team_career', 'v_radar_goalie', 'v_radar_thresholds_goalie', 'hall_of_fame',   // migration 84 (86 : hall_of_fame) ; nhl_career_record_ref est globale (sans franchise_id)
@@ -3484,9 +4034,10 @@ table.osb tr:is(.found,.focus)>td{background:var(--tint1)}table.osb tr:is(.found
     'v_skater_season_rates', 'v_skater_career_rates', 'v_radar_skater_score', 'v_radar_thresholds_skater', 'v_radar_goalie_score', 'v_skater_record_compare',
     'v_goalie_record_compare', 'v_skater_gp_streak', 'v_player_durability_season', 'v_player_durability', 'v_player_contract_season', 'v_player_contract_summary',
     'v_player_role_season', 'v_player_role_summary', 'v_player_draft_result', 'v_player_awards', 'v_player_season_profile', 'v_team_league_compare',
-    'v_team_season_hist', 'v_player_season_peak', 'v_team_season_peak', 'v_card_cache_status', 'v_player_status', 'v_player_draft_team',
+    'v_team_season_hist', 'v_player_season_peak', 'v_team_season_peak', 'v_team_injury_season', 'v_card_cache_status', 'v_player_status', 'v_player_draft_team',
     'league_season_hist', 'cup_final_hist',   // 91 : statut (Records de l'équipe) ; 94 : équipe de repêchage ; 109 : classement réel de la ligue ; v_season_scope et v_ref_player_main_team (138) sont globales
-    'v_start_roster_candidate', 'v_start_roster_copied'];   // 114 : copie depuis l'historique (Effectif de départ)
+    'v_start_roster_candidate', 'v_start_roster_copied',   // 114 : copie depuis l'historique (Effectif de départ)
+    'draft_success_rate', 'historical_award_player'];   // 2026-12-14 : ont un franchise_id (db/85) mais étaient lues sans filtre (barèmes de deux franchises mêlés)
   // Tables enfants sans franchise_id : filtrées par leur parent (embarqué vide de PostgREST, « parent!inner() »)
   var CHILD = { contract_year: 'contract', trade_asset: 'trade' };
   var SCOPED_SET = {}; SCOPED.forEach(function (t) { SCOPED_SET[t] = 1; });
@@ -3551,7 +4102,17 @@ table.osb tr:is(.found,.focus)>td{background:var(--tint1)}table.osb tr:is(.found
         try { await refreshing; } catch (e) { if (!(e && e.status)) throw e; var x = new Error('session expired'); x.code = 'FT_SESSION_EXPIRED'; throw x; }
       }
     }
-    function signOut() { session = null; save(); }
+    // Déconnexion : la session est vidée tout de suite (la page n'attend pas), puis le serveur révoque le jeton de rafraîchissement de CET
+    // appareil (scope=local : les autres appareils restent connectés). Réseau coupé ou jeton déjà expiré : sans effet, la session locale est
+    // vidée quand même (2026-12-16, durcissement avant les testeurs : avant, le jeton restait valide sur un ordinateur partagé).
+    function signOut() {
+      var tok = session && session.access_token; session = null; save();
+      if (!tok || !f) return Promise.resolve(false);
+      try {
+        return Promise.resolve(f(base + '/auth/v1/logout?scope=local', { method: 'POST', headers: { apikey: cfg.key, Authorization: 'Bearer ' + tok } }))
+          .then(function (r) { return !!(r && r.ok); }, function () { return false; });
+      } catch (e) { return Promise.resolve(false); }
+    }
     // Requêtes simultanées limitées (cfg.concurrency, 16 par défaut) : les suivantes attendent dans une file, dans l'ordre d'arrivée.
     // 16 et non 6 (dette n° 30, 2026-12-08) : Supabase répond en HTTP/2 (une connexion, requêtes en parallèle) ; 6 imitait la limite
     // de HTTP/1.1 et allongeait le premier chargement d'un tiers (banc connect/perf_server.js avec H2 : Records 3,1 → 1,9 s)
@@ -3594,7 +4155,13 @@ table.osb tr:is(.found,.focus)>td{background:var(--tint1)}table.osb tr:is(.found
     }
     // table de franchise lue ou écrite sans franchise active : on la choisit d'abord (jamais de requête sans filtre)
     function needsScope(table) { return !!(SCOPED_SET[table] || CHILD[table] || table === 'team'); }
-    async function ready(table) { if (fid == null && needsScope(table)) await resolveFranchise(); return fid != null || table === 'team' || !needsScope(table); }
+    // page Franchise sans franchise active (pick, plusieurs franchises et aucune choisie) : aucune lecture de table de franchise (rien à lire),
+    // et toute écriture vers une table de franchise est refusée (FT_PICK_FRANCHISE) au lieu de partir sans filtre (défaut du 2026-12-16)
+    async function ready(table, write) {
+      if (fid == null && pick && needsScope(table)) { if (write) throw pickError(null, null); return table === 'team'; }
+      if (fid == null && needsScope(table)) await resolveFranchise();
+      return fid != null || table === 'team' || !needsScope(table);
+    }
     // Lit toutes les lignes (Supabase limite chaque réponse, 1000 lignes par défaut).
     // opts.count : grosse table ; le total (count=exact) est demandé sur la première page, puis les pages suivantes partent en parallèle.
     // Sans opts.count : aucun comptage ; une page pleine fait lire la suite, page après page.
@@ -3636,15 +4203,15 @@ table.osb tr:is(.found,.focus)>td{background:var(--tint1)}table.osb tr:is(.found
     }
     // PATCH ou DELETE sur une table de franchise : le filtre de la franchise active est ajouté
     function scopeFilter(table, filter) { return SCOPED_SET[table] ? scopeQuery(table, filter, fid, false) : filter; }
-    async function upsert(table, rows, onConflict) { await ready(table); checkRows(table, rows); return rest('POST', encodeURIComponent(table) + (onConflict ? '?on_conflict=' + onConflict : ''), { headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: rows }); }
+    async function upsert(table, rows, onConflict) { await ready(table, true); checkRows(table, rows); return rest('POST', encodeURIComponent(table) + (onConflict ? '?on_conflict=' + onConflict : ''), { headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: rows }); }
     async function insert(table, rows, opts) {
-      await ready(table); checkRows(table, rows);
+      await ready(table, true); checkRows(table, rows);
       var ret = opts && opts.returning;
       var res = await rest('POST', encodeURIComponent(table), { headers: { Prefer: ret ? 'return=representation' : 'return=minimal' }, body: rows });
       return ret ? res.data : res;
     }
-    async function remove(table, filter) { await ready(table); if (SCOPED_SET[table] && fid == null) throw new Error('no active franchise'); return rest('DELETE', encodeURIComponent(table) + '?' + scopeFilter(table, filter), { headers: { Prefer: 'return=minimal' } }); }
-    async function patch(table, filter, body) { await ready(table); if (SCOPED_SET[table] && fid == null) throw new Error('no active franchise'); if (SCOPED_SET[table] && body && body.franchise_id != null && String(body.franchise_id) !== String(fid)) throw new Error('franchise_id ≠ franchise active'); return rest('PATCH', encodeURIComponent(table) + '?' + scopeFilter(table, filter), { headers: { Prefer: 'return=minimal' }, body: body }); }
+    async function remove(table, filter) { await ready(table, true); if (SCOPED_SET[table] && fid == null) throw new Error('no active franchise'); return rest('DELETE', encodeURIComponent(table) + '?' + scopeFilter(table, filter), { headers: { Prefer: 'return=minimal' } }); }
+    async function patch(table, filter, body) { await ready(table, true); if (SCOPED_SET[table] && fid == null) throw new Error('no active franchise'); if (SCOPED_SET[table] && body && body.franchise_id != null && String(body.franchise_id) !== String(fid)) throw new Error('franchise_id ≠ franchise active'); return rest('PATCH', encodeURIComponent(table) + '?' + scopeFilter(table, filter), { headers: { Prefer: 'return=minimal' }, body: body }); }
     // Fonction RPC (POST /rest/v1/rpc/<fn>) : un appel = une transaction côté serveur (migration 52 : ft_save_*, ft_apply_batch).
     // p_franchise_id absent ou vide : la franchise active ; une autre valeur est refusée. opts.unscoped : fonction sans franchise (create_franchise…).
     // opts.read : fonction en lecture seule (ft_card_parts, migration 124), abandonnée après le délai comme une lecture ; opts.timeoutMs : ce délai.
@@ -3659,21 +4226,25 @@ table.osb tr:is(.found,.focus)>td{background:var(--tint1)}table.osb tr:is(.found
       return (await rest('POST', 'rpc/' + encodeURIComponent(fn), { body: body, read: !!(opts && opts.read), timeoutMs: opts && opts.timeoutMs })).data;
     }
     // franchise active : fixée avant toute lecture (live_mount.js) ; mémorisée dans ft_franchise
-    function setFranchise(id) { fid = id == null ? null : +id; }
+    // pick : plusieurs franchises, aucune choisie, page qui permet de choisir (page Franchise) ; levé dès qu'une franchise est fixée
+    var pick = false;
+    function setFranchise(id) { fid = id == null ? null : +id; if (fid != null) pick = false; }
     function stored() { try { return +((storage && storage.get('ft_franchise')) || 0) || null; } catch (e) { return null; } }
     function remember(id) { try { storage && storage.set('ft_franchise', String(id)); } catch (e) { /* ignore */ } }
     // Choisit la franchise active : celle demandée (?franchise=), sinon celle mémorisée, sinon la seule du compte.
     // Plusieurs franchises sans choix : erreur FT_PICK_FRANCHISE ; franchise mémorisée disparue : FT_FRANCHISE_GONE. Aucune franchise : null.
-    async function resolveFranchise(asked) {
+    // opts.allowPick (page Franchise, où l'on choisit) : pas d'erreur, { id: null, list, pick: true } ; la page lit seulement les tables communes.
+    function pickError(st, list) { var e = new Error(st != null ? 'franchise ' + st + ' introuvable' : 'aucune franchise active'); e.code = st != null ? 'FT_FRANCHISE_GONE' : 'FT_PICK_FRANCHISE'; e.list = list; return e; }
+    async function resolveFranchise(asked, opts) {
       var list = await select('franchise', 'select=id,name,abbreviation&order=id'), ids = list.map(function (f) { return f.id; }), st = stored(), id = null;
       if (asked != null && ids.indexOf(+asked) >= 0) { id = +asked; remember(id); }
       else if (st != null && ids.indexOf(st) >= 0) id = st;
       else if (list.length === 1) { id = list[0].id; remember(id); }
-      else if (list.length) { var e = new Error(st != null ? 'franchise ' + st + ' introuvable' : 'aucune franchise active'); e.code = st != null ? 'FT_FRANCHISE_GONE' : 'FT_PICK_FRANCHISE'; e.list = list; throw e; }
-      fid = id; return { id: id, list: list };
+      else if (list.length) { if (opts && opts.allowPick) { fid = null; pick = true; return { id: null, list: list, pick: true }; } throw pickError(st, list); }
+      fid = id; pick = false; return { id: id, list: list };
     }
-    async function ensureFranchise() { if (fid == null) await resolveFranchise(); return fid; }
-    function chooseFranchise(id) { fid = +id; remember(fid); }
+    async function ensureFranchise() { if (fid == null && !pick) await resolveFranchise(); return fid; }
+    function chooseFranchise(id) { fid = +id; pick = false; remember(fid); }
     return { signIn: signIn, signOut: signOut, user: function () { return session && session.user; }, signedIn: function () { return !!(session && session.access_token); }, expired: function () { return expired; },
              count: count, select: select, selectAll: selectAll, readerFor: readerFor, upsert: upsert, insert: insert, remove: remove, patch: patch, rest: rest, rpc: rpc,
              setFranchise: setFranchise, chooseFranchise: chooseFranchise, resolveFranchise: resolveFranchise, ensureFranchise: ensureFranchise, storedFranchise: stored, franchiseId: function () { return fid; }, scope: function (table, query) { return scopeQuery(table, query, fid, true); } };

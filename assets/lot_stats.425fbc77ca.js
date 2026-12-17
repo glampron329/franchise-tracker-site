@@ -1122,10 +1122,6 @@
         res = VCX.listHTML(ctx, { q: q, full: full, cur: el.dataset.v, msg: msg, t: t }); res.ids = res.vals; act = res.act; label = t(ctx.lb); live = VCX.countText(res.count, q, t);
       }
       if (PL.el && (PL.el !== el || PL.w !== w)) close();
-      // case dans une fenêtre modale (<dialog> ouvert par showModal, fiche d'arrivée) : la liste va dans la fenêtre, sinon elle reste sous la
-      // couche du haut (cachée par la fenêtre et son voile, inerte au clic) ; ailleurs, elle revient dans le corps de la page
-      var host = (el.closest && el.closest('dialog[open]')) || doc.body;
-      if (host && b.parentNode !== host) { host.appendChild(b); var lv0 = doc.getElementById(BOX[w] + '-live'); if (lv0) host.appendChild(lv0); }
       PL = { el: el, w: w, ctx: ctx, act: act, ids: res.ids, items: res.items || [], full: !!full };
       b.className = res.cls; b.innerHTML = res.html; b.hidden = false; b.setAttribute('aria-label', label); b.plOwner = click;
       el.setAttribute('aria-expanded', 'true'); var td = el.closest('td,.lcell,.gi-host'); if (td) td.classList.add('pl-open');
@@ -1136,7 +1132,6 @@
     }
     function close() {
       var w = PL.w, b = w && doc.getElementById ? doc.getElementById(BOX[w]) : null; if (b) { b.hidden = true; b.innerHTML = ''; }
-      if (b && doc.body && b.parentNode !== doc.body) { doc.body.appendChild(b); var lv1 = doc.getElementById(BOX[w] + '-live'); if (lv1) doc.body.appendChild(lv1); }   // sortie d'une fenêtre : la liste survit au redessin
       var el = PL.el; PL = { el: null, w: null, ctx: null, act: -1, ids: [], items: [], full: false }; if (!el) return;
       el.setAttribute('aria-expanded', 'false'); el.removeAttribute('aria-activedescendant'); var td = el.closest('td,.lcell,.gi-host'); if (td) td.classList.remove('pl-open');
     }

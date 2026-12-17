@@ -764,12 +764,6 @@ table.grid.ev.picks tr.grphead .pk-cap{position:sticky;left:8px;display:inline-b
 .pk-transit .dpk+.dpk{margin-top:0}
 /* barre d'état : alertes d'une autre saison ou d'un autre onglet, bouton « Aller à » */
 .gbar .gbar-where{color:var(--fg)}.gbar .gbar-go{margin-left:2px}
-/* grille réduite (maquette docs/maquettes/selections_fiche_modale.html, approuvée par Gabriel le 2026-12-17) : Ronde, Choix, Équipe d'origine,
-   Joueur (case unique, .cell[data-c="pname"]), Fiche (button.npm-open[data-ref="pk:<clé>"] ; sans joueur : td.na.npm) et l'alerte ; plus de défilement à 900 px */
-table.grid.ev.picks{width:auto}
-table.grid.ev.picks td.ci .pcb.pl input.cell.pcombo{width:216px}
-table.grid.ev.picks td.ci.npm,table.grid.ev.picks th.npm{width:128px}
-table.grid.ev.picks td.d.ro.na.npm{min-width:110px}
 
 /* ===================================================================================================
    Coquille de navigation (phase 4b ; maquettes docs/maquettes/nav_*.html, docs/NAVIGATION.md).
@@ -1553,18 +1547,6 @@ table.grid.ev td.d.ro.npm-rc.none{color:var(--muted)}
 .npm-cl .lcell{display:block}
 .npm-cl.err input.cell{border-color:var(--st-err)}.npm-cl.wn input.cell{border-color:var(--st-warn)}
 button.npm-open span{white-space:nowrap}
-/* fenêtre en mode « sélection » (Repêchage › Sélections, dialog#npm.pk[data-ref="pk:<clé>"], maquette selections_fiche_modale, 2026-12-17) :
-   cases .cell[data-c="np_<champ>"] ; volet Repêchage tiré de la ligne (.nf.ro[data-ro="np_<champ>"]) et statut « Espoir » en lecture seule */
-dialog.npm.pk .npf-fs.dr{flex:1 1 430px}
-dialog.npm.pk .npf-fs.ar{flex:1 1 300px}
-dialog.npm.pk .nf.ro .rov .dpk{height:20px;margin:0 -4px}
-.npm-from{flex-basis:100%;display:flex;gap:6px;align-items:flex-start;margin:0;font-size:var(--fs-1);color:var(--muted)}
-.npm-from svg{width:13px;height:13px;flex:none;margin-top:1px}
-/* sélection déjà enregistrée : bandeau neutre (même vocabulaire que .npm-known, sans cadenas : les cases restent modifiables) */
-.npm-saved{display:flex;gap:8px;align-items:flex-start;margin:0 0 10px;padding:7px 10px;border-radius:var(--r-2);background:var(--panel-2);color:var(--fg)}
-.npm-saved svg{width:15px;height:15px;flex:none;margin-top:2px;color:var(--muted)}
-/* « Même joueur ? » en attente : rappel du choix (lecture seule) sous le message d'attente */
-.npm-wait+.npm-ro{margin-top:10px}
 /* séquence « date de naissance inconnue » : message après l'envoi (sous la barre d'état) */
 .bt-sent{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin:0 0 var(--sp-3);padding:8px 12px;border:1px solid var(--line);border-left:4px solid var(--st-ok);border-radius:var(--r-2);background:var(--panel);font-size:var(--fs-2)}
 .bt-sent svg{width:15px;height:15px;flex:none}
@@ -3303,4 +3285,144 @@ html.ft-top-on .gbar .ft-totop.in-bar:active{transform:translateY(1px)}
      défilant (Records de la ligue, cartes d'équipe) : fond plein élargi de 4 px par une ombre, coins --r-1. */
   html.ft-spot-ok.ft-glass :is(.rc-board,.rc-tcard,.ah-card) .ft-scroll{background:var(--panel)}
   html.ft-spot-ok.ft-glass :is(.rc-board>table.rc-t,.rc-tcard table.rc-tt){background:var(--panel);border-radius:var(--r-1);box-shadow:0 0 0 4px var(--panel)}
+}
+
+/* ===== Analyse de l'effectif › Historique des transactions : refonte (maquette docs/maquettes/historique_transactions.*, approuvée par Gabriel le 2026-12-17) =====
+   Placé après le bloc .ah-* d'origine, qu'il complète et remplace en partie (même ordre d'application que dans la maquette).
+   Aucune couleur d'équipe en dur (--ink1, --base1, --on-base1 seulement), aucune taille, aucun rayon ni ombre hors des jetons.
+   Seuil unique : 760 px de fenêtre (le même que narrow() de analysis/history_ui.js et du montage dans analysis/analysis_ui.js). Mobile d'abord : la vue étroite est la base.
+   Chargées après common/style.css ; aucune couleur d'équipe en dur (--ink1, --base1, --on-base1 seulement), aucune taille, aucun rayon ni ombre hors des jetons.
+   Seuil unique : 760 px de fenêtre (le même que narrow() de history_ui.js et MQ de analysis/analysis_ui.js). Mobile d'abord : la vue étroite est la base.
+
+   Comportement collant (de haut en bas : header.top 60 > .ft-tabs 41 > .ah-tools 40 > têtes 3) :
+   | largeur          | bandeau réduit | bandeau ouvert | liste                              | détail                               |
+   | < 760 px         | collé          | NON collé      | défile avec la page ; saison collée | plein écran ; tête (Retour, n°, ‹ ›) collée |
+   | ≥ 760 px         | collé          | collé          | colonne collée, défilement propre   | défile avec la page ; tête collée     |
+   --ah-tools-h : hauteur RÉELLE du bandeau (ResizeObserver, analysis/analysis_ui.js) ; 0 quand il n'est pas collé. */
+
+:root{--ah-list-w:340px;--ah-head-h:52px}
+.ae[data-tab=trades]{--ah-stack:calc(var(--ft-top-h,0px) + var(--ft-tabs-h,0px) + var(--ah-tools-h,0px))}
+
+/* ---------- HT-1 bandeau : rangée principale + rangée repliable ---------- */
+.ah-tools .fc-row{align-items:flex-end}
+.ah-tools .sp{flex:1 1 0;min-width:0}
+.ah-tools-more{margin-top:var(--sp-2);padding-top:var(--sp-2);border-top:1px solid var(--line)}
+.ah-tools-more[hidden]{display:none}
+.ah-tools-more .fc-sel[data-ctl=fk]{min-width:220px}
+.ah-tools-more .fc-sel[data-ctl=ft]{min-width:200px}
+.ah-tools-more .ah-fclr .btn{height:34px}
+.ah-tools .ae-derr{margin:var(--sp-2) 0 0}
+/* bouton Filtres : bouton secondaire, chevron qui tourne, pastille du nombre de filtres cachés actifs (même pastille que le compteur de saisies) */
+.ah-fbtn{display:inline-flex;align-items:center;gap:6px}
+.ah-fbtn svg{width:16px;height:16px;flex:none}
+.ah-fbtn>svg:last-child{width:12px;height:12px;color:var(--muted);transition:transform .15s}
+.ah-fbtn[aria-expanded=true]>svg:last-child{transform:rotate(180deg)}
+.ah-fn{display:inline-grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border-radius:var(--r-pill,999px);background:var(--base1);color:var(--on-base1);font-size:var(--fs-1);font-weight:var(--w-bold);font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){.ah-fbtn>svg:last-child{transition:none}}
+
+/* ---------- HT-2 / HT-5 têtes de la liste et du détail : même hauteur, même filet ---------- */
+.ah-tl-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:2px var(--sp-3);min-height:var(--ah-head-h);padding:6px var(--sp-3);border-bottom:1px solid var(--line-strong);background:var(--panel-2)}
+.ah-tl-head .ah-count{height:auto;align-self:center}
+.ah-tl-head .ah-ord{font-size:var(--fs-1);color:var(--muted)}
+.ah-tl-head .ah-lnk svg{width:12px;height:12px}
+.ah-td-head{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);min-height:var(--ah-head-h);margin:0;padding:6px var(--sp-4);border-bottom:1px solid var(--line-strong);background:var(--panel)}
+.ah-td-no{margin:0}
+.ah-td-nav{flex:none;display:flex;gap:6px}
+.ah-td-nav .btn{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 10px;font-size:var(--fs-2)}
+.ah-td-nav .btn svg,.ah-back svg{width:14px;height:14px}
+.ah-td-meta{display:flex;flex-wrap:wrap;gap:2px var(--sp-4);align-items:baseline;margin:0 0 var(--sp-3);font-size:var(--fs-2);color:var(--muted)}
+.ah-td-body{padding:var(--sp-3) var(--sp-4) var(--sp-4)}
+.ah-back{display:none}
+.ah-td-head h2:focus-visible{outline:2px solid var(--focus);outline-offset:3px;border-radius:var(--r-1)}
+.ah-paths{display:flex;justify-content:flex-end;margin:var(--sp-2) 0 0}
+.ah-paths .ah-lnk[data-v=close] svg{transform:rotate(180deg)}
+
+/* ---------- liste : lignes ---------- */
+.ah-tl button{grid-template-columns:4.2ch minmax(0,1fr) auto;min-height:44px}
+.ah-tl .ic-go{display:none}
+.ah-tl button[aria-current=true] .no{color:var(--ink1)}
+
+/* ---------- HT-6 résumé par équipe : cartes alignées (sous-grille), deux chiffres côte à côte ---------- */
+.ah-td{container-type:inline-size}
+.ah-sum{grid-template-rows:repeat(4,auto);row-gap:0;column-gap:var(--sp-3);align-items:stretch}
+.ah-team{display:grid;grid-row:span 4;grid-template-rows:subgrid;align-content:start}
+.ah-team>.ah-team-h,.ah-team>.ah-recv,.ah-team>.ah-items,.ah-team>.ae-note,.ah-team>.ah-it-meta{margin-top:0;margin-bottom:var(--sp-2)}
+.ah-team>.ah-items{align-self:start}
+.ah-stats{grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:0}
+.ah-stats>div{display:grid;grid-template-rows:auto 1fr;align-items:start;justify-content:stretch;gap:4px;padding:8px 10px}
+.ah-stats dt{font-weight:var(--w-semi);color:var(--fg)}
+.ah-stats dt small{font-weight:var(--w-reg);color:var(--muted)}
+.ah-stats dd{margin:0;text-align:left;align-self:end}
+@container (max-width:700px){.ah-sum{grid-template-columns:minmax(0,1fr);grid-template-rows:none}.ah-team{grid-row:auto;grid-template-rows:none;display:block}}
+
+/* ---------- HT-7 arborescence : étiquette de la case centrale (texte selon le cas, même rendu) ---------- */
+
+/* =================== vue étroite (base, < 760 px) =================== */
+@media (max-width:759.98px){
+  /* bandeau : réduit = 2 rangées (Affichage + Filtres ; Joueur ou « Joueur ou choix » sur toute la largeur), collé ; ouvert = pas collé */
+  .ah-tools[data-fold="0"]{position:static}
+  .ah-tools-main{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:var(--sp-2);align-items:end}
+  .ah-tools-main>.sp{display:none}
+  .ah-tools-main>.fc-fld:first-child{grid-column:1;grid-row:1;justify-self:start}
+  .ah-tools-main>.ah-fbtn{grid-column:2;grid-row:1}
+  .ah-tools-main>.fc-fld:nth-child(2){grid-column:1/-1;grid-row:2}
+  .ah-tools-main>.fc-fld:first-child>span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}   /* « Affichage » : lu, pas affiché */
+  .ah-tools-main .fc-pickf,.ah-tools-main .fc-sel{width:100%;min-width:0}
+  .ah-tools-more{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-2)}
+  .ah-tools-more .fc-fld:has(.fc-sel){grid-column:1/-1}
+  .ah-tools-more .fc-sel,.ah-tools-more .ae-date,.ah-tools-more .ah-fld-num{width:100%;min-width:0}
+  .ah-tools-more .ah-fclr .btn{width:100%}
+  .ah-tools[data-mode=tree] .ah-tools-more .fc-fld{grid-column:auto}
+  /* liste seule ; une transaction touchée remplace la liste par son détail (data-open="1") ; le bandeau laisse la place à la tête du détail */
+  .ah-tr{display:block}
+  .ah-tr[data-open="0"] .ah-td,.ah-tr[data-open="1"] .ah-tl-wrap{display:none}
+  .ae[data-tab=trades]:has(.ah-tr[data-open="1"]) .ah-tools{display:none}
+  .ae[data-tab=trades]:has(.ah-tr[data-open="1"]){--ah-tools-h:0px}
+  .ah-tl-wrap{overflow:clip}   /* overflow:hidden empêcherait les intertitres de saison de coller */
+  .ah-tl-scroll{max-height:none;overflow:visible}
+  .ah-tl .sep{top:var(--ah-stack);z-index:3}
+  .ah-tl-head{background:var(--panel)}
+  .ah-tl button{grid-template-columns:4.2ch minmax(0,1fr) auto 16px;scroll-margin-top:calc(var(--ah-stack) + 32px)}
+  .ah-tl .val{grid-column:3}
+  .ah-tl .sm{grid-column:2/4}
+  .ah-tl .ic-go{display:block;grid-column:4;grid-row:1/3;align-self:center;width:16px;height:16px;color:var(--muted)}
+  /* détail plein écran : tête collée d'une seule rangée (Liste, n°, ‹ ›) */
+  .ah-td{background:var(--panel);border:1px solid var(--line);border-radius:var(--r-3)}
+  .ah-td-head{position:sticky;top:calc(var(--ft-top-h,0px) + var(--ft-tabs-h,0px));z-index:3;flex-wrap:nowrap;gap:var(--sp-2);padding:6px var(--sp-2);border-radius:var(--r-3) var(--r-3) 0 0}
+  .ah-back{display:inline-flex;align-items:center;gap:2px;flex:none;padding:0 8px 0 4px}
+  .ah-td-no{flex:1 1 auto;min-width:0;justify-content:center;font-size:var(--fs-2)}
+  .ah-td-no b{font-size:var(--fs-4)}
+  .ah-td-nav .btn{width:34px;height:34px;padding:0;justify-content:center}
+  .ah-td-nav .btn span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}   /* icône seule, nom lu */
+  .ah-td-body{padding:var(--sp-3)}
+  .ah-td-meta{flex-direction:column;gap:2px}
+}
+
+/* =================== vue large (≥ 760 px) : une feuille, liste à gauche, détail à droite =================== */
+@media (min-width:760px){
+  /* la feuille : un seul cadre ; la colonne de la liste en creux (panel-2), le détail sur le panneau ; le filet vertical est porté par les lignes,
+     et la ligne choisie, sur le panneau, l'interrompt : elle « ouvre » sur le détail */
+  .ah-tr{grid-template-columns:var(--ah-list-w) minmax(0,1fr);gap:0;align-items:stretch;background:var(--panel);border:1px solid var(--line);border-radius:var(--r-3)}
+  .ah-tl-wrap{position:sticky;top:var(--ah-stack);align-self:start;display:flex;flex-direction:column;height:calc(100vh - var(--ah-stack) - max(var(--sp-3), var(--ah-below,0px)));height:calc(100dvh - var(--ah-stack) - max(var(--sp-3), var(--ah-below,0px)));   /* --ah-below : espace sous la liste (analysis_ui.js) */
+    border:0;border-radius:var(--r-3) 0 0 var(--r-3);background:var(--panel-2);box-shadow:inset -1px 0 0 var(--line-strong);overflow:clip}
+  .ah-tl-head{flex:none;box-shadow:inset -1px 0 0 var(--line-strong)}
+  .ah-tl-scroll{flex:1 1 auto;min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+  .ah-tl .sep{background:var(--panel-2);box-shadow:inset -1px 0 0 var(--line-strong)}
+  .ah-tl button{background:transparent;box-shadow:inset -1px 0 0 var(--line-strong);border-bottom-color:var(--line)}
+  .ah-tl button:hover{background:color-mix(in srgb,var(--fg) 4%,var(--panel-2))}
+  .ah-tl button[aria-current=true]{background:var(--panel);box-shadow:none;border-left-color:var(--ink1)}
+  .ah-td{border-radius:0 var(--r-3) var(--r-3) 0}
+  .ah-td-head{position:sticky;top:var(--ah-stack);z-index:3;border-radius:0 var(--r-3) 0 0}
+  .ah-td-no{flex:none}
+}
+/* liste plus large quand la place le permet (1280 px et plus) */
+@media (min-width:1280px){:root{--ah-list-w:380px}}
+@media print{.ah-tl-wrap,.ah-td-head{position:static;height:auto}}
+/* impact sur la masse salariale en vue étroite : la colonne des noms ne prend plus toute la largeur (190 px de min. et pas de retour à la ligne) */
+@media (max-width:759.98px){table.ft-stats.ah-capt th:first-child{min-width:130px;white-space:normal}}
+/* arborescence en vue large : une seule rangée (Affichage, Joueur ou choix, Options, Générations) ; Options (avant, dans l’ordre de Tab) masque Générations */
+@media (min-width:760px){
+  .ah-tools[data-mode=tree]{display:flex;flex-wrap:wrap;align-items:flex-end;column-gap:var(--sp-4)}
+  .ah-tools[data-mode=tree] .ah-tools-more{margin:0;padding:0;border:0}
+  .ah-tools[data-mode=tree] .ah-tools-main{display:contents}
 }

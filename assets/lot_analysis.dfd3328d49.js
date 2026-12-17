@@ -2010,10 +2010,6 @@
         res = VCX.listHTML(ctx, { q: q, full: full, cur: el.dataset.v, msg: msg, t: t }); res.ids = res.vals; act = res.act; label = t(ctx.lb); live = VCX.countText(res.count, q, t);
       }
       if (PL.el && (PL.el !== el || PL.w !== w)) close();
-      // case dans une fenêtre modale (<dialog> ouvert par showModal, fiche d'arrivée) : la liste va dans la fenêtre, sinon elle reste sous la
-      // couche du haut (cachée par la fenêtre et son voile, inerte au clic) ; ailleurs, elle revient dans le corps de la page
-      var host = (el.closest && el.closest('dialog[open]')) || doc.body;
-      if (host && b.parentNode !== host) { host.appendChild(b); var lv0 = doc.getElementById(BOX[w] + '-live'); if (lv0) host.appendChild(lv0); }
       PL = { el: el, w: w, ctx: ctx, act: act, ids: res.ids, items: res.items || [], full: !!full };
       b.className = res.cls; b.innerHTML = res.html; b.hidden = false; b.setAttribute('aria-label', label); b.plOwner = click;
       el.setAttribute('aria-expanded', 'true'); var td = el.closest('td,.lcell,.gi-host'); if (td) td.classList.add('pl-open');
@@ -2024,7 +2020,6 @@
     }
     function close() {
       var w = PL.w, b = w && doc.getElementById ? doc.getElementById(BOX[w]) : null; if (b) { b.hidden = true; b.innerHTML = ''; }
-      if (b && doc.body && b.parentNode !== doc.body) { doc.body.appendChild(b); var lv1 = doc.getElementById(BOX[w] + '-live'); if (lv1) doc.body.appendChild(lv1); }   // sortie d'une fenêtre : la liste survit au redessin
       var el = PL.el; PL = { el: null, w: null, ctx: null, act: -1, ids: [], items: [], full: false }; if (!el) return;
       el.setAttribute('aria-expanded', 'false'); el.removeAttribute('aria-activedescendant'); var td = el.closest('td,.lcell,.gi-host'); if (td) td.classList.remove('pl-open');
     }
@@ -2430,7 +2425,10 @@
    Graphiques : spécification commune (charts()) dessinée par drawCharts(el, specs) : Apache ECharts 6.1.0 s'il est chargé (page_builder.CHART_PAGES),
    sinon repli SVG avec la même spécification. Couleurs lues dans le thème affiché (variables CSS), jamais écrites ici.
    Sélecteurs stables : [data-ctl][data-v] (boutons), select[data-ctl], input[data-ctl], button[data-tr], button[data-path], button[data-tree], button[data-root] ;
-   filtre Joueur des Transactions : input.fc-pick#ah-fp[data-ctl=fp][data-id] (case de recherche de noms, liste #ft-pl), button.fc-pick-x[data-act=fp-clear]. */
+   filtre Joueur des Transactions : input.fc-pick#ah-fp[data-ctl=fp][data-id] (case de recherche de noms, liste #ft-pl), button.fc-pick-x[data-act=fp-clear].
+   Refonte des Transactions (maquette docs/maquettes/historique_transactions.*, approuvée par Gabriel le 2026-12-17 ; repères HT-1 à HT-7) :
+   bandeau réductible button[data-ctl=fold] / #ah-more (.ah-tools[data-fold]) ; tête de liste .ah-tl-head ; liste à un seul arrêt de Tab (.ah-tl button[tabindex="0"]) ;
+   vue étroite (< 760 px) : détail plein écran .ah-tr[data-open="1"], button[data-ctl=trback] ; historique du navigateur par root.FTAH_NAV (analysis_ui.js). */
 (function (root) {
   'use strict';
   var req = typeof module !== 'undefined' && module.exports;
@@ -2454,6 +2452,8 @@
     swap: svg('<path d="M2.5 5h10M10.2 2.6 12.6 5l-2.4 2.4M13.5 11h-10M5.8 8.6 3.4 11l2.4 2.4"/>'),
     lock: svg('<rect x="3.5" y="7" width="9" height="6.5" rx="1.5"/><path d="M5.5 7V5a2.5 2.5 0 0 1 5 0v2"/>'), warnS: svg('<path d="M8 1.8 14.6 13.6H1.4z"/><path d="M8 6.2v3.6M8 11.6v.2"/>'),
     empty: svg('<path d="M2 13.5h12M3.5 11V9M7 11V6.5M10.5 11V8M14 11V4.5" stroke-dasharray="2 2"/>', 'ic'),
+    go: svg('<path d="M6 3.5 10.5 8 6 12.5"/>', 'ic-go'), prev: svg('<path d="M10 3.5 5.5 8 10 12.5"/>', 'ic-go'),   // HT-4, HT-5
+    sliders: svg('<path d="M2.5 4.5h5M10.5 4.5h3M2.5 11.5h2M7.5 11.5h6"/><circle cx="9" cy="4.5" r="1.5"/><circle cx="6" cy="11.5" r="1.5"/>', 'ic-fl'),   // HT-1
     find: svg('<circle cx="7" cy="7" r="4.6"/><path d="m10.5 10.5 3.5 3.5"/>', 'ic-find'), x: svg('<path d="M4 4l8 8M12 4l-8 8"/>', '')
   };
 
@@ -2639,6 +2639,18 @@
         return true;
       });
     }
+    // HT-1 : vue étroite (contenu < 760 px : téléphone, tablette en portrait) ; bandeau réduit par défaut en vue étroite, ouvert sinon.
+    // S.fold : null (défaut), true, false ; remis à null au changement d'onglet (analysis_ui.view) ; jamais dans localStorage ni dans l'adresse.
+    function narrow() { try { return !!(root.matchMedia && root.matchMedia('(max-width: 759.98px)').matches); } catch (e) { return false; } }
+    // liste vide à cause d'un filtre caché : le bandeau s'ouvre (Gabriel, 2026-12-17)
+    function folded() { if (S.tm !== 'tree' && !LIST.length && hiddenOn()) return false; return S.fold != null ? !!S.fold : narrow(); }
+    // filtres cachés par la réduction qui sont actifs (le filtre Joueur reste visible : il n'est pas compté)
+    function hiddenOn() { return S.tm === 'tree' ? (+S.gen !== 2 ? 1 : 0) : ['fk', 'ft', 'fd1', 'fd2', 'fn'].filter(function (k) { return S[k]; }).length; }
+    function foldBtn() {
+      var f = folded(), n = hiddenOn(), lb = S.tm === 'tree' ? t('ah.tr.options') : t('ah.tr.filters');
+      return '<button type="button" class="btn ah-fbtn" data-ctl="fold" data-v="1" aria-expanded="' + !f + '" aria-controls="ah-more"' + (n ? ' aria-describedby="ah-fn"' : '') + '>' + IC.sliders + '<span>' + esc(lb) + '</span>' +
+        (n ? '<span class="ah-fn" id="ah-fn"><span aria-hidden="true">' + n + '</span><span class="vh">' + esc(pl(S.tm === 'tree' ? 'ah.tr.options_on' : 'ah.tr.filters_on', n, [n])) + '</span></span>' : '') + IC.chev + '</button>';
+    }
     function modeSeg() { return c.seg('tm', t('ah.view'), [['list', t('ah.tr.mode_list')], ['tree', t('ah.tr.mode_tree')]], S.tm); }
     function trTools(list) {
       if (S.tm === 'tree') return treeTools();
@@ -2648,14 +2660,15 @@
       var dIn = function (k, lbl) { var bad = S[k] && !okDate(S[k]); return '<label class="fc-fld"><span>' + esc(lbl) + '</span><input class="ae-date" data-ctl="' + k + '" value="' + esc(S[k]) + '" placeholder="' + esc(t('ui.date_ph')) + '" inputmode="numeric" autocomplete="off"' + (bad ? ' aria-invalid="true" aria-describedby="err-' + k + '"' : '') + '></label>'; };
       var bad = ['fd1', 'fd2'].filter(function (k) { return S[k] && !okDate(S[k]); }), any = S.fp || S.fpid != null || S.fk || S.ft || S.fd1 || S.fd2 || S.fn;
       var T = S.fpid == null ? targets() : null, np = T ? Object.keys(T).length : 0;   // filtre partiel : nombre de joueurs visés
-      return '<div class="fc-tools"><div class="fc-row">' + modeSeg() + playerFld() +
+      // HT-1 : rangée principale (Affichage, Joueur, bouton Filtres) toujours visible ; rangée des autres filtres repliable (#ah-more) ;
+      // le compteur passe en tête de la liste (HT-2). Bandeau ouvert en vue étroite : il n'est plus collant (CSS, .ah-tools[data-fold="0"]).
+      var f = folded(), nh = hiddenOn(), fd = TOOLS_FOCUS; TOOLS_FOCUS = null;
+      return '<div class="fc-tools ah-tools" data-mode="list" data-fold="' + (f ? 1 : 0) + '"><div class="fc-row ah-tools-main">' + modeSeg() + playerFld() + foldBtn() + '</div>' +
+        '<div class="fc-row ah-tools-more" id="ah-more"' + (f ? ' hidden' : '') + ' role="group" aria-label="' + esc(t('ah.tr.filters')) + '">' +
         c.sel('fk', t('ui.pick'), [['', t('ah.tr.f_all')]].concat(pk.map(function (k) { return [k, pickName(picks[k])]; })), S.fk) +
         c.sel('ft', t('ah.tr.f_team'), [['', t('ah.tr.f_all')]].concat(Object.keys(teams).sort().map(function (k) { return [k, k + ' ' + tname(k)]; })), S.ft, 'short') +
         dIn('fd1', t('ah.tr.f_from')) + dIn('fd2', t('ah.tr.f_to')) +
-        '<label class="fc-fld"><span>' + esc(t('pl.col_no')) + '</span><input class="ah-fld-num" data-ctl="fn" value="' + esc(S.fn) + '" inputmode="numeric" autocomplete="off"></label>' +
-        '<div class="fc-fld"><span>&nbsp;</span><button type="button" class="btn" data-ctl="fclear" data-v="1"' + (any ? '' : ' aria-disabled="true"') + '>' + esc(t('rec.filters_clear')) + '</button></div>' +
-        '<span class="ah-count" role="status"><b>' + esc(t('ah.tr.count', [list.length, TX().trades.length])) + '</b>' + esc(t('ah.tr.count_lbl')) +
-          (np ? '<span class="who">' + esc(pl('ah.tr.f_players', np, [S.fp.trim(), np])) + '</span>' : '') + '</span></div>' +
+        '<label class="fc-fld ah-fno"><span>' + esc(t('pl.col_no')) + '</span><input class="ah-fld-num" data-ctl="fn" value="' + esc(S.fn) + '" inputmode="numeric" autocomplete="off"></label></div>' +   // « Effacer les filtres » : en tête de la liste (HT-2), juste après dans l'ordre de Tab
         (bad.length ? '<p class="ae-derr" id="err-' + bad[0] + '" role="alert">' + IC.warnS + esc(t('an.dp.date_bad')) + '</p>' : '') + '</div>';
     }
     // case Joueur : nom du joueur choisi (bouton « Effacer le joueur » à la place de la loupe), ou texte du filtre partiel
@@ -2680,15 +2693,23 @@
       }
       return a.length ? a.join(', ') : '<span class="nil">' + esc(t('ah.tr.nothing')) + '</span>';
     }
+    // HT-2 : tête de la liste = compteur (annoncé) et, si un filtre est actif, « Effacer les filtres » ; même hauteur que la tête du détail (HT-5)
+    function listHead(list) {
+      var any = S.fp || S.fpid != null || S.fk || S.ft || S.fd1 || S.fd2 || S.fn, T = S.fpid == null ? targets() : null, np = T ? Object.keys(T).length : 0;
+      return '<div class="ah-tl-head"><p class="ah-count" role="status"><b>' + esc(t('ah.tr.count', [list.length, TX().trades.length])) + '</b> ' + esc(t('ah.tr.count_lbl')) +
+        (np ? '<span class="who">' + esc(pl('ah.tr.f_players', np, [S.fp.trim(), np])) + '</span>' : '') + '</p>' +
+        (any ? '<button type="button" class="ah-lnk" data-ctl="fclear" data-v="2">' + IC.x + esc(t('rec.filters_clear')) + '</button>' : '<span class="ah-ord">' + esc(t('ah.tr.order')) + '</span>') + '</div>';
+    }
     function listView(list, cur) {
-      var X = TX(), T = targets(), h = '<div class="ah-tl-wrap"><div class="ah-tl-scroll" tabindex="-1"><ol class="ah-tl" aria-label="' + esc(t('ah.tr.list')) + '">', last = null, by = {};
+      var X = TX(), T = targets(), h = '<div class="ah-tl-wrap">' + listHead(list) + '<div class="ah-tl-scroll" tabindex="-1"><ol class="ah-tl" aria-label="' + esc(t('ah.tr.list')) + '">', last = null, by = {};
       list.forEach(function (tr) { by[tr.shown] = (by[tr.shown] || 0) + 1; });   // classement : frontière du 16 septembre (trades_core, shown)
       list.forEach(function (tr) {
         if (tr.shown !== last) { h += '<li class="sep" aria-hidden="true"><b>' + sl(tr.shown) + '</b><span>' + esc(pl('ah.tr.sep', by[tr.shown], [by[tr.shown]])) + '</span></li>'; last = tr.shown; }
         var dv = X.pickValue(tr, 'in') - X.pickValue(tr, 'out');
-        h += '<li><button type="button" data-tr="' + tr.id + '" aria-current="' + (cur && cur.id === tr.id) + '"><span class="no">' + tr.no + '</span><span class="hd">' + teamChip(tr.partner) + '<span class="d">' + esc(dshort(tr.on)) + '</span></span>' +
+        var on = !!(cur && cur.id === tr.id);   // HT-3 : un seul arrêt de Tab (la transaction affichée), ↑ ↓ Début Fin dans la liste
+        h += '<li><button type="button" data-tr="' + tr.id + '" aria-current="' + on + '" tabindex="' + (on ? 0 : -1) + '"><span class="no">' + tr.no + '</span><span class="hd">' + teamChip(tr.partner) + '<span class="d">' + esc(dshort(tr.on)) + '</span></span>' +
           (X.hasPicks(tr) ? '<span class="val" title="' + esc(t('ah.tr.val_tip')) + '">' + esc(sgn(dv, 1)) + '</span>' : '<span class="val"></span>') +
-          '<span class="sm"><span>' + IC.in + '<span class="vh">' + esc(t('dir.in')) + '</span></span><span>' + summary(tr, 'in', T) + '</span><span>' + IC.out + '<span class="vh">' + esc(t('dir.out')) + '</span></span><span>' + summary(tr, 'out', T) + '</span></span></button></li>';
+          '<span class="sm"><span>' + IC.in + '<span class="vh">' + esc(t('dir.in')) + '</span></span><span>' + summary(tr, 'in', T) + '</span><span>' + IC.out + '<span class="vh">' + esc(t('dir.out')) + '</span></span><span>' + summary(tr, 'out', T) + '</span></span>' + IC.go + '</button></li>';
       });
       return h + '</ol></div></div>';
     }
@@ -2769,8 +2790,9 @@
       var X = TX(), dir = mine ? 'in' : 'out', as = tr.assets.filter(function (a) { return a.dir === dir; }), code = mine ? c.ourCode : tr.partner, nm = mine ? c.ourName() : tname(tr.partner);
       var chip = mine ? teamChip(code, { c1: 'var(--base1)', c2: 'var(--base2)', title: nm }) : teamChip(code);
       return '<section class="ah-team' + (mine ? ' mine' : '') + '" aria-labelledby="h-tm-' + dir + '"><div class="ah-team-h"><h3 id="h-tm-' + dir + '">' + chip + '<span>' + esc(nm) + '</span></h3>' +
-        '<dl class="ah-stats"><div><dt>' + esc(t('ah.tr.sum_pay')) + '<small>' + esc(t('ah.tr.sum_pay_sub', [sl(tr.season)])) + '</small></dt><dd>' + stat(pay, 'pay', 3) + '</dd></div>' +
-        '<div><dt>' + esc(t('ah.tr.sum_val')) + '</dt><dd>' + (X.hasPicks(tr) ? stat(val, 'val', 2) : '<span class="ah-net zero">' + esc(t('ah.tr.nothing')) + '</span>') + '</dd></div></dl></div>' +
+        // HT-6 : deux chiffres côte à côte, libellé court au-dessus (texte long en infobulle), chiffre dessous : le libellé n'écrase plus le chiffre
+        '<dl class="ah-stats"><div title="' + esc(t('ah.tr.sum_pay') + ' — ' + t('ah.tr.sum_pay_sub', [sl(tr.season)])) + '"><dt>' + esc(t('ah.tr.sum_pay', true)) + '<small>' + esc(ts('ah.tr.sum_pay_sub', [sl(tr.season)])) + '</small></dt><dd>' + stat(pay, 'pay', 3) + '</dd></div>' +
+        '<div title="' + esc(t('ah.tr.sum_val')) + '"><dt>' + esc(t('ah.tr.sum_val', true)) + '<small>' + esc(t('ah.tr.sum_val_sub')) + '</small></dt><dd>' + (X.hasPicks(tr) ? stat(val, 'val', 2) : '<span class="ah-net zero">' + esc(t('ah.tr.nothing')) + '</span>') + '</dd></div></dl></div>' +
         '<h4 class="ah-recv">' + (mine ? IC.in : IC.out) + esc(t(mine ? 'ah.tr.in_h' : 'ah.tr.out_h', [tname(tr.partner)])) + '</h4>' +
         (as.length ? '<ul class="ah-items">' + as.map(function (a) { return itemHtml(a, tr); }).join('') + '</ul>' : '<p class="ah-it-meta">' + esc(t('ah.tr.nothing')) + '</p>') +
         (mine ? '' : c.note(t('ah.tr.sum_partner_note'))) + '</section>';
@@ -2778,21 +2800,30 @@
     function detailView(tr, list) {
       var X = TX(), i = list.indexOf(tr), older = list[i + 1], newer = list[i - 1], C = X.cap(tr), pay = C.net(tr.season) || 0, val = X.pickValue(tr, 'in') - X.pickValue(tr, 'out');
       var allOpen = tr.assets.every(function (a) { return S.open[a.aid]; });
-      return '<article class="ah-td" aria-labelledby="h-td" data-trade="' + tr.id + '"><div class="ah-td-head"><h2 class="ah-td-no" id="h-td"><span>' + esc(t('ah.tr.no')) + '</span><b>' + tr.no + '</b></h2>' +
-        '<div class="ah-td-meta"><span>' + esc(t('ah.tr.date_season', [dlong(tr.on), sl(tr.shown)])) + '</span>' + fixLink(tr) + '</div>' +
-        '<div class="ah-td-nav"><button type="button" class="btn" data-ctl="paths" data-v="' + (allOpen ? 'close' : 'open') + '">' + esc(t(allOpen ? 'ah.tr.paths_close' : 'ah.tr.paths_open')) + '</button><span class="sp"></span>' +
-        '<button type="button" class="btn" data-ctl="trnav" data-v="older"' + (older ? '' : ' aria-disabled="true"') + '>' + esc(t('ah.tr.prev')) + '</button><button type="button" class="btn" data-ctl="trnav" data-v="newer"' + (newer ? '' : ' aria-disabled="true"') + '>' + esc(t('ah.tr.next')) + '</button></div></div>' +
-        '<div class="ah-sum">' + teamBlock(tr, true, pay, val) + teamBlock(tr, false, -pay, -val) + '</div>' + capTable(tr) + '</article>';
+      // HT-5 : tête du détail alignée sur la tête de la liste ; Précédente / Suivante collés au n° (près de la liste), icône + mot ;
+      // vue étroite : « Retour à la liste » en premier (même tête, collée sous l'en-tête). « Déplier tous les parcours » passe au-dessus des éléments.
+      var nav = '<div class="ah-td-nav"><button type="button" class="btn small" data-ctl="trnav" data-v="older" title="' + esc(t('ah.tr.prev_tip')) + '"' + (older ? '' : ' aria-disabled="true"') + '>' + IC.prev + '<span>' + esc(t('ah.tr.prev')) + '</span></button>' +
+        '<button type="button" class="btn small" data-ctl="trnav" data-v="newer" title="' + esc(t('ah.tr.next_tip')) + '"' + (newer ? '' : ' aria-disabled="true"') + '><span>' + esc(t('ah.tr.next')) + '</span>' + IC.go + '</button></div>';
+      return '<article class="ah-td" aria-labelledby="h-td" data-trade="' + tr.id + '"><div class="ah-td-head">' +
+        '<button type="button" class="btn small ah-back" data-ctl="trback" data-v="1" aria-label="' + esc(t('ah.tr.back_list')) + '">' + IC.prev + '<span aria-hidden="true">' + esc(t('ah.tr.back_list', true)) + '</span></button>' +
+        '<h2 class="ah-td-no" id="h-td" tabindex="-1"><span>' + esc(t('ah.tr.no')) + '</span><b>' + tr.no + '</b></h2>' + nav + '</div>' +
+        '<div class="ah-td-body"><p class="ah-td-meta"><span>' + esc(t('ah.tr.date_season', [dlong(tr.on), sl(tr.shown)])) + '</span>' + fixLink(tr) + '</p><div class="ah-sum">' + teamBlock(tr, true, pay, val) + teamBlock(tr, false, -pay, -val) + '</div>' +
+        '<p class="ah-paths"><button type="button" class="ah-lnk" data-ctl="paths" data-v="' + (allOpen ? 'close' : 'open') + '">' + IC.chev + esc(t(allOpen ? 'ah.tr.paths_close' : 'ah.tr.paths_open')) + '</button></p>' +
+        capTable(tr) + '</div></article>';
     }
 
     // ---------- arbre des transactions (provenance au-dessus, devenir au-dessous) ----------
+    // HT-7 : étiquette de la case centrale selon le cas (Gabriel, 2026-12-17) : choix → « Choix de repêchage » (asset.pick) ;
+    // joueur repêché par l'équipe avec un choix (arête « draft » dans la provenance) → « Joueur repêché » (ah.tree.root) ; autre joueur → « Joueur » (ui.player)
+    var ROOTUP = null;
+    function rootLbl(n) { return n.t !== 'p' ? t('asset.pick') : (ROOTUP || []).some(function (ev) { return ev.e && ev.e.t === 'draft'; }) ? t('ah.tree.root') : t('ui.player'); }
     function nodeName(n) { return n.t === 'p' ? n.name : pickName(n); }
     function gCard(n, isRoot) {
       var nm = nodeName(n), lk = n.t === 'p' ? '<a class="ah-lnk" href="' + cardHref(n) + '" title="' + esc(t('ah.tr.card_tip', [nm])) + '">' + IC.card + esc(t('ah.tr.card')) + '</a>'
         : '<a class="ah-lnk" href="' + ownedHref(n) + '" title="' + esc(t('ah.tr.owned_tip')) + '">' + IC.ticket + esc(t('nav.t.draft.owned')) + '</a>';
       var pill = n.t === 'p' ? '<abbr class="ps" title="' + esc(t('pc.long_' + n.pos)) + '">' + esc(pc(n.pos)) + '</abbr>' : '<span class="ps">' + esc(t('ui.pick')) + '</span>';
       var sub = n.t === 'k' && n.overall ? '<span class="gt-sub">' + esc(rankTxt(n.basis, n.overall)) + '</span>' : '';
-      return '<div class="gt-card' + (isRoot ? ' root' : '') + '" data-node="' + esc(n.k) + '">' + (isRoot ? '<span class="gt-rootlbl">' + esc(t('ah.tree.root')) + '</span>' : '') + '<span class="gt-top">' + pill +
+      return '<div class="gt-card' + (isRoot ? ' root' : '') + '" data-node="' + esc(n.k) + '">' + (isRoot ? '<span class="gt-rootlbl">' + esc(rootLbl(n)) + '</span>' : '') + '<span class="gt-top">' + pill +
         (isRoot ? '<b class="gt-nm">' + esc(nm) + '</b>' : '<button type="button" class="gt-nm" data-root="' + esc(n.k) + '" title="' + esc(t('ah.tree.center', [nm])) + '">' + esc(nm) + '</button>') + '</span>' + sub + '<span class="gt-acts">' + lk + '</span>' +
         (n.more ? '<span class="gt-more">' + esc(t('ah.tree.more')) + '</span>' : '') + '</div>';
     }
@@ -2814,15 +2845,17 @@
     function treeTools() {
       var o = TX().treeItems(), rk = treeRoot();
       var pls = o.players.map(function (n) { return [n.k, n.name + ' (' + pc(n.pos || 'C') + ')']; }).sort(function (a, b) { return a[1].localeCompare(b[1], lang()); });
-      return '<div class="fc-tools"><div class="fc-row">' + modeSeg() +
+      var f = folded();   // HT-1 : en arborescence, la rangée repliable ne contient que Générations
+      return '<div class="fc-tools ah-tools" data-mode="tree" data-fold="' + (f ? 1 : 0) + '"><div class="fc-row ah-tools-main">' + modeSeg() +
         '<label class="fc-fld"><span>' + esc(t('ah.tree.item')) + '</span><select class="fc-sel era" data-ctl="root"><optgroup label="' + esc(t('ah.players')) + '">' +
           pls.map(function (x) { return '<option value="' + esc(x[0]) + '"' + (x[0] === rk ? ' selected' : '') + '>' + esc(x[1]) + '</option>'; }).join('') + '</optgroup><optgroup label="' + esc(t('ah.tree.picks')) + '">' +
           o.picks.map(function (n) { return '<option value="' + esc(n.k) + '"' + (n.k === rk ? ' selected' : '') + '>' + esc(pickName(n)) + '</option>'; }).join('') + '</optgroup></select></label>' +
+        foldBtn() + '</div><div class="fc-row ah-tools-more" id="ah-more"' + (f ? ' hidden' : '') + '>' +
         c.sel('gen', t('ah.tree.gen'), [1, 2, 3, 4].map(function (n) { return [n, String(n)]; }), S.gen, 'short') + '</div></div>';
     }
     function treeView() {
       CHARTS = []; var rk = treeRoot(); if (!rk) return '';
-      var T = TX().tree(rk, S.gen), nm = nodeName(T.root);
+      var T = TX().tree(rk, S.gen), nm = nodeName(T.root); ROOTUP = T.up;
       var h = '<section class="ah-card gt-card-wrap" aria-labelledby="h-tree"><h2 class="ah-title" id="h-tree">' + esc(t('ah.tree.title', [nm])) + '</h2><p class="ah-take">' + esc(t('ah.tree.legend')) + '</p>';
       if (!T.linked) h += c.msg('', t('ah.tree.none_lead', [nm]), t('ah.tree.none_body'), '', 'nolink');
       h += '<div class="gt-wrap" tabindex="0" role="region" aria-label="' + esc(t('ah.tree.title', [nm])) + '"><div class="gt">' +
@@ -2830,14 +2863,16 @@
         (T.down.length ? '<ul class="gt-down gt-root-down">' + T.down.map(downEv).join('') + '</ul>' : '') + '<p class="gt-band down">' + IC.dn + esc(t('ah.tree.down')) + '</p></div></div></section>';
       return h + c.note(t('ah.tree.rule'));
     }
-    var LIST = [];
+    var LIST = [], TOOLS_FOCUS = null;
     function trToolsHtml() { LIST = filtered(); return trTools(LIST); }
     function trView() {
       if (S.tm === 'tree') return treeView();
       var list = LIST, cur = list.filter(function (x) { return x.id === S.tr; })[0] || list[0] || null; CHARTS = [];
       if (cur) S.tr = cur.id;
+      if (!list.length) S.trOpen = false;
       if (!list.length) return '<div class="ft-empty" role="status" data-state="nomatch">' + IC.empty + '<p class="lead">' + esc(t('ah.tr.none')) + '</p><button type="button" class="btn primary" data-ctl="fclear" data-v="1">' + esc(t('rec.filters_clear')) + '</button></div>';
-      return '<div class="ah-tr">' + listView(list, cur) + detailView(cur, list) + '</div>';
+      // HT-4 : vue étroite, détail en plein écran (data-open="1") ; en vue large, data-open est sans effet (liste et détail côte à côte)
+      return '<div class="ah-tr" data-open="' + (S.trOpen ? 1 : 0) + '">' + listView(list, cur) + detailView(cur, list) + '</div>';
     }
 
     // =================== page ===================
@@ -2855,15 +2890,20 @@
     // boutons : retourne le sélecteur à qui rendre le focus, ou null
     function act(ds) {
       var cl = ds.ctl, v = ds.v;
-      if (ds.tr != null) { var id = +ds.tr; if (!TX().byId[id]) return null; S.tm = 'list'; S.tr = id; if (!filtered().some(function (x) { return x.id === id; })) { S.fp = S.fk = S.ft = S.fd1 = S.fd2 = S.fn = ''; S.fpid = null; } return '.ah-tl [data-tr="' + id + '"]'; }
+      if (ds.tr != null) { var id = +ds.tr; if (!TX().byId[id]) return null; S.tm = 'list'; S.tr = id; if (!filtered().some(function (x) { return x.id === id; })) { S.fp = S.fk = S.ft = S.fd1 = S.fd2 = S.fn = ''; S.fpid = null; }
+        // HT-4 : vue étroite → détail en plein écran, une entrée d'historique (bouton Précédent = retour à la liste), focus sur le titre du détail
+        if (narrow()) { if (!S.trOpen) { S.trOpen = true; if (root.FTAH_NAV) root.FTAH_NAV.open(id); } else if (root.FTAH_NAV) root.FTAH_NAV.swap(id); return '#h-td'; }
+        return '.ah-tl [data-tr="' + id + '"]'; }
+      if (cl === 'trback') { if (!S.trOpen) return null; S.trOpen = false; if (v !== 'pop' && root.FTAH_NAV) root.FTAH_NAV.back(); return '.ah-tl [data-tr="' + S.tr + '"]'; }   // HT-4
+      if (cl === 'fold') { S.fold = !folded(); if (!S.fold) TOOLS_FOCUS = 1; return '[data-ctl="fold"]'; }   // HT-1 : état jamais enregistré
       if (ds.tree != null) { if (!TX().hasItem(ds.tree)) return null; S.tm = 'tree'; S.root = ds.tree; return 'select[data-ctl="root"]'; }
       if (ds.root != null) { if (!TX().hasItem(ds.root)) return null; S.root = ds.root; return 'select[data-ctl="root"]'; }
       if (ds.path != null) { var p = String(ds.path); if (S.open[p]) delete S.open[p]; else S.open[p] = 1; return 'button[data-path="' + p + '"]'; }
       if (cl === 'ev') { if (['chart', 'tiles', 'table'].indexOf(v) < 0) return null; S.ev = v; return '[data-ctl="ev"][data-v="' + v + '"]'; }
       if (cl === 'tg' || cl === 'mg') { if (GRPS.indexOf(v) < 0) return null; S[cl] = v; return '[data-ctl="' + cl + '"][data-v="' + v + '"]'; }
-      if (cl === 'tm') { if (v !== 'list' && v !== 'tree') return null; S.tm = v; return '[data-ctl="tm"][data-v="' + v + '"]'; }
-      if (cl === 'fclear') { S.fp = S.fk = S.ft = S.fd1 = S.fd2 = S.fn = ''; S.fpid = null; return 'input[data-ctl="fp"]'; }
-      if (cl === 'trnav') { var L2 = filtered(), i = L2.map(function (x) { return x.id; }).indexOf(S.tr), n = L2[v === 'older' ? i + 1 : i - 1]; if (!n) return null; S.tr = n.id; return '[data-ctl="trnav"][data-v="' + v + '"]'; }
+      if (cl === 'tm') { if (v !== 'list' && v !== 'tree') return null; S.tm = v; S.trOpen = false; return '[data-ctl="tm"][data-v="' + v + '"]'; }
+      if (cl === 'fclear') { S.fp = S.fk = S.ft = S.fd1 = S.fd2 = S.fn = ''; S.fpid = null; return v === '2' ? '.ah-tl button[tabindex="0"]' : 'input[data-ctl="fp"]'; }
+      if (cl === 'trnav') { var L2 = filtered(), i = L2.map(function (x) { return x.id; }).indexOf(S.tr), n = L2[v === 'older' ? i + 1 : i - 1]; if (!n) return null; S.tr = n.id; if (S.trOpen && root.FTAH_NAV) root.FTAH_NAV.swap(n.id); return '[data-ctl="trnav"][data-v="' + v + '"]'; }
       if (cl === 'paths') { var tr = TX().byId[S.tr]; if (!tr) return null; tr.assets.forEach(function (a) { if (v === 'open') S.open[a.aid] = 1; else delete S.open[a.aid]; }); return '[data-ctl="paths"]'; }
       return null;
     }
@@ -3045,8 +3085,10 @@
     var state = { lang: 'fr', tab: 'opening', season: OP_DEF, date: D0, dateTxt: D0, dateErr: false, mode: null, cs: null, el: 'aav', fp: '', fa: '', so: 'sal', sec: sec, plans: plans, planErr: {} };
     // Évolution, Composition, Transactions : état propre (analysis/history_ui.js) ; ?tr=<id> (lien « Transaction » de Repêchage › Choix détenus) ;
     // ?pid=<id> : filtre Joueur des Transactions sur ce joueur (maquette echanges_filtre_joueur, approuvée le 2026-12-12)
-    var AS = { lang: 'fr', ev: 'chart', m: 'oaa', tg: 'T', mg: 'T', ms: null, tr: null, fp: '', fpid: null, fk: '', ft: '', fd1: '', fd2: '', fn: '', open: {}, tm: 'list', root: null, gen: 2 };
+    var AS = { lang: 'fr', ev: 'chart', m: 'oaa', tg: 'T', mg: 'T', ms: null, tr: null, fp: '', fpid: null, fk: '', ft: '', fd1: '', fd2: '', fn: '', open: {}, tm: 'list', root: null, gen: 2, fold: null, trOpen: false };   // fold, trOpen : jamais enregistrés (remis à zéro au changement d'onglet)
     var q0 = root.location && /[?&]tr=(\d+)/.exec(root.location.search || ''); if (q0) AS.tr = +q0[1];
+    // lien ?tr=<id> en vue étroite (téléphone) : le détail s'ouvre en plein écran ; « Retour à la liste » mène à la liste
+    if (q0) { try { AS.trOpen = !!(root.matchMedia && root.matchMedia('(max-width: 759.98px)').matches); } catch (e) { AS.trOpen = false; } }
     if (root.location) AS.fpid = SH.pidParam(root.location.search || '');
     var HI = null;
     // arrivée depuis Effectif › Contrats, panneau Saison morte (#depth/proj[/<joueur>], Gabriel 2026-12-13, maquette saison_morte_hierarchie
@@ -3266,7 +3308,7 @@
         return { season: s, pay: pay, dead: dead, dead_buyout: dd.buyout, dead_retained: dd.retained, cap: cap ? cap.cap : null, floor: cap ? cap.floor : null, rec: cap && cap.from != null && cap.from < s ? cap.from : null, n: n, np: np, part: part, proj: s > C.s0 };
       });
     }
-    var LASTB = null;
+    var LASTB = null, LASTTAB = null;
     function chart(B, W) {
       W = W || 1000; var H = 190, l = 46, r = 12, top = 30, bot = 24, iw = W - l - r, ih = H - top - bot, max = 0;
       B.forEach(function (b) { max = Math.max(max, b.pay, b.cap || 0); }); max = Math.ceil(max / 20e6) * 20e6 || 20e6;
@@ -3468,6 +3510,7 @@
       if (TABS.indexOf(state.tab) < 0) state.tab = 'opening';
       if (OP_SEASONS.indexOf(state.season) < 0) state.season = OP_DEF;
       var body, tab = state.tab;
+      if (tab !== LASTTAB) { if (LASTTAB != null) { AS.fold = null; AS.trOpen = false; } LASTTAB = tab; }   // bandeau et détail plein écran : remis à zéro au changement d'onglet
       if (DATA.__lite) body = '';
       else if (DATA.missing) body = errorView();
       else if (AH_TABS.indexOf(tab) >= 0) { var H = hist(); body = H.isEmpty(tab) ? H.emptyView(tab) : H.view(tab) + (tab !== 'trades' && root.document && typeof root.echarts === 'undefined' ? note(t('ui.chart_fallback')) : ''); }
@@ -3631,6 +3674,61 @@
     // grille et bilan des Contrats : même défilement horizontal (colonnes des saisons alignées)
     if (document.addEventListener) document.addEventListener('scroll', function (e) { var el = e.target; if (!el.classList || !el.classList.contains('ae-hsync')) return; rootEl.querySelectorAll('.ae-hsync').forEach(function (o) { if (o !== el && o.scrollLeft !== el.scrollLeft) o.scrollLeft = el.scrollLeft; }); }, true);
     var rT = null; if (window.addEventListener) window.addEventListener('resize', function () { clearTimeout(rT); rT = setTimeout(function () { if (!AH.resizeCharts()) drawChart(); else { var el = rootEl.querySelector('svg[data-chart]'); if (el) drawChart(); } }, 120); });
+    // ---------- Historique des transactions : refonte (maquette docs/maquettes/historique_transactions.*, approuvée par Gabriel le 2026-12-17) ----------
+    // 1. hauteur RÉELLE du bandeau publiée dans --ah-tools-h (la liste collée passait sous les filtres avec le repli fixe de 120 px) ; 0 s'il n'est pas collant.
+    // 2. vue étroite (< 760 px) : détail plein écran = une entrée d'historique (?tr=<id>) ; Précédent du navigateur = « Retour à la liste » ;
+    //    au retour, position de défilement d'avant rétablie et focus rendu à la ligne touchée.
+    // 3. liste : ↑ ↓ Début Fin passent d'une transaction à l'autre (vue large : le détail suit ; vue étroite : le focus seul, Entrée ouvre).
+    // 4. passage vue étroite ↔ large (rotation, fenêtre redimensionnée) : redessin (réduction par défaut, détail plein écran fermé en vue large).
+    var MQ = root.matchMedia ? root.matchMedia('(max-width: 759.98px)') : null, de = document.documentElement, AHRO = root.ResizeObserver ? new ResizeObserver(ahPublish) : null, ahWatched = null, ahSaved = null, ahBacking = false;
+    function narrowNow() { return !!(MQ && MQ.matches); }
+    function ahPublish() {
+      var el = rootEl.querySelector('.ah-tools'), h = el && getComputedStyle(el).position === 'sticky' ? el.getBoundingClientRect().height : 0;
+      de.style.setProperty('--ah-tools-h', Math.round(h) + 'px');
+      // espace sous la liste et le détail (pied de page) : la colonne collée de la liste en est raccourcie, sinon, au bout de la page, elle remonte sous le bandeau
+      var tr = rootEl.querySelector('.ah-tr'); if (tr) de.style.setProperty('--ah-below', Math.max(0, Math.round(de.scrollHeight - (tr.getBoundingClientRect().bottom + root.scrollY))) + 'px');
+    }
+    function ahAfterDraw() {
+      var el = rootEl.querySelector('.ah-tools');
+      if (AHRO && el !== ahWatched) { if (ahWatched) AHRO.unobserve(ahWatched); if (el) AHRO.observe(el); ahWatched = el; }
+      ahPublish();
+      var tr = rootEl.querySelector('.ah-tr');   // détail ouvert en vue étroite : il commence en haut de la page
+      if (tr && tr.dataset.open === '1' && narrowNow() && !tr.dataset.seen) { tr.dataset.seen = '1'; root.scrollTo(0, 0); }
+    }
+    if (root.MutationObserver) new MutationObserver(function () { setTimeout(ahAfterDraw, 0); }).observe(rootEl, { childList: true });
+    function ahUrl(id) { var u = new URL(location.href); if (id == null) u.searchParams.delete('tr'); else u.searchParams.set('tr', String(id)); return u.pathname + u.search + u.hash; }
+    function stackTop() { var cs = getComputedStyle(de); return (parseFloat(cs.getPropertyValue('--ft-top-h')) || 0) + (parseFloat(cs.getPropertyValue('--ft-tabs-h')) || 0) + 8; }
+    function ahRestore() {   // après le dessin de la liste : position d'avant, focus sur la ligne (sans défilement automatique)
+      setTimeout(function () {
+        var a = app(); if (ahSaved != null) root.scrollTo(0, ahSaved); ahSaved = null;
+        var b = a && rootEl.querySelector('.ah-tl [data-tr="' + a.ah.tr + '"]'); if (!b) return;
+        b.focus({ preventScroll: true }); var r = b.getBoundingClientRect(); if (r.top < stackTop() + 40 || r.bottom > innerHeight) b.scrollIntoView({ block: 'center' });
+      }, 30);
+    }
+    root.FTAH_NAV = {
+      open: function (id) { ahSaved = root.scrollY; try { history.pushState({ ahTr: id }, '', ahUrl(id)); } catch (e) { /* adresse non modifiable */ } },
+      swap: function (id) { try { history.replaceState(history.state && history.state.ahTr ? { ahTr: id } : history.state, '', ahUrl(id)); } catch (e) { /* idem */ } },
+      back: function () { if (history.state && history.state.ahTr) { ahBacking = true; history.back(); } else { try { history.replaceState(history.state, '', ahUrl(null)); } catch (e) { /* idem */ } } ahRestore(); }
+    };
+    if (root.addEventListener) root.addEventListener('popstate', function (e) {
+      if (ahBacking) { ahBacking = false; return; }   // retour déjà fait par « Retour à la liste »
+      var a = app(); if (!a || a.state.tab !== 'trades') return;
+      var id = e.state && e.state.ahTr;
+      if (!id && a.ah.trOpen) { a.ah.trOpen = false; draw(null); ahRestore(); }   // Précédent du navigateur depuis le détail
+      else if (id && !a.ah.trOpen && narrowNow()) { a.ah.tr = id; a.ah.trOpen = true; ahSaved = root.scrollY; draw('#h-td'); }   // Suivant
+    });
+    rootEl.addEventListener('keydown', function (e) {
+      var b = e.target; if (!b.matches || !b.matches('.ah-tl button[data-tr]') || e.altKey || e.ctrlKey || e.metaKey) return;
+      var all = Array.prototype.slice.call(rootEl.querySelectorAll('.ah-tl button[data-tr]')), i = all.indexOf(b), j = null;
+      if (e.key === 'ArrowDown') j = i + 1; else if (e.key === 'ArrowUp') j = i - 1; else if (e.key === 'Home') j = 0; else if (e.key === 'End') j = all.length - 1; else return;
+      e.preventDefault(); var n = all[Math.max(0, Math.min(all.length - 1, j))]; if (!n || n === b) return;
+      if (narrowNow()) { b.tabIndex = -1; n.tabIndex = 0; n.focus(); }   // vue étroite : le focus seul ; Entrée ou Espace ouvre le détail
+      else n.click();                                                     // vue large : la transaction s'affiche à droite, le focus reste dans la liste
+    });
+    if (root.addEventListener) root.addEventListener('resize', ahPublish);
+    if (MQ) (MQ.addEventListener ? MQ.addEventListener.bind(MQ, 'change') : MQ.addListener.bind(MQ))(function () {
+      var a = app(); if (!a || a.state.tab !== 'trades') return; if (!narrowNow()) a.ah.trOpen = false; draw(sigOf(document.activeElement));
+    });
     host.start();
     // arrivée depuis le panneau Saison morte (#depth/proj) : focus sur le titre de la page une fois la hiérarchie dessinée (données arrivées)
     (function arrive(n) {
