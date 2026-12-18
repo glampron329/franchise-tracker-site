@@ -749,6 +749,11 @@ main.entry>.pick .fc-pickf input.fc-pick{padding:0 30px 0 10px}   /* la règle d
 .cal-day:active{transform:translateY(1px)}
 .cal-day:focus-visible{z-index:1;outline:2px solid var(--focus);outline-offset:1px;box-shadow:0 0 0 4px var(--focus-halo)}
 @media (max-width:899px){.cal-day .no{display:none}}   /* n° du match : reste dans aria-label et title */
+/* lieu du match (2026-12-18, maquette docs/maquettes/lieu_match.html) : « VS » / « @ » collé devant le logo, comme dans le jeu ; texte --fg, aucune couleur d'équipe.
+   Sous 900 px la case est trop étroite (collision avec le filet à 760 px) : le symbole passe au coin bas gauche. Lieu inconnu : rien. */
+.cal-day .vn{position:absolute;top:50%;right:calc(50% + var(--cal-lg) / 2 + 5px);transform:translateY(-50%);font-size:var(--fs-1);line-height:16px;font-weight:var(--w-bold);color:var(--fg);letter-spacing:.02em}
+@media (max-width:1100px){.cal-day .vn{right:calc(50% + var(--cal-lg) / 2 + 3px)}}
+@media (max-width:899px){.cal-day .vn{top:auto;right:auto;transform:none;left:10px;bottom:4px}}
 @media (max-width:1100px){.cal{--cal-ch:66px;--cal-lg:50px}.cal-g td{height:66px;padding:3px}}
 @media (max-width:700px){.cal{--cal-lg:40px}}
 .cal-m.ft-rv .cal-mh{position:static}   /* pendant l'apparition (transform), le titre ne colle pas */

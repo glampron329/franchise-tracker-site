@@ -765,7 +765,7 @@
     ['v_contract_year_level', 'select=contract_id,player_id,season,cap_hit,contract_type,chl_eligible&order=contract_id,season', 1],   // chl_eligible : migration 103 ; niveau : analysis/roster_core.js:seasonLevels (migration 104)
     ['role_assignment', 'select=season,slot,player_id&order=id'],
     ['player_rating', 'select=player_id,season,oa&order=player_id,season', 1],
-    ['schedule_game', 'select=season,game_no,game_date,opponent_code&order=season,game_no', 1],
+    ['schedule_game', 'select=season,game_no,game_date,opponent_code,is_home&order=season,game_no', 1],   // is_home : migration 158
     ['stanley_cup_result', 'select=season,champion_team_id&order=season'],
     ['retirement', 'select=id,retired_season,player_id,team_code,position,player_key,hof_nominee,hof_year,gp,g,a,plus_minus,w,so,sv_pct,gaa,ms_g05,ms_a075,ms_p1,ms_20g,ms_30g,ms_50g,ms_50p,ms_75p,ms_100p,ms_20w,ms_30w,ms_c30w,ms_40w,ms_wins&order=id'],
     ['playoff_series', 'select=season,round,conference,slot,wins_a,wins_b,team_a_code,team_b_code&order=season,round,conference,slot']];
@@ -1485,7 +1485,7 @@
       hist_awards: (function () { var o = {}; (R.historical_award_counts || []).forEach(function (x) { o[x.award_code] = typeof x.counts === 'string' ? JSON.parse(x.counts) : x.counts; }); return o; })(), league: Object.assign(leagueInfo(R), { teams: leagueTeams(R) }), franchise: franchiseInfo(f, { date: f.current_game_date, games: f.games_per_season || 82 }), players: players, teams: teams(R, true).map(function (x) { var t0 = R.team.filter(function (t) { return t.code === x.code; })[0]; x.c1 = t0 ? t0.color_1 || null : null; x.c2 = t0 ? t0.color_2 || null : null; x.c3 = t0 ? t0.color_3 || null : null; x.fc = t0 ? t0.franchise_code || x.code : x.code; var mem = leagueMembers(R); x.active = mem ? (mem[x.code] ? 1 : 0) : (t0 && (t0.is_active === true || t0.is_active === 1) ? 1 : 0); return x; }),
       cap: R.salary_cap_season.map(function (c) { return [c.season, c.cap, c.floor, c.player_min, c.player_max_one_way, c.player_max_two_way, c.ahl_exemption, c.effective_on]; }), ranks: ranks,
       base: {
-        series: series, roles: roles, ratings: ratings, oa_end: (function () { var o = {}; R.skater_season_stats.concat(R.goalie_season_stats).filter(function (s) { return s.origin === 'franchise' && s.game_type === 'RS' && s.oa_end != null; }).forEach(function (s) { (o[String(s.season)] = o[String(s.season)] || {})[String(s.player_id)] = s.oa_end; }); return o; })(), schedule: group(R.schedule_game, function (g) { return g.season; }, function (g) { return [g.game_no, g.game_date, g.opponent_code]; }),
+        series: series, roles: roles, ratings: ratings, oa_end: (function () { var o = {}; R.skater_season_stats.concat(R.goalie_season_stats).filter(function (s) { return s.origin === 'franchise' && s.game_type === 'RS' && s.oa_end != null; }).forEach(function (s) { (o[String(s.season)] = o[String(s.season)] || {})[String(s.player_id)] = s.oa_end; }); return o; })(), schedule: group(R.schedule_game, function (g) { return g.season; }, function (g) { return [g.game_no, g.game_date, g.opponent_code, g.is_home == null ? null : g.is_home]; }),
         lottery: group(R.draft_lottery, function (d) { return d.draft_year; }, function (d) { return [d.pick, d.pre_lottery_rank, d.team_code]; }),
         top3: group(R.draft_top3, function (d) { return d.draft_year; }, function (d) { return [d.pick, tc[d.team_id] || null, d.player_name, d.position, d.potential]; }),
         picks: draftPicks(R),

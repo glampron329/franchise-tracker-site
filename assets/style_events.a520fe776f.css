@@ -587,3 +587,16 @@ table.grid.ev.hist td.ci input.cell{width:58px;text-align:right;padding:0 6px;fo
 table.grid.ev.hist td.ci input.cell:is([data-c="toi_minutes"],[data-c="minutes"]){width:78px}
 table.grid.ev.hist td.ci.ed input.cell{font-weight:var(--w-bold);border-color:var(--st-warn);background:color-mix(in srgb,var(--st-warn) 14%,var(--panel))}
 table.grid.ev.hist .badge{display:inline-block;font-size:var(--fs-1);line-height:16px;padding:0 7px;margin-left:6px;border-radius:var(--r-pill);background:color-mix(in srgb,var(--st-warn) 16%,var(--panel));color:var(--st-warn-ink);font-weight:var(--w-semi)}
+/* Calendrier › lieu du match (2026-12-18, maquette docs/maquettes/lieu_match.html, variante A) : case à une touche qui affiche « VS » / « @ » ; vide = inconnu.
+   Sélecteurs stables : input.cell.venue[data-c="home"], .vn-sum[data-h][data-a][data-u], table.imp-prev td.vn */
+table.grid.ev.sched input.cell.venue{width:46px;text-align:center;font-weight:var(--w-semi);letter-spacing:.02em;caret-color:transparent}
+table.grid.ev.sched input.cell.venue::placeholder{color:transparent}   /* repère des touches seulement au focus d'une case vide */
+table.grid.ev.sched input.cell.venue:focus::placeholder{color:var(--muted);font-weight:var(--w-reg);letter-spacing:0}
+.vn-sum{display:flex;flex-wrap:wrap;gap:4px 14px;align-items:baseline;margin:0 0 10px;font-variant-numeric:tabular-nums}
+.vn-sum .u{color:var(--muted)}
+.vn-sum .w{display:inline-flex;gap:5px;align-items:center;color:var(--st-warn-ink);font-weight:var(--w-semi)}
+.vn-sum .w svg{width:14px;height:14px;flex:0 0 auto}
+table.imp-prev td.vn{white-space:nowrap}
+table.imp-prev td.vn b{display:inline-block;min-width:2.2em;font-weight:var(--w-bold)}
+table.imp-prev td.vn .u{color:var(--muted)}
+.imp-box p.vn-note{color:var(--muted)}
