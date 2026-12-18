@@ -283,13 +283,43 @@
   // P = rang 1 de la ligue (champion de la saison) ; Z = la mieux classée de l'autre association ; Y = la 1re de chacune des autres divisions ;
   // X = 2e et 3e de chaque division ; W = 2 suivantes de l'association (quatrièmes as) — règle de Gabriel du 2026-12-15 ;
   // rang de repêchage = équipes non qualifiées comptées depuis le bas (1 = la pire), donc adapté au nombre d'équipes.
+  // fiches facultatives du classement (db/159) : colonnes <fiche>_w, _l, _otl ; conf = association, division comprise ; oconf = autre association
+  var SPLITS = ['home', 'away', 'div', 'conf', 'oconf'], RV = ['w', 'l', 'otl'];
+  function recFull(x) { return x.w != null && x.l != null && x.otl != null; }
+  function recAny(x) { return x.w != null || x.l != null || x.otl != null; }
+  // erreurs de détails d'une ligne (mêmes règles que les CHECK de db/159) : fiche tout ou rien, BP et BC ensemble, valeurs ≥ 0,
+  // fiche seule ≤ total, domicile + étranger = total, association + autre association = total, division ≤ association
+  function splitErrors(x, lbl, ctx) {
+    var a = [], tot = { w: x.w, l: x.l, otl: x.otl }, sp = x.sp, bad = {}, totOk = tot.w != null && tot.l != null && tot.otl != null && tot.w >= 0 && tot.l >= 0 && tot.otl >= 0;   // total faux (V + D > MJ) : son erreur suffit, pas de comparaison en cascade
+    var col = function (k, v) { return k + '_' + v; }, F = function (k) { return { k: 'std.rec_' + k }; }, V = function (v) { return { k: 'stat.' + v }; };
+    var ownErr = function (k, c, inco) { a.push(A(c, 'err', inco ? 'val.std_own_incoherent' : 'val.std_own_partial', [lbl, ctx.seasonLabel])); };   // ligne de la franchise : la fiche Équipe fait foi, c'est elle qu'il faut corriger
+    if ((x.gf == null) !== (x.ga == null)) { if (x.auto.goals) ownErr('goals', 'gf'); else a.push(A(x.gf == null ? 'gf' : 'ga', 'err', 'val.std_gfga_partial', [lbl])); }
+    else if (x.gf != null) { var gn = [['gf', x.gf], ['ga', x.ga]].filter(function (g) { return g[1] < 0 || g[1] % 1; })[0]; if (gn) a.push(A(gn[0], 'err', 'val.std_det_negative', [lbl, { k: 'stat.' + gn[0] }])); }
+    SPLITS.forEach(function (k) {
+      var r = sp[k]; if (!recAny(r)) return;
+      if (!recFull(r)) { bad[k] = 1; var miss = RV.filter(function (v) { return r[v] == null; })[0]; if (x.auto[k]) ownErr(k, col(k, miss)); else a.push(A(col(k, miss), 'err', 'val.std_rec_partial', [lbl, F(k)])); return; }
+      var neg = RV.filter(function (v) { return r[v] < 0 || r[v] % 1; })[0]; if (neg) { bad[k] = 1; if (x.auto[k]) ownErr(k, col(k, neg)); else a.push(A(col(k, neg), 'err', 'val.std_det_negative', [lbl, { k: (k === 'home' || k === 'away' ? 'stat.' : 'std.') + k + '_' + neg }])); return; }
+      if (totOk) { var over = RV.filter(function (v) { return r[v] > tot[v]; })[0]; if (over) { bad[k] = 1; if (x.auto[k]) ownErr(k, col(k, over), true); else a.push(A(col(k, over), 'err', 'val.std_rec_over', [lbl, F(k), V(over), r[over], tot[over]])); } }
+    });
+    [['home', 'away', 'val.std_rec_split_ha'], ['conf', 'oconf', 'val.std_rec_split_conf']].forEach(function (p) {
+      var x1 = sp[p[0]], x2 = sp[p[1]]; if (!totOk || bad[p[0]] || bad[p[1]] || !recFull(x1) || !recFull(x2)) return;
+      var v = RV.filter(function (q) { return x1[q] + x2[q] !== tot[q]; })[0]; if (!v) return;
+      if (x.auto[p[0]] && x.auto[p[1]]) ownErr(p[0], col(p[0], v), true); else a.push(A(col(x.auto[p[0]] ? p[1] : p[0], v), 'err', p[2], [lbl, V(v), x1[v] + x2[v], tot[v]]));
+    });
+    if (!bad.div && !bad.conf && recFull(sp.div) && recFull(sp.conf)) { var dv = RV.filter(function (q) { return sp.div[q] > sp.conf[q]; })[0]; if (dv) a.push(A('div_' + dv, 'err', 'val.std_rec_div_over', [lbl, V(dv), sp.div[dv], sp.conf[dv]])); }
+    return a;
+  }
   function standCalc(rows, ctx) {
     var seen = {}, out = rows.map(function (r, i) {
       var code = r.team || '', own = !!code && code === ctx.myCode && !!ctx.own, w = own ? ctx.own.w : num(r.w), l = own ? ctx.own.l : num(r.l);
       var cd = code ? ctx.confDiv(code) : null, dup = code && seen[code] != null ? seen[code] : null; if (code && dup == null) seen[code] = i;
       var otl = own && ctx.own.otl != null ? ctx.own.otl : w != null && l != null ? ctx.games - w - l : null;   // ligne de la franchise : la fiche Équipe fait foi (DPR compris)
       var known = !!(cd && DIVS[cd[0]] && DIVS[cd[0]].indexOf(cd[1]) >= 0);   // association et division connues
-      return { i: i, code: code, own: own, w: w, l: l, otl: otl, pts: otl != null ? 2 * w + otl : null, conf: cd ? cd[0] : '', div: cd ? cd[1] : '', dup: dup, ok: !!(code && known && dup == null && ctx.teamOk(code) && w != null && l != null), q: '', dr: null, wc: null, draft: null };   // ligne incomplète : ni lettre ni rang
+      var o = own ? ctx.own : null, og = !!(o && (o.gf != null || o.ga != null)), gf = og ? num(o.gf) : num(r.gf), ga = og ? num(o.ga) : num(r.ga), sp = {}, auto = {};   // BP et BC : les deux de la fiche Équipe, ou les deux de la grille
+      SPLITS.forEach(function (k) { var a = o && (k === 'home' || k === 'away') && o[k] ? o[k] : null; auto[k] = !!a; sp[k] = a ? { w: num(a.w), l: num(a.l), otl: num(a.otl) } : { w: num(r[k + '_w']), l: num(r[k + '_l']), otl: num(r[k + '_otl']) }; });
+      auto.goals = og;
+      return { i: i, code: code, own: own, w: w, l: l, otl: otl, pts: otl != null ? 2 * w + otl : null, conf: cd ? cd[0] : '', div: cd ? cd[1] : '', dup: dup, ok: !!(code && known && dup == null && ctx.teamOk(code) && w != null && l != null), q: '', dr: null, wc: null, draft: null,   // ligne incomplète : ni lettre ni rang
+        gf: gf, ga: ga, diff: gf != null && ga != null ? gf - ga : null, sp: sp, auto: auto };   // détails facultatifs (db/159) : BP, BC, DIFF (calculé, jamais stocké) et fiches ; auto : repris de la fiche Équipe (ligne de la franchise)
     });
     var ok = out.filter(function (x) { return x.ok; }), lead = {}, inDiv = {};
     ok.forEach(function (x) { if (!lead[x.conf]) lead[x.conf] = x; inDiv[x.div] = (inDiv[x.div] || 0) + 1; if (inDiv[x.div] <= 3) { x.dr = inDiv[x.div]; x.q = x.dr === 1 ? 'Y' : 'X'; } });
@@ -312,15 +342,40 @@
         else if (x.w + x.l > ctx.games) a.push(A('w', 'err', 'val.std_gp_over', [lbl(x.code), x.w + x.l, ctx.games]));
         if (x.code === ctx.myCode && !ctx.own) a.push(A('w', 'warn', 'val.std_own_manual', [lbl(x.code), ctx.seasonLabel]));
       }
+      if (x.code) a = a.concat(splitErrors(x, lbl(x.code), ctx));
       return a;
     });
     // équipe classée devant une équipe qui a plus de points (orange, sur la mieux classée des deux)
     for (var i = 0; i + 1 < C.length; i++) { var x = C[i], y = C[i + 1]; if (x.pts != null && y.pts != null && y.pts > x.pts && x.dup == null && y.dup == null) out[i].push(A('team', 'warn', 'val.std_order', [lbl(x.code), x.pts, lbl(y.code), y.pts])); }
     var full = C.length && C.every(function (x) { return x.w != null && x.l != null; }), sw = 0, slo = 0; C.forEach(function (x) { sw += x.w || 0; slo += (x.l || 0) + (x.otl || 0); });
     if (any && full && sw !== slo) out[0].push(A('w', 'warn', 'val.std_sum', [sw, slo]));
+    leagueWarnings(C, ctx, out, lbl);
     return out;
   }
-  var api = { retireKey: retireKey, standCalc: standCalc, validateStandings: validateStandings, awardKey: awardKey, AWARD_POS: AWARD_POS, PICK_GROUP: GROUP, maxSalary: maxSalary, slotMeta: slotMeta, posFits: posFits, SERIES_ORDER: SERIES_ORDER, computeBracket: computeBracket, validateSeries: validateSeries, SLOTS: SLOTS, ALLSTAR: ALLSTAR, slotGroup: slotGroup, num: num, isDate: isDate, validateRoles: validateRoles, validateRatings: validateRatings, validateSchedule: validateSchedule,
+  // avertissements de ligue des détails (orange) : seulement quand toutes les équipes classées ont la donnée
+  function leagueWarnings(C, ctx, out, lbl) {
+    var T = C.filter(function (x) { return x.code && x.dup == null; }); if (!T.length || T.length !== C.length) return;
+    var sum = function (xs, f) { return xs.reduce(function (n, x) { return n + f(x); }, 0); }, lo = function (r) { return r.l + r.otl; };
+    if (T.every(function (x) { return x.gf != null && x.ga != null; })) { var g1 = sum(T, function (x) { return x.gf; }), g2 = sum(T, function (x) { return x.ga; }); if (g1 !== g2) out[0].push(A('gf', 'warn', 'val.std_lg_gfga', [g1, g2])); }
+    var full = function (k) { return T.every(function (x) { return recFull(x.sp[k]); }); }, half = ctx.games / 2, done = T.every(function (x) { return x.w != null && x.l != null && x.otl != null && x.w + x.l + x.otl === ctx.games; });
+    if (full('home') && done && ctx.games % 2 === 0) T.forEach(   // saison terminée, calendrier pair (comme val.home_games_half de la fiche Équipe)
+      function (x) { var n = x.sp.home.w + x.sp.home.l + x.sp.home.otl; if (n !== half && !x.auto.home) out[x.i].push(A('home_w', 'warn', 'val.std_lg_home', [lbl(x.code), n, half, ctx.games])); });
+    if (full('home') && full('away')) {
+      var hw = sum(T, function (x) { return x.sp.home.w; }), al = sum(T, function (x) { return lo(x.sp.away); });
+      if (hw !== al) out[0].push(A('home_w', 'warn', 'val.std_lg_ha', [hw, al]));   // l'autre sens (V à l'étranger contre D + DPR à domicile) en découle quand chaque équipe a joué autant à domicile qu'à l'étranger (avertissement val.std_lg_home)
+    }
+    [['div', 'div', 'val.std_lg_div'], ['conf', 'conf', 'val.std_lg_conf']].forEach(function (p) {
+      if (!full(p[0])) return; var G = {};
+      T.forEach(function (x) { if (!x[p[1]]) return; var g = G[x[p[1]]] || (G[x[p[1]]] = { w: 0, l: 0, i: x.i }); g.w += x.sp[p[0]].w; g.l += lo(x.sp[p[0]]); });
+      Object.keys(G).sort().forEach(function (k) { if (G[k].w !== G[k].l) out[G[k].i].push(A(p[0] + '_w', 'warn', p[2], [{ k: (p[1] === 'div' ? 'div.' : 'conf.') + k }, G[k].w, G[k].l])); });
+    });
+    if (full('oconf')) {
+      var E = T.filter(function (x) { return x.conf === 'EAST'; }), W = T.filter(function (x) { return x.conf === 'WEST'; });
+      var ew = sum(E, function (x) { return x.sp.oconf.w; }), wl = sum(W, function (x) { return lo(x.sp.oconf); }), ww = sum(W, function (x) { return x.sp.oconf.w; }), el = sum(E, function (x) { return lo(x.sp.oconf); });
+      if (E.length && W.length) { if (ew !== wl) out[0].push(A('oconf_w', 'warn', 'val.std_lg_oconf', [{ k: 'conf.EAST' }, ew, { k: 'conf.WEST' }, wl])); if (ww !== el) out[0].push(A('oconf_w', 'warn', 'val.std_lg_oconf', [{ k: 'conf.WEST' }, ww, { k: 'conf.EAST' }, el])); }
+    }
+  }
+  var api = { retireKey: retireKey, standCalc: standCalc, STD_SPLITS: SPLITS, validateStandings: validateStandings, awardKey: awardKey, AWARD_POS: AWARD_POS, PICK_GROUP: GROUP, maxSalary: maxSalary, slotMeta: slotMeta, posFits: posFits, SERIES_ORDER: SERIES_ORDER, computeBracket: computeBracket, validateSeries: validateSeries, SLOTS: SLOTS, ALLSTAR: ALLSTAR, slotGroup: slotGroup, num: num, isDate: isDate, validateRoles: validateRoles, validateRatings: validateRatings, validateSchedule: validateSchedule,
               validateCap: validateCap, validateLottery: validateLottery, validateTop3: validateTop3, validatePicks: validatePicks, validateAwards: validateAwards, validateAllStar: validateAllStar, validateCup: validateCup, validateRetire: validateRetire, HOF_MAX: HOF_MAX };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTS = api;
 })(typeof window !== 'undefined' ? window : this);
@@ -1186,6 +1241,7 @@
           w: w[1] == null ? null : w[1], l: w[2] == null ? null : w[2], t: null, otl: w[3] == null ? null : w[3], draftRank: dr[x[0]] == null ? null : dr[x[0]] };
         r.gp = r.w != null && r.l != null && r.otl != null ? r.w + r.l + r.otl : null;
         r.ptsPct = ptsPct(r.pts, r.gp);
+        r.det = detOf(w);
         by[x[0]] = r; n++;
       });
       if (!n) return;
@@ -1217,6 +1273,16 @@
     return H;
   }
   // % PTS = PTS ÷ (2 × MJ), seule définition du fichier (= standing_pts_pct de v_team_league_compare, migration 85) ; vide sans PTS ou sans MJ
+  // détails facultatifs du classement (db/159 ; base.standing : [équipe, V, D, DP, BP, BC, puis V, D, DP de domicile, étranger, division,
+  // association, autre association]) : { gf, ga, diff, rec: { home: [V, D, DP] | null, … } } ou null si rien n'est saisi
+  var DET_REC = ['home', 'away', 'div', 'conf', 'oconf'];
+  function detOf(w) {
+    if (!w || w.length <= 4) return null;
+    var v = function (i) { return w[i] == null ? null : w[i]; }, rec = {};
+    DET_REC.forEach(function (k, j) { var a = [v(6 + 3 * j), v(7 + 3 * j), v(8 + 3 * j)]; rec[k] = a[0] != null && a[1] != null && a[2] != null ? a : null; });
+    var gf = v(4), ga = v(5);
+    return { gf: gf, ga: ga, diff: gf != null && ga != null ? gf - ga : null, rec: rec };
+  }
   function ptsPct(pts, gp) { return gp > 0 && pts != null ? pts / (2 * gp) : null; }
   // rang relatif d'une saison = rang ÷ taille de la ligue cette saison (moyenne de (rang ÷ taille) sur la période ; décision du 2026-12-03, 4e.5)
   function relRank(rank, size) { return rank / Math.max(1, size || 1); }

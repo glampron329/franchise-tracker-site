@@ -498,6 +498,44 @@ table.grid.ev.standings td.d .na{color:var(--muted)}
 /* Ligne de la franchise : filet à gauche du rang et rang en couleur d'équipe lisible (--ink1) ; V et D repris de la fiche Équipe, en lecture seule (info-bulle std.row_auto) */
 table.grid.ev.standings tr:has(td.lg.mine)>th.pl{box-shadow:inset 4px 0 0 var(--ink1);color:var(--ink1)}
 table.grid.ev.standings td.ro.calc.own{color:var(--fg);font-weight:600;background:color-mix(in srgb,var(--fg) 5%,var(--panel))}
+/* ===== Classement : détails facultatifs (BP, BC, DIFF, fiches ; maquette docs/maquettes/classement_details.html, variante A approuvée le 2026-12-18) =====
+   Aucune couleur nouvelle. Sélecteurs stables : button.std-det-tg[data-vact="std-details"][aria-expanded] ; table.grid.ev.standings.det-on (groupe ouvert) ;
+   cases .cell[data-c="gf|ga|home_w|…|oconf_otl"] ; DIFF td.d.sc-gd ; en-têtes de groupe th.hg[data-g="rank|gf|home_w|away_w|div_w|conf_w|oconf_w"] ;
+   colonnes figées (season/screens_cfg.js:STD_FZ) .fz0 (rang), .fz1 (logo), .fz2 (équipe), .fz3 (V), .fz4 (D). */
+.std-det-tg{gap:7px}
+.std-det-tg .chev{width:12px;height:12px;flex:none;transform:rotate(-90deg);transition:transform .15s ease-out}
+.std-det-tg[aria-expanded="true"]{background:var(--panel-2);border-color:var(--fg)}
+.std-det-tg[aria-expanded="true"] .chev{transform:rotate(90deg)}
+.std-det-tg .badge{margin-left:2px}
+@media (prefers-reduced-motion:reduce){.std-det-tg .chev{transition:none}}
+table.grid.ev.standings td.r2 input.cell.int{width:34px}
+table.grid.ev.standings td.g3 input.cell.int{width:42px}
+table.grid.ev.standings td.d.sc-gd{min-width:50px}
+/* en-tête à deux niveaux (groupe ouvert seulement) */
+table.grid.ev.standings.det-on{--gh:24px}
+table.grid.ev.standings.det-on thead tr.hg>:is(th,td){position:sticky;top:0;z-index:2;height:var(--gh);padding:0 6px;background:var(--panel);border-bottom:0;vertical-align:middle}
+table.grid.ev.standings.det-on thead tr.hg>th.hg:not(.fz0){background:var(--panel-2);border-bottom:1px solid var(--line-strong);font-size:var(--fs-1);font-weight:var(--w-semi);color:var(--fg);text-align:center}
+table.grid.ev.standings.det-on thead tr.hc>th{top:var(--gh)}
+table.grid.ev.standings :is(th,td).gs{border-left:1px solid var(--line-strong)}
+/* colonnes figées au défilement horizontal : Rang, logo, Équipe, V, D (les totaux restent à côté des fiches) */
+table.grid.ev.standings.det-on{--fz1:38px;--fz2:80px;--fz3:284px;--fz4:334px}
+table.grid.ev.standings.det-on :is(th,td).fz1{width:42px;min-width:42px;max-width:42px}
+table.grid.ev.standings.det-on :is(th,td).tm{width:204px;min-width:204px;max-width:204px}
+table.grid.ev.standings.det-on :is(th,td):is(.fw,.fl){width:50px;min-width:50px;max-width:50px}
+table.grid.ev.standings.det-on :is(th,td):is(.fz0,.fz1,.fz2,.fz3,.fz4){position:sticky;z-index:4}
+table.grid.ev.standings.det-on :is(th,td).fz0{left:0}
+table.grid.ev.standings.det-on :is(th,td):is(.fz0,.fz1,.fz2,.fz3,.fz4):not(.own){background:var(--panel)}
+table.grid.ev.standings.det-on tbody td.d.ro.lg.fz1{background:var(--panel)!important}   /* !important : td.ro:not(.calc,.na) est transparent (!important) ; figé, le logo doit cacher ce qui défile dessous */
+table.grid.ev.standings.det-on :is(th,td).fz1{left:var(--fz1)}table.grid.ev.standings.det-on :is(th,td).fz2{left:var(--fz2)}
+table.grid.ev.standings.det-on :is(th,td).fz3{left:var(--fz3)}table.grid.ev.standings.det-on :is(th,td).fz4{left:var(--fz4);box-shadow:inset -1px 0 0 var(--line-strong)}
+table.grid.ev.standings.det-on thead :is(th,td){z-index:5}
+table.grid.ev.standings.det-on thead :is(th,td):is(.pl,.fz0,.fz1,.fz2,.fz3,.fz4){z-index:6}
+.scroll:has(>table.standings.det-on){scroll-padding-inline-start:384px}   /* le champ actif ne passe pas sous les colonnes figées (WCAG 2.4.11) */
+@media (max-width:759px){
+  table.grid.ev.standings.det-on tbody :is(th,td):is(.fz2,.fz3,.fz4){position:static}
+  table.grid.ev.standings.det-on thead :is(th,td):is(.fz2,.fz3,.fz4){left:auto;z-index:5}
+  .scroll:has(>table.standings.det-on){scroll-padding-inline-start:80px}
+}
 table.grid.ev.standings td.ro.own .std-own{display:flex;align-items:center;justify-content:flex-end;gap:3px;height:100%;cursor:help}
 table.grid.ev.standings td.ro.own svg{width:11px;height:11px;flex:none;color:var(--ink1)}
 

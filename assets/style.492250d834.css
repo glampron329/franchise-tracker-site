@@ -3006,6 +3006,15 @@ table.lg-st tr.mine>td:first-child{box-shadow:inset 3px 0 0 var(--ink1)}
 .lg-po{display:inline-flex;align-items:center;gap:6px;white-space:nowrap;vertical-align:middle}
 table.lg-st td{vertical-align:middle}
 table.lg-st td.lg-na{min-width:34px}
+/* Classement › Historique, détails ouverts (maquette classement_details.html, variante A : Division et Association remplacées ; Résultat demeure) */
+.lg-season>.lg-shd{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap;margin:0 0 var(--sp-2)}
+.lg-season>.lg-shd>h3{margin:0;font-size:var(--fs-3);font-weight:var(--w-semi)}
+table.lg-st :is(th,td).gs{border-left:1px solid var(--line-strong)}
+table.lg-st td.lgr,table.lg-st td.gd{text-align:right}
+.rec3{display:inline-grid;grid-template-columns:2ch .8ch 2ch .8ch 2ch;justify-items:end;font-variant-numeric:tabular-nums}   /* « V-D-DPR » : tirets alignés d'une ligne à l'autre */
+.rec3>i{font-style:normal;color:var(--muted);justify-self:center}
+table.lg-st td.nd{color:var(--muted);text-align:center}
+table.lg-st td .best{font-weight:var(--w-bold)}
 
 /* ---------- 1.7 Records › Équipes : Coupes avant la franchise / mode franchise, saison sans Coupe ---------- */
 table.lg-cups.split col.c-t{width:250px}table.lg-cups.split col.c-n{width:84px}
