@@ -2773,7 +2773,9 @@
   'use strict';
   var SC = root.FTS || (typeof require !== 'undefined' ? require('../season/season_core.js') : null);
   var LG = root.FTLG || (typeof require !== 'undefined' ? require('../records/league_core.js') : null);
-  var MIN_N = 3;      // constats : catégories d'au moins 3 matchs
+  // constats : catégories d'au moins 2 matchs pour Adversaire, 3 pour les autres boîtes (décision de Gabriel du 2026-12-19)
+  var MIN_N = 3, MIN_OPP = 2;
+  function minN(id) { return id === 'opp' ? MIN_OPP : MIN_N; }
   var REC = ['home', 'away', 'div', 'conf', 'oconf'];
 
   // ---------- modèle : historique du classement, lignées, saisons, matchs de l'équipe ----------
@@ -2858,13 +2860,21 @@
     return { id: id, n: gs.length, excl: excl, exclU: exclU, none: id === 'po' && !base.length,
       rows: cats(M, id, base).map(function (c) { return { c: c, a: agg(gs.filter(function (g) { return g[id] === c; })) }; }) };
   }
-  // constat d'une boîte : meilleure et pire catégorie (au moins MIN_N matchs, au moins deux catégories) ; val : valeur comparée
-  function extremes(rows, val) {
-    var ok = rows.filter(function (r) { return r.a.gp >= MIN_N; });
-    if (ok.length < 2) return null;
+  // constat d'une boîte : meilleure et pire catégorie (au moins min matchs, au moins deux catégories) ; val : valeur comparée
+  // { few: true } (« Trop peu de matchs ») seulement si au moins deux catégories ont des matchs mais moins de deux atteignent le seuil ;
+  // null (aucun constat) s'il n'y a rien à comparer (une seule catégorie avec des matchs, ou aucune)
+  function extremes(rows, val, min) {
+    min = min || MIN_N;
+    var ok = rows.filter(function (r) { return r.a.gp >= min; });
+    if (ok.length < 2) return rows.filter(function (r) { return r.a.gp > 0; }).length >= 2 ? { few: true } : null;
     var o = ok.slice().sort(function (x, y) { return val(y) - val(x) || y.a.gp - x.a.gp; }), m = val(o[o.length - 1]);
     var lo = o.filter(function (r) { return val(r) === m; })[0];   // départage du pire aussi : le plus de MJ (ft-formules)
     return { hi: o[0], lo: lo };
+  }
+  // constat d'une boîte : catégories « inconnu » (lieu, type d'adversaire) jamais comparées ni comptées ; Buts selon le résultat : VR et D seulement
+  function constat(id, rows, val) {
+    var cmp = rows.filter(function (r) { return id === 'resd' ? r.c === 'RW' || r.c === 'L' : r.c !== 'unk'; });
+    return extremes(cmp, val, minN(id));
   }
 
   // ---------- Ligue ----------
@@ -2921,8 +2931,8 @@
     return vs.map(function (v) { if (v == null) return null; return 1 + vs.filter(function (x) { return x != null && (low ? x < v - 1e-9 : x > v + 1e-9); }).length; });
   }
 
-  var api = { build: build, curCode: curCode, agg: agg, inSeasons: inSeasons, filtered: filtered, matches: matches, cats: cats, box: box, extremes: extremes,
-    leagueRows: leagueRows, lval: lval, lavg: lavg, dpg: dpg, pp: pp, lseasons: lseasons, rankOf: rankOf, LSTATS: LSTATS, LSTAT: LSTAT, MIN_N: MIN_N };
+  var api = { build: build, curCode: curCode, agg: agg, inSeasons: inSeasons, filtered: filtered, matches: matches, cats: cats, box: box, extremes: extremes, constat: constat,
+    leagueRows: leagueRows, lval: lval, lavg: lavg, dpg: dpg, pp: pp, lseasons: lseasons, rankOf: rankOf, LSTATS: LSTATS, LSTAT: LSTAT, MIN_N: MIN_N, MIN_OPP: MIN_OPP, minN: minN };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTRES = api;
 })(typeof window !== 'undefined' ? window : this);
 
@@ -3131,7 +3141,10 @@
         + (b.id === 'opp' ? '<span class="vh" id="rs-l-osort">' + esc(L('rs.sort')) + '</span>' + seg('osort', [['val', m.G ? SH('stat.gd') : SH('stat.pts_pct'), m.G ? L('stat.gd') : L('stat.pts_pct')], ['az', L('rs.sort_az')]], S.osort, ' aria-labelledby="rs-l-osort"') : '') + '</header>';
       var note = b.note ? L(b.note) : [m.excl ? L('rs.note_po_cur') : '', m.exclU ? L('rs.note_po_unk') : ''].filter(Boolean).join(' ');
       var msg = m.none ? L(m.exclU && !m.excl ? 'rs.po_empty_unk' : 'rs.po_empty') : !m.n && !sel.length ? L('rs.no_games_f') : '';
-      h += '<p class="rs-concl">' + (msg ? '' : conclusion(b, m.rows, m.G, m.per)) + '</p>';
+      // un filtre d'une autre boîte fixe déjà le résultat (segment V / D / DPR, ou Buts selon le résultat) : en mode Résultats, toutes les
+      // catégories auraient le même % (« Égal partout (100 %) ») ; aucun constat (décision de Gabriel du 2026-12-19)
+      var fixed = !m.G && Object.keys(S.filters).some(function (k) { return k !== b.id && (S.filters[k] || []).some(function (it) { return it.r || k === 'resd'; }); });
+      h += '<p class="rs-concl">' + (msg || fixed ? '' : conclusion(b, m.rows, m.G, m.per)) + '</p>';
       h += '<div class="rs-chart">' + (b.kind === 'h' ? hChart(m, allAgg) : vChart(m, allAgg)) + (msg ? '<p class="rs-empty"><span>' + esc(msg) + '</span></p>' : '') + '</div>';
       if (note) h += '<p class="rs-note">' + esc(note) + '</p>';
       return h + '</section>';
@@ -3141,11 +3154,13 @@
       var kv = function (k, lab, v) { return '<span class="kv"><b>' + esc(L(k)) + '</b> ' + esc(lab) + '\u00a0(' + esc(v) + ')</span>'; }, dot = ' <span aria-hidden="true">\u00b7</span> ';
       if (b.id === 'resd') {
         var rw = rows[0].a, l = rows[2].a;
-        return rw.gp && l.gp ? '<b>' + esc(L('rs.c_resd')) + '</b> ' + esc(SH('stat.rw')) + ' ' + nf(rw.gf / rw.gp, 2) + dot + esc(SH('stat.l')) + ' ' + nf(l.gf / l.gp, 2) : esc(L('rs.c_few'));
+        var er = RC.constat('resd', rows, function (r) { return r.a.gf / r.a.gp; });
+        if (!er) return ''; if (er.few) return esc(L('rs.c_few'));
+        return '<b>' + esc(L('rs.c_resd')) + '</b> ' + esc(SH('stat.rw')) + ' ' + nf(rw.gf / rw.gp, 2) + dot + esc(SH('stat.l')) + ' ' + nf(l.gf / l.gp, 2);
       }
       var val = G ? function (r) { return per ? r.a.diff / r.a.gp : r.a.diff; } : function (r) { return r.a.pp; };
       var fmt = G ? function (v) { return sgn(v, per ? 2 : 0); } : function (v) { return pct(v, 0); };
-      var e = RC.extremes(rows, val); if (!e) return esc(L('rs.c_few'));
+      var e = RC.constat(b.id, rows, val); if (!e) return ''; if (e.few) return esc(L('rs.c_few'));
       var short = function (r) { return b.id === 'opp' ? code(r.c) : lc(b.id, catLabel(b.id, r.c, b.id === 'month' || b.id === 'dow' || (b.id === 'b2b' ? 'short' : false))); };
       if (fmt(val(e.hi)) === fmt(val(e.lo))) return '<b>' + esc(L('rs.c_same')) + '</b> (' + esc(fmt(val(e.hi))) + ')';
       return kv('rs.c_best', short(e.hi), fmt(val(e.hi))) + dot + kv('rs.c_worst', short(e.lo), fmt(val(e.lo)));
@@ -3172,7 +3187,7 @@
       return { hi: 100, n: 4, step: 25, unit: L(S.unit === 'pg' ? 'rs.ax_pg' : 'rs.ax_pp'), kind: 'pct' };
     }
     function segsOf(a) { return [['W', a.w, 'k-w'], ['OTL', a.otl, 'k-otl'], ['L', a.l, 'k-l']]; }
-    function labCls(sel, on, a) { return (sel.length && !on ? ' off' : '') + (!a.gp ? ' zero' : a.gp < RC.MIN_N ? ' few' : ''); }
+    function labCls(sel, on, a, id) { return (sel.length && !on ? ' off' : '') + (!a.gp ? ' zero' : a.gp < RC.minN(id) ? ' few' : ''); }
     function segBtn(b, c, a, s, si, ci, sel, long, G, per) {
       var fk = b.id + '|' + c + '|' + s[0], off = sel.length && !(isSel(sel, c, s[0]) || isSel(sel, c, null)); TIPS[fk] = tipFor(b, c, a, G, per, s[0]);
       return '<button type="button" class="rs-seg ' + s[2] + (off ? ' off' : '') + '" style="flex:' + s[1] + ' 1 0" data-t data-ci="' + ci + '" data-si="' + (si + 1) + '" data-c="' + esc(c) + '" data-r="' + s[0] + '" data-fk="' + esc(fk) + '" data-rtip="' + esc(fk) + '" aria-pressed="' + isSel(sel, c, s[0]) + '" tabindex="-1" aria-label="' + esc(L(a.gp === 1 ? 'rs.lbl_seg_1' : 'rs.lbl_seg', [long, resLab(s[0]), s[1], a.gp])) + '"><span class="num">' + (S.unit === 'n' ? nf(s[1]) : pct(s[1] / a.gp, 0)) + '</span></button>';
@@ -3188,7 +3203,7 @@
         var a = r.a, c = r.c, on = catSel(sel, c), lab = catLabel(b.id, c, false), long = catLabel(b.id, c, true), fkb = b.id + '|' + c + '|';
         TIPS[fkb] = tipFor(b, c, a, G, per);
         h += '<div class="row" data-cat="' + esc(c) + '">';
-        h += '<button type="button" class="rs-lab' + labCls(sel, on, a) + '" data-t data-ci="' + ci + '" data-si="0" data-c="' + esc(c) + '" data-fk="' + esc(fkb) + '" data-rtip="' + esc(fkb) + '" aria-pressed="' + isSel(sel, c, null) + '" aria-label="' + esc(G && a.gp ? gAria(long, a, per) : ariaCat(long, a)) + '" tabindex="-1">'
+        h += '<button type="button" class="rs-lab' + labCls(sel, on, a, b.id) + '" data-t data-ci="' + ci + '" data-si="0" data-c="' + esc(c) + '" data-fk="' + esc(fkb) + '" data-rtip="' + esc(fkb) + '" aria-pressed="' + isSel(sel, c, null) + '" aria-label="' + esc(G && a.gp ? gAria(long, a, per) : ariaCat(long, a)) + '" tabindex="-1">'
           + (b.id === 'opp' ? logo(c) + '<span class="code">' + esc(lab) + '</span>' : '<span>' + esc(lab) + '</span>') + '</button><div class="plot">';
         if (a.gp && G) {
           var f = per ? a.gf / a.gp : a.gf, g = per ? a.ga / a.gp : a.ga, lo = Math.min(f, g), mx = Math.max(f, g), dd = f - g, rd = Math.round(dd * (per ? 100 : 1));
@@ -3235,7 +3250,7 @@
           segsOf(a).forEach(function (s, si) { if (s[1]) h += segBtn(b, c, a, s, si, ci, sel, long, G, per); });
           h += '</div>';
         }
-        h += '</div><button type="button" class="rs-lab' + labCls(sel, on, a) + '" data-t data-ci="' + ci + '" data-si="0" data-c="' + esc(c) + '" data-fk="' + esc(fkb) + '" data-rtip="' + esc(fkb) + '" aria-pressed="' + isSel(sel, c, null) + '" aria-label="' + esc(G && a.gp ? gAria(long, a, per) : ariaCat(long, a)) + '" tabindex="-1">' + esc(catLabel(b.id, c, false)) + '</button>'
+        h += '</div><button type="button" class="rs-lab' + labCls(sel, on, a, b.id) + '" data-t data-ci="' + ci + '" data-si="0" data-c="' + esc(c) + '" data-fk="' + esc(fkb) + '" data-rtip="' + esc(fkb) + '" aria-pressed="' + isSel(sel, c, null) + '" aria-label="' + esc(G && a.gp ? gAria(long, a, per) : ariaCat(long, a)) + '" tabindex="-1">' + esc(catLabel(b.id, c, false)) + '</button>'
           + '<span class="sub">' + esc(L('rs.n_gp', [nf(a.gp)])) + '</span>' + (G ? '<span class="dvr">' + (dvr || '<span class="dv dz">—</span>') + '</span>' : '') + '</div>';
       });
       return h + '</div></div>';
