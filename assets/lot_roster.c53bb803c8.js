@@ -462,7 +462,7 @@
   function ageWarn(birth, date, lo, hi) { var a = ST.ageOn(birth, date); return a === null ? 0 : a < lo || a > hi ? a : false; }
   // début d'un contrat (start_on) : le plus tard de la signature et du 1er juillet de la 1re saison, pour tous les types, comme l'Excel (Contracts!R ;
   // décision de Gabriel du 2026-12-08). Seule définition JS (Effectif › Contrats, Point de départ) ; jumeaux : import_xlsm.py (fix_contracts),
-  // db/122_contract_start_rule.sql (ft_private.contract_fix_rows).
+  // db/supabase/122_contract_start_rule.sql (ft_private.contract_fix_rows).
   function contractStart(signed, first) { var j = first + '-07-01'; return signed > j ? signed : j; }
   function addDays(d, n) { var t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); }
 
@@ -1874,7 +1874,7 @@
 ;/* Pays : nom anglais (tel qu'enregistré dans la base), nom français, code ISO pour le drapeau.
    Pays d'époque (HIST, migration 95) : lieux de naissance de Hockey-Reference pour les joueurs d'avant la franchise ; [nom anglais,
    nom français, code de Hockey-Reference] ; sans drapeau ; absents des listes de saisie (options). Seule liste : db/make_supabase_scripts.py
-   la relit pour écrire public.hr_country (db/95_player_country.sql) : code de Hockey-Reference = code ISO en majuscules, ou celui de HIST ;
+   la relit pour écrire public.hr_country (db/supabase/95_player_country.sql) : code de Hockey-Reference = code ISO en majuscules, ou celui de HIST ;
    DE = West Germany pour une naissance avant le 3 octobre 1990, sinon Germany (règle écrite dans hr_country). */
 (function (root) {
   var LIST = [

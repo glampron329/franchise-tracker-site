@@ -1,7 +1,7 @@
 /* Pays : nom anglais (tel qu'enregistré dans la base), nom français, code ISO pour le drapeau.
    Pays d'époque (HIST, migration 95) : lieux de naissance de Hockey-Reference pour les joueurs d'avant la franchise ; [nom anglais,
    nom français, code de Hockey-Reference] ; sans drapeau ; absents des listes de saisie (options). Seule liste : db/make_supabase_scripts.py
-   la relit pour écrire public.hr_country (db/95_player_country.sql) : code de Hockey-Reference = code ISO en majuscules, ou celui de HIST ;
+   la relit pour écrire public.hr_country (db/supabase/95_player_country.sql) : code de Hockey-Reference = code ISO en majuscules, ou celui de HIST ;
    DE = West Germany pour une naissance avant le 3 octobre 1990, sinon Germany (règle écrite dans hr_country). */
 (function (root) {
   var LIST = [

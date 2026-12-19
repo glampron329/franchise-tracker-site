@@ -1,7 +1,7 @@
 /* Pays : nom anglais (tel qu'enregistré dans la base), nom français, code ISO pour le drapeau.
    Pays d'époque (HIST, migration 95) : lieux de naissance de Hockey-Reference pour les joueurs d'avant la franchise ; [nom anglais,
    nom français, code de Hockey-Reference] ; sans drapeau ; absents des listes de saisie (options). Seule liste : db/make_supabase_scripts.py
-   la relit pour écrire public.hr_country (db/95_player_country.sql) : code de Hockey-Reference = code ISO en majuscules, ou celui de HIST ;
+   la relit pour écrire public.hr_country (db/supabase/95_player_country.sql) : code de Hockey-Reference = code ISO en majuscules, ou celui de HIST ;
    DE = West Germany pour une naissance avant le 3 octobre 1990, sinon Germany (règle écrite dans hr_country). */
 (function (root) {
   var LIST = [
@@ -47,7 +47,7 @@
 
 ;/* Fiches (cards.html, phase 4e) : logique sans DOM. Relit le format compact des vues SQL (connect/live_data.js:assembleCards,
    cards/build_cards_data.py), indexe par joueur, regroupe, trie et choisit. AUCUNE formule de statistique (décision du 2026-11-24) :
-   toutes les valeurs viennent des vues de db/85_cards_views.sql et db/86 ; ici on ne fait que les retrouver et les ranger.
+   toutes les valeurs viennent des vues de db/supabase/85_cards_views.sql et db/86 ; ici on ne fait que les retrouver et les ranger.
    Testé par cards/test_cards_core.js. */
 (function (root) {
   'use strict';
