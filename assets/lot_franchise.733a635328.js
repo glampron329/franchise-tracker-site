@@ -83,7 +83,7 @@
     roster_move: ["id", "franchise_id", "season", "moved_on", "player_id", "player_key", "move", "injury_return_on", "games_missed", "waiver_claimed"],
     team_season_stats: ["id", "franchise_id", "season", "game_type", "gp", "w", "l", "otl", "t", "points", "rw", "row_", "gf", "ga", "ppg", "pp_opportunities", "shga", "ppga", "times_shorthanded", "shgf", "home_w", "home_l", "home_otl", "away_w", "away_l", "away_otl", "result", "origin", "manual", "import_job"],
     standing: ["id", "franchise_id", "season", "team_id", "team_code", "overall_rank", "w", "l", "otl", "points", "clinch", "conference", "division", "division_rank", "draft_rank", "gf", "ga", "home_w", "home_l", "home_otl", "away_w", "away_l", "away_otl", "div_w", "div_l", "div_otl", "conf_w", "conf_l", "conf_otl", "oconf_w", "oconf_l", "oconf_otl"],
-    schedule_game: ["franchise_id", "season", "game_no", "game_date", "opponent_code", "is_home"],
+    schedule_game: ["franchise_id", "season", "game_no", "game_date", "opponent_code", "is_home", "goals_for", "goals_against", "result_type"],
     playoff_series: ["id", "franchise_id", "season", "round", "conference", "slot", "team_a_id", "team_a_code", "team_b_id", "team_b_code", "wins_a", "wins_b", "winner_team_id"],
     stanley_cup_result: ["franchise_id", "season", "champion_team_id", "finalist_team_id", "conn_smythe_player_id"],
     stanley_cup_member: ["id", "franchise_id", "season", "position_group", "sort_order", "player_key", "player_id"],

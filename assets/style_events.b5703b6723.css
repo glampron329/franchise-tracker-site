@@ -638,3 +638,70 @@ table.imp-prev td.vn{white-space:nowrap}
 table.imp-prev td.vn b{display:inline-block;min-width:2.2em;font-weight:var(--w-bold)}
 table.imp-prev td.vn .u{color:var(--muted)}
 .imp-box p.vn-note{color:var(--muted)}
+/* =====================================================================================================
+   Résultat de chaque match (Calendrier) et importation du Classement (maquette docs/maquettes/resultats_calendrier.html, variante A approuvée le 2026-12-18).
+   Aucune couleur d'équipe ici. Nouvelle couleur de résultat --res-w (distincte des couleurs de statut : une défaite n'est pas une erreur).
+   Sélecteurs stables : input.cell[data-r][data-c="gf|ga|gt"] (A, classe .gty pour Type : .gt est pris par le tableau des séries) ;
+     td.rsc[data-r] .rs[data-rs="W|L|OTL"] ; .rs-sum[data-w][data-l][data-otl] ; .cal-day .rsl ; table.imp-prev td.sc ; .imp-box.std ; tr.mine.
+   ===================================================================================================== */
+/* --- pastille de résultat : le texte (V / D / DPR) porte le sens ; forme et couleur disent les points (2, 1, 0) ---
+   V : pleine --res-w ; DPR (1 point) : teinte --res-w et contour --res-w ; D : contour neutre --field-line (3:1). */
+:root{--res-w:#16653d;--res-w-on:#FFFFFF}
+:root[data-theme="dark"]{--res-w:#5cc48a;--res-w-on:#07150d}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--res-w:#5cc48a;--res-w-on:#07150d}}
+:root{--res-w-tint:color-mix(in srgb,var(--res-w) 16%,var(--panel))}
+.rs{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:18px;padding:0 4px;box-sizing:border-box;border:1.5px solid var(--field-line);border-radius:var(--r-1);
+  font-size:var(--fs-1);font-weight:var(--w-bold);line-height:1;color:var(--fg);background:none;letter-spacing:.01em;white-space:nowrap}
+.rs[data-rs="W"]{background:var(--res-w);border-color:var(--res-w);color:var(--res-w-on)}
+.rs[data-rs="OTL"]{background:var(--res-w-tint);border-color:var(--res-w)}
+/* --- Liste, variante A : BP, BC (nombres) et Type (une touche, comme Lieu) ; Rés. calculé en lecture seule --- */
+table.grid.ev.sched th.sc,table.grid.ev.sched td.sc{width:50px;min-width:50px}
+table.grid.ev.sched input.cell.sc{width:40px;text-align:right;font-variant-numeric:tabular-nums}
+table.grid.ev.sched th.gty,table.grid.ev.sched td.gty{width:62px;min-width:62px;text-align:center}
+table.grid.ev.sched input.cell.gty{width:52px;text-align:center;font-weight:var(--w-semi);caret-color:transparent}
+table.grid.ev.sched input.cell.gty::placeholder{color:transparent}
+table.grid.ev.sched input.cell.gty:focus::placeholder{color:var(--muted);font-weight:var(--w-reg)}
+/* type déduit (écart de 2 buts ou plus, case vide) : valeur grise en italique, comme une date proposée ; rien à taper */
+table.grid.ev.sched input.cell.gty.ded::placeholder{color:var(--muted);font-style:italic;font-weight:var(--w-reg)}
+table.grid.ev.sched th.rsh,table.grid.ev.sched td.rsc{width:58px;min-width:58px;text-align:center}
+table.grid.ev.sched th.grp{border-bottom:0}
+/* --- résumé de l'onglet (sous le compte du lieu) --- */
+.summary.sched-sum{flex-direction:column;align-items:flex-start;gap:8px}
+.rs-sum{display:flex;flex-wrap:wrap;gap:6px 20px;align-items:baseline;margin:0;font-size:var(--fs-2);font-variant-numeric:tabular-nums}
+.rs-sum>span{display:inline-flex;gap:6px;align-items:baseline;white-space:nowrap}
+.rs-sum .k{color:var(--muted)}
+.rs-sum b{font-weight:var(--w-bold);color:var(--fg)}
+.rs-sum .rec b{font-size:var(--fs-3)}
+.rs-sum .sep{width:1px;align-self:stretch;background:var(--line-strong)}
+@media (max-width:699px){.rs-sum{gap:4px 14px}.rs-sum .sep{flex-basis:100%;width:auto;height:0;background:none}}
+/* --- vue Calendrier : bande de résultat sous le logo ; la case grandit seulement quand la saison a au moins un score --- */
+.cal.res{--cal-ch:96px;--cal-lg:46px}
+.cal.res .cal-day .lg{top:calc(50% - 10px)}
+.cal.res .cal-day .vn{top:calc(50% - 10px)}
+.cal-day .rsl{position:absolute;left:8px;right:6px;bottom:6px;display:flex;align-items:center;justify-content:center;gap:5px;font-size:var(--fs-1);line-height:18px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.cal-day .rsl .s{font-weight:var(--w-bold);color:var(--fg)}
+.cal-day .rsl .t{color:var(--muted)}
+.cal.res .cal-day .pd{bottom:auto;top:24px}
+@media (max-width:1100px){.cal.res{--cal-lg:40px}}
+@media (max-width:899px){.cal.res .cal-day .vn{top:22px;bottom:auto;left:10px;transform:none}.cal.res .cal-day .lg{top:calc(50% - 8px)}}
+/* téléphone : pastille et score empilés, type et lieu seulement dans aria-label */
+@media (max-width:699px){.cal.res{--cal-ch:100px;--cal-lg:28px}
+  .cal.res .cal-day .vn,.cal-day .rsl .t{display:none}
+  .cal.res .cal-day .lg{top:34px}
+  .cal-day .rsl{left:4px;right:2px;bottom:4px;flex-direction:column;gap:1px;line-height:16px}
+  .cal-day .rsl .rs{min-width:0;padding:0 2px;height:16px}}
+/* --- aperçus d'importation --- */
+table.imp-prev td.sc{font-variant-numeric:tabular-nums;white-space:nowrap}
+table.imp-prev td.n{text-align:right;font-variant-numeric:tabular-nums;padding-right:14px}
+table.imp-prev td.n.calc{color:var(--muted)}
+table.imp-prev th.n{text-align:right;padding-right:14px}
+table.imp-prev tr.mine>td:first-child{box-shadow:inset 3px 0 0 var(--ink1);padding-left:6px}
+table.imp-prev tr.mine td.wn{color:var(--st-warn-ink);font-weight:var(--w-semi)}
+table.imp-prev tr:has(+tr.why)>td{border-bottom:0}
+table.imp-prev tr.why>td{padding-top:0;font-size:var(--fs-1)}
+table.imp-prev tr.why.mine>td:first-child{box-shadow:inset 3px 0 0 var(--ink1)}
+.imp-scroll{overflow-x:auto;max-width:100%}
+.imp-box p.warn{display:flex;gap:6px;align-items:flex-start}
+.imp-box p.warn svg{flex:none;width:14px;height:14px;margin-top:2px}
+.imp-box .u{color:var(--muted)}
+
