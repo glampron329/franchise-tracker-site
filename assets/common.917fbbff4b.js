@@ -757,7 +757,7 @@
     ['trade', 'select=id,traded_on,partner_team_code&order=id'],
     ['trade_asset', 'select=id,trade_id,direction,asset_type,player_id,pick_year,pick_round,pick_original_team_id,retained_salary,retained_years&order=id', 1],
     ['salary_cap_season', 'select=season,cap,floor,player_min,player_max_one_way,player_max_two_way,ahl_exemption,effective_on&order=season'],
-    ['standing', 'select=season,overall_rank,team_code,w,l,otl,points,conference,division,division_rank,draft_rank,gf,ga,home_w,home_l,home_otl,away_w,away_l,away_otl,div_w,div_l,div_otl,conf_w,conf_l,conf_otl,oconf_w,oconf_l,oconf_otl&order=id', 1],
+    ['standing', 'select=season,overall_rank,team_code,w,l,otl,points,conference,division,division_rank,draft_rank,gf,ga,home_w,home_l,home_otl,away_w,away_l,away_otl,div_w,div_l,div_otl,conf_w,conf_l,conf_otl,oconf_w,oconf_l,oconf_otl,rw&order=id', 1],
     ['draft_top3', 'select=draft_year,pick,team_id,player_name,position,potential&order=draft_year,pick'],
     ['draft_lottery', 'select=draft_year,pick,pre_lottery_rank,team_code&order=draft_year,pick'],
     ['draft_pick', 'select=draft_year,round,original_team_code,overall_pick,selected_player_id,selected_player_key,status&order=id'],
@@ -1462,7 +1462,7 @@
   function cupHist(R) { return sortBy(R.cup_final_hist || [], function (x) { return [x.season]; }).map(function (x) { return [x.season, b01(x.nhl_champion), b01(x.nhl_finalist), nz(x.champion_name), nz(x.finalist_name), b01(x.cancelled)]; }); }
   // ---------- début de saison et saison morte ----------
   // détails facultatifs du classement (db/159), à la fin du tuple de base.standing seulement s'il y en a (season/build_season_data.py:STD_DET)
-  var STD_DET = ['gf', 'ga'].concat([].concat.apply([], ['home', 'away', 'div', 'conf', 'oconf'].map(function (k) { return [k + '_w', k + '_l', k + '_otl']; })));
+  var STD_DET = ['gf', 'ga'].concat([].concat.apply([], ['home', 'away', 'div', 'conf', 'oconf'].map(function (k) { return [k + '_w', k + '_l', k + '_otl']; }))).concat(['rw']);   // VR (db/161) à la fin
   function assembleSeason(R) {
     var f = franchise(R), tc = teamCode(R), awardCode = {}; R.award.forEach(function (a) { awardCode[a.id] = a.code; });
     var players = sortBy(R.player.filter(function (p) { return p.origin === 'franchise'; }), function (p) { return [p.full_name]; }).map(function (p) { return { id: p.id, name: p.full_name, pos: p.position_group, key: pkey(p) }; });   // key : pour retrouver un nom tapé
@@ -1473,9 +1473,9 @@
     var cup = {}; R.stanley_cup_result.forEach(function (c) { cup[String(c.season)] = tc[c.champion_team_id] || null; });
     var stats = {}; R.skater_season_stats.filter(function (s) { return s.origin === 'franchise' && s.game_type === 'RS'; }).forEach(function (s) { stats[s.player_id + '|' + s.season] = [s.pts, s.g]; });
     var po = {}, poStats = {}; R.team_season_stats.filter(function (t) { return t.game_type === 'PO'; }).forEach(function (t) { po[String(t.season)] = t.result; poStats[String(t.season)] = [t.gp, t.w]; });
-    // onglet Classement : base.standing[saison] = [[équipe, V, D, DP, (détails STD_DET)], …] dans l'ordre du rang (rang = index + 1) ; team_rs[saison] = [MJ, V, D, DP, BP, BC, domicile ×3, étranger ×3]
+    // onglet Classement : base.standing[saison] = [[équipe, V, D, DP, (détails STD_DET)], …] dans l'ordre du rang (rang = index + 1) ; team_rs[saison] = [MJ, V, D, DP, BP, BC, domicile ×3, étranger ×3, VR]
     var standing = {}; sortBy(R.standing, function (t) { return [t.season, t.overall_rank == null ? 1 : 0, t.overall_rank == null ? 0 : t.overall_rank, t.team_code]; }).forEach(function (t) { var det = STD_DET.map(function (k) { return t[k] == null ? null : t[k]; }); (standing[String(t.season)] = standing[String(t.season)] || []).push([t.team_code, t.w, t.l, t.otl].concat(det.some(function (v) { return v != null; }) ? det : [])); });
-    var teamRs = {}; R.team_season_stats.filter(function (t) { return t.game_type === 'RS'; }).forEach(function (t) { teamRs[String(t.season)] = [t.gp, t.w, t.l, t.otl, t.gf, t.ga, t.home_w, t.home_l, t.home_otl, t.away_w, t.away_l, t.away_otl].map(function (v) { return v == null ? null : v; }); });
+    var teamRs = {}; R.team_season_stats.filter(function (t) { return t.game_type === 'RS'; }).forEach(function (t) { teamRs[String(t.season)] = [t.gp, t.w, t.l, t.otl, t.gf, t.ga, t.home_w, t.home_l, t.home_otl, t.away_w, t.away_l, t.away_otl, t.rw].map(function (v) { return v == null ? null : v; }); });
     var standings = {}; R.standing.forEach(function (t) { (standings[String(t.season)] = standings[String(t.season)] || []).push([t.team_code, t.overall_rank, t.points, t.conference, t.division, t.division_rank]); });
     var ORDER = [[1, 'WEST', 1], [1, 'WEST', 2], [1, 'WEST', 3], [1, 'WEST', 4], [1, 'EAST', 1], [1, 'EAST', 2], [1, 'EAST', 3], [1, 'EAST', 4], [2, 'WEST', 1], [2, 'WEST', 2], [2, 'EAST', 1], [2, 'EAST', 2], [3, 'WEST', 1], [3, 'EAST', 1], [4, 'FINAL', 1]], seriesBy = {};
     R.playoff_series.forEach(function (x) { (seriesBy[String(x.season)] = seriesBy[String(x.season)] || {})[x.round + '|' + x.conference + '|' + x.slot] = [x.wins_a, x.wins_b]; });

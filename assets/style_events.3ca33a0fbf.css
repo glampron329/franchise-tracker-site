@@ -510,6 +510,11 @@ table.grid.ev.standings td.ro.calc.own{color:var(--fg);font-weight:600;backgroun
 @media (prefers-reduced-motion:reduce){.std-det-tg .chev{transition:none}}
 table.grid.ev.standings td.r2 input.cell.int{width:34px}
 table.grid.ev.standings td.g3 input.cell.int{width:42px}
+/* VR (victoires en temps réglementaire, db/161, maquette docs/maquettes/classement_vr.html, approuvée le 2026-12-19 : à droite de DPR, groupe ouvert) */
+/* bulle d'une case figée (Équipe, V, D) : au-dessus des cases figées des lignes suivantes, sous l'en-tête figé (z 6) */
+table.grid.ev.standings.det-on tbody td:is(.fz2,.fz3,.fz4):is(:focus-within,:hover){z-index:5}
+table.lg-st :is(th,td).rw{text-align:right}
+table.imp-prev th.n.rw{text-align:right;padding-right:14px}
 table.grid.ev.standings td.d.sc-gd{min-width:50px}
 /* en-tête à deux niveaux (groupe ouvert seulement) */
 table.grid.ev.standings.det-on{--gh:24px}
