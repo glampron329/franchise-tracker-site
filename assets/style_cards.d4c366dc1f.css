@@ -421,3 +421,253 @@ table.ft-stats.fc-inj :is(td,th):not(:first-child){min-width:5.2ch}
 /* Détails par saison : graphiques puis tableau, même rythme que les autres sections */
 .fc-team section[data-card=details]>.fc-charts{margin-top:var(--sp-3)}
 .fc-team section[data-card=details]>section[data-card=seasons]{margin-top:var(--sp-4)}
+
+/* ===================== Onglet Résultats (cards/results_ui.js ; maquette docs/maquettes/fiches_resultats.html, approuvée par Gabriel le 2026-12-19) ===================== */
+/* ===================== barre d'outils collante (même modèle que .fc-tools), filtres actifs dedans ===================== */
+.rs-tools{position:sticky;top:var(--ft-top-h,0px);z-index:40;display:grid;gap:var(--sp-1);margin:0 calc(-1 * var(--pad-x)) var(--sp-4);padding:var(--sp-2) var(--pad-x) var(--sp-1);background:var(--bg);border-bottom:1px solid var(--line-strong)}
+@media (max-width:1500px){.rs-tools{top:calc(var(--ft-top-h,0px) + var(--ft-tabs-h,0px))}}   /* comme .fc-tools : sous la rangée d'onglets collée */
+.rs-ctls{display:flex;flex-wrap:wrap;align-items:flex-end;gap:var(--sp-2) var(--sp-5)}
+.rs-ctl{display:flex;flex-direction:column;gap:3px;min-width:0}
+.rs-ctl>.lab{padding-left:2px;font-size:var(--fs-1);color:var(--muted)}
+.rs-ctl .seg.page{height:34px;align-items:center}.rs-ctl .seg.page button{height:28px;padding:0 10px}
+.rs-ctl.view{padding-right:var(--sp-5);border-right:1px solid var(--line)}   /* Vue : premier niveau, marqué par la graisse et un séparateur, pas par la taille */
+.rs-ctl.view .seg.page button{font-weight:var(--w-semi)}
+.rs-ctl.view:last-child{padding-right:0;border-right:0}   /* état vide ou erreur : Vue est seule, pas de séparateur orphelin */
+.rs-ctl .seg.page button[aria-disabled=true]{opacity:.5;cursor:not-allowed}
+.rs-seasons{display:flex;align-items:center;gap:var(--sp-2)}
+.rs-seasons select,.rs-ctl>select{font:inherit;font-size:var(--fs-2);height:34px;padding:0 8px;border:1px solid var(--field-line);border-radius:var(--r-2);background:var(--panel);color:var(--fg)}
+.rs-seasons .to{color:var(--muted);font-size:var(--fs-2)}
+.rs-filters{display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-1) var(--sp-2);min-height:36px}
+.rs-filters .hint{font-size:var(--fs-1);color:var(--muted)}
+.rs-filters .hint kbd{margin:0 2px}
+.rs-filters .cnt{font-size:var(--fs-2);font-weight:var(--w-semi);font-variant-numeric:tabular-nums}
+.rs-filters .cnt.zero{font-weight:var(--w-reg);color:var(--fg)}
+.rs-chip{display:inline-flex;align-items:center;gap:6px;min-height:28px;padding:0 2px 0 10px;border:1px solid var(--ink1);border-radius:var(--r-pill);background:var(--tint1);font-size:var(--fs-2)}
+.rs-chip b{font-weight:var(--w-semi);color:var(--muted)}
+.rs-chip button{display:grid;place-items:center;width:24px;height:24px;border:0;border-radius:50%;background:transparent;color:var(--fg);cursor:pointer;font:inherit;font-size:var(--fs-3);line-height:1}
+.rs-chip button:hover{background:var(--panel-2)}
+/* sous 1180 px : les libellés des contrôles passent en texte masqué (lus par les lecteurs d'écran) pour tenir sur une ligne à 900 px */
+@media (max-width:1180px){
+  .rs-ctl>.lab{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .rs-ctls{gap:var(--sp-2) var(--sp-3)}.rs-ctl.view{padding-right:var(--sp-3)}
+}
+
+/* ===================== tuiles (même gouttière que la grille : leurs bords tombent sur les colonnes 3, 6 et 9) ===================== */
+.rs-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:var(--sp-4);margin:0 0 var(--sp-4)}
+.rs-kpi{display:grid;grid-template-rows:auto auto 1fr;gap:2px;min-height:84px;padding:var(--sp-2) var(--sp-3);background:var(--panel);border:1px solid var(--line);border-radius:var(--r-3);min-width:0}
+.rs-kpi h3{margin:0;font-size:var(--fs-2);font-weight:var(--w-semi);color:var(--fg)}
+.rs-kpi .v{font-size:var(--fs-5);font-weight:var(--w-bold);line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rs-kpi .v .sep{color:var(--muted);font-weight:var(--w-reg);margin:0 1px}
+.rs-kpi .sub{align-self:end;font-size:var(--fs-1);color:var(--muted);font-variant-numeric:tabular-nums}
+.rs-kpi .sub b{color:var(--fg);font-weight:var(--w-semi)}
+.rs-kpi .mini{display:flex;height:6px;margin:0 0 3px;border-radius:var(--r-1);overflow:hidden;gap:1px;background:var(--panel)}
+.rs-kpi .mini i{display:block;min-width:0}
+.rs-kpi .dv .ar{width:12px;height:12px;margin-right:4px}
+
+/* ===================== grille bento sur 12 colonnes, gouttières communes =====================
+   ≥ 1180 px : rangée 1 = adversaires (6 col.) | mois, jours, buts selon le résultat (6 col.) ; rangée 2 = 4 boîtes de 3 col.
+   Toute boîte posée directement dans la grille prend 4 rangées partagées (sous-grille) : en-tête, constat, graphique, note.
+   Les en-têtes, les constats et les premiers traits des axes s'alignent donc d'une boîte à l'autre, quel que soit le texte. */
+.rs-bento{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--sp-4);align-items:stretch}
+.rs-box{display:flex;flex-direction:column;gap:var(--sp-2);min-width:0}
+.rs-box>.rs-note{margin-top:auto}
+.rs-bento>.rs-box{grid-row:span 4;display:grid;grid-template-rows:subgrid;row-gap:var(--sp-2)}
+.rs-bento>.rs-box>.rs-note{margin-top:0;align-self:end}
+.rs-bento>:is(.rs-b-opptype,.rs-b-venue,.rs-b-b2b,.rs-b-po)>.rs-concl{min-height:2.8em}   /* boîtes étroites : deux lignes réservées au constat, que le filtre l'allonge ou le raccourcisse (les larges tiennent sur une ligne) */
+.rs-bento>.rs-b-opp{grid-column:1 / span 6;grid-row:1;display:flex}
+.rs-col-r{grid-column:7 / span 6;grid-row:1;display:grid;gap:var(--sp-4);align-content:start;min-width:0}
+.rs-bento>:is(.rs-b-opptype,.rs-b-venue,.rs-b-b2b,.rs-b-po){grid-column:span 3;grid-row:2 / span 4}
+@media (max-width:1180px){
+  .rs-col-r{display:contents}
+  .rs-col-r>.rs-box{grid-row:span 4;display:grid;grid-template-rows:subgrid;row-gap:var(--sp-2)}   /* display:contents ne change pas les sélecteurs : mêmes règles que .rs-bento>.rs-box */
+  .rs-col-r>.rs-box>.rs-note{margin-top:0;align-self:end}
+  .rs-bento>.rs-box>.rs-concl,.rs-col-r>.rs-box>.rs-concl{min-height:2.8em}
+  .rs-col-r>:is(.rs-b-month,.rs-b-dow){grid-column:span 6;order:0}
+  .rs-col-r>.rs-b-resd{grid-column:span 6;order:2}
+  .rs-bento>.rs-b-opp{grid-column:1 / -1;grid-row:span 4;display:grid;order:1}
+  .rs-bento>.rs-b-opptype{grid-column:span 6;grid-row:span 4;order:2}
+  .rs-bento>:is(.rs-b-venue,.rs-b-b2b,.rs-b-po){grid-column:span 4;grid-row:span 4;order:3}
+}
+@media (max-width:760px){.rs-bento>.rs-box,.rs-bento>:is(.rs-b-opptype,.rs-b-venue,.rs-b-b2b,.rs-b-po,.rs-b-opp),.rs-col-r>.rs-box{grid-column:1 / -1}.rs-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+/* boîte étroite (petites boîtes, 900 px) : nom et valeur sur une ligne, barre pleine largeur dessous */
+@container (max-width:430px){
+  .rs-box .rs-h .row{grid-template-columns:minmax(0,1fr) var(--end);grid-template-areas:"lab end" "plot plot";row-gap:2px;padding-bottom:6px}
+  .rs-box .rs-h .row>.rs-lab{grid-area:lab;justify-self:start;max-width:100%}.rs-box .rs-h .row>.plot{grid-area:plot;min-height:22px}.rs-box .rs-h .row>.end{grid-area:end}
+  .rs-box .rs-h .ax{grid-template-columns:minmax(0,1fr)}.rs-box .rs-h .ax>span{display:none}
+}
+.rs-bh{display:flex;align-items:center;gap:var(--sp-3);height:var(--rs-hd);min-width:0}
+.rs-bh h3{margin:0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-3);font-weight:var(--w-bold)}
+.rs-bh .n{flex:none;font-size:var(--fs-1);color:var(--muted);font-variant-numeric:tabular-nums}
+.rs-bh .seg.page{flex:none;margin-left:auto;height:28px;align-items:center}.rs-bh .seg.page button{height:24px;padding:0 8px;font-size:var(--fs-1)}
+.rs-concl{margin:0;min-height:1.4em;font-size:var(--fs-2);line-height:1.4;font-variant-numeric:tabular-nums}
+.rs-concl b{font-weight:var(--w-semi);color:var(--muted)}
+.rs-concl .kv{display:inline-block}   /* un constat ne se coupe pas entre « Pire : » et sa valeur, sauf s'il dépasse la boîte */
+.rs-note{margin:0;font-size:var(--fs-1);color:var(--muted)}
+/* cadre du graphique : garde sa hauteur quand il n'y a aucun match ; le message se pose DANS le cadre */
+.rs-chart{position:relative;min-width:0;container-type:inline-size}   /* conteneur des requêtes @container (pas la boîte : un conteneur ne peut pas être une sous-grille) */
+.rs-empty{position:absolute;inset:0;z-index:3;display:grid;place-items:center;padding:var(--sp-3);background:color-mix(in srgb,var(--panel) 78%,transparent);font-size:var(--fs-2);color:var(--fg);text-align:center}
+.rs-empty span{max-width:32ch;padding:var(--sp-1) var(--sp-2);border-radius:var(--r-1);background:var(--panel)}
+
+/* ---------- légende commune (une fois, au-dessus de la grille) ---------- */
+.rs-legend{display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-4);margin:0 0 var(--sp-3);padding:0;list-style:none;font-size:var(--fs-1);color:var(--fg)}
+.rs-legend li{display:inline-flex;align-items:center;gap:6px}
+.rs-legend i{display:inline-block;width:18px;height:12px;border-radius:2px}
+.rs-legend i.ln{height:0;border-top:2px dashed var(--ref);border-radius:0;width:16px}
+.rs-legend i.me{background:var(--c1);box-shadow:inset 0 0 0 1.5px var(--ink1)}
+.rs-legend i.dp{width:16px;height:2px;background:var(--diff-pos)}.rs-legend i.dn{width:16px;height:2px;background:var(--diff-neg)}
+
+/* ---------- remplissages ---------- */
+.k-w{background:var(--res-w);color:var(--on-res-w)}
+.k-otl{background:var(--res-stripe),var(--res-otl);color:var(--on-res-otl);box-shadow:inset 0 0 0 1px var(--st-warn-ink)}
+.k-l{background:var(--res-dots),var(--res-l-bg);color:var(--res-l-ink);box-shadow:inset 0 0 0 1.5px var(--res-l)}
+.rs-seg .num{padding:0 3px;border-radius:2px;line-height:1.25}
+.rs-seg.k-l .num{background:var(--res-l-bg)}
+.rs-seg.tight .num{display:none}
+.k-pp{background:var(--c1-soft);box-shadow:inset 0 0 0 1.5px var(--ink1)}
+.k-gf{background:var(--gf-bg);box-shadow:inset 0 0 0 1.5px var(--gf-line)}
+.k-ga{background:var(--ga-bg);box-shadow:inset 0 0 0 1.5px var(--ga-line)}
+
+/* ===================== graphique à barres interactif (.rs-h horizontal, .rs-v vertical) =====================
+   Catégorie = rangée (h) ou colonne (v) ; segments = boutons. Un seul arrêt de Tab par graphique (tabindex mobile) ;
+   flèches le long de l'axe = catégorie, flèches en travers = segment (le nom de la catégorie compte comme segment 0).
+   L'unité de l'axe a sa propre ligne, au-dessus des graduations, dans les deux sortes de graphiques (lignes de base communes). */
+.rs-h{--lab:150px;--end:104px;display:grid;gap:2px;align-content:start;font-size:var(--fs-1)}
+.rs-b-opp .rs-h{--lab:74px}
+/* ≥ 1180 px : la boîte des adversaires a la hauteur de la colonne de droite ; ses 31 rangées se partagent la place (pas de vide en bas) */
+.rs-bento>.rs-b-opp:not([style]) .rs-chart{flex:1 1 auto}
+.rs-b-opp .rs-h{height:100%;grid-template-rows:auto auto;grid-auto-rows:minmax(22px,1fr)}
+:is(.rs-h,.rs-v)>.unit{grid-column:1 / -1;height:16px;line-height:16px;font-weight:var(--w-semi);color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rs-h .ax,.rs-h .row{display:grid;grid-template-columns:var(--lab) minmax(0,1fr) var(--end);align-items:center;column-gap:var(--sp-2)}
+.rs-h .ax .sc{position:relative;height:16px;color:var(--muted);font-variant-numeric:tabular-nums}
+.rs-h .ax .sc span{position:absolute;top:0;transform:translateX(-50%);white-space:nowrap}
+.rs-h .ax .sc span:first-child{transform:none}.rs-h .ax .sc span:last-child{transform:translateX(-100%)}
+.rs-h .row{min-height:24px}
+.rs-b-opp .rs-h .row{min-height:22px}
+.rs-h .plot{position:relative;align-self:stretch;contain:size;min-height:22px;display:flex;align-items:center;background-image:linear-gradient(to right,var(--line) 1px,transparent 1px);background-size:calc(100% / var(--n)) 100%;box-shadow:inset -1px 0 var(--line)}
+.rs-h .bar{display:flex;gap:1px;height:16px;min-width:0;flex:none;margin:0;border-radius:0;background:none;box-shadow:none;overflow:visible}   /* neutralise .bar du système commun (jauge) */
+.rs-h .bar>.rs-seg.k-pp{background:var(--c1-soft)}
+.rs-h .bar>.rs-seg{flex:1 1 0}
+/* buts : BP, BC, puis une 3e voie pour le trait du différentiel (il ne touche jamais BP) */
+.rs-h .gb{position:relative;display:grid;grid-template-rows:6px 6px 6px;row-gap:2px;width:100%;align-content:center}
+.rs-h .gb i{display:block;height:6px;border-radius:2px}
+.rs-h .gb .rs-diff{top:auto;bottom:2px;margin:0;height:2px}
+.rs-h .gb .rs-diff::before,.rs-h .gb .rs-diff::after{top:-2px;height:6px}
+.rs-h .end{display:grid;grid-template-columns:minmax(0,1fr) 6ch;column-gap:6px;align-items:baseline;font-variant-numeric:tabular-nums;text-align:right;white-space:nowrap;color:var(--fg)}
+.rs-h .end .pv{font-weight:var(--w-semi)}
+.rs-h .end small{color:var(--muted);font-size:var(--fs-1)}
+.rs-lab{display:flex;align-items:center;gap:6px;min-width:0;min-height:22px;padding:0 4px;border:0;border-radius:var(--r-1);background:transparent;color:var(--fg);font:inherit;font-size:var(--fs-2);text-align:left;cursor:pointer;line-height:1.2}
+.rs-lab:hover{background:var(--panel-2)}
+.rs-lab>span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs-lab .ft-team .tl{width:20px;height:20px}
+.rs-lab.few{color:var(--muted)}            /* moins de matchs que le seuil des constats : échantillon fragile */
+.rs-lab.zero{opacity:.6}                   /* adversaire sans match dans la sélection : la rangée reste, vide */
+.rs-lab .code{font-weight:var(--w-semi);letter-spacing:.01em}
+.rs-seg,.rs-bt{position:relative;display:flex;align-items:center;justify-content:center;min-width:0;height:100%;padding:0;border:0;border-radius:2px;font:inherit;font-size:var(--fs-1);font-weight:var(--w-semi);font-variant-numeric:tabular-nums;cursor:pointer;white-space:nowrap}
+.rs-seg::after{content:"";position:absolute;inset:-4px 0}   /* cible de clic de 24 px de haut, sans changer le dessin (WCAG 2.5.8) */
+.rs-v .rs-seg::after{inset:0 -4px}
+.rs-seg.tight{color:transparent}
+.rs-bt{background:none;position:absolute;inset:0;height:auto}
+.rs-diff{position:absolute;top:50%;height:2px;margin-top:-1px;pointer-events:none}
+.rs-diff::before,.rs-diff::after{content:"";position:absolute;top:-4px;width:2px;height:10px;background:inherit}
+.rs-diff::before{left:0}.rs-diff::after{right:0}
+.rs-diff.dp{background:var(--diff-pos)}.rs-diff.dn{background:var(--diff-neg)}
+.dv{font-weight:var(--w-bold);white-space:nowrap}.dv.dp{color:var(--diff-pos)}.dv.dn{color:var(--diff-neg)}.dv.dz{color:var(--muted)}
+.dv .ar{display:inline-block;width:8px;height:8px;margin-right:3px;vertical-align:baseline}   /* flèche en SVG (pas du texte : hors de l'échelle des tailles) */
+.rs-ref{position:absolute;top:-2px;bottom:-2px;width:0;border-left:2px dashed var(--ref);pointer-events:none}
+
+/* vertical (mois, jours) : colonnes de largeur fixe (40 px au plus), paire BP / BC centrée, trait du différentiel à droite de la paire */
+.rs-v{--ph:168px;display:grid;grid-template-columns:40px minmax(0,1fr);row-gap:6px;column-gap:var(--sp-2);font-size:var(--fs-1)}
+.rs-v .yax{position:relative;height:var(--ph);color:var(--muted);font-variant-numeric:tabular-nums}
+.rs-v .yax span{position:absolute;right:0;transform:translateY(50%);white-space:nowrap}
+.rs-v .cols{display:grid;grid-template-columns:repeat(var(--cats),minmax(0,1fr));column-gap:4px}
+.rs-v .col{display:grid;grid-template-rows:var(--ph) auto auto;justify-items:center;min-width:0}
+.rs-v.g .col{grid-template-rows:var(--ph) auto auto auto}
+.rs-v .plot{position:relative;width:100%;height:var(--ph);background-image:linear-gradient(to top,var(--line) 1px,transparent 1px);background-size:100% calc(100% / var(--n));background-position:bottom;box-shadow:inset 0 1px var(--line)}
+.rs-v .stk{position:absolute;bottom:0;left:0;right:0;margin-inline:auto;width:min(40px,64%);display:flex;flex-direction:column-reverse;gap:1px}
+.rs-v .stk .rs-seg{width:100%;height:auto;min-height:0}
+.rs-v .gb{--bw:min(16px,30%)}
+.rs-v .gb i{position:absolute;bottom:0;width:var(--bw);border-radius:2px 2px 0 0}
+.rs-v .gb i.f{left:calc(50% - 1px - var(--bw))}.rs-v .gb i.a{left:calc(50% + 1px)}
+.rs-v .rs-diff{top:auto;left:calc(50% + 1px + var(--bw) + 5px);width:2px;height:auto;margin:0}
+.rs-v .rs-diff::before,.rs-v .rs-diff::after{left:-3px;width:8px;height:2px;top:auto}
+.rs-v .rs-diff::before{top:0}.rs-v .rs-diff::after{bottom:0}
+.rs-v .rs-tv{position:absolute;left:0;right:0;text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap;transform:translateY(-100%);padding-bottom:2px;pointer-events:none}
+.rs-v .rs-ref{top:auto;left:0;right:0;width:auto;height:0;border-left:0;border-top:2px dashed var(--ref)}
+.rs-v .rs-lab{justify-content:center;margin-top:4px;padding:0 6px;font-size:var(--fs-2)}
+.rs-v .sub{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.rs-v .dvr{font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.5}   /* différentiel : une seule ligne de base pour toutes les colonnes */
+
+/* sélection (style Power BI) : dans la boîte source, ce qui n'est pas choisi s'atténue ; le choisi garde sa couleur et un filet --fg */
+.rs-box.has-sel .off{opacity:var(--rs-dim)}
+.rs-box.has-sel .rs-lab.off{opacity:1;color:var(--muted)}
+.rs-seg[aria-pressed=true],.gb.on,.rs-v .stk.on{outline:2px solid var(--fg);outline-offset:1px}
+.rs-lab[aria-pressed=true]{font-weight:var(--w-bold);background:var(--tint1);box-shadow:inset 3px 0 0 var(--ink1)}
+.rs-v .rs-lab[aria-pressed=true]{box-shadow:inset 0 -3px 0 var(--ink1)}
+.rs-box :is(.rs-seg,.rs-lab):focus-visible{outline:2px solid var(--focus);outline-offset:2px;box-shadow:0 0 0 5px var(--focus-halo);z-index:2}
+.rs-box .rs-lab:focus-visible{position:relative}
+
+/* infobulle (même composant que .fc-tip des fiches) */
+.rs-tip{position:fixed;z-index:90;max-width:320px;padding:8px 10px;border-radius:var(--r-2);background:var(--fg);color:var(--bg);font-size:var(--fs-1);line-height:1.45;box-shadow:var(--sh-2);pointer-events:none}
+.rs-tip b{font-size:var(--fs-2)}.rs-tip .ln{display:flex;gap:12px;justify-content:space-between;font-variant-numeric:tabular-nums}
+.rs-tip .ln.hi{font-weight:var(--w-bold)}.rs-tip hr{border:0;border-top:1px solid color-mix(in srgb,var(--bg) 30%,transparent);margin:4px 0}
+
+/* ===================== vue Ligue (graphique classé + tableau, une seule liste) =====================
+   ≥ 1180 px : graphique 4 col. | tableau 8 col. de la même grille de 12 colonnes que Mon équipe. Les deux suivent le MÊME ordre (le tri du tableau),
+   ont le même en-tête (--rs-lg-hd, collant sous la barre d'outils) et des rangées de 30 px (--row-h) : chaque équipe est sur une seule ligne.
+   Aucun cadre de défilement : la page défile ; ton équipe reste collée en bas (ou en haut) de la fenêtre tant que la liste est à l'écran. */
+.rs-lg{--lg-top:calc(var(--ft-top-h,0px) + var(--ft-tabs-h,0px) + var(--rs-tools-h,0px));display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--sp-4);align-items:start}
+.rs-lgc{grid-column:span 4}.rs-lgt{grid-column:span 8}
+@media (max-width:1180px){.rs-lg>*{grid-column:1 / -1}}
+.rs-lg-head{grid-column:1 / -1;display:grid;gap:var(--sp-1)}
+.rs-lg-head h2{margin:0;font-size:var(--fs-4);font-weight:var(--w-bold)}
+.rs-lg-head p{margin:0;font-size:var(--fs-2);color:var(--muted)}
+.rs-lg-head .rs-legend{margin:var(--sp-1) 0 0}
+.rs-lgc{padding:0;overflow:clip}
+.rs-lgc .rs-h{--lab:104px;--end:64px;gap:0}
+.rs-lgc .rs-h .ax{position:sticky;top:var(--lg-top);z-index:3;height:var(--rs-lg-hd);padding:0 var(--sp-3) 6px 0;align-items:end;background:var(--panel-2);border-bottom:1px solid var(--line-strong)}
+.rs-lgc .rs-h .ax .unit{padding-left:var(--sp-3);font-weight:var(--w-semi);color:var(--muted);align-self:end;line-height:16px}
+.rs-lrow{display:grid;grid-template-columns:var(--lab) minmax(0,1fr) var(--end);align-items:center;column-gap:var(--sp-2);box-sizing:border-box;width:100%;height:var(--row-h);padding:0 var(--sp-3) 0 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:var(--panel);color:var(--fg);font:inherit;font-size:var(--fs-2);text-align:left;cursor:pointer}
+.rs-lrow:hover{background:color-mix(in srgb,var(--fg) 3.5%,var(--panel))}
+.rs-lrow .rs-who{display:flex;align-items:center;gap:6px;min-width:0;padding-left:var(--sp-2)}
+.rs-lrow .rk{width:20px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums;flex:none}
+.rs-lrow .ft-team .tl{width:18px;height:18px}
+.rs-lrow .plot{position:relative;display:block;align-self:stretch;background-image:linear-gradient(to right,var(--line) 1px,transparent 1px);background-size:calc(100% / var(--n)) 100%;box-shadow:inset -1px 0 var(--line)}
+.rs-lrow .bar{position:absolute;top:7px;height:15px;margin:0;overflow:visible;border-radius:2px;box-shadow:inset 0 0 0 1px var(--field-line)}   /* autres équipes : couleur normalisée en OKLCH (variables --dim-l et --dim-d en ligne, results_ui.js:dimStyle) ; contour --field-line 3:1 qui garde la longueur lisible */
+.rs-lrow .end{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.rs-lrow.me{position:sticky;top:calc(var(--lg-top) + var(--rs-lg-hd));bottom:0;z-index:2;background:var(--tint1);box-shadow:inset 3px 0 0 var(--ink1),0 -1px 0 var(--line-strong)}
+.rs-lrow.me .code,.rs-lrow.me .end{font-weight:var(--w-bold)}
+.rs-lrow .bar{background:var(--dim-l)}
+:root[data-theme="dark"] .rs-lrow .bar{background:var(--dim-d)}
+.rs-lrow.me .bar{background:var(--c1);box-shadow:inset 0 0 0 1.5px var(--ink1)}
+.rs-lrow:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;box-shadow:inset 0 0 0 4px var(--focus-halo)}
+.rs-lrow .rs-zero{position:absolute;top:0;bottom:0;width:1px;background:var(--fg)}
+.rs-lrow .rs-ref{top:0;bottom:0}
+.rs-lgt{padding:0;overflow:clip}
+.rs-lgt .tw{overflow:visible}
+@media (max-width:899px){.rs-lgt{overflow:visible}.rs-lgt .tw{overflow-x:auto}}   /* sous la largeur minimale seulement : le tableau défile dans son cadre */
+.rs-lgt table.ft-stats tbody th.tm{text-align:left;font-weight:var(--w-reg);color:var(--fg)}
+.rs-lgt table.ft-stats thead th{top:var(--lg-top);height:var(--rs-lg-hd);padding:0 6px 6px;vertical-align:bottom;white-space:normal;line-height:16px}
+.rs-lgt table.ft-stats :is(td,tbody th){box-sizing:border-box;height:var(--row-h);padding:0 6px}
+.rs-lgt th button{all:unset;cursor:pointer;display:inline-flex;align-items:flex-end;gap:3px;padding:0 2px;border-radius:var(--r-1);text-align:right}
+.rs-lgt th:first-child button{text-align:left}
+.rs-lgt th button:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.rs-lgt th[aria-sort] button{color:var(--fg);font-weight:var(--w-bold)}
+.rs-lgt th .ar{font-size:var(--fs-1)}
+.rs-lgt td.on{font-weight:var(--w-bold);background:color-mix(in srgb,var(--ink1) 7%,var(--panel))}
+.rs-lgt tr.me>*{position:sticky;top:calc(var(--lg-top) + var(--rs-lg-hd));bottom:0;z-index:2;background:var(--tint1);box-shadow:0 -1px 0 var(--line-strong)}
+.rs-lgt tr.me>.tm{left:0;z-index:3;box-shadow:inset 3px 0 0 var(--ink1),inset -1px 0 0 var(--line-strong),0 -1px 0 var(--line-strong)}
+.rs-lgt .tm button{all:unset;vertical-align:middle;display:inline-flex;align-items:center;gap:6px;cursor:pointer;border-radius:var(--r-1);padding:0 2px}
+.rs-lgt .tm button:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
+.rs-lgt .tm .rk{display:inline-block;vertical-align:middle;width:22px;margin-right:4px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
+.rs-lgt .tm .ft-team .tl{width:18px;height:18px}
+.rs-lgt .tm .code{font-weight:var(--w-semi)}
+.rs-lgt tr.me .tm .code{font-weight:var(--w-bold)}
+.rs-lgt td.na{color:var(--muted)}
+.rs-lgt .foot{margin:0;padding:var(--sp-2) var(--sp-3);font-size:var(--fs-1);color:var(--muted);border-top:1px solid var(--line)}
+
+/* états */
+.rs-state{margin:var(--sp-4) 0}
+/* main.fc des Fiches : l'onglet Résultats occupe toute la largeur ; le tableau de bord ne sort pas du contenu */
+.rs{min-width:0}
+.rs-lab .ft-team{gap:0}
+
