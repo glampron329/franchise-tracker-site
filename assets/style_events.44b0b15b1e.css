@@ -646,8 +646,8 @@ table.imp-prev td.vn .u{color:var(--muted)}
 /* =====================================================================================================
    Résultat de chaque match (Calendrier) et importation du Classement (maquette docs/maquettes/resultats_calendrier.html, variante A approuvée le 2026-12-18).
    Aucune couleur d'équipe ici. Nouvelle couleur de résultat --res-w (distincte des couleurs de statut : une défaite n'est pas une erreur).
-   Sélecteurs stables : input.cell[data-r][data-c="gf|ga|gt"] (A, classe .gty pour Type : .gt est pris par le tableau des séries) ;
-     td.rsc[data-r] .rs[data-rs="W|L|OTL"] ; .rs-sum[data-w][data-l][data-otl] ; .cal-day .rsl ; table.imp-prev td.sc ; .imp-box.std ; tr.mine.
+   Sélecteurs stables : input.cell[data-r][data-c="gf|ga|gt"] (A, classe .gty pour Type : .gt est pris par le tableau des séries ; plus dans le Calendrier
+     depuis le 2026-12-20) ; td.rsc .rs[data-rs="W|L|OTL"] + .s (Calendrier, lecture seule) ; a.go-res ; p.vn-note.res-ign ; .rs-sum[data-w][data-l][data-otl] ; .cal-day .rsl ; table.imp-prev td.sc ; .imp-box.std ; tr.mine.
    ===================================================================================================== */
 /* --- pastille de résultat : le texte (V / D / DPR) porte le sens ; forme et couleur disent les points (2, 1, 0) ---
    V : pleine --res-w ; DPR (1 point) : teinte --res-w et contour --res-w ; D : contour neutre --field-line (3:1). */
@@ -668,7 +668,12 @@ table.grid.ev.sched input.cell.gty::placeholder{color:transparent}
 table.grid.ev.sched input.cell.gty:focus::placeholder{color:var(--muted);font-weight:var(--w-reg)}
 /* type déduit (écart de 2 buts ou plus, case vide) : valeur grise en italique, comme une date proposée ; rien à taper */
 table.grid.ev.sched input.cell.gty.ded::placeholder{color:var(--muted);font-style:italic;font-weight:var(--w-reg)}
-table.grid.ev.sched th.rsh,table.grid.ev.sched td.rsc{width:58px;min-width:58px;text-align:center}
+/* Rés. en lecture seule depuis le 2026-12-20 (maquette docs/maquettes/resultats_matchs.html, Calendrier variante A) : pastille et score gris du jeu (« 4-5 Fus. ») */
+table.grid.ev.sched th.rsh,table.grid.ev.sched td.rsc{width:92px;min-width:92px;text-align:left;padding-left:10px;white-space:nowrap}
+table.grid.ev.sched td.rsc .s{margin-left:6px;font-size:var(--fs-1);color:var(--muted);font-variant-numeric:tabular-nums}
+/* lien vers Statistiques › Résultats des matchs, sous le résumé */
+a.go-res{display:inline-flex;gap:6px;align-items:center;font-size:var(--fs-2);color:var(--ink1);font-weight:var(--w-semi)}
+a.go-res svg{width:14px;height:14px;flex:none}
 table.grid.ev.sched th.grp{border-bottom:0}
 /* --- résumé de l'onglet (sous le compte du lieu) --- */
 .summary.sched-sum{flex-direction:column;align-items:flex-start;gap:8px}
@@ -732,3 +737,9 @@ table.imp-prev td.qst{white-space:nowrap}
 /* --- Classement (groupe ouvert) : fiche Place à assurer (2 chiffres) et n° du match de qualification --- */
 table.grid.ev.standings.det-on :is(th,td).qno{width:58px;min-width:58px}
 table.grid.ev.standings.det-on td.qno input.cell.int{width:40px}
+/* Calendrier (2026-12-20) : adversaires de la ligue jamais affrontés (avertissement) ; matchs au-delà du nombre de matchs de la franchise (erreur s'ils ont un résultat).
+   Le texte porte le sens ; l'icône triangle et la couleur d'état l'accompagnent. Sélecteurs : p.opp-miss[data-n] ; p.sched-over */
+p.note.opp-miss,p.note.sched-over{display:flex;gap:6px;align-items:flex-start;margin:0 0 var(--sp-2)}
+p.note.opp-miss svg,p.note.sched-over svg{flex:none;width:14px;height:14px;margin-top:2px}
+p.note.opp-miss,p.note.sched-over.warn{color:var(--st-warn-ink)}
+p.note.sched-over.bad{color:var(--st-err-ink);font-weight:var(--w-semi)}

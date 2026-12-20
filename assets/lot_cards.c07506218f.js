@@ -1047,9 +1047,15 @@
     });
   }
   // ---- calendrier ----
+  // matchs attendus contre chaque adversaire (Gabriel, 2026-12-20 : nombre de matchs variable) : de la partie entière de la moyenne
+  // (matchs ÷ adversaires) à la moyenne arrondie au-dessus + 1 (rivaux de division) ; 82 matchs, 32 équipes → 2 à 4 ; null sans nombre de matchs ou de ligue
+  function opponentBounds(games, leagueSize) {
+    if (!games || !leagueSize || leagueSize < 2) return null;
+    var avg = games / (leagueSize - 1); return [Math.max(1, Math.floor(avg)), Math.ceil(avg) + 1];
+  }
   function validateSchedule(rows, ctx) {
     var counts = {}; rows.forEach(function (r) { if (r.opp) counts[r.opp] = (counts[r.opp] || 0) + 1; });
-    var qa = qualErrors(rows);
+    var ob = opponentBounds(ctx.games, ctx.leagueSize);
     return rows.map(function (r, i) {
       var a = [];
       if (r.date && !isDate(r.date)) a.push(A('date', 'err', 'val.date_format'));
@@ -1060,9 +1066,14 @@
         var d = days(rows[i - 1].date, r.date);
         if (d < 0) a.push(A('date', 'err', 'val.date_order')); else if (d === 0) a.push(A('date', 'warn', 'val.same_day')); else if (d > 16) a.push(A('date', 'warn', 'val.gap_long', [d]));
       }
-      if (ctx.games === 82 && r.opp && (counts[r.opp] > 4 || counts[r.opp] < 2) && rows.every(function (x) { return x.opp; })) a.push(A('opp', 'warn', 'val.opponent_count', [counts[r.opp]]));
-      return a.concat(resultErrors(r, i, rows), qa[i]);
+      if (ob && r.opp && (counts[r.opp] > ob[1] || counts[r.opp] < ob[0]) && rows.every(function (x) { return x.opp; })) a.push(A('opp', 'warn', 'val.opponent_count', [counts[r.opp], ob[0], ob[1]]));
+      return a;
     });
+  }
+  // ---- résultats des matchs (Statistiques › Résultats des matchs, 2026-12-20 ; avant : colonnes du Calendrier) : score, type, qualification ----
+  function validateResults(rows) {
+    var qa = qualErrors(rows);
+    return rows.map(function (r, i) { return resultErrors(r, i, rows).concat(qa[i]); });
   }
   // ---- qualification pour les séries (migration 163, 2026-12-20) : r.qual = 'POSSIBLE' (match pour assurer une place), 'CLINCHED' (match de qualification), '' ----
   // erreurs (refus de la base) : marque sans résultat (schedule_game_clinch_check), deuxième « Qualifiée » (schedule_game_clinch_once) ;
@@ -1110,13 +1121,25 @@
   }
   // fiche, BP, BC, domicile et étranger des matchs joués ; venue : 'H' / 'A' (lieu de la grille)
   function resultSummary(rows) {
-    var o = { gp: 0, w: 0, l: 0, otl: 0, gf: 0, ga: 0, home: [0, 0, 0], away: [0, 0, 0] };
+    // rw : victoires en temps réglementaire (VR) ; row : victoires sans fusillade (VRP = VR + victoires en prolongation) ; venueAll : lieu connu pour chaque match joué
+    var o = { gp: 0, w: 0, l: 0, otl: 0, rw: 0, row: 0, gf: 0, ga: 0, home: [0, 0, 0], away: [0, 0, 0], venueAll: true };
     rows.forEach(function (r) {
-      var res = gameResult(r); if (!res) return; var k = ['W', 'L', 'OTL'].indexOf(res), cg = countedGoals(r);
+      var res = gameResult(r); if (!res) return; var k = ['W', 'L', 'OTL'].indexOf(res), cg = countedGoals(r), ty = gameType(r);
       o.gp++; o[['w', 'l', 'otl'][k]]++; o.gf += cg[0]; o.ga += cg[1];
-      if (r.home === 'H') o.home[k]++; else if (r.home === 'A') o.away[k]++;
+      if (res === 'W' && ty === 'REG') o.rw++; if (res === 'W' && ty !== 'SO') o.row++;
+      if (r.home === 'H') o.home[k]++; else if (r.home === 'A') o.away[k]++; else o.venueAll = false;
     });
     o.pts = 2 * o.w + o.otl; return o;
+  }
+  // stats d'équipe de la saison régulière tirées des Résultats des matchs (Gabriel, 2026-12-20) : seulement quand chacun des `games` matchs
+  // du calendrier a un résultat ; sinon null. Domicile / étranger : null si un lieu manque (restent à saisir). Une seule définition :
+  // Statistiques › Équipe (cases verrouillées) et ligne de la franchise au Classement.
+  function teamFromResults(rows, games) {
+    if (!games || !rows || rows.length < games) return null;
+    var played = rows.slice(0, games).filter(function (r) { return gameResult(r) != null; }).length; if (played !== games) return null;
+    var o = resultSummary(rows.slice(0, games)), v = o.venueAll;
+    return { gp: o.gp, w: o.w, l: o.l, otl: o.otl, rw: o.rw, row: o.row, gf: o.gf, ga: o.ga,
+      hw: v ? o.home[0] : null, hl: v ? o.home[1] : null, ho: v ? o.home[2] : null, aw: v ? o.away[0] : null, al: v ? o.away[1] : null, ao: v ? o.away[2] : null };
   }
   function resultErrors(r, i, rows) {
     var a = [], f = score(r.gf), g = score(r.ga), bad = function (v) { return v !== '' && v != null && (score(v) == null || score(v) < 0 || score(v) % 1); };
@@ -1483,7 +1506,7 @@
       if (E.length && W.length) { if (ew !== wl) out[0].push(A('oconf_w', 'warn', 'val.std_lg_oconf', [{ k: 'conf.EAST' }, ew, { k: 'conf.WEST' }, wl])); if (ww !== el) out[0].push(A('oconf_w', 'warn', 'val.std_lg_oconf', [{ k: 'conf.WEST' }, ww, { k: 'conf.EAST' }, el])); }
     }
   }
-  var api = { retireKey: retireKey, standCalc: standCalc, STD_SPLITS: SPLITS, validateStandings: validateStandings, awardKey: awardKey, AWARD_POS: AWARD_POS, PICK_GROUP: GROUP, maxSalary: maxSalary, slotMeta: slotMeta, posFits: posFits, SERIES_ORDER: SERIES_ORDER, computeBracket: computeBracket, validateSeries: validateSeries, SLOTS: SLOTS, ALLSTAR: ALLSTAR, slotGroup: slotGroup, num: num, isDate: isDate, validateRoles: validateRoles, validateRatings: validateRatings, validateSchedule: validateSchedule, qualRecord: qualRecord, gameType: gameType, gameResult: gameResult, countedGoals: countedGoals, resultSummary: resultSummary,
+  var api = { retireKey: retireKey, standCalc: standCalc, STD_SPLITS: SPLITS, validateStandings: validateStandings, awardKey: awardKey, AWARD_POS: AWARD_POS, PICK_GROUP: GROUP, maxSalary: maxSalary, slotMeta: slotMeta, posFits: posFits, SERIES_ORDER: SERIES_ORDER, computeBracket: computeBracket, validateSeries: validateSeries, SLOTS: SLOTS, ALLSTAR: ALLSTAR, slotGroup: slotGroup, num: num, isDate: isDate, validateRoles: validateRoles, validateRatings: validateRatings, validateSchedule: validateSchedule, validateResults: validateResults, opponentBounds: opponentBounds, qualRecord: qualRecord, gameType: gameType, gameResult: gameResult, countedGoals: countedGoals, resultSummary: resultSummary, teamFromResults: teamFromResults,
               validateCap: validateCap, validateLottery: validateLottery, validateTop3: validateTop3, validatePicks: validatePicks, validateAwards: validateAwards, validateAllStar: validateAllStar, validateCup: validateCup, validateRetire: validateRetire, HOF_MAX: HOF_MAX };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTS = api;
 })(typeof window !== 'undefined' ? window : this);
@@ -3326,8 +3349,8 @@
       return h + '</div>';
     }
     function emptyHTML(kind) {
-      var team = kind === 'team', where = L('nav.sec.enter') + ' \u203A ' + L(team ? 'nav.g.preseason' : 'nav.g.results') + ' \u203A ' + L(team ? 'nav.t.preseason.schedule' : 'nav.t.results.standings');
-      var tab = L(team ? 'nav.t.preseason.schedule' : 'nav.t.results.standings'), href = team ? 'preseason.html#schedule' : 'results.html#standings';
+      var team = kind === 'team', where = L('nav.sec.enter') + ' \u203A ' + L(team ? 'nav.g.stats' : 'nav.g.results') + ' \u203A ' + L(team ? 'nav.t.stats.games' : 'nav.t.results.standings');
+      var tab = L(team ? 'nav.t.stats.games' : 'nav.t.results.standings'), href = team ? 'stats.html#games' : 'results.html#standings';
       return '<div class="ft-empty rs-state" data-state="empty-' + kind + '"><svg class="ic" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="1.5"/><path d="M2 6.5h12M5 1.5v3M11 1.5v3"/></svg>'
         + '<p class="lead">' + esc(L(team ? 'rs.empty_team' : 'rs.empty_league')) + '</p><p>' + esc(L(team ? 'rs.empty_team_p' : 'rs.empty_league_p', [where])) + '</p>'
         + '<a class="btn primary" href="' + href + '" data-fk="empty-go">' + esc(L('rs.empty_go', [tab])) + '</a></div>';

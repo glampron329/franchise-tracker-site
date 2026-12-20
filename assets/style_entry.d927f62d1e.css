@@ -1,0 +1,151 @@
+main.entry .pick{margin-bottom:var(--sp-3)}   /* largeur : conteneur commun (--wrap, common/style.css) */
+.acts{display:flex;gap:8px;margin-left:auto;flex-wrap:wrap}
+/* Grille de saisie : bordures sur les cellules (pas de border-collapse avec des cellules « sticky ») et hauteur identique pour toutes les cellules d'une ligne.
+   La colonne des noms s'appelle « pl » : le nom « who » est déjà pris par la fiche joueur (affichage flex avec marge) et décalait les lignes. */
+table.grid{font-size:var(--fs-2);border-collapse:separate;border-spacing:0;width:auto;min-width:100%}
+table.grid th,table.grid td{box-sizing:border-box;height:var(--row-h-in);padding:0 4px;border-bottom:1px solid var(--line);vertical-align:middle;line-height:1.2;white-space:nowrap}
+table.grid th.pl{position:sticky;left:0;background:var(--panel);z-index:1;min-width:214px;padding:0 6px 0 4px;text-align:left;font-size:var(--fs-2);font-weight:var(--w-semi);color:var(--fg);border-right:1px solid var(--line-strong)}
+/* nom à gauche : poignée et nom groupés, Fiche et × repoussés à droite */
+.plin{display:flex;align-items:center;justify-content:flex-start;gap:4px}.plin .nm{flex:1 1 auto;white-space:nowrap}.plin .nm .muted{font-weight:var(--w-reg);margin-left:2px}
+/* bouton × : focus = anneau commun ; cible de 28 px dans une ligne de 32 px (WCAG 2.5.8, maquette campagne_saisie_2026-12-13 approuvée) */
+button.rm{font:inherit;font-size:var(--fs-4);line-height:1;width:28px;height:28px;flex:none;padding:0;border-radius:50%;border:1px solid transparent;background:transparent;color:var(--muted);cursor:pointer}
+button.rm:hover,button.rm:focus-visible{color:var(--st-err-ink);border-color:var(--st-err)}
+table.grid thead th{position:sticky;top:0;background:var(--panel);z-index:2;font-size:var(--fs-1);border-bottom-color:var(--line-strong)}
+table.grid thead th:first-child{left:0;z-index:3}
+table.grid thead tr.cols.has-grp th{top:var(--row-h-in)}
+table.grid th.grp{text-align:center;color:var(--fg);font-weight:700;border-left:1px solid var(--line);border-right:1px solid var(--line)}
+.scroll-top{overflow-x:auto;overflow-y:hidden;height:14px;margin:0 0 2px}.scroll-top>div{height:1px}
+.linkbtn{background:none;border:none;color:var(--ink1);text-decoration:underline;cursor:pointer;font:inherit;padding:0}
+/* Case saisissable : variante A commune (common/style.css, « Case de saisie des grilles ») ; ici, la case occupe toute sa colonne */
+td.ci{padding:0}input.cell{display:block;width:100%;min-width:58px;box-sizing:border-box;margin:0;font:inherit;font-size:var(--fs-2);text-align:right;padding:0 10px;color:var(--fg);font-variant-numeric:tabular-nums}
+/* Case calculée en lecture seule (cellRO) : bande --panel-2 et en-tête en italique (règle commune) */
+td.d{padding:0 10px}th.d{color:var(--muted)}
+/* Pastille d'alertes : texte de statut lisible (--st-*-ink sur une teinte légère) */
+.badge{display:inline-block;min-width:18px;padding:0 6px;border-radius:var(--r-pill);border:1px solid var(--st-warn);background:color-mix(in srgb,var(--st-warn) 14%,var(--panel));color:var(--st-warn-ink);font-size:var(--fs-1);font-weight:600;text-align:center}
+.badge.bad{border-color:var(--st-err);background:color-mix(in srgb,var(--st-err) 12%,var(--panel));color:var(--st-err-ink)}
+.foot{display:flex;gap:18px;flex-wrap:wrap;padding:10px 4px;font-size:var(--fs-2);border-top:1px solid var(--line);margin-top:6px}.foot .bad{color:var(--st-err-ink);font-weight:600}
+
+/* Chiffres à droite (titres de colonnes compris, avec la même marge que la case), groupes Domicile / Étranger centrés sur leurs colonnes */
+table.grid thead th.num{text-align:right;padding:0 10px}table.grid td.num,table.grid td.d{text-align:right}
+table.grid thead th:first-child{padding-left:30px}
+table.grid th.num{min-width:58px}
+
+
+/* En-tête de la grille fixe : la liste défile dans son cadre, le titre des colonnes reste visible ; le cadre s'arrête sous l'en-tête de page */
+#scrollmain{position:relative;max-height:calc(100vh - 210px);min-height:260px;overflow:auto;border-top:1px solid var(--line)}
+/* Glisser-déposer des joueurs */
+.dh{cursor:grab;color:var(--muted);font-size:var(--fs-3);line-height:1;padding:0 4px;user-select:none}.dh:active{cursor:grabbing}.dh:hover,.dh:focus-visible{color:var(--ink1)}
+tr.dragging{opacity:.45}tr.drop-before>th,tr.drop-before>td{box-shadow:inset 0 3px 0 var(--ink1)}tr.drop-after>th,tr.drop-after>td{box-shadow:inset 0 -3px 0 var(--ink1)}
+
+/* =====================================================================================================
+   Statistiques › Résultats des matchs et cases verrouillées de l'onglet Équipe (2026-12-20, maquette docs/maquettes/resultats_matchs.html,
+   variantes approuvées : point neutre A). Règles de la maquette (<style id="prop">, B1 et B3) portées ici ; la grille est table.grid.games
+   (entry_ui, pas le moteur des grilles de saison : sélecteurs .ev retirés). Pastille de résultat, résumé, aperçu d'importation : mêmes règles que
+   events/style_events.css (page non chargée ici). Aucune couleur d'équipe ; aucune couleur, taille, rayon ni ombre hors des jetons.
+   Sélecteurs stables : table.grid.games ; input.cell[data-r][data-c="gf|ga|gt|qual"] ; tr[data-row].nocal ; td.ro.opp[data-opp] ; th[data-g="cal|res"] ;
+     .gm-next button[data-go] ; p.gm-done[data-diff] ; .imp-box.gm ; .ft-empty[data-state="nocal"] ; td.d.lk[data-src="games"] ; td.d.lk.chg[data-old] ;
+     th.d.lk ; .src-note[data-n] ; section.src-diff[data-n] ; .lk-key
+   ===================================================================================================== */
+/* --- pastille de résultat (V / D / DPR), comme events/style_events.css --- */
+:root{--res-w:#16653d;--res-w-on:#FFFFFF}
+:root[data-theme="dark"]{--res-w:#5cc48a;--res-w-on:#07150d}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--res-w:#5cc48a;--res-w-on:#07150d}}
+:root{--res-w-tint:color-mix(in srgb,var(--res-w) 16%,var(--panel))}
+.rs{display:inline-flex;align-items:center;justify-content:center;min-width:24px;height:18px;padding:0 4px;box-sizing:border-box;border:1.5px solid var(--field-line);border-radius:var(--r-1);
+  font-size:var(--fs-1);font-weight:var(--w-bold);line-height:1;color:var(--fg);background:none;letter-spacing:.01em;white-space:nowrap}
+.rs[data-rs="W"]{background:var(--res-w);border-color:var(--res-w);color:var(--res-w-on)}
+.rs[data-rs="OTL"]{background:var(--res-w-tint);border-color:var(--res-w)}
+/* --- résumé au-dessus de la grille --- */
+.summary{display:flex;align-items:center;gap:16px;margin:10px 0;font-size:var(--fs-2);flex-wrap:wrap}
+.summary.sched-sum{flex-direction:column;align-items:flex-start;gap:8px}
+.rs-sum,.q-sum{display:flex;flex-wrap:wrap;gap:6px 20px;align-items:baseline;margin:0;font-size:var(--fs-2);font-variant-numeric:tabular-nums}
+.rs-sum>span{display:inline-flex;gap:6px;align-items:baseline;white-space:nowrap}
+.rs-sum .k,.q-sum .k{color:var(--muted)}
+.rs-sum b,.q-sum b{font-weight:var(--w-bold);color:var(--fg)}
+.rs-sum .rec b{font-size:var(--fs-3)}
+.rs-sum .sep{width:1px;align-self:stretch;background:var(--line-strong)}
+@media (max-width:699px){.rs-sum{gap:4px 14px}.rs-sum .sep{flex-basis:100%;width:auto;height:0;background:none}}
+/* --- grille : contexte du calendrier en lecture seule (texte simple, hors de l'ordre de Tab) --- */
+table.grid.games td.ro{padding:0 10px 0 8px;white-space:nowrap;color:var(--fg);font-variant-numeric:tabular-nums}
+table.grid.games :is(th,td).gno{width:44px;min-width:44px;text-align:right}
+table.grid.games thead th:first-child{padding-left:8px}
+table.grid.games td.ro.opp{min-width:190px}
+table.grid.games td.ro.opp .tlogo{margin-right:8px;vertical-align:middle}
+table.grid.games td.ro.vn{width:44px;min-width:44px;padding:0;text-align:center;font-weight:var(--w-semi)}
+table.grid.games th.vn{text-align:center}
+table.grid.games tr.nocal td.ro{color:var(--muted);font-style:italic}
+/* rangée de groupes : « Du calendrier » au-dessus des cases lues, « Résultat » au-dessus des cases à saisir */
+table.grid.games thead tr.grps th{height:22px;font-size:var(--fs-1);font-weight:var(--w-semi);color:var(--muted);text-align:left;padding:0 8px;border-bottom:1px solid var(--line)}
+table.grid.games thead tr.grps th[data-g="res"]{color:var(--fg);border-left:1px solid var(--line)}
+table.grid.games thead tr.cols th{top:22px}
+table.grid.games :is(th,td).gf{border-left:1px solid var(--line)}
+/* BP, BC (nombres), Type et Qualification (une touche), Rés. calculé */
+table.grid.games :is(th,td).sc{width:56px;min-width:56px}
+table.grid.games input.cell.sc{min-width:0;width:100%}
+table.grid.games :is(th,td).gty{width:70px;min-width:70px;text-align:center}
+table.grid.games input.cell.gty{min-width:0;text-align:center;font-weight:var(--w-semi);caret-color:transparent}
+table.grid.games input.cell.gty::placeholder{color:transparent}
+table.grid.games input.cell.gty:focus::placeholder{color:var(--muted);font-weight:var(--w-reg)}
+table.grid.games input.cell.gty.ded::placeholder{color:var(--muted);font-style:italic;font-weight:var(--w-reg)}
+table.grid.games :is(th,td).qst{width:100px;min-width:100px;text-align:center}
+table.grid.games input.cell.qst{min-width:0;text-align:center;font-weight:var(--w-semi);caret-color:transparent}
+table.grid.games input.cell.qst::placeholder{color:transparent}
+table.grid.games input.cell.qst:focus::placeholder{color:var(--muted);font-weight:var(--w-reg)}
+table.grid.games input.cell.qst[data-v="CLINCHED"]{border-color:var(--fg);box-shadow:inset 0 0 0 1px var(--fg)}
+table.grid.games tr.qrow>:is(td,th){background:color-mix(in srgb,var(--fg) 5%,var(--panel))}
+table.grid.games :is(th,td).rsc,table.grid.games th.rsh{width:58px;min-width:58px;text-align:center}
+.q-col-tg[aria-pressed="true"]{background:var(--panel-2);border-color:var(--fg)}
+/* ligne du prochain match sans résultat et lien vers le calendrier */
+.gm-next{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin:0 0 12px;font-size:var(--fs-2)}
+.gm-next .k{color:var(--muted)}
+.gm-next b{font-weight:var(--w-semi);font-variant-numeric:tabular-nums}
+.gm-next .btn{height:28px;padding:0 10px;font-size:var(--fs-2)}
+.gm-next .lnk,.src-note a,.src-part a,p.gm-done a{color:var(--ink1);font-weight:var(--w-semi)}
+.gm-next .lnk{margin-left:auto}
+/* saison complète : rappel neutre que l'onglet Équipe en est tiré */
+p.gm-done{display:flex;gap:8px;align-items:flex-start;margin:0 0 12px;font-size:var(--fs-2);max-width:110ch}
+p.gm-done svg{flex:none;width:15px;height:15px;margin-top:2px;color:var(--muted)}
+p.gm-done .w{color:var(--st-warn-ink);font-weight:var(--w-semi)}
+/* aperçu d'importation (comme events/style_events.css) : ligne refusée (texte + icône, pas seulement la couleur) */
+.imp-box{border:1px solid color-mix(in srgb,var(--c1) 35%,var(--line));border-radius:var(--r-3);padding:12px 16px;margin:10px 0;background:color-mix(in srgb,var(--c1) 5%,var(--panel))}
+.imp-box h4{margin:0 0 8px;font-size:var(--fs-3)}.imp-box p{margin:6px 0;font-size:var(--fs-2)}.imp-box p.vn-note{color:var(--muted)}
+.imp-box p.warn{display:flex;gap:6px;align-items:flex-start}.imp-box p.warn svg{flex:none;width:14px;height:14px;margin-top:2px}
+.imp-box p.bad{color:var(--st-err-ink);font-weight:var(--w-semi)}
+.imp-box .acts.left{margin-left:0}
+table.imp-prev{border-collapse:collapse;font-size:var(--fs-2);margin:8px 0}table.imp-prev th,table.imp-prev td{padding:3px 12px 3px 0;text-align:left;border-bottom:1px solid var(--line)}
+table.imp-prev tr.ref td{color:var(--muted)}
+table.imp-prev tr.ref td.why{color:var(--st-err-ink);font-weight:var(--w-semi);white-space:normal;min-width:240px}
+table.imp-prev td.why>span{display:flex;gap:6px;align-items:flex-start}table.imp-prev td.why svg{flex:none;width:13px;height:13px;margin-top:2px}
+table.imp-prev tr.ref td.diff{color:var(--st-err-ink);font-weight:var(--w-semi)}
+
+/* --- Statistiques › Équipe : case verrouillée (calculée des Résultats des matchs) ---
+   = case calculée commune (td.d : bande --panel-2, en-tête en italique) + point neutre --muted de 6 px (même marque que « tiré de l'historique », 4k) */
+table.grid td.d.lk{position:relative}
+table.grid :is(td,th).d.lk{padding-right:18px}
+table.grid td.d.lk::before{content:"";position:absolute;right:7px;top:50%;width:6px;height:6px;margin-top:-3px;border-radius:50%;background:var(--muted)}
+/* valeur qui va remplacer l'enregistré : teinte et cadre d'avertissement ; le détail est dans l'avis (texte), pas seulement la couleur */
+table.grid td.d.lk.chg{background:color-mix(in srgb,var(--st-warn) 14%,var(--panel));box-shadow:inset 0 0 0 1px var(--st-warn);color:var(--st-warn-ink);font-weight:var(--w-semi)}
+table.grid td.d.lk.chg{padding-left:22px}table.grid td.d.lk .chg-ic{position:absolute;left:5px;top:50%;margin-top:-6px;width:12px;height:12px;color:var(--st-warn-ink)}table.grid td.d.lk .chg-ic svg{width:12px;height:12px;display:block}
+/* note de source (neutre : l'information n'est jamais bleue) */
+.src-note{display:flex;gap:8px;align-items:flex-start;margin:0 0 12px;padding:8px 12px;border:1px solid var(--line);border-left:3px solid var(--muted);border-radius:var(--r-2);background:var(--panel-2);font-size:var(--fs-2);max-width:120ch}
+.src-note svg{flex:none;width:15px;height:15px;margin-top:2px;color:var(--muted)}
+.src-note p{margin:0}
+.lk-key{display:flex;flex-wrap:wrap;gap:4px 18px;margin:8px 0 0;font-size:var(--fs-1);color:var(--muted)}
+.lk-key>span{display:inline-flex;align-items:center;gap:6px}
+.lk-key .mk{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--muted)}
+.lk-key .band{display:inline-block;width:18px;height:12px;border-radius:2px;background:var(--panel-2);border:1px solid var(--line)}
+/* grille d'une seule ligne (Équipe) : pas de hauteur minimale, l'avis reste visible sous la grille sans défiler */
+#scrollmain:has(>table.grid>tbody>tr:only-child){min-height:0}
+/* avis des écarts avant l'envoi : sur la feuille, cadre d'avertissement (pas une fenêtre modale) */
+section.src-diff{margin:14px 0 0;padding:10px 16px 12px;border:1px solid var(--st-warn);border-left-width:4px;border-radius:var(--r-2);background:var(--panel);max-width:820px}
+section.src-diff h3{display:flex;gap:8px;align-items:center;margin:0 0 6px;font-size:var(--fs-3);color:var(--fg)}
+section.src-diff h3 svg{flex:none;width:16px;height:16px;color:var(--st-warn-ink)}
+section.src-diff table{width:auto;border-collapse:collapse;font-size:var(--fs-2);font-variant-numeric:tabular-nums;margin:4px 0 8px}
+section.src-diff :is(th,td){padding:4px 18px 4px 0;text-align:right;border-bottom:1px solid var(--line);white-space:nowrap}
+section.src-diff th{font-size:var(--fs-1);font-weight:var(--w-semi);color:var(--muted)}
+section.src-diff :is(th,td):first-child{text-align:left}
+section.src-diff td.old{color:var(--muted);text-decoration:line-through}
+section.src-diff td.new{font-weight:var(--w-bold);color:var(--fg)}
+section.src-diff p{margin:6px 0 0;font-size:var(--fs-2);max-width:100ch}
+.foot .pend-calc{color:var(--st-warn-ink);font-weight:var(--w-semi)}
+@media (max-width:699px){section.src-diff{padding:10px 12px}section.src-diff :is(th,td){padding-right:10px}}
