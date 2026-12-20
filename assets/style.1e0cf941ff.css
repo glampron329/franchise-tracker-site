@@ -3558,7 +3558,13 @@ html.ft-top-on .gbar .ft-totop.in-bar:active{transform:translateY(1px)}
   --gf-bg:var(--c1-soft);--gf-line:var(--ink1);--ga-bg:color-mix(in srgb,var(--fg) 8%,var(--panel));--ga-line:var(--field-line);
   --diff-pos:var(--st-ok-ink);--diff-neg:var(--st-err-ink);--rs-dim:.28;
   --rs-hd:28px;      /* en-tête de boîte : hauteur FIXE (titre sur une ligne, coupé avec « … », complet en infobulle) */
-  --rs-lg-hd:44px}   /* vue Ligue : en-tête commun du graphique et du tableau (deux lignes d'abréviation) */
+  --rs-lg-hd:44px;   /* vue Ligue : en-tête commun du graphique et du tableau (deux lignes d'abréviation) */
+  /* VR et VPR (maquette qualification_vr, approuvée le 2026-12-21) : barre V de « Place à assurer ? » coupée en VR (dessin de V) et VPR (vert moyen,
+     stries dans l'autre sens que DPR). Les stries disent « en prolongation » ; le sens des stries et la clarté (V < VPR < DPR) séparent VPR de DPR sans
+     la teinte. Texte foncé sur VPR : 6,7:1 (clair) et 8,6:1 (sombre) ; contour --st-ok-ink. Aucune couleur d'équipe. */
+  --res-otw:oklch(0.69 0.11 150);--on-res-otw:#151922;
+  --res-stripe2:repeating-linear-gradient(45deg,transparent 0 5px,rgba(255,255,255,.34) 5px 7px)}
 :root[data-theme="dark"]{--res-w:oklch(0.60 0.13 150);--on-res-w:#0e1116;--res-otl:oklch(0.86 0.11 80);--on-res-otl:#0e1116;
+  --res-otw:oklch(0.74 0.10 150);--on-res-otw:#0e1116;--res-stripe2:repeating-linear-gradient(45deg,transparent 0 5px,rgba(14,17,22,.16) 5px 7px);
   --res-stripe:repeating-linear-gradient(135deg,transparent 0 5px,rgba(14,17,22,.16) 5px 7px);
   --res-l-bg:color-mix(in srgb,var(--st-err) 24%,var(--panel));--ga-bg:color-mix(in srgb,var(--fg) 7%,var(--panel))}

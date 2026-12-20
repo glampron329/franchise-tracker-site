@@ -530,6 +530,8 @@ table.ft-stats.fc-inj :is(td,th):not(:first-child){min-width:5.2ch}
 
 /* ---------- remplissages ---------- */
 .k-w{background:var(--res-w);color:var(--on-res-w)}
+.k-rw{background:var(--res-w);color:var(--on-res-w)}   /* VR (Place à assurer, 2026-12-21) : même dessin que V */
+.k-otw{background:var(--res-stripe2),var(--res-otw);color:var(--on-res-otw);box-shadow:inset 0 0 0 1px var(--st-ok-ink)}   /* VPR */
 .k-otl{background:var(--res-stripe),var(--res-otl);color:var(--on-res-otl);box-shadow:inset 0 0 0 1px var(--st-warn-ink)}
 .k-l{background:var(--res-dots),var(--res-l-bg);color:var(--res-l-ink);box-shadow:inset 0 0 0 1.5px var(--res-l)}
 .rs-seg .num{padding:0 3px;border-radius:2px;line-height:1.25}
@@ -786,6 +788,8 @@ table.hh tbody tr:hover>*{background:color-mix(in srgb,var(--fg) 3.5%,var(--pane
    Sélecteurs stables : section.rs-b-qual ; button.rs-qtg[data-rsa=qlist][aria-expanded][aria-controls=rs-ql] ; ol#rs-ql > li[data-s]. */
 .rs-qnote{margin:0;align-self:end;display:grid;gap:var(--sp-2);font-size:var(--fs-1);color:var(--muted)}
 .rs-qnote p{margin:0}
+/* légende propre à la boîte (VR et VPR n'existent que là) : pastilles de la légende commune, abréviation visible, nom complet lu et en infobulle (2026-12-21) */
+.rs-qleg{margin:0;gap:2px var(--sp-3)}
 .rs-qsum{color:var(--fg);font-size:var(--fs-2)}
 .rs-qsum b{font-weight:var(--w-bold);font-variant-numeric:tabular-nums}
 .rs-qtg{justify-self:start;display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:var(--fs-2);font-weight:var(--w-semi);color:var(--ink1);background:none;border:0;padding:2px 0;cursor:pointer;text-decoration:underline;text-underline-offset:2px;border-radius:var(--r-1)}

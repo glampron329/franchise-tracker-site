@@ -757,7 +757,7 @@
     ['trade', 'select=id,traded_on,partner_team_code&order=id'],
     ['trade_asset', 'select=id,trade_id,direction,asset_type,player_id,pick_year,pick_round,pick_original_team_id,retained_salary,retained_years&order=id', 1],
     ['salary_cap_season', 'select=season,cap,floor,player_min,player_max_one_way,player_max_two_way,ahl_exemption,effective_on&order=season'],
-    ['standing', 'select=season,overall_rank,team_code,w,l,otl,points,clinch,conference,division,division_rank,draft_rank,gf,ga,home_w,home_l,home_otl,away_w,away_l,away_otl,div_w,div_l,div_otl,conf_w,conf_l,conf_otl,oconf_w,oconf_l,oconf_otl,rw,qp_w,qp_l,qp_otl,clinch_game_no&order=id', 1],   // rw : migration 161 ; qp_*, clinch_game_no : migration 163
+    ['standing', 'select=season,overall_rank,team_code,w,l,otl,points,clinch,conference,division,division_rank,draft_rank,gf,ga,home_w,home_l,home_otl,away_w,away_l,away_otl,div_w,div_l,div_otl,conf_w,conf_l,conf_otl,oconf_w,oconf_l,oconf_otl,rw,qp_w,qp_l,qp_otl,clinch_game_no,qp_rw&order=id', 1],   // rw : migration 161 ; qp_w, qp_l, qp_otl, clinch_game_no : migration 163 ; qp_rw : migration 164
     ['draft_top3', 'select=draft_year,pick,team_id,player_name,position,potential&order=draft_year,pick'],
     ['draft_lottery', 'select=draft_year,pick,pre_lottery_rank,team_code&order=draft_year,pick'],
     ['draft_pick', 'select=draft_year,round,original_team_code,overall_pick,selected_player_id,selected_player_key,status&order=id'],
@@ -1462,7 +1462,7 @@
   function cupHist(R) { return sortBy(R.cup_final_hist || [], function (x) { return [x.season]; }).map(function (x) { return [x.season, b01(x.nhl_champion), b01(x.nhl_finalist), nz(x.champion_name), nz(x.finalist_name), b01(x.cancelled)]; }); }
   // ---------- début de saison et saison morte ----------
   // détails facultatifs du classement (db/159), à la fin du tuple de base.standing seulement s'il y en a (season/build_season_data.py:STD_DET)
-  var STD_DET = ['gf', 'ga'].concat([].concat.apply([], ['home', 'away', 'div', 'conf', 'oconf'].map(function (k) { return [k + '_w', k + '_l', k + '_otl']; }))).concat(['rw', 'qp_w', 'qp_l', 'qp_otl', 'clinch_game_no']);   // VR (db/161), puis matchs avec possibilité et n° du match de qualification (db/163), à la fin
+  var STD_DET = ['gf', 'ga'].concat([].concat.apply([], ['home', 'away', 'div', 'conf', 'oconf'].map(function (k) { return [k + '_w', k + '_l', k + '_otl']; }))).concat(['rw', 'qp_w', 'qp_l', 'qp_otl', 'clinch_game_no', 'qp_rw']);   // VR (db/161), puis matchs pour assurer une place (V = VR + VPR, D, DP) et n° du match de qualification (db/163), puis VR de cette fiche (db/164, indice 26 du tuple), à la fin
   // structures communes à la page Résultats (assembleSeason) et à l'onglet Fiches › Résultats (resBlock) : une seule définition chacune
   // base.standing[saison] = [[équipe, V, D, DP, (détails STD_DET)], …] dans l'ordre du rang (rang = index + 1)
   function baseStanding(R) { var o = {}; sortBy(R.standing, function (t) { return [t.season, t.overall_rank == null ? 1 : 0, t.overall_rank == null ? 0 : t.overall_rank, t.team_code]; }).forEach(function (t) { var det = STD_DET.map(function (k) { return t[k] == null ? null : t[k]; }); (o[String(t.season)] = o[String(t.season)] || []).push([t.team_code, t.w, t.l, t.otl].concat(det.some(function (v) { return v != null; }) ? det : [])); }); return o; }

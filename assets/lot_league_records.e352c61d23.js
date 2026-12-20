@@ -86,13 +86,18 @@
     });
     return out;
   }
-  // fiche de la franchise dans ses matchs marqués (ligne de la franchise au Classement, 163) : V, D, DPR des matchs « Possible » ou « Qualifiée »
-  // qui ont un résultat (gameResult), n° = n° du premier match « Qualifiée » ; null si aucun match de la saison n'est marqué
+  // fiche de la franchise dans ses matchs marqués (ligne de la franchise au Classement, 163 ; VR et VPR : 164) : VR, VPR, D, DPR des matchs
+  // « Possible » ou « Qualifiée » qui ont un résultat (gameResult ; victoire en temps réglementaire = gameType 'REG', sinon VPR) ; w = VR + VPR ;
+  // n° = n° du premier match « Qualifiée » ; null si aucun match de la saison n'est marqué
   // un « Possible » après le match de qualification (avertissement val.sched_q_after) n'est pas compté
   function qualRecord(rows) {
     var m = rows.filter(function (r) { return r.qual === 'POSSIBLE' || r.qual === 'CLINCHED'; }); if (!m.length) return null;
-    var o = { w: 0, l: 0, otl: 0, no: null }, c = m.filter(function (r) { return r.qual === 'CLINCHED'; })[0];
-    m.forEach(function (r) { if (r.qual === 'POSSIBLE' && c && rows.indexOf(c) < rows.indexOf(r)) return; var res = gameResult(r); if (res) o[{ W: 'w', L: 'l', OTL: 'otl' }[res]]++; });
+    var o = { rw: 0, otw: 0, w: 0, l: 0, otl: 0, no: null }, c = m.filter(function (r) { return r.qual === 'CLINCHED'; })[0];
+    m.forEach(function (r) {
+      if (r.qual === 'POSSIBLE' && c && rows.indexOf(c) < rows.indexOf(r)) return;
+      var res = gameResult(r); if (!res) return;
+      if (res === 'W') { o.w++; o[gameType(r) === 'REG' ? 'rw' : 'otw']++; } else o[res === 'L' ? 'l' : 'otl']++;
+    });
     if (c) o.no = num(c.game); return o;
   }
   // ---- résultat d'un match du calendrier (migration 160, 2026-12-18) ----
@@ -376,24 +381,33 @@
     if (!bad.div && !bad.conf && recFull(sp.div) && recFull(sp.conf)) { var dv = RV.filter(function (q) { return sp.div[q] > sp.conf[q]; })[0]; if (dv) a.push(A('div_' + dv, 'err', 'val.std_rec_div_over', [lbl, V(dv), sp.div[dv], sp.conf[dv]])); }
     return a;
   }
-  // matchs pour assurer une place (qp_w, qp_l, qp_otl) et n° du match de qualification (clinch_game_no) : mêmes règles que les CHECK de db/163
-  // (fiche tout ou rien, ≥ 0, chaque valeur ≤ la fiche de la saison ; n° de 1 à V + D + DPR, seulement pour une équipe qualifiée ; 1 ≤ fiche ≤ n°) ;
+  // matchs pour assurer une place (VR, VPR, D, DPR : qp_rw, qp_otw de la grille ; en base qp_rw, qp_w = VR + VPR, qp_l, qp_otl) et n° du match de
+  // qualification (clinch_game_no) : mêmes règles que les CHECK de db/163 et db/164 (fiche tout ou rien, ≥ 0 ; V, D, DPR ≤ la fiche de la saison ;
+  // VR ≤ 1 et ≤ VR de la saison ; VPR ≤ V − VR de la saison ; VR = 1 ⇒ n° ; n° de 1 à V + D + DPR, seulement pour une équipe qualifiée ; 1 ≤ fiche ≤ n°) ;
   // avertissement : équipe de la franchise qualifiée alors que son calendrier a des matchs marqués mais aucun « Qualifiée »
+  var QV = ['rw', 'otw', 'l', 'otl'];
   function qualStdErrors(x, lbl, ctx) {
     var a = [], r = x.qp, tot = { w: x.w, l: x.l, otl: x.otl }, totOk = tot.w != null && tot.l != null && tot.otl != null && tot.w >= 0 && tot.l >= 0 && tot.otl >= 0;
     var F = { k: 'std.rec_qp' }, V = function (v) { return { k: 'stat.' + v, s: 1 }; }, recOk = false;
-    if (recAny(r)) {
-      var miss = RV.filter(function (v) { return r[v] == null; })[0], neg = RV.filter(function (v) { return r[v] != null && (r[v] < 0 || r[v] % 1); })[0];
-      if (miss) a.push(A('qp_' + miss, 'err', 'val.std_rec_partial', [lbl, F]));
+    if (QV.some(function (v) { return r[v] != null; })) {
+      var miss = QV.filter(function (v) { return r[v] == null; })[0], neg = QV.filter(function (v) { return r[v] != null && (r[v] < 0 || r[v] % 1); })[0];
+      var rwOk = x.rw != null && x.rw >= 0 && totOk && x.rw <= tot.w, over;
+      if (miss) a.push(A('qp_' + miss, 'err', 'val.std_qp_partial', [lbl]));
       else if (neg) a.push(A('qp_' + neg, 'err', 'val.std_det_negative', [lbl, F]));
-      else { var over = totOk ? RV.filter(function (v) { return r[v] > tot[v]; })[0] : null; if (over) a.push(A('qp_' + over, 'err', 'val.std_rec_over', [lbl, F, V(over), r[over], tot[over]])); else recOk = true; }
+      else if (r.rw > 1) a.push(A('qp_rw', 'err', 'val.std_qp_rw_max', [lbl, r.rw]));
+      else if (rwOk && r.rw > x.rw) a.push(A('qp_rw', 'err', 'val.std_rec_over', [lbl, F, V('rw'), r.rw, x.rw]));
+      else if (rwOk && r.otw > tot.w - x.rw) a.push(A('qp_otw', 'err', 'val.std_qp_otw_over', [lbl, r.otw, tot.w - x.rw]));
+      else if (totOk && r.w > tot.w) a.push(A('qp_otw', 'err', 'val.std_rec_over', [lbl, F, V('w'), r.w, tot.w]));
+      else if ((over = totOk ? ['l', 'otl'].filter(function (v) { return r[v] > tot[v]; })[0] : null)) a.push(A('qp_' + over, 'err', 'val.std_rec_over', [lbl, F, V(over), r[over], tot[over]]));
+      else recOk = true;
+      if (recOk && r.rw === 1 && x.qno == null) a.push(A('qp_rw', 'err', 'val.std_qp_rw_noqno', [lbl]));
     }
     if (x.qno != null) {
       var lim = totOk ? tot.w + tot.l + tot.otl : ctx.games;
       if (x.qno < 1 || x.qno % 1 || x.qno > lim) a.push(A('clinch_game_no', 'err', 'val.std_qno_range', [lbl, x.qno, lim]));
       else {
         if (x.ok && !x.q) a.push(A('clinch_game_no', 'err', 'val.std_qno_nolet', [lbl]));
-        if (recOk) { var n = r.w + r.l + r.otl; if (n === 0) a.push(A('qp_w', 'err', 'val.std_qp_zero', [lbl, x.qno])); else if (n > x.qno) a.push(A('qp_w', 'err', 'val.std_qp_gt_no', [lbl, n, x.qno])); }
+        if (recOk) { var n = r.w + r.l + r.otl; if (n === 0) a.push(A('qp_rw', 'err', 'val.std_qp_zero', [lbl, x.qno])); else if (n > x.qno) a.push(A('qp_rw', 'err', 'val.std_qp_gt_no', [lbl, n, x.qno])); }
       }
     }
     if (x.auto.qp && x.q && x.qno == null) a.push(A('clinch_game_no', 'warn', 'val.std_own_sched', [{ k: 'std.clinch_' + x.q, s: 1 }]));
@@ -410,7 +424,9 @@
       auto.goals = og;
       var orw = !!(o && o.rw != null), rw = orw ? num(o.rw) : num(r.rw); auto.rw = orw;   // VR (db/161) : de la fiche Équipe pour la ligne de la franchise quand elle l'a
       // matchs pour assurer une place en séries et n° du match de qualification (163) : ligne de la franchise reprise de son calendrier (ctx.ownQual) quand un match y est marqué
-      var Q = code && code === ctx.myCode && ctx.ownQual ? ctx.ownQual : null, qp = Q ? { w: Q.w, l: Q.l, otl: Q.otl } : { w: num(r.qp_w), l: num(r.qp_l), otl: num(r.qp_otl) }; auto.qp = !!Q;
+      // fiche de la grille : VR, VPR, D, DPR (qp_rw, qp_otw) ; w = VR + VPR (qp_w en base, db/164), vide si l'un des deux manque
+      var Q = code && code === ctx.myCode && ctx.ownQual ? ctx.ownQual : null, qp = Q ? { rw: Q.rw, otw: Q.otw, l: Q.l, otl: Q.otl } : { rw: num(r.qp_rw), otw: num(r.qp_otw), l: num(r.qp_l), otl: num(r.qp_otl) }; auto.qp = !!Q;
+      qp.w = qp.rw != null && qp.otw != null ? qp.rw + qp.otw : null;
       return { i: i, code: code, own: own, w: w, l: l, otl: otl, pts: otl != null ? 2 * w + otl : null, conf: cd ? cd[0] : '', div: cd ? cd[1] : '', dup: dup, ok: !!(code && known && dup == null && ctx.teamOk(code) && w != null && l != null), q: '', dr: null, wc: null, draft: null,   // ligne incomplète : ni lettre ni rang
         gf: gf, ga: ga, diff: gf != null && ga != null ? gf - ga : null, sp: sp, auto: auto, rw: rw, qp: qp, qno: Q ? Q.no : num(r.clinch_game_no) };   // détails facultatifs (db/159) : BP, BC, DIFF (calculé, jamais stocké) et fiches ; auto : repris de la fiche Équipe (ligne de la franchise)
     });
@@ -1373,16 +1389,18 @@
   }
   // % PTS = PTS ÷ (2 × MJ), seule définition du fichier (= standing_pts_pct de v_team_league_compare, migration 85) ; vide sans PTS ou sans MJ
   // détails facultatifs du classement (db/159 ; base.standing : [équipe, V, D, DP, BP, BC, puis V, D, DP de domicile, étranger, division,
-  // association, autre association, VR, puis V, D, DP en matchs pour assurer une place et n° du match de qualification (db/163)]) :
-  // { gf, ga, diff, rec: { home: [V, D, DP] | null, … }, rw, qp: [V, D, DP] | null, qno } ou null si rien n'est saisi (un tuple qui n'a que la qualification compte)
+  // association, autre association, VR, puis V, D, DP en matchs pour assurer une place et n° du match de qualification (db/163), puis VR de cette fiche (db/164)]) :
+  // { gf, ga, diff, rec: { home: [V, D, DP] | null, … }, rw, qp: [V, D, DP] | null, qps: [VR, VPR, D, DP] | null, qno } ou null si rien n'est saisi
+  // (un tuple qui n'a que la qualification compte) ; qp : V = VR + VPR (inchangé depuis 163) ; qps : fiche séparée, null si VR n'est pas saisi (fiche d'avant 164)
   var DET_REC = ['home', 'away', 'div', 'conf', 'oconf'];
   function detOf(w) {
     if (!w || w.length <= 4) return null;
     var v = function (i) { return w[i] == null ? null : w[i]; }, rec = {};
     DET_REC.forEach(function (k, j) { var a = [v(6 + 3 * j), v(7 + 3 * j), v(8 + 3 * j)]; rec[k] = a[0] != null && a[1] != null && a[2] != null ? a : null; });
     var gf = v(4), ga = v(5);
-    var qp = [v(22), v(23), v(24)];   // matchs pour assurer une place en séries (db/163) : indices 22 à 24 ; n° du match de qualification : 25
-    return { gf: gf, ga: ga, diff: gf != null && ga != null ? gf - ga : null, rec: rec, rw: v(21), qp: qp[0] != null && qp[1] != null && qp[2] != null ? qp : null, qno: v(25) };   // VR (db/161) : indice 21
+    var qp = [v(22), v(23), v(24)], qrw = v(26);   // matchs pour assurer une place en séries (db/163) : indices 22 à 24 ; n° du match de qualification : 25 ; VR de la fiche (db/164) : 26
+    var qok = qp[0] != null && qp[1] != null && qp[2] != null;
+    return { gf: gf, ga: ga, diff: gf != null && ga != null ? gf - ga : null, rec: rec, rw: v(21), qp: qok ? qp : null, qps: qok && qrw != null ? [qrw, qp[0] - qrw, qp[1], qp[2]] : null, qno: v(25) };   // VR (db/161) : indice 21
   }
   function ptsPct(pts, gp) { return gp > 0 && pts != null ? pts / (2 * gp) : null; }
   // rang relatif d'une saison = rang ÷ taille de la ligue cette saison (moyenne de (rang ÷ taille) sur la période ; décision du 2026-12-03, 4e.5)
