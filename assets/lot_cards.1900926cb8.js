@@ -1049,6 +1049,7 @@
   // ---- calendrier ----
   function validateSchedule(rows, ctx) {
     var counts = {}; rows.forEach(function (r) { if (r.opp) counts[r.opp] = (counts[r.opp] || 0) + 1; });
+    var qa = qualErrors(rows);
     return rows.map(function (r, i) {
       var a = [];
       if (r.date && !isDate(r.date)) a.push(A('date', 'err', 'val.date_format'));
@@ -1060,8 +1061,32 @@
         if (d < 0) a.push(A('date', 'err', 'val.date_order')); else if (d === 0) a.push(A('date', 'warn', 'val.same_day')); else if (d > 16) a.push(A('date', 'warn', 'val.gap_long', [d]));
       }
       if (ctx.games === 82 && r.opp && (counts[r.opp] > 4 || counts[r.opp] < 2) && rows.every(function (x) { return x.opp; })) a.push(A('opp', 'warn', 'val.opponent_count', [counts[r.opp]]));
-      return a.concat(resultErrors(r, i, rows));
+      return a.concat(resultErrors(r, i, rows), qa[i]);
     });
+  }
+  // ---- qualification pour les séries (migration 163, 2026-12-20) : r.qual = 'POSSIBLE' (match pour assurer une place), 'CLINCHED' (match de qualification), '' ----
+  // erreurs (refus de la base) : marque sans résultat (schedule_game_clinch_check), deuxième « Qualifiée » (schedule_game_clinch_once) ;
+  // avertissement : « Possible » après le match de qualification (dans l'ordre des n° de match)
+  var Q_K = { POSSIBLE: 'pre.q_pos', CLINCHED: 'pre.q_clinch' };
+  function qualErrors(rows) {
+    var out = rows.map(function () { return []; }), first = null;
+    rows.forEach(function (r, i) { if (r.qual === 'CLINCHED' && first == null) first = r; });
+    rows.forEach(function (r, i) {
+      var q = r.qual, n = r.game != null && r.game !== '' ? r.game : i + 1; if (q !== 'POSSIBLE' && q !== 'CLINCHED') return;
+      if (gameResult(r) == null) out[i].push(A('qual', 'err', 'val.sched_q_nores', [n, { k: Q_K[q], s: 1 }]));
+      if (q === 'CLINCHED' && r !== first) out[i].push(A('qual', 'err', 'val.sched_q_two', [first.game != null ? first.game : rows.indexOf(first) + 1, n]));
+      else if (q === 'POSSIBLE' && first && rows.indexOf(first) < i) out[i].push(A('qual', 'warn', 'val.sched_q_after', [n, first.game != null ? first.game : rows.indexOf(first) + 1]));
+    });
+    return out;
+  }
+  // fiche de la franchise dans ses matchs marqués (ligne de la franchise au Classement, 163) : V, D, DPR des matchs « Possible » ou « Qualifiée »
+  // qui ont un résultat (gameResult), n° = n° du premier match « Qualifiée » ; null si aucun match de la saison n'est marqué
+  // un « Possible » après le match de qualification (avertissement val.sched_q_after) n'est pas compté
+  function qualRecord(rows) {
+    var m = rows.filter(function (r) { return r.qual === 'POSSIBLE' || r.qual === 'CLINCHED'; }); if (!m.length) return null;
+    var o = { w: 0, l: 0, otl: 0, no: null }, c = m.filter(function (r) { return r.qual === 'CLINCHED'; })[0];
+    m.forEach(function (r) { if (r.qual === 'POSSIBLE' && c && rows.indexOf(c) < rows.indexOf(r)) return; var res = gameResult(r); if (res) o[{ W: 'w', L: 'l', OTL: 'otl' }[res]]++; });
+    if (c) o.no = num(c.game); return o;
   }
   // ---- résultat d'un match du calendrier (migration 160, 2026-12-18) ----
   // Score du jeu, du point de vue de la franchise (fusillade : but gagnant compris) ; type REG / OT / SO, vide = déduit REG si l'écart est d'au moins 2.
@@ -1344,6 +1369,29 @@
     if (!bad.div && !bad.conf && recFull(sp.div) && recFull(sp.conf)) { var dv = RV.filter(function (q) { return sp.div[q] > sp.conf[q]; })[0]; if (dv) a.push(A('div_' + dv, 'err', 'val.std_rec_div_over', [lbl, V(dv), sp.div[dv], sp.conf[dv]])); }
     return a;
   }
+  // matchs pour assurer une place (qp_w, qp_l, qp_otl) et n° du match de qualification (clinch_game_no) : mêmes règles que les CHECK de db/163
+  // (fiche tout ou rien, ≥ 0, chaque valeur ≤ la fiche de la saison ; n° de 1 à V + D + DPR, seulement pour une équipe qualifiée ; 1 ≤ fiche ≤ n°) ;
+  // avertissement : équipe de la franchise qualifiée alors que son calendrier a des matchs marqués mais aucun « Qualifiée »
+  function qualStdErrors(x, lbl, ctx) {
+    var a = [], r = x.qp, tot = { w: x.w, l: x.l, otl: x.otl }, totOk = tot.w != null && tot.l != null && tot.otl != null && tot.w >= 0 && tot.l >= 0 && tot.otl >= 0;
+    var F = { k: 'std.rec_qp' }, V = function (v) { return { k: 'stat.' + v, s: 1 }; }, recOk = false;
+    if (recAny(r)) {
+      var miss = RV.filter(function (v) { return r[v] == null; })[0], neg = RV.filter(function (v) { return r[v] != null && (r[v] < 0 || r[v] % 1); })[0];
+      if (miss) a.push(A('qp_' + miss, 'err', 'val.std_rec_partial', [lbl, F]));
+      else if (neg) a.push(A('qp_' + neg, 'err', 'val.std_det_negative', [lbl, F]));
+      else { var over = totOk ? RV.filter(function (v) { return r[v] > tot[v]; })[0] : null; if (over) a.push(A('qp_' + over, 'err', 'val.std_rec_over', [lbl, F, V(over), r[over], tot[over]])); else recOk = true; }
+    }
+    if (x.qno != null) {
+      var lim = totOk ? tot.w + tot.l + tot.otl : ctx.games;
+      if (x.qno < 1 || x.qno % 1 || x.qno > lim) a.push(A('clinch_game_no', 'err', 'val.std_qno_range', [lbl, x.qno, lim]));
+      else {
+        if (x.ok && !x.q) a.push(A('clinch_game_no', 'err', 'val.std_qno_nolet', [lbl]));
+        if (recOk) { var n = r.w + r.l + r.otl; if (n === 0) a.push(A('qp_w', 'err', 'val.std_qp_zero', [lbl, x.qno])); else if (n > x.qno) a.push(A('qp_w', 'err', 'val.std_qp_gt_no', [lbl, n, x.qno])); }
+      }
+    }
+    if (x.auto.qp && x.q && x.qno == null) a.push(A('clinch_game_no', 'warn', 'val.std_own_sched', [{ k: 'std.clinch_' + x.q, s: 1 }]));
+    return a;
+  }
   function standCalc(rows, ctx) {
     var seen = {}, out = rows.map(function (r, i) {
       var code = r.team || '', own = !!code && code === ctx.myCode && !!ctx.own, w = own ? ctx.own.w : num(r.w), l = own ? ctx.own.l : num(r.l);
@@ -1354,8 +1402,10 @@
       SPLITS.forEach(function (k) { var a = o && (k === 'home' || k === 'away') && o[k] ? o[k] : null; auto[k] = !!a; sp[k] = a ? { w: num(a.w), l: num(a.l), otl: num(a.otl) } : { w: num(r[k + '_w']), l: num(r[k + '_l']), otl: num(r[k + '_otl']) }; });
       auto.goals = og;
       var orw = !!(o && o.rw != null), rw = orw ? num(o.rw) : num(r.rw); auto.rw = orw;   // VR (db/161) : de la fiche Équipe pour la ligne de la franchise quand elle l'a
+      // matchs pour assurer une place en séries et n° du match de qualification (163) : ligne de la franchise reprise de son calendrier (ctx.ownQual) quand un match y est marqué
+      var Q = code && code === ctx.myCode && ctx.ownQual ? ctx.ownQual : null, qp = Q ? { w: Q.w, l: Q.l, otl: Q.otl } : { w: num(r.qp_w), l: num(r.qp_l), otl: num(r.qp_otl) }; auto.qp = !!Q;
       return { i: i, code: code, own: own, w: w, l: l, otl: otl, pts: otl != null ? 2 * w + otl : null, conf: cd ? cd[0] : '', div: cd ? cd[1] : '', dup: dup, ok: !!(code && known && dup == null && ctx.teamOk(code) && w != null && l != null), q: '', dr: null, wc: null, draft: null,   // ligne incomplète : ni lettre ni rang
-        gf: gf, ga: ga, diff: gf != null && ga != null ? gf - ga : null, sp: sp, auto: auto, rw: rw };   // détails facultatifs (db/159) : BP, BC, DIFF (calculé, jamais stocké) et fiches ; auto : repris de la fiche Équipe (ligne de la franchise)
+        gf: gf, ga: ga, diff: gf != null && ga != null ? gf - ga : null, sp: sp, auto: auto, rw: rw, qp: qp, qno: Q ? Q.no : num(r.clinch_game_no) };   // détails facultatifs (db/159) : BP, BC, DIFF (calculé, jamais stocké) et fiches ; auto : repris de la fiche Équipe (ligne de la franchise)
     });
     var ok = out.filter(function (x) { return x.ok; }), lead = {}, inDiv = {};
     ok.forEach(function (x) { if (!lead[x.conf]) lead[x.conf] = x; inDiv[x.div] = (inDiv[x.div] || 0) + 1; if (inDiv[x.div] <= 3) { x.dr = inDiv[x.div]; x.q = x.dr === 1 ? 'Y' : 'X'; } });
@@ -1378,7 +1428,7 @@
         else if (x.w + x.l > ctx.games) a.push(A('w', 'err', 'val.std_gp_over', [lbl(x.code), x.w + x.l, ctx.games]));
         if (x.code === ctx.myCode && !ctx.own) a.push(A('w', 'warn', 'val.std_own_manual', [lbl(x.code), ctx.seasonLabel]));
       }
-      if (x.code) a = a.concat(splitErrors(x, lbl(x.code), ctx));
+      if (x.code) a = a.concat(splitErrors(x, lbl(x.code), ctx), qualStdErrors(x, lbl(x.code), ctx));
       return a;
     });
     // équipe classée devant une équipe qui a plus de points (orange, sur la mieux classée des deux)
@@ -1417,7 +1467,7 @@
       if (E.length && W.length) { if (ew !== wl) out[0].push(A('oconf_w', 'warn', 'val.std_lg_oconf', [{ k: 'conf.EAST' }, ew, { k: 'conf.WEST' }, wl])); if (ww !== el) out[0].push(A('oconf_w', 'warn', 'val.std_lg_oconf', [{ k: 'conf.WEST' }, ww, { k: 'conf.EAST' }, el])); }
     }
   }
-  var api = { retireKey: retireKey, standCalc: standCalc, STD_SPLITS: SPLITS, validateStandings: validateStandings, awardKey: awardKey, AWARD_POS: AWARD_POS, PICK_GROUP: GROUP, maxSalary: maxSalary, slotMeta: slotMeta, posFits: posFits, SERIES_ORDER: SERIES_ORDER, computeBracket: computeBracket, validateSeries: validateSeries, SLOTS: SLOTS, ALLSTAR: ALLSTAR, slotGroup: slotGroup, num: num, isDate: isDate, validateRoles: validateRoles, validateRatings: validateRatings, validateSchedule: validateSchedule, gameType: gameType, gameResult: gameResult, countedGoals: countedGoals, resultSummary: resultSummary,
+  var api = { retireKey: retireKey, standCalc: standCalc, STD_SPLITS: SPLITS, validateStandings: validateStandings, awardKey: awardKey, AWARD_POS: AWARD_POS, PICK_GROUP: GROUP, maxSalary: maxSalary, slotMeta: slotMeta, posFits: posFits, SERIES_ORDER: SERIES_ORDER, computeBracket: computeBracket, validateSeries: validateSeries, SLOTS: SLOTS, ALLSTAR: ALLSTAR, slotGroup: slotGroup, num: num, isDate: isDate, validateRoles: validateRoles, validateRatings: validateRatings, validateSchedule: validateSchedule, qualRecord: qualRecord, gameType: gameType, gameResult: gameResult, countedGoals: countedGoals, resultSummary: resultSummary,
               validateCap: validateCap, validateLottery: validateLottery, validateTop3: validateTop3, validatePicks: validatePicks, validateAwards: validateAwards, validateAllStar: validateAllStar, validateCup: validateCup, validateRetire: validateRetire, HOF_MAX: HOF_MAX };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTS = api;
 })(typeof window !== 'undefined' ? window : this);
@@ -2316,14 +2366,16 @@
   }
   // % PTS = PTS ÷ (2 × MJ), seule définition du fichier (= standing_pts_pct de v_team_league_compare, migration 85) ; vide sans PTS ou sans MJ
   // détails facultatifs du classement (db/159 ; base.standing : [équipe, V, D, DP, BP, BC, puis V, D, DP de domicile, étranger, division,
-  // association, autre association]) : { gf, ga, diff, rec: { home: [V, D, DP] | null, … } } ou null si rien n'est saisi
+  // association, autre association, VR, puis V, D, DP en matchs pour assurer une place et n° du match de qualification (db/163)]) :
+  // { gf, ga, diff, rec: { home: [V, D, DP] | null, … }, rw, qp: [V, D, DP] | null, qno } ou null si rien n'est saisi (un tuple qui n'a que la qualification compte)
   var DET_REC = ['home', 'away', 'div', 'conf', 'oconf'];
   function detOf(w) {
     if (!w || w.length <= 4) return null;
     var v = function (i) { return w[i] == null ? null : w[i]; }, rec = {};
     DET_REC.forEach(function (k, j) { var a = [v(6 + 3 * j), v(7 + 3 * j), v(8 + 3 * j)]; rec[k] = a[0] != null && a[1] != null && a[2] != null ? a : null; });
     var gf = v(4), ga = v(5);
-    return { gf: gf, ga: ga, diff: gf != null && ga != null ? gf - ga : null, rec: rec, rw: v(21) };   // VR (db/161) : indice 21, dernier détail
+    var qp = [v(22), v(23), v(24)];   // matchs pour assurer une place en séries (db/163) : indices 22 à 24 ; n° du match de qualification : 25
+    return { gf: gf, ga: ga, diff: gf != null && ga != null ? gf - ga : null, rec: rec, rw: v(21), qp: qp[0] != null && qp[1] != null && qp[2] != null ? qp : null, qno: v(25) };   // VR (db/161) : indice 21
   }
   function ptsPct(pts, gp) { return gp > 0 && pts != null ? pts / (2 * gp) : null; }
   // rang relatif d'une saison = rang ÷ taille de la ligue cette saison (moyenne de (rang ÷ taille) sur la période ; décision du 2026-12-03, 4e.5)
@@ -2744,7 +2796,7 @@
     return { cat: cat, hon: hon, list: list, top: top, shown: shown, tie: tie, tieV: tie ? top[top.length - 1].v : null, rec: rec, ten: ten, out: out, proj: proj, noProj: !!NOPROJ[cat], ratio: !!RATIO[cat] };
   }
 
-  var api = { history: history, reach: reach, resKey: resKey, applies: applies, positions: positions, finalOrder: finalOrder, grid: grid, head: head, teamRows: teamRows, DIVS: DIVS, LOCKOUT: LOCKOUT,
+  var api = { history: history, detOf: detOf, reach: reach, resKey: resKey, applies: applies, positions: positions, finalOrder: finalOrder, grid: grid, head: head, teamRows: teamRows, DIVS: DIVS, LOCKOUT: LOCKOUT,
     lineageOf: lineageOf, ptsPct: ptsPct, gone: gone, linEraName: linEraName, minGp: minGp, sizeRange: sizeRange,
     scopeSeasons: scopeSeasons, teamStats: teamStats, topK: topK, cupTable: cupTable, champions: champions,
     CAT_SK: CAT_SK, CAT_GK: CAT_GK, PROJ_N: PROJ_N, MIN_GP_DEFAULT: MIN_GP_DEFAULT, players: players, merged: merged, mainTeam: mainTeam, pace: pace, norm: norm,
@@ -2772,7 +2824,13 @@
    Match d'ouverture, Séquences, Face à face (maquette fiches_sequences, 2026-12-19 ; ft-formules « Match d'ouverture, séquences et face à face ») :
    - match d'ouverture : 1re rangée de la saison (date, puis n°) ;
    - séquences : saisons seulement ; un match sans résultat coupe ; une saison / toutes saisons ; égalité : la plus ancienne ; buts comptés ;
-   - face à face : pointage officiel (rf, ra) ; écart, puis buts, puis le plus ancien. */
+   - face à face : pointage officiel (rf, ra) ; écart, puis buts, puis le plus ancien.
+   Matchs pour assurer une place en séries (maquette qualification, approuvée le 2026-12-20 ; migration 163 ; ft-formules « Matchs pour assurer une place ») :
+   - boîte : match joué marqué POSSIBLE ou CLINCHED (schedule_game.clinch_status, 8e valeur du calendrier) → « yes », sinon « no » ;
+   - matchs de qualification : le match CLINCHED de chaque saison du filtre des saisons (indépendant des filtres des boîtes) ; moyenne et minimum :
+     saisons où l'équipe s'est qualifiée ; saison en cours comptée seulement si l'équipe est déjà qualifiée ;
+   - ligue : fiche qp (standing.qp_w, qp_l, qp_otl) sommée comme les autres fiches ; % des points = (2 V + DP) ÷ (2 MJ), moins de 3 matchs : grisée,
+     classée après les autres (à % égal : le plus de matchs d'abord) ; n° du match de qualification (clinch_game_no) : moyenne et minimum des saisons qualifiées. */
 (function (root) {
   'use strict';
   var SC = root.FTS || (typeof require !== 'undefined' ? require('../season/season_core.js') : null);
@@ -2816,11 +2874,12 @@
     // games : les seules rangées jouées (mêmes objets). Match d'ouverture : 1re rangée de la saison dans cet ordre.
     var games = [], sched = [], seen = {};
     Object.keys(X.schedule || {}).map(Number).sort(function (a, b) { return a - b; }).forEach(function (s) {
-      var rows = (X.schedule[s] || []).slice().sort(function (a, b) { return a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : a[0] - b[0]; }), prev = null;
+      var rows = (X.schedule[s] || []).slice().sort(function (a, b) { return a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : a[0] - b[0]; }), prev = null, cl = false;   // cl : match de qualification déjà passé (un « Possible » ensuite est ignoré)
       rows.forEach(function (x, i) {
         var date = x[1], d = Date.UTC(+date.slice(0, 4), +date.slice(5, 7) - 1, +date.slice(8, 10)), b2b = prev != null && d - prev === 86400000; prev = d;
         var r = { gf: x[4], ga: x[5], gt: x[6] }, res = SC.gameResult(r), opp = x[2];
-        var g = { s: s, date: date, d: d, n: x[0], opp: lin(opp), code: opp, home: x[3], played: !!res, open: i === 0 ? 'yes' : 'no', b2b: b2b ? 'yes' : 'no' };
+        var g = { s: s, date: date, d: d, n: x[0], opp: lin(opp), code: opp, home: x[3], played: !!res, open: i === 0 ? 'yes' : 'no', b2b: b2b ? 'yes' : 'no', qf: res && x[7] && !(cl && x[7] === 'POSSIBLE') ? x[7] : '' };   // qf : POSSIBLE | CLINCHED (163)
+        if (g.qf === 'CLINCHED') cl = true;
         sched.push(g); if (!res) return;
         var cg = SC.countedGoals(r), ty = SC.gameType(r), mcd = confDiv(s, me), ocd = confDiv(s, opp), q = qualified(s, opp);
         var wd = new Date(d);
@@ -2828,6 +2887,7 @@
         g.resd = res === 'W' ? (ty === 'REG' ? 'RW' : 'OW') : res; g.month = String(wd.getUTCMonth() + 1); g.dow = String((wd.getUTCDay() + 6) % 7);
         g.opptype = !mcd || !ocd ? 'unk' : ocd[1] && ocd[1] === mcd[1] ? 'div' : ocd[0] === mcd[0] ? 'conf' : 'oconf';
         g.venue = x[3] === true ? 'H' : x[3] === false ? 'A' : 'unk'; g.po = !done(s) ? 'tbd' : q || 'unk';   // tbd : saison non terminée ; unk : qualification inconnue
+        g.qual = g.qf ? 'yes' : 'no';   // match pour assurer une place en séries (match de qualification compris)
         games.push(g); seen[s] = 1;
       });
     });
@@ -2851,7 +2911,7 @@
     return gs.filter(function (g) { return bs.every(function (b) { return matches(g, b, filters[b]); }); });
   }
   // catégories d'une boîte, dans l'ordre d'affichage ; adversaires : toutes les équipes actives de la ligue (une rangée vide si aucun match)
-  var ORDER = { opptype: ['div', 'conf', 'oconf', 'unk'], venue: ['H', 'A', 'unk'], b2b: ['yes', 'no'], po: ['yes', 'no'], open: ['yes', 'no'], resd: ['RW', 'OW', 'L', 'OTL'] };
+  var ORDER = { opptype: ['div', 'conf', 'oconf', 'unk'], venue: ['H', 'A', 'unk'], b2b: ['yes', 'no'], po: ['yes', 'no'], open: ['yes', 'no'], qual: ['yes', 'no'], resd: ['RW', 'OW', 'L', 'OTL'] };
   function cats(M, box, gs) {
     var seen = {}; gs.forEach(function (g) { seen[g[box]] = 1; });
     if (box === 'opp') { Object.keys(M.CUR).forEach(function (l) { if (l !== M.meLin) seen[l] = 1; }); delete seen[M.meLin]; return Object.keys(seen); }
@@ -2885,22 +2945,40 @@
     return extremes(cmp, val, minN(id));
   }
 
+  // matchs de qualification : une rangée par saison de l'équipe dans le filtre des saisons, la plus récente d'abord ; g : le match CLINCHED ou null
+  function qualGames(M, first, last) {
+    return M.seasons.filter(function (x) { return x.team && x.s >= first && x.s <= last; }).map(function (x) {
+      return { s: x.s, cur: x.cur, g: M.sched.filter(function (g) { return g.s === x.s && g.qf === 'CLINCHED'; })[0] || null };
+    }).reverse();
+  }
+  // résumé : n° des matchs de qualification (ns), saisons comptées (n : terminées, et en cours si déjà qualifiée), moyenne, minimum
+  function qualSummary(qs) {
+    var ns = qs.filter(function (x) { return x.g; }).map(function (x) { return x.g.n; }), n = qs.filter(function (x) { return x.g || !x.cur; }).length;
+    return { ns: ns, n: n, avg: ns.length ? ns.reduce(function (a, v) { return a + v; }, 0) / ns.length : null, min: ns.length ? Math.min.apply(null, ns) : null };
+  }
+
   // ---------- Ligue ----------
-  var LSTATS = ['gf', 'ga', 'gd', 'w', 'rw', 'pts_pct', 'home', 'away', 'div', 'conf', 'oconf'];
+  var LSTATS = ['gf', 'ga', 'gd', 'w', 'rw', 'pts_pct', 'home', 'away', 'div', 'conf', 'oconf', 'qp_pct', 'qno_avg', 'qno_min'];
+  // qp_pct : fiche en matchs pour assurer une place (few : seuil de matchs sous lequel l'équipe est grisée et classée après les autres) ;
+  // qno_avg, qno_min : n° du match de qualification (q ; d : décimales affichées)
+  var QP_MIN = 3;
   var LSTAT = { gf: { count: 1, part: 'g' }, ga: { count: 1, low: 1, part: 'g' }, gd: { count: 1, part: 'g' }, w: { count: 1 }, rw: { count: 1, part: 'rw' },
-    pts_pct: {}, home: { rec: 'home' }, away: { rec: 'away' }, div: { rec: 'div' }, conf: { rec: 'conf' }, oconf: { rec: 'oconf' } };
+    pts_pct: {}, home: { rec: 'home' }, away: { rec: 'away' }, div: { rec: 'div' }, conf: { rec: 'conf' }, oconf: { rec: 'oconf' },
+    qp_pct: { rec: 'qp', few: QP_MIN }, qno_avg: { low: 1, q: 1, d: 1 }, qno_min: { low: 1, q: 1, d: 0 } };
   // only : saisons retenues (facultatif ; tuile « % de points » : saisons où l'équipe a des matchs au calendrier)
   function leagueRows(M, first, last, only) {
     var H = M.H, ss = H.seasons.filter(function (s) { return s >= first && s <= last && (!only || only.indexOf(s) >= 0); }), by = {};
     ss.forEach(function (s) {
       Object.keys(H.by[s]).forEach(function (c) {
-        var o = H.by[s][c], L = M.lin(c), r = by[L] = by[L] || { c: L, w: 0, l: 0, otl: 0, gp: 0, ns: { base: 0, g: 0, rw: 0 }, g: [0, 0, 0], rw: [0, 0], rec: {} };
+        var o = H.by[s][c], L = M.lin(c), r = by[L] = by[L] || { c: L, w: 0, l: 0, otl: 0, gp: 0, ns: { base: 0, g: 0, rw: 0 }, g: [0, 0, 0], rw: [0, 0], rec: {}, qnos: [] };
         if (o.gp == null) return;   // V, D ou DP non saisi : saison hors du calcul de cette équipe
         r.w += o.w; r.l += o.l; r.otl += o.otl; r.gp += o.gp; r.ns.base++;
         var det = o.det || {};
         if (det.gf != null && det.ga != null) { r.g[0] += det.gf; r.g[1] += det.ga; r.g[2] += o.gp; r.ns.g++; }
         if (det.rw != null) { r.rw[0] += det.rw; r.rw[1] += o.gp; r.ns.rw++; }
         REC.forEach(function (k) { var q = det.rec && det.rec[k]; if (!q) return; var a = r.rec[k] = r.rec[k] || [0, 0, 0]; a[0] += q[0]; a[1] += q[1]; a[2] += q[2]; r.ns[k] = (r.ns[k] || 0) + 1; });
+        if (det.qp) { var a = r.rec.qp = r.rec.qp || [0, 0, 0]; a[0] += det.qp[0]; a[1] += det.qp[1]; a[2] += det.qp[2]; r.ns.qp = (r.ns.qp || 0) + 1; }   // toutes les équipes, qualifiées ou non
+        if (det.qno != null) r.qnos.push(det.qno);   // saison qualifiée (n° saisi seulement pour une équipe qualifiée ; saison en cours : déjà qualifiée)
       });
     });
     return { rows: Object.keys(by).map(function (k) { return by[k]; }).filter(function (r) { return r.ns.base; }), n: ss.length, ss: ss };
@@ -2915,6 +2993,7 @@
       if (lval(r, k, unit) == null) return;
       if (k === 'pts_pct') { n += 2 * r.w + r.otl; den += 2 * r.gp; }
       else if (d.rec) { var q = r.rec[d.rec]; n += 2 * q[0] + q[2]; den += 2 * (q[0] + q[1] + q[2]); }
+      else if (d.q) vs.push(lval(r, k, unit));   // n° du match de qualification : moyenne des équipes
       else if (unit === 'per') { var x = lnum(r, k); n += x[0]; den += x[1]; }
       else vs.push(lval(r, k, unit));
     });
@@ -2926,17 +3005,27 @@
   function lval(r, k, unit) {
     var d = LSTAT[k], per = unit === 'per' && d.count;
     if (k === 'pts_pct') return pp(r.w, r.otl, r.gp);
+    if (d.q) return !r.qnos.length ? null : k === 'qno_min' ? Math.min.apply(null, r.qnos) : r.qnos.reduce(function (a, v) { return a + v; }, 0) / r.qnos.length;
     if (d.rec) { var q = r.rec[d.rec]; return q ? pp(q[0], q[2], q[0] + q[1] + q[2]) : null; }
     if ((d.part === 'g' && !r.ns.g) || (k === 'rw' && !r.ns.rw)) return null;
     var x = lnum(r, k), v = x[0], den = x[1];
     return per ? (den ? v / den : null) : v;
   }
   // saisons retenues pour une statistique (mention « n saisons sur N ») ; null : toutes les saisons de l'équipe
-  function lseasons(r, k) { var d = LSTAT[k]; return d.rec ? r.ns[d.rec] || 0 : d.part ? r.ns[d.part] : r.ns.base; }
-  // rang de compétition (1, 2, 2, 4) ; BC : la plus petite valeur est la meilleure ; valeur vide : aucun rang
+  function lseasons(r, k) { var d = LSTAT[k]; return d.q ? r.qnos.length : d.rec ? r.ns[d.rec] || 0 : d.part ? r.ns[d.part] : r.ns.base; }
+  // matchs de la fiche qp (V + D + DP) ; une équipe sous le seuil (LSTAT.few) a un % peu fiable
+  function qGp(r) { var q = r.rec.qp; return q ? q[0] + q[1] + q[2] : 0; }
+  function isFew(r, k) { var f = LSTAT[k] && LSTAT[k].few; return !!f && lval(r, k) != null && qGp(r) < f; }
+  // rang de compétition (1, 2, 2, 4) ; BC : la plus petite valeur est la meilleure ; valeur vide : aucun rang ;
+  // % en matchs pour assurer une place : équipes sous le seuil classées après les autres, et à % égal le plus de matchs d'abord
   function rankOf(rows, k, unit) {
-    var low = !!LSTAT[k].low, vs = rows.map(function (r) { return lval(r, k, unit); });
-    return vs.map(function (v) { if (v == null) return null; return 1 + vs.filter(function (x) { return x != null && (low ? x < v - 1e-9 : x > v + 1e-9); }).length; });
+    var low = !!LSTAT[k].low, few = !!LSTAT[k].few, vs = rows.map(function (r) { return lval(r, k, unit); });
+    var better = function (j, i) {
+      if (few && isFew(rows[j], k) !== isFew(rows[i], k)) return !isFew(rows[j], k);
+      var x = vs[j], v = vs[i]; if (low ? x < v - 1e-9 : x > v + 1e-9) return true;
+      return few && Math.abs(x - v) <= 1e-9 && qGp(rows[j]) > qGp(rows[i]);
+    };
+    return vs.map(function (v, i) { if (v == null) return null; var n = 1; vs.forEach(function (x, j) { if (x != null && j !== i && better(j, i)) n++; }); return n; });
   }
 
   // ---------- Séquences (ft-formules « Séquences et face à face ») ----------
@@ -3057,7 +3146,7 @@
     });
   }
 
-  var api = { build: build, seqList: seqList, bestRun: bestRun, isActive: isActive, SQ: SQ, streak: streak, divisionOf: divisionOf, divisions: divisions, divisionsFor: divisionsFor, rivals: rivals, beats: beats, cmpBig: cmpBig,
+  var api = { qualGames: qualGames, qualSummary: qualSummary, qGp: qGp, isFew: isFew, QP_MIN: QP_MIN, build: build, seqList: seqList, bestRun: bestRun, isActive: isActive, SQ: SQ, streak: streak, divisionOf: divisionOf, divisions: divisions, divisionsFor: divisionsFor, rivals: rivals, beats: beats, cmpBig: cmpBig,
     bigOf: bigOf, h2h: h2h, h2hSort: h2hSort, curCode: curCode, agg: agg, inSeasons: inSeasons, filtered: filtered, matches: matches, cats: cats, box: box, extremes: extremes, constat: constat,
     leagueRows: leagueRows, lval: lval, lavg: lavg, dpg: dpg, pp: pp, lseasons: lseasons, rankOf: rankOf, LSTATS: LSTATS, LSTAT: LSTAT, MIN_N: MIN_N, MIN_OPP: MIN_OPP, minN: minN };
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTRES = api;
@@ -3071,13 +3160,14 @@
    Sélecteurs stables (le rendu remplace innerHTML ; le focus revient par data-fk) :
      barre d'outils   .rs-tools ; button[data-rsc=view|measure|unit|gunit|lgunit|osort][data-v] ; select#rs-first, #rs-last, #rs-stat ;
                       .rs-filters .rs-chip button[data-rsa=rmf][data-box][data-i] ; button[data-rsa=clear]
-     Mon équipe       section.rs-kpis > .rs-kpi ; section.rs-box[data-box=opp|month|dow|resd|opptype|venue|po|b2b|open] (les 5 derniers dans .rs-row2) ; [data-rove][data-box] ;
+     Mon équipe       section.rs-kpis > .rs-kpi ; section.rs-box[data-box=opp|month|dow|resd|opptype|venue|po|open|b2b|qual] (les 6 derniers dans deux .rs-row2.r3) ; [data-rove][data-box] ;
+                      matchs de qualification : button.rs-qtg[data-rsa=qlist][data-fk=qlist][aria-expanded][aria-controls=rs-ql] ; ol#rs-ql > li[data-s] ;
                       barre : [data-t][data-c][data-r=W|OTL|L][data-fk="boîte|catégorie|résultat"] ; nom de catégorie : .rs-lab[data-fk="boîte|catégorie|"]
      Séquences        .rs-chip.off (filtres mis de côté) ; .sq-box.sq-res|sq-score|sq-riv ; table.sq tr[data-sq=w|rw|pt|l|rl|gf3|…|so] ; table.sq.riv[data-riv=w|l] tr[data-div] ;
                       td.sq-v (b.best : plus longue des divisions) ; .sq-live (« en cours ») ; p.sq-gap (matchs sans résultat)
      Face à face      select#rs-addf[data-fk=addf] (« Ajouter un filtre… », value « boîte:catégorie ») ; table.hh-div tr[data-div] (tfoot : Ligue) ;
                       table.hh-opp th button[data-hsort=team|win|loss][data-fk="hsort|…"] ; tr[data-opp=<lignée>]
-     Ligue            .rs-lg ; button.rs-lrow[data-go=<lignée>] ; table th button[data-sort] ; th.tm button[data-go]
+     Ligue            .rs-lg ; button.rs-lrow[data-go=<lignée>] (.few : moins de 3 matchs pour assurer une place) ; table th button[data-sort=…|qrec|qn] ; th.tm button[data-go] ; p.rs-lgnote
      états            .rs-state[data-state=loading|error|empty-team|empty-league] */
 (function (root) {
   'use strict';
@@ -3089,14 +3179,18 @@
     { id: 'opp', kind: 'h', title: 'rs.box_opp' }, { id: 'month', kind: 'v', title: 'rs.box_month' }, { id: 'dow', kind: 'v', title: 'rs.box_dow' },
     { id: 'resd', kind: 'h', title: 'rs.box_resd', goals: true, note: 'rs.note_so' }, { id: 'opptype', kind: 'h', title: 'rs.box_opptype' },
     { id: 'venue', kind: 'h', title: 'rs.box_venue' }, { id: 'po', kind: 'h', title: 'rs.box_po', short: 'rs.box_po_s' }, { id: 'b2b', kind: 'h', title: 'rs.box_b2b', short: 'rs.box_b2b_s' },
-    { id: 'open', kind: 'h', title: 'rs.box_open' }];   // rangée du bas : type d'adversaire, domicile, séries, 2e soir, ouverture (titre court visible, long au survol et lu)
+    { id: 'open', kind: 'h', title: 'rs.box_open' },
+    { id: 'qual', kind: 'h', title: 'rs.box_qual', sh: true, note: 'rs.note_qual' }];   // deux rangées du bas : type d'adversaire, domicile, séries | ouverture, 2e soir, place à assurer (titre court visible, long au survol et lu)
   var BOXI = {}; BOXES.forEach(function (b) { BOXI[b.id] = b; });
-  var LKEY = { gf: 'stat.gf', ga: 'stat.ga', gd: 'stat.gd', w: 'stat.w', rw: 'stat.rw', pts_pct: 'stat.pts_pct', home: 'rs.pct_home', away: 'rs.pct_away', div: 'rs.pct_div', conf: 'rs.pct_conf', oconf: 'rs.pct_oconf' };
-  var RECK = { home: 'std.rec_home', away: 'std.rec_away', div: 'std.rec_div', conf: 'std.rec_conf', oconf: 'std.rec_oconf', g: 'rs.part_goals', rw: 'stat.rw' };
+  var LKEY = { gf: 'stat.gf', ga: 'stat.ga', gd: 'stat.gd', w: 'stat.w', rw: 'stat.rw', pts_pct: 'stat.pts_pct', home: 'rs.pct_home', away: 'rs.pct_away', div: 'rs.pct_div', conf: 'rs.pct_conf', oconf: 'rs.pct_oconf', qp_pct: 'rs.st_qp_pct', qno_avg: 'rs.st_qno_avg', qno_min: 'rs.st_qno_min' };
+  var RECK = { home: 'std.rec_home', away: 'std.rec_away', div: 'std.rec_div', conf: 'std.rec_conf', oconf: 'std.rec_oconf', g: 'rs.part_goals', rw: 'stat.rw', qp: 'std.rec_qp' };
+  // tableau de la Ligue : groupe Qualification (fiche, %, n° moyen et minimum) échangé contre les 5 % de fiches quand une statistique de qualification est choisie
+  var QGRP = ['qp_pct', 'qno_avg', 'qno_min'], RGRP = ['home', 'away', 'div', 'conf', 'oconf'];
+  var CHEV = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6"/></svg>';
   var ARW = { dp: '<svg class="ar" viewBox="0 0 8 8" aria-hidden="true"><path d="M4 .5 7.8 7.5H.2z" fill="currentColor"/></svg>', dn: '<svg class="ar" viewBox="0 0 8 8" aria-hidden="true"><path d="M4 7.5 .2 .5h7.6z" fill="currentColor"/></svg>', dz: '' };
   // réglages gardés d'une visite à l'autre (clé ft_cards_v1, choix « rsv ») ; jamais les saisons ni les filtres
   var KEEP = { view: ['team', 'league'], measure: ['res', 'goals', 'streaks', 'h2h'], unit: ['n', 'pg', 'pp'], gunit: ['tot', 'per'], stat: RC.LSTATS, lgunit: ['tot', 'per'], osort: ['val', 'az'] };
-  function defaults() { return { view: 'team', measure: 'res', unit: 'n', gunit: 'per', stat: 'pts_pct', lgunit: 'per', osort: 'val', sortCol: null, sortDesc: true, hsort: 'team', hdesc: false, first: null, last: null, filters: {}, forder: [], active: {} }; }
+  function defaults() { return { view: 'team', measure: 'res', unit: 'n', gunit: 'per', stat: 'pts_pct', lgunit: 'per', osort: 'val', sortCol: null, sortDesc: true, hsort: 'team', hdesc: false, first: null, last: null, filters: {}, forder: [], active: {}, qopen: false }; }
   function restore(o) { var s = defaults(); if (o && typeof o === 'object') Object.keys(KEEP).forEach(function (k) { if (KEEP[k].indexOf(o[k]) >= 0) s[k] = o[k]; }); return s; }
   function kept(S) { var o = {}; Object.keys(KEEP).forEach(function (k) { o[k] = S[k]; }); return o; }
 
@@ -3137,7 +3231,8 @@
         case 'venue': return L({ H: 'std.rec_home', A: 'std.rec_away', unk: 'rs.venue_unk' }[c]);
         case 'b2b': return c === 'yes' ? (long === 'short' ? SH('rs.b2b_yes') : L('rs.b2b_yes')) : L('rs.b2b_no');
         case 'po': return L(c === 'yes' ? 'rs.po_yes' : 'rs.po_no');
-        case 'open': return c === 'yes' ? (long === true ? L('rs.open_yes') : SH('rs.open_yes')) : L('rs.open_no');   // rangée et constat : « Ouverture » ; infobulle, puce, nom accessible : forme longue
+        case 'open': return c === 'yes' ? (long === true ? L('rs.open_yes') : SH('rs.open_yes')) : L('rs.open_no');
+        case 'qual': return c === 'yes' ? (long === true ? L('rs.qual_yes') : SH('rs.qual_yes')) : L('rs.qual_no');   // rangée et constat : « Place à assurer » ; infobulle, puce, nom accessible : forme longue   // rangée et constat : « Ouverture » ; infobulle, puce, nom accessible : forme longue
         case 'resd': return long ? L({ RW: 'rs.rd_rw', OW: 'rs.rd_ow', L: 'rs.rd_l', OTL: 'rs.rd_otl' }[c]) : SH({ RW: 'rs.rd_rw', OW: 'rs.rd_ow', L: 'rs.rd_l', OTL: 'rs.rd_otl' }[c]);
       }
       return c;
@@ -3160,7 +3255,7 @@
     }
     function niceRange(lo, hi) {
       lo = Math.min(0, lo); hi = Math.max(0, hi); if (hi - lo <= 0) hi = lo + 1;
-      var st = nice(hi - lo, 4).step, l = Math.floor(lo / st - 1e-9) * st, h = Math.ceil(hi / st - 1e-9) * st;
+      var st = nice(hi - lo, 4).step, l = Math.floor(lo / st + 1e-9) * st, h = Math.ceil(hi / st - 1e-9) * st;   // + 1e-9 : un minimum à 0 (ou multiple du pas) ne descend pas d'un pas sous zéro (2026-12-20)
       if (l === 0) l = 0; return { lo: l, hi: h, step: st, n: Math.round((h - l) / st) };
     }
     function tickFmt(v, kind) { return kind === 'pct' ? pct(v / 100, 0) : nf(v, v % 1 ? 1 : 0); }
@@ -3268,12 +3363,13 @@
         + '<li><i class="k-gf"></i>' + esc(L('stat.gf')) + ' (' + esc(SH('stat.gf')) + ')</li><li><i class="k-ga"></i>' + esc(L('stat.ga')) + ' (' + esc(SH('stat.ga')) + ')</li><li><i class="dp"></i>' + esc(L('rs.leg_dp')) + '</li><li><i class="dn"></i>' + esc(L('rs.leg_dn')) + '</li></ul>';
       // modèles des 8 boîtes, puis échelles communes (mois et jours ; les 4 du bas) tant qu'aucune boîte du groupe n'a son propre filtre
       var MD = {}; BOXES.forEach(function (b) { MD[b.id] = model(b, base); });
-      [['month', 'dow'], ['opptype', 'venue', 'po', 'b2b', 'open']].forEach(function (gr) {
+      [['month', 'dow'], ['opptype', 'venue', 'po', 'open', 'b2b', 'qual']].forEach(function (gr) {
         if (gr.some(function (id) { return MD[id].sel.length; })) return;
         var mx = 0; gr.forEach(function (id) { mx = Math.max(mx, rawMax(MD[id])); }); gr.forEach(function (id) { MD[id].mx = mx; });
       });
       var bx = function (id) { return boxHTML(MD[id], a); };
-      h += '<div class="rs-bento">' + bx('opp') + '<div class="rs-col-r">' + bx('month') + bx('dow') + bx('resd') + '</div><div class="rs-row2">' + bx('opptype') + bx('venue') + bx('po') + bx('b2b') + bx('open') + '</div></div>';
+      // deux rangées de 3 (maquette qualification, variante A, 2026-12-20) : « contre qui, où » | « quand dans la saison »
+      h += '<div class="rs-bento">' + bx('opp') + '<div class="rs-col-r">' + bx('month') + bx('dow') + bx('resd') + '</div><div class="rs-row2 r3">' + bx('opptype') + bx('venue') + bx('po') + '</div><div class="rs-row2 r3 rs-row3">' + bx('open') + bx('b2b') + bx('qual') + '</div></div>';
       return h;
     }
 
@@ -3402,7 +3498,8 @@
     function boxHTML(m, allAgg) {
       var b = m.b, sel = m.sel;
       var h = '<section class="card rs-box rs-b-' + b.id + (sel.length ? ' has-sel' : '') + '" data-box="' + b.id + '" aria-labelledby="rs-h-' + b.id + '">';
-      h += '<header class="rs-bh"><h3 id="rs-h-' + b.id + '" title="' + esc(L(b.title)) + '">' + (b.short ? '<span aria-hidden="true">' + esc(L(b.short)) + '</span><span class="vh">' + esc(L(b.title)) + '</span>' : esc(L(b.title))) + '</h3>' + (m.none ? '' : '<span class="n">' + esc(L('rs.n_gp', [nf(m.n)])) + '</span>')
+      var bsh = b.short ? L(b.short) : b.sh ? SH(b.title) : null;
+      h += '<header class="rs-bh"><h3 id="rs-h-' + b.id + '" title="' + esc(L(b.title)) + '">' + (bsh ? '<span aria-hidden="true">' + esc(bsh) + '</span><span class="vh">' + esc(L(b.title)) + '</span>' : esc(L(b.title))) + '</h3>' + (m.none ? '' : '<span class="n">' + esc(L('rs.n_gp', [nf(m.n)])) + '</span>')
         + (b.id === 'opp' ? '<span class="vh" id="rs-l-osort">' + esc(L('rs.sort')) + '</span>' + seg('osort', [['val', m.G ? SH('stat.gd') : SH('stat.pts_pct'), m.G ? L('stat.gd') : L('stat.pts_pct')], ['az', L('rs.sort_az')]], S.osort, ' aria-labelledby="rs-l-osort"') : '') + '</header>';
       var note = b.note ? L(b.note) : [m.excl ? L('rs.note_po_cur') : '', m.exclU ? L('rs.note_po_unk') : ''].filter(Boolean).join(' ');
       var msg = m.none ? L(m.exclU && !m.excl ? 'rs.po_empty_unk' : 'rs.po_empty') : !m.n && !sel.length ? L('rs.no_games_f') : '';
@@ -3411,8 +3508,29 @@
       var fixed = !m.G && Object.keys(S.filters).some(function (k) { return k !== b.id && (S.filters[k] || []).some(function (it) { return it.r || k === 'resd'; }); });
       h += '<p class="rs-concl">' + (msg || fixed ? '' : conclusion(b, m.rows, m.G, m.per)) + '</p>';
       h += '<div class="rs-chart">' + (b.kind === 'h' ? hChart(m, allAgg) : vChart(m, allAgg)) + (msg ? '<p class="rs-empty"><span>' + esc(msg) + '</span></p>' : '') + '</div>';
-      if (note) h += '<p class="rs-note">' + esc(note) + '</p>';
+      if (b.id === 'qual') h += qualNote(note);   // note, résumé et matchs de qualification
+      else if (note) h += '<p class="rs-note">' + esc(note) + '</p>';
       return h + '</section>';
+    }
+    // ---------- boîte Place à assurer : résumé, bouton de divulgation, un match de qualification par saison du filtre des saisons ----------
+    function qualSumHTML(Q) {
+      if (!Q.ns.length) return esc(L('rs.qual_sum_0'));
+      if (Q.ns.length === 1) return esc(L('rs.qual_sum_1', ['\u0001' + nf(Q.ns[0]) + '\u0002', nf(Q.n)])).replace('\u0001', '<b>').replace('\u0002', '</b>');
+      return esc(L('rs.qual_sum', ['\u0001' + nf(Q.avg, 1) + '\u0002', '\u0003' + nf(Q.min) + '\u0004', nf(Q.ns.length), nf(Q.n)])).replace('\u0001', '<b>').replace('\u0002', '</b>').replace('\u0003', '<b>').replace('\u0004', '</b>');
+    }
+    function qualRow(x) {
+      if (!x.g) return '<li class="none" data-s="' + x.s + '"><span class="s">' + sLab(x.s) + '</span><span class="why">' + esc(L(x.cur ? 'rs.qual_wait' : 'rs.qual_out')) + '</span></li>';
+      var g = x.g, rk = { W: 'pre.res_w', L: 'pre.res_l', OTL: 'pre.res_otl' }[g.res], lab = L('rs.qual_lbl', [sLab(x.s), nf(g.n), dfmt(g), L('rs.sq_vs', [tName(g.opp)]), L(rk) + ' ' + g.rf + '-' + g.ra]);   // résultat au singulier (pastille du Calendrier)
+      return '<li data-s="' + x.s + '"><span class="vh">' + esc(lab) + '</span><span class="s" aria-hidden="true">' + sLab(x.s) + '</span><span class="no" aria-hidden="true">' + esc(L('rs.qual_no_n', [nf(g.n)])) + '</span>'
+        + '<span class="op" aria-hidden="true">' + logo(g.opp) + '<span>' + esc(dfmt(g)) + ', ' + esc(L('rs.sq_vs', [code(g.opp)])) + '</span></span>'
+        + '<span class="sc" aria-hidden="true"><span class="rr" data-rs="' + g.res + '" title="' + esc(L(rk)) + '">' + esc(SH(rk)) + '</span><b>' + nf(g.rf) + '-' + nf(g.ra) + '</b>' + tyTag(g) + '</span></li>';
+    }
+    function qualNote(note) {
+      var qs = RC.qualGames(M, S.first, S.last), Q = RC.qualSummary(qs);
+      var h = '<div class="rs-note rs-qnote"><p class="rs-qsum">' + qualSumHTML(Q) + '</p><p>' + esc(note) + '</p>';
+      if (qs.length) h += '<button type="button" class="rs-qtg" data-rsa="qlist" data-fk="qlist" aria-expanded="' + !!S.qopen + '" aria-controls="rs-ql">' + CHEV + esc(L('rs.qual_show', [nf(Q.ns.length)])) + '</button>'
+        + '<ol class="rs-ql" id="rs-ql"' + (S.qopen ? '' : ' hidden') + ' aria-label="' + esc(L('rs.qual_game')) + '">' + qs.map(qualRow).join('') + '</ol>';
+      return h + '</div>';
     }
     // constat « très exécutif » : un seul par boîte, sans phrase (décision du 2026-12-19)
     function conclusion(b, rows, G, per) {
@@ -3535,7 +3653,8 @@
       var C = function (mx) { return (o[0] < 0.04 ? 0 : Math.min(o[0], mx)).toFixed(3); };
       return '--dim-l:oklch(0.82 ' + C(0.06) + ' ' + o[1].toFixed(1) + ');--dim-d:oklch(0.42 ' + C(0.05) + ' ' + o[1].toFixed(1) + ')';
     }
-    function lfmt(k, v, unit) { if (v == null) return '—'; if (!RC.LSTAT[k].count) return pct(v); var d = unit === 'per' ? 2 : 0; return k === 'gd' ? sgn(v, d) : nf(v, d); }
+    function lfmt(k, v, unit) { if (v == null) return '—'; if (RC.LSTAT[k].q) return nf(v, RC.LSTAT[k].d); if (!RC.LSTAT[k].count) return pct(v); var d = unit === 'per' ? 2 : 0; return k === 'gd' ? sgn(v, d) : nf(v, d); }   // n° du match de qualification : pas un %
+    function qRecCell(r) { var q = r.rec.qp; return '<td class="qrec gs' + (q ? '' : ' na') + '">' + (q ? nf(q[0]) + '-' + nf(q[1]) + '-' + nf(q[2]) : '\u2014') + '</td>'; }
     function leagueView() {
       var LR = RC.leagueRows(M, S.first, S.last);
       if (!LR.rows.length) return tools(!!M.games.length) + emptyHTML('league');
@@ -3546,10 +3665,12 @@
       var unitTxt = RC.LSTAT[k].count ? L(unit === 'per' ? 'rs.u_per' : 'rs.u_tot') : '';
       // ordre unique : celui du tableau ; le graphique le suit rangée pour rangée
       var sc = S.sortCol || k, sd = S.sortCol ? S.sortDesc : !low;
-      var sv = function (r) { return sc === 'team' ? code(r.c) : sc === 'gp' ? r.gp : RC.lval(r, sc, unit); };
+      var sv = function (r) { return sc === 'team' ? code(r.c) : sc === 'gp' ? r.gp : sc === 'qrec' ? RC.qGp(r) : sc === 'qn' ? r.qnos.length : RC.lval(r, sc, unit); };
       var RKT = RC.rankOf(rows, RC.LSTAT[sc] ? sc : k, unit);
       var byC = function (a, b) { return code(a.c) < code(b.c) ? -1 : 1; };
-      var trs = rows.slice().sort(function (a, b) { var x = sv(a), y = sv(b); if (x == null && y == null) return byC(a, b); if (x == null) return 1; if (y == null) return -1; var c = typeof x === 'string' ? (x < y ? -1 : x > y ? 1 : 0) : x - y; return (sd ? -c : c) || byC(a, b); });
+      // % en matchs pour assurer une place : moins de 3 matchs → après les autres, quel que soit le sens ; à % égal, le plus de matchs d'abord
+      var fewSort = sc === 'qp_pct', fw = function (r) { return fewSort && RC.isFew(r, 'qp_pct'); };
+      var trs = rows.slice().sort(function (a, b) { var x = sv(a), y = sv(b); if (x == null && y == null) return byC(a, b); if (x == null) return 1; if (y == null) return -1; if (fw(a) !== fw(b)) return fw(a) ? 1 : -1; var c = typeof x === 'string' ? (x < y ? -1 : x > y ? 1 : 0) : x - y; if (fewSort && Math.abs(c) < 1e-9) c = 0; return (sd ? -c : c) || (fewSort ? RC.qGp(b) - RC.qGp(a) : 0) || byC(a, b); });
       var vs = rows.map(function (r) { return r.v; }).filter(function (v) { return v != null; }), avg = RC.lavg(rows, k, unit);
       var sn = L(LKEY[k]);
       var h = tools(true) + '<div class="rs-lg">';
@@ -3559,40 +3680,47 @@
       if (part && mine) {
         var got = RC.lseasons(mine, k), N = mine.ns.base;
         if (got > 0 && got < N) {   // aucune saison saisie : la valeur est vide (—), rien à préciser
-          var miss = LR.ss.filter(function (s) { var o = M.H.by[s] && M.H.by[s][M.me]; if (!o || o.gp == null) return false; var d = o.det || {}; return RC.LSTAT[k].rec ? !(d.rec && d.rec[part]) : part === 'g' ? d.gf == null : d.rw == null; }).map(sLab).join(', ');
+          var miss = LR.ss.filter(function (s) { var o = M.H.by[s] && M.H.by[s][M.me]; if (!o || o.gp == null) return false; var d = o.det || {}; return part === 'qp' ? !d.qp : RC.LSTAT[k].rec ? !(d.rec && d.rec[part]) : part === 'g' ? d.gf == null : d.rw == null; }).map(sLab).join(', ');
           h += '<p class="ft-msg" data-kind="warn" data-part="' + part + '"><svg class="ic" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.5l7 13H1z" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 6v4M8 11.5v1.2" stroke="currentColor" stroke-width="1.5"/></svg><span>'
             + esc(L(got > 1 ? 'rs.lg_partial_p' : 'rs.lg_partial', [got, N, L(RECK[part]), miss])) + '</span></p>';
         }
       }
+      // définition (qualification) et saisons comptées ; seuil de 3 matchs du % en matchs pour assurer une place
+      if (RC.LSTAT[k].q) h += '<p class="rs-lgnote">' + esc(L('rs.lg_qno_note', [nf(mine ? mine.qnos.length : 0), nf(LR.n), myName()])) + '</p>';
+      else if (k === 'qp_pct') h += '<p class="rs-lgnote">' + esc(L('rs.lg_qp_note')) + (rows.some(function (r) { return RC.isFew(r, k); }) ? ' ' + esc(L('rs.lg_qp_few', [nf(RC.QP_MIN)])) : '') + '</p>';
       h += '<ul class="rs-legend"><li><i class="me"></i>' + esc(myName()) + '</li><li><i class="ln"></i>' + esc(L('rs.lg_avg')) + ' ' + esc(lfmt(k, avg, unit)) + '</li></ul></div>';
       // graphique classé
-      var pctK = !RC.LSTAT[k].count, rg = pctK ? (function () { var m = nice(Math.max.apply(null, vs.concat([0])) * 100, 4); return { lo: 0, hi: m.hi, step: m.step, n: m.n }; })() : niceRange(Math.min.apply(null, vs.concat([0])), Math.max.apply(null, vs.concat([0])));
+      var qK = !!RC.LSTAT[k].q, pctK = !RC.LSTAT[k].count && !qK, rg = qK ? (function () { var m = nice(Math.max.apply(null, vs.concat([0])), 4); return { lo: 0, hi: m.hi, step: m.step, n: m.n }; })() : pctK ? (function () { var m = nice(Math.max.apply(null, vs.concat([0])) * 100, 4); return { lo: 0, hi: m.hi, step: m.step, n: m.n }; })() : niceRange(Math.min.apply(null, vs.concat([0])), Math.max.apply(null, vs.concat([0])));
       var X = function (v) { return ((pctK ? v * 100 : v) - rg.lo) / ((rg.hi - rg.lo) || 1) * 100; }, z = X(0);
       h += '<section class="card rs-box rs-lgc" aria-labelledby="rs-h-lgc"><h3 id="rs-h-lgc" class="vh">' + esc(sn + ', ' + seasonsTxt) + '</h3>';
       h += '<div class="rs-h" data-rove="h" data-box="lg" role="group" aria-labelledby="rs-h-lgc" style="--n:' + rg.n + '"><div class="ax" aria-hidden="true"><span class="unit">' + esc(SH(LKEY[k])) + '</span><div class="sc">';
       for (var i = 0; i <= rg.n; i++) h += '<span style="left:' + (i / rg.n * 100) + '%">' + (pctK ? pct((rg.lo + i * rg.step) / 100, 0) : nf(rg.lo + i * rg.step, rg.step % 1 ? (rg.step < 0.1 ? 2 : 1) : 0)) + '</span>';
       h += '</div><span></span></div>';
       trs.forEach(function (r, ci) {
-        var isMe = r.c === me, x = TEAMS[code(r.c)] || {}, w = r.v == null ? 0 : Math.abs(X(r.v) - z), left = r.v == null ? z : Math.min(X(r.v), z);
+        var isMe = r.c === me, x = TEAMS[code(r.c)] || {}, w = r.v == null ? 0 : Math.abs(X(r.v) - z), left = r.v == null ? z : Math.min(X(r.v), z), few = RC.isFew(r, k);
         var lab = isMe ? L('rs.lg_go_me') : L('rs.lg_go', [tName(r.c)]), rkx = RKT[rows.indexOf(r)];
-        h += '<button type="button" class="rs-lrow' + (isMe ? ' me' : '') + '" data-t data-ci="' + ci + '" data-si="0" data-go="' + esc(r.c) + '" data-fk="lg|' + esc(r.c) + '" tabindex="-1" aria-label="' + esc((rkx ? ord(rkx) + ', ' : '') + tName(r.c) + ', ' + lfmt(k, r.v, unit) + '. ' + lab) + '" title="' + esc(tName(r.c)) + '">'
+        h += '<button type="button" class="rs-lrow' + (isMe ? ' me' : '') + (few ? ' few' : '') + '" data-t data-ci="' + ci + '" data-si="0" data-go="' + esc(r.c) + '" data-fk="lg|' + esc(r.c) + '" tabindex="-1" aria-label="' + esc((rkx ? ord(rkx) + ', ' : '') + tName(r.c) + ', ' + lfmt(k, r.v, unit) + '. ' + lab) + '" title="' + esc(tName(r.c)) + '">'
           + '<span class="rs-who"><span class="rk">' + (rkx || '—') + '</span>' + logo(r.c) + '<span class="code">' + esc(code(r.c)) + '</span></span>'
           + '<span class="plot"><span class="bar" style="left:' + left + '%;width:' + w + '%' + (isMe ? '' : ';' + dimStyle(x)) + '"></span>' + (rg.lo < 0 ? '<span class="rs-zero" style="left:' + z + '%"></span>' : '') + (avg == null ? '' : '<span class="rs-ref" style="left:' + X(avg) + '%"></span>') + '</span>'
           + '<span class="end">' + esc(lfmt(k, r.v, unit)) + '</span></button>';
       });
       h += '</div></section>';
       // tableau triable
-      var cols = [['team', L('col.team'), L('col.team')], ['gp', SH('stat.gp'), L('stat.gp')]].concat(RC.LSTATS.map(function (s) {
+      var QM = QGRP.indexOf(k) >= 0, TS = RC.LSTATS.filter(function (s) { return (QM ? RGRP : QGRP).indexOf(s) < 0; });   // groupe Qualification ou groupe des 5 fiches
+      var cols = [['team', L('col.team'), L('col.team')], ['gp', SH('stat.gp'), L('stat.gp')]].concat(TS.map(function (s) {
         var partial = (RC.LSTAT[s].rec || RC.LSTAT[s].part) && rows.some(function (r) { var q = RC.lseasons(r, s); return q > 0 && q < r.ns.base; });
         return [s, SH(LKEY[s]) + (partial ? '*' : ''), L(LKEY[s])];
       }));
+      if (QM) { cols.splice(cols.map(function (c) { return c[0]; }).indexOf('qp_pct'), 0, ['qrec', SH('rs.st_qrec'), L('rs.st_qrec')]); cols.push(['qn', SH('rs.st_qn'), L('rs.st_qn')]); }   // fiche (V-D-DPR) avant le %, saisons qualifiées à la fin
       h += '<section class="card rs-lgt" aria-labelledby="rs-h-lgt"><h3 id="rs-h-lgt" class="vh">' + esc(L('nav.t.results.standings')) + '</h3><div class="tw"><table class="ft-stats"><thead><tr>' + cols.map(function (c) {
         var on = sc === c[0];
-        return '<th scope="col"' + (on ? ' aria-sort="' + (sd ? 'descending' : 'ascending') + '"' : '') + '><button type="button" data-sort="' + c[0] + '" data-fk="sort|' + c[0] + '" title="' + esc(c[2]) + '">' + esc(c[1]) + (on ? '<span class="ar" aria-hidden="true">' + (sd ? '\u25BC' : '\u25B2') + '</span>' : '') + '</button></th>';
+        return '<th scope="col"' + (c[0] === 'qrec' ? ' class="gs"' : '') + (on ? ' aria-sort="' + (sd ? 'descending' : 'ascending') + '"' : '') + '><button type="button" data-sort="' + c[0] + '" data-fk="sort|' + c[0] + '" title="' + esc(c[2]) + '">' + esc(c[1]) + (on ? '<span class="ar" aria-hidden="true">' + (sd ? '\u25BC' : '\u25B2') + '</span>' : '') + '</button></th>';
       }).join('') + '</tr></thead><tbody data-rove="list" data-box="lgt">' + trs.map(function (r, ci) {
         var isMe = r.c === me;
-        return '<tr' + (isMe ? ' class="me"' : '') + '><th scope="row" class="tm"><span class="rk">' + (RKT[rows.indexOf(r)] || '—') + '</span><button type="button" data-t data-ci="' + ci + '" data-si="0" data-go="' + esc(r.c) + '" data-fk="lgt|' + esc(r.c) + '" tabindex="-1" title="' + esc(tName(r.c)) + '" aria-label="' + esc(tName(r.c) + '. ' + (isMe ? L('rs.lg_go_me') : L('rs.lg_go', [tName(r.c)]))) + '">' + logo(r.c) + '<span class="code">' + esc(code(r.c)) + '</span></button></th>'
-          + '<td>' + nf(r.gp) + '</td>' + RC.LSTATS.map(function (s) { var v = RC.lval(r, s, unit); return '<td class="' + (s === k ? 'on' : '') + (v == null ? ' na' : '') + '">' + esc(lfmt(s, v, unit)) + '</td>'; }).join('') + '</tr>';
+        var cl = (isMe ? 'me' : '') + (k === 'qp_pct' && RC.isFew(r, k) ? ' few' : '');
+        return '<tr' + (cl ? ' class="' + cl.trim() + '"' : '') + '><th scope="row" class="tm"><span class="rk">' + (RKT[rows.indexOf(r)] || '—') + '</span><button type="button" data-t data-ci="' + ci + '" data-si="0" data-go="' + esc(r.c) + '" data-fk="lgt|' + esc(r.c) + '" tabindex="-1" title="' + esc(tName(r.c)) + '" aria-label="' + esc(tName(r.c) + '. ' + (isMe ? L('rs.lg_go_me') : L('rs.lg_go', [tName(r.c)]))) + '">' + logo(r.c) + '<span class="code">' + esc(code(r.c)) + '</span></button></th>'
+          + '<td>' + nf(r.gp) + '</td>' + TS.map(function (s) { var v = RC.lval(r, s, unit); return (s === 'qp_pct' && QM ? qRecCell(r) : '') + '<td class="' + (s === k ? 'on' : '') + (v == null ? ' na' : '') + '">' + esc(lfmt(s, v, unit)) + '</td>'; }).join('')
+          + (QM ? '<td class="' + (r.qnos.length ? '' : 'na') + '" title="' + esc(L('rs.lg_qn_of', [nf(r.qnos.length), nf(LR.n)])) + '">' + nf(r.qnos.length) + '</td>' : '') + '</tr>';
       }).join('') + '</tbody></table></div>';
       if (cols.some(function (c) { return /\*$/.test(c[1]); })) h += '<p class="foot">' + esc(L('rs.lg_mark')) + '</p>';
       return h + '</section></div>';
@@ -3623,6 +3751,7 @@
         if (k === 'lgunit' && !RC.LSTAT[S.stat].count) return null;
         S[k] = v; if (k === 'view') S.active = {}; keep(); return fkSel(k + '|' + v);
       }
+      if (ds.rsa === 'qlist') { S.qopen = !S.qopen; return fkSel('qlist'); }   // matchs de qualification : ouvrir ou fermer la liste
       if (ds.rsa === 'clear') { S.filters = {}; S.forder = []; return '.rs-bento [data-rove] .rs-lab, #rs-addf'; }   // tabindex mobile posé après le dessin (after) : on vise le 1er nom
       if (ds.rsa === 'rmf') { var arr = (S.filters[ds.box] || []).slice(); arr.splice(+ds.i, 1); setF(ds.box, arr); return '.rs-chip button, .rs-bento [data-rove] .rs-lab, #rs-addf'; }
       if (ds.sort) {
@@ -3698,7 +3827,7 @@
       var el = e.target.closest('[data-rsc], [data-rsa], [data-sort], [data-hsort], [data-go], [data-t]'); if (!el) return;
       var ds = Object.assign({}, el.dataset);
       if (ds.t != null && ds.go == null) { var g = el.closest('[data-box]'); ds.box = g && g.dataset.box; if (!ds.fk) ds.fk = ds.box + '|' + ds.c + '|'; }
-      var filt = ds.rsa || (ds.t != null && ds.go == null) || ds.go != null, sel = R.act(ds, e.ctrlKey || e.metaKey); if (!sel) return;
+      var filt = (ds.rsa && ds.rsa !== 'qlist') || (ds.t != null && ds.go == null) || ds.go != null, sel = R.act(ds, e.ctrlKey || e.metaKey); if (!sel) return;
       e.preventDefault(); var a = app(); run(sel, filt && a && a.rs ? a.rs().filterMsg() : '');
     });
     rootEl.addEventListener('change', function (e) { var R = cur(), x = e.target; if (!R || !x.closest || !x.closest('.rs') || x.tagName !== 'SELECT') return; var sel = R.choose(x.id, x.value); if (sel) run(sel, x.id === 'rs-addf' ? app().rs().filterMsg() : ''); else if (x.id === 'rs-addf') x.value = ''; });

@@ -483,6 +483,10 @@ table.ft-stats.fc-inj :is(td,th):not(:first-child){min-width:5.2ch}
 .rs-row2>.rs-box{grid-row:span 4;display:grid;grid-template-rows:subgrid;row-gap:var(--sp-2)}
 .rs-row2>.rs-box>.rs-note{margin-top:0;align-self:end}
 .rs-row2>.rs-box>.rs-concl{min-height:2.8em}   /* boîtes étroites : deux lignes réservées au constat, que le filtre l'allonge ou le raccourcisse */
+/* deux rangées de 3 (maquette qualification, variante A, 2026-12-20) : « contre qui, où » (type d'adversaire, domicile, séries) ;
+   « quand dans la saison » (match d'ouverture, 2e soir, place à assurer). < 1180 px : la 10e boîte, seule sur sa rangée, prend toute la largeur. */
+.rs-row2.r3{grid-template-columns:repeat(3,minmax(0,1fr))}
+.rs-row2.rs-row3{grid-row:3}
 @media (max-width:1180px){
   .rs-col-r{display:contents}
   .rs-col-r>.rs-box{grid-row:span 4;display:grid;grid-template-rows:subgrid;row-gap:var(--sp-2)}   /* display:contents ne change pas les sélecteurs : mêmes règles que .rs-bento>.rs-box */
@@ -494,6 +498,7 @@ table.ft-stats.fc-inj :is(td,th):not(:first-child){min-width:5.2ch}
   .rs-row2{display:contents}
   .rs-row2>.rs-b-opptype{grid-column:span 6;order:2}
   .rs-row2>:is(.rs-b-venue,.rs-b-po,.rs-b-b2b,.rs-b-open){grid-column:span 6;order:3}
+  .rs-row2>.rs-b-qual{grid-column:1 / -1;order:3}
 }
 @media (max-width:760px){.rs-bento>.rs-box,.rs-bento>.rs-b-opp,.rs-col-r>.rs-box,.rs-row2>.rs-box{grid-column:1 / -1}.rs-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
 /* boîte étroite (petites boîtes, 900 px) : nom et valeur sur une ligne, barre pleine largeur dessous */
@@ -776,3 +781,35 @@ table.hh tbody tr:hover>*{background:color-mix(in srgb,var(--fg) 3.5%,var(--pane
   table.hh td.dt{margin-right:6px}
   table.hh tfoot tr{border-top:2px solid var(--line-strong)}
 }
+
+/* ===================== boîte Place à assurer (matchs pour assurer une place en séries, 2026-12-20) =====================
+   Sélecteurs stables : section.rs-b-qual ; button.rs-qtg[data-rsa=qlist][aria-expanded][aria-controls=rs-ql] ; ol#rs-ql > li[data-s]. */
+.rs-qnote{margin:0;align-self:end;display:grid;gap:var(--sp-2);font-size:var(--fs-1);color:var(--muted)}
+.rs-qnote p{margin:0}
+.rs-qsum{color:var(--fg);font-size:var(--fs-2)}
+.rs-qsum b{font-weight:var(--w-bold);font-variant-numeric:tabular-nums}
+.rs-qtg{justify-self:start;display:inline-flex;align-items:center;gap:6px;font:inherit;font-size:var(--fs-2);font-weight:var(--w-semi);color:var(--ink1);background:none;border:0;padding:2px 0;cursor:pointer;text-decoration:underline;text-underline-offset:2px;border-radius:var(--r-1)}
+.rs-qtg:hover{text-decoration-thickness:2px}
+.rs-qtg:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.rs-qtg svg{width:12px;height:12px;flex:none;transition:transform .15s ease-out}
+.rs-qtg[aria-expanded=true] svg{transform:rotate(90deg)}
+@media (prefers-reduced-motion:reduce){.rs-qtg svg{transition:none}}
+ol.rs-ql{list-style:none;margin:0;padding:0;display:grid;font-size:var(--fs-2);color:var(--fg);border-top:1px solid var(--line)}
+ol.rs-ql[hidden]{display:none}
+ol.rs-ql li{position:relative;display:grid;grid-template-columns:4.6em 3.6em minmax(0,1fr) auto;gap:var(--sp-2);align-items:center;padding:4px 0;border-bottom:1px solid var(--line);font-variant-numeric:tabular-nums;min-height:28px}
+ol.rs-ql li .s{color:var(--muted)}
+ol.rs-ql li .no{font-weight:var(--w-semi)}
+ol.rs-ql li .op{display:flex;align-items:center;gap:6px;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ol.rs-ql li .op>span:last-child{overflow:hidden;text-overflow:ellipsis}
+ol.rs-ql li .op .rs-logo{flex:none}
+ol.rs-ql li .sc{justify-self:end;white-space:nowrap}
+ol.rs-ql li.none{grid-template-columns:4.6em minmax(0,1fr)}
+ol.rs-ql li.none .why{color:var(--muted);font-style:italic}
+ol.rs-ql .rr{display:inline-block;min-width:1.9em;text-align:center;font-size:var(--fs-1);font-weight:var(--w-bold);border-radius:var(--r-1);padding:0 3px;margin-right:4px;border:1.5px solid var(--field-line)}
+/* vue Ligue : définition, groupe Qualification du tableau ; moins de 3 matchs pour assurer une place : grisée (texte --muted, AA ; barre atténuée) */
+.rs-lgnote{margin:var(--sp-1) 0 0;font-size:var(--fs-2);color:var(--muted);max-width:110ch}
+.rs-lgt :is(th,td).gs{border-left:1px solid var(--line-strong)}
+.rs-lgt td.qrec{white-space:nowrap}
+.rs-lrow.few :is(.code,.end,.rk){color:var(--muted)}
+.rs-lrow.few .bar{opacity:.45}
+.rs-lgt tr.few>:is(td,th){color:var(--muted)}

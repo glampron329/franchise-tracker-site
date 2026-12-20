@@ -710,3 +710,25 @@ table.imp-prev tr.why.mine>td:first-child{box-shadow:inset 3px 0 0 var(--ink1)}
 .imp-box p.warn svg{flex:none;width:14px;height:14px;margin-top:2px}
 .imp-box .u{color:var(--muted)}
 
+/* =====================================================================================================
+   Matchs pour assurer une place en séries (maquette docs/maquettes/qualification.html, approuvée le 2026-12-20 ; migration 163).
+   Aucune couleur d'équipe. Sélecteurs stables : input.cell.qst[data-r][data-c="qual"][data-v="POSSIBLE|CLINCHED|"] (Calendrier) ;
+     button.q-col-tg[data-vact="qcol"][aria-pressed] ; p.q-sum[data-q][data-p] ; tr.qrow ; input.cell[data-c="qp_w|qp_l|qp_otl|clinch_game_no"] (Classement) ;
+     th.hg[data-g="qp_w"] (groupe Place à assurer).
+   ===================================================================================================== */
+/* --- Calendrier : case à une touche « Qualification » (comme Type) ; « Qualifiée » : contour appuyé (forme), jamais une couleur --- */
+table.grid.ev.sched th.qst,table.grid.ev.sched td.qst{width:92px;min-width:92px;text-align:center}
+table.grid.ev.sched input.cell.qst{width:84px;text-align:center;font-weight:var(--w-semi);caret-color:transparent}
+table.grid.ev.sched input.cell.qst::placeholder{color:transparent}
+table.grid.ev.sched input.cell.qst:focus::placeholder{color:var(--muted);font-weight:var(--w-reg)}
+table.grid.ev.sched input.cell.qst[data-v="CLINCHED"]{border-color:var(--fg);box-shadow:inset 0 0 0 1px var(--fg)}
+table.grid.ev.sched tr.qrow>:is(td,th){background:color-mix(in srgb,var(--fg) 5%,var(--panel))}
+.q-col-tg{gap:7px}
+.q-col-tg[aria-pressed="true"]{background:var(--panel-2);border-color:var(--fg)}
+.q-sum{display:flex;flex-wrap:wrap;gap:6px 20px;align-items:baseline;margin:0;font-size:var(--fs-2);font-variant-numeric:tabular-nums}
+.q-sum .k{color:var(--muted)}
+.q-sum b{font-weight:var(--w-bold);color:var(--fg)}
+table.imp-prev td.qst{white-space:nowrap}
+/* --- Classement (groupe ouvert) : fiche Place à assurer (2 chiffres) et n° du match de qualification --- */
+table.grid.ev.standings.det-on :is(th,td).qno{width:58px;min-width:58px}
+table.grid.ev.standings.det-on td.qno input.cell.int{width:40px}
