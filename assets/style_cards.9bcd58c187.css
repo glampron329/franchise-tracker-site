@@ -628,7 +628,8 @@ table.ft-stats.fc-inj :is(td,th):not(:first-child){min-width:5.2ch}
 /* ===================== vue Ligue (graphique classé + tableau, une seule liste) =====================
    ≥ 1180 px : graphique 4 col. | tableau 8 col. de la même grille de 12 colonnes que Mon équipe. Les deux suivent le MÊME ordre (le tri du tableau),
    ont le même en-tête (--rs-lg-hd, collant sous la barre d'outils) et des rangées de 30 px (--row-h) : chaque équipe est sur une seule ligne.
-   Aucun cadre de défilement : la page défile ; ton équipe reste collée en bas (ou en haut) de la fenêtre tant que la liste est à l'écran. */
+   Aucun cadre de défilement : la page défile. Ton équipe reste à sa place dans la liste, en surbrillance (fond --tint1, filet --ink1 à gauche, gras) ;
+   elle n'est plus collée en haut ou en bas de la fenêtre (2026-12-21 : la rangée collée recouvrait une autre équipe). */
 .rs-lg{--lg-top:calc(var(--ft-top-h,0px) + var(--ft-tabs-h,0px) + var(--rs-tools-h,0px));display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:var(--sp-4);align-items:start}
 .rs-lgc{grid-column:span 4}.rs-lgt{grid-column:span 8}
 @media (max-width:1180px){.rs-lg>*{grid-column:1 / -1}}
@@ -648,11 +649,11 @@ table.ft-stats.fc-inj :is(td,th):not(:first-child){min-width:5.2ch}
 .rs-lrow .plot{position:relative;display:block;align-self:stretch;background-image:linear-gradient(to right,var(--line) 1px,transparent 1px);background-size:calc(100% / var(--n)) 100%;box-shadow:inset -1px 0 var(--line)}
 .rs-lrow .bar{position:absolute;top:7px;height:15px;margin:0;overflow:visible;border-radius:2px;box-shadow:inset 0 0 0 1px var(--field-line)}   /* autres équipes : couleur normalisée en OKLCH (variables --dim-l et --dim-d en ligne, results_ui.js:dimStyle) ; contour --field-line 3:1 qui garde la longueur lisible */
 .rs-lrow .end{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.rs-lrow.me{position:sticky;top:calc(var(--lg-top) + var(--rs-lg-hd));bottom:0;z-index:2;background:var(--tint1);box-shadow:inset 3px 0 0 var(--ink1),0 -1px 0 var(--line-strong)}
+.rs-lrow.me{background:var(--tint1);box-shadow:inset 3px 0 0 var(--ink1)}
 .rs-lrow.me .code,.rs-lrow.me .end{font-weight:var(--w-bold)}
 .rs-lrow .bar{background:var(--dim-l)}
 :root[data-theme="dark"] .rs-lrow .bar{background:var(--dim-d)}
-.rs-lrow.me .bar{background:var(--c1);box-shadow:inset 0 0 0 1.5px var(--ink1)}
+.rs-lrow.me .bar,:root[data-theme="dark"] .rs-lrow.me .bar{background:var(--c1);box-shadow:inset 0 0 0 1.5px var(--ink1)}   /* ta barre : couleur de l'équipe dans les deux thèmes (avant : la règle sombre ci-dessus l'emportait) */
 .rs-lrow:focus-visible{outline:2px solid var(--focus);outline-offset:-2px;box-shadow:inset 0 0 0 4px var(--focus-halo)}
 .rs-lrow .rs-zero{position:absolute;top:0;bottom:0;width:1px;background:var(--fg)}
 .rs-lrow .rs-ref{top:0;bottom:0}
@@ -668,8 +669,8 @@ table.ft-stats.fc-inj :is(td,th):not(:first-child){min-width:5.2ch}
 .rs-lgt th[aria-sort] button{color:var(--fg);font-weight:var(--w-bold)}
 .rs-lgt th .ar{font-size:var(--fs-1)}
 .rs-lgt td.on{font-weight:var(--w-bold);background:color-mix(in srgb,var(--ink1) 7%,var(--panel))}
-.rs-lgt tr.me>*{position:sticky;top:calc(var(--lg-top) + var(--rs-lg-hd));bottom:0;z-index:2;background:var(--tint1);box-shadow:0 -1px 0 var(--line-strong)}
-.rs-lgt tr.me>.tm{left:0;z-index:3;box-shadow:inset 3px 0 0 var(--ink1),inset -1px 0 0 var(--line-strong),0 -1px 0 var(--line-strong)}
+.rs-lgt tr.me>*{background-color:var(--tint1)}   /* la couleur seule : les cases hachurées (td.na) le restent */
+.rs-lgt tr.me>.tm{box-shadow:inset 3px 0 0 var(--ink1),inset -1px 0 0 var(--line-strong)}   /* 1re colonne : reste collée à gauche (table.ft-stats, common/style.css) si le tableau défile horizontalement */
 .rs-lgt .tm button{all:unset;vertical-align:middle;display:inline-flex;align-items:center;gap:6px;cursor:pointer;border-radius:var(--r-1);padding:0 2px}
 .rs-lgt .tm button:focus-visible{outline:2px solid var(--focus);outline-offset:1px}
 .rs-lgt .tm .rk{display:inline-block;vertical-align:middle;width:22px;margin-right:4px;text-align:right;color:var(--muted);font-variant-numeric:tabular-nums}
