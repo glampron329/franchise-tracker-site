@@ -902,6 +902,7 @@
     'salary_cap_season', 'role_assignment', 'player_rating', 'award_win', 'all_star_selection', 'stanley_cup_member', 'retirement', 'historical_award_counts', 'historical_award_player',
     'hall_of_fame', 'draft_pick', 'draft_success_rate', 'record_threshold', 'franchise', 'card_cache'];   // card_cache (87) : montée à chaque recalcul du cache des fiches
   CARD_VIEWS.forEach(function (v) { VERSION_DEPS[v[0]] = CARD_DEPS; }); CARD_LISTS.forEach(function (d) { VERSION_DEPS[d[0]] = CARD_DEPS; });
+  VERSION_DEPS.v_team_season = VERSION_DEPS.v_team_career = CARD_DEPS.concat(['playoff_series']);   // db/167 : ronde des séries déduite du tableau des séries
   VERSION_DEPS.v_player_status = ['player', 'retirement', 'skater_season_stats', 'goalie_season_stats', 'team_season_stats'];   // v_season_scope : sans version (7 lignes, relue à chaque chargement)
   VERSION_DEPS.v_league_player_honors = ['award_win', 'all_star_selection', 'stanley_cup_member', 'historical_award_counts', 'player', 'franchise', 'award', 'ref_player_position', 'ref_player_alias'];   // 134 : vue sans data_version propre ; 136 : ref_player_position et ref_player_alias (versions globales ; absentes avant 136 → relue sans cache)
   VERSION_DEPS.v_ref_player_main_team = ['ref_player_team_season'];   // 138 : vue globale sans data_version propre ; version globale de sa table

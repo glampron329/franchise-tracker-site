@@ -4691,7 +4691,8 @@
       if (seasons.indexOf(state.season) < 0) state.season = seasons[seasons.length - 1];
       var lc = M.league[state.season], rsRow = (M.teamSeason.RS || []).filter(function (x) { return x.season === state.season; })[0], poRow = (M.teamSeason.PO || []).filter(function (x) { return x.season === state.season; })[0], r = rows.filter(function (x) { return x.season === state.season; })[0];
       var nav = [], tools = function () { return '<div class="fc-tools"><div class="fc-row">' + sel('season', t('card.t_season'), seasons.slice().reverse().map(function (y) { return [y, sl(y)]; }), state.season, 'short') + commonSegs() + scopeSel + detailsSwitch() + (nav.length ? secNav(nav) : '') + '</div></div>' + eraHint; };   // index des sections : comme la fiche Joueur (2026-12-14)
-      var res = poRow && poRow.result ? t('result.' + poRow.result).toLowerCase() : t('card.t_nopo');
+      var poR = (rsRow && rsRow.po_round) || (poRow && poRow.result) || null;   // db/167 : ronde de la vue (résultat stocké, sinon tableau des séries) ; repli : result de la ligne PO
+      var res = poR ? t('result.' + poR).toLowerCase() : t('card.t_nopo');
       var h = '<p class="fc-hero">' + esc(gt === 'RS' ? (rsRow ? t('card.t_hero', [sl(state.season), rsRow.overall_rank == null ? '—' : ord(rsRow.overall_rank), nf(rsRow.points), res]) : sl(state.season)) : t('card.t_hero_po', [sl(state.season), nf(r.w), res])) + '</p>';
       var tile = function (tipk, title, v, body, lvl, meas) { var tp = tipk && raw('card.tip.' + tipk) ? ' tabindex="0" data-tip="' + esc(t('card.tip.' + tipk)) + '"' : '', hl = lvl || 'h4'; return '<div class="fc-kpi"' + (meas ? ' data-m="' + meas + '"' : '') + tp + '><' + hl + '>' + esc(title) + '</' + hl + '><div class="v">' + v + '</div>' + (body ? '<div class="fc-kd">' + body + '</div>' : '') + '</div>'; };   // titre en h5 dans les sections de l'historique
       var cmpT = function (tipk, title, v, lv, dv, dl, dd, fmt, low) { return tile(tipk, title, v, '<dl class="fc-cmp"><dt>' + esc(t('card.vs_league')) + '</dt><dd>' + esc(lv) + '</dd><dd>' + delta(dl, low, fmt) + '</dd><dt>' + esc(t('card.vs_div')) + '</dt><dd>' + esc(dv) + '</dd><dd>' + delta(dd, low, fmt) + '</dd></dl>'); };
@@ -4732,7 +4733,7 @@
       };
       GROUPS.forEach(function (g) {
         var tiles = g[2].map(histTile).filter(Boolean);
-        if (g[0] === 'results' && gt === 'PO') tiles.push(tile('po_res', t('card.t_po_res'), esc(poRow && poRow.result ? t('result.' + poRow.result) : t('card.t_nopo')), '', 'h5', 'po_res'));
+        if (g[0] === 'results' && gt === 'PO') tiles.push(tile('po_res', t('card.t_po_res'), esc(poR ? t('result.' + poR) : t('card.t_nopo')), '', 'h5', 'po_res'));
         if (!tiles.length) return;   // section sans tuile : cachée
         h += '<section class="fc-grp" data-grp="' + g[0] + '" aria-labelledby="grp-' + g[0] + '"><h4 class="fc-grp-h" id="grp-' + g[0] + '">' + esc(t(g[1])) + '</h4><div class="fc-kpis" data-n="' + tiles.length + '">' + tiles.join('') + '</div></section>';
       });
@@ -4760,7 +4761,7 @@
         var po = (M.teamSeason.PO || []).filter(function (q2) { return q2.season === x.season; })[0];
         var cells = [nf(x.gp), nf(x.w), nf(x.l), nf(x.otl), nf(x.points), pf(x.pts_pct, 1), nf(x.gf), nf(x.ga), pf(x.pp_pct, 1), pf(x.pk_pct, 1), pf(x.fo_pct, 1), pf(x.shot_pct, 1), [nf(x.gf_5v5), nf(x.ga_5v5)], nf(x.overall_rank), nf(x.avg_rating, 1)];
         return '<tr data-season="' + x.season + '"' + (x.season === state.season ? ' class="sel" aria-current="true"' : '') + '><td><button type="button" class="fc-rowbtn" data-ctl="season-row" data-v="' + x.season + '" aria-label="' + esc(t('card.t_sel_season', [sl(x.season)])) + '">' + sl(x.season) + '</button></td>' +
-          cells.map(function (v, i) { var k = PKS[i]; return '<td class="' + (cols[i + 1][1] ? 'ro' : '') + '">' + (Array.isArray(v) ? bst(k[0], x.season, v[0]) + '-' + bst(k[1], x.season, v[1]) : bst(k, x.season, v)) + '</td>'; }).join('') + '<td class="tl">' + esc(po && po.result ? t('result.' + po.result, true) : '—') + '</td></tr>';
+          cells.map(function (v, i) { var k = PKS[i]; return '<td class="' + (cols[i + 1][1] ? 'ro' : '') + '">' + (Array.isArray(v) ? bst(k[0], x.season, v[0]) + '-' + bst(k[1], x.season, v[1]) : bst(k, x.season, v)) + '</td>'; }).join('') + '<td class="tl">' + esc((x.po_round || (po && po.result)) ? t('result.' + (x.po_round || po.result), true) : '—') + '</td></tr>';
       }).join('');
       h += '<section class="card" data-card="seasons">' + cardHead(t('card.t_tbl'), t('card.t_tbl_sub'), 'h4') + detKey(null, 'card.t_det_key_best') + '<div class="ft-scroll fc-det-wrap" tabindex="0" role="region" aria-label="' + esc(t('card.t_tbl')) + '"><table class="ft-stats fc-det"><thead><tr>' +
         cols.map(function (c, i) { return '<th class="' + (c[1] ? 'ro' : '') + (i === cols.length - 1 ? ' tl' : '') + '">' + (i ? ab(c[0]) : esc(t(c[0]))) + '</th>'; }).join('') + '</tr></thead><tbody>' + body2 + '</tbody></table></div></section></section>';
