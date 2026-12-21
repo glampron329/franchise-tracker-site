@@ -1067,7 +1067,8 @@
       FT008: ['setup.cu_err_code'], FT009: ['setup.cu_err_code_used'], FT010: ['setup.cu_err_name'], FT011: ['setup.cu_err_color'], FT012: ['setup.cu_err_logo'],
       FT013: ['setup.cu_err_replaces'], FT014: ['setup.cu_err_hist_franchise'], FT015: ['setup.cu_err_division'], FT016: ['setup.cu_err_size'],
       FT017: ['setup.cu_err_conf', function (d) { return [d.east, d.west]; }], FT018: ['setup.team_dropped', function (d) { return [teamName(d.team), sl(d.season)]; }],
-      FT019: ['setup.err_import_running'], FT020: ['setup.err_no_history'], FT021: ['setup.cu_err_hist_replaced'] };
+      FT019: ['setup.err_import_running'], FT020: ['setup.err_no_history'], FT021: ['setup.cu_err_hist_replaced'],
+      FT142: ['setup.games_results_beyond', function (d) { return [d.games, d.count, (d.seasons || []).map(sl).join(', '), d.min]; }] };
     function fail(e) {
       var fx = e && e.code !== 'FT005' && !(e.code === 'FT011' && e.details && +e.details.color === 3) ? null : FE().text(e, t, { sl: sl });   // FT005 étendu (écritures) et couleur 3 : FTERR
       if (fx) { say('bad', null, null, fx); return; }
@@ -1088,8 +1089,19 @@
     async function saveGames(client) {
       if (!gamesOk()) { say('bad', 'setup.games_invalid'); return false; }
       if (!DATA.hasFranchise || !DATA.franchise || !DATA.franchise.id) return true;
+      // baisse : refusée si une saison a un résultat au-delà du nouveau nombre (la base refuse aussi, FT142, migration 165)
+      if (DATA.franchise.games && state.games < DATA.franchise.games) {
+        var beyond = null;
+        try { beyond = (await client.rest('GET', 'schedule_game?select=season,game_no&franchise_id=eq.' + DATA.franchise.id + '&game_no=gt.' + state.games + '&result_type=not.is.null&order=season,game_no')).data; }
+        catch (e) { beyond = null; }      // lecture impossible : la base tranche à l'enregistrement
+        if (beyond && beyond.length) {
+          var seasons = [], top = 0; beyond.forEach(function (r) { if (seasons.indexOf(r.season) < 0) seasons.push(r.season); top = Math.max(top, +r.game_no); });
+          say('bad', 'setup.games_results_beyond', [state.games, seasons.length, seasons.map(sl).join(', '), top + top % 2]);
+          state.games = DATA.franchise.games; return false;
+        }
+      }
       try { await client.rest('PATCH', 'franchise?id=eq.' + DATA.franchise.id, { headers: { Prefer: 'return=minimal' }, body: { games_per_season: state.games } }); DATA.franchise.games = state.games; say('ok', 'setup.games_saved'); return true; }
-      catch (e) { fail(e); return false; }
+      catch (e) { if (e && e.code === 'FT142') state.games = DATA.franchise.games; fail(e); return false; }
     }
     // Langue favorite : enregistrée dans la franchise (langue d'ouverture sur un nouvel appareil)
     async function saveLang(client) {
