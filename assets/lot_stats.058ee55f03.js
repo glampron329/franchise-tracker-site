@@ -2864,8 +2864,23 @@
       for (var r = 0; r < rowsN; r++) n += rowInfo(r).alerts.length;
       return n;
     }
-    // Cote globale de début de saison : liée à la cote saisie dans « Début de saison » (table des cotes)
-    function startOa(pid) { var m = (DATA.ratings || {})[String(state.season)], v = m ? m[String(pid)] : undefined; return v === undefined || v === null ? null : v; }
+    // Cote globale de départ. Saison régulière : cote de début de saison (Début de saison › Cotes). Séries (Gabriel, 2026-12-21) : cote de
+    // fin de la saison régulière de la même saison, saisie en attente comprise (règle de l'Excel) ; à défaut, cote de début de saison.
+    function rsEndOa(y, pid) {
+      var k = y + '|0', v = null;
+      [['sk', E.SK], ['gk', E.GK]].forEach(function (tl) {
+        if (v !== null || ((entries.removed[tl[0]] || {})[k] || []).indexOf(pid) >= 0) return;   // ligne retirée en attente : ignorée
+        var ov = entries[tl[0]][k] && entries[tl[0]][k][pid] && entries[tl[0]][k][pid].oa;
+        if (ov !== undefined) { v = E.n(ov); return; }
+        var r = ((DATA[tl[0]] || {})[k] || []).filter(function (x) { return x[0] === pid; })[0];
+        if (r && r[tl[1].indexOf('oa') + 1] != null) v = r[tl[1].indexOf('oa') + 1];
+      });
+      return v;
+    }
+    function startOa(pid) {
+      var e = state.mode === 1 ? rsEndOa(state.season, +pid) : null; if (e !== null) return e;
+      var m = (DATA.ratings || {})[String(state.season)], v = m ? m[String(pid)] : undefined; return v === undefined || v === null ? null : v;
+    }
     function oaPair(pid, v) { var st = startOa(pid), en = E.n(v.oa); return [st === null ? '—' : nf(st), st !== null && en !== null ? nf((st + en) / 2, 1) : '—']; }
     function rowInfo(r) {
       var tab = state.tab, po = state.mode === 1, v, d, al;
