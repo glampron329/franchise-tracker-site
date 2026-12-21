@@ -149,3 +149,53 @@ section.src-diff td.new{font-weight:var(--w-bold);color:var(--fg)}
 section.src-diff p{margin:6px 0 0;font-size:var(--fs-2);max-width:100ch}
 .foot .pend-calc{color:var(--st-warn-ink);font-weight:var(--w-semi)}
 @media (max-width:699px){section.src-diff{padding:10px 12px}section.src-diff :is(th,td){padding-right:10px}}
+
+/* ===== Importation des patineurs (Statistiques › Patineurs ; 2026-12-21, maquette docs/maquettes/import_patineurs.html validée par Gabriel) =====
+   Reprend .imp-box et table.imp-prev des Résultats des matchs ; aucune couleur ajoutée (statuts --st-* avec icône et texte, neutres). */
+.imp-box.sk h4{display:flex;flex-wrap:wrap;gap:2px 8px;align-items:baseline}
+.imp-box.sk h4 .f{font-weight:var(--w-reg);color:var(--muted);font-size:var(--fs-2);overflow-wrap:anywhere}
+.imp-box.sk h4:focus{outline:none}.imp-box.sk h4:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+/* Bilan : trois compteurs, chacun avec son icône ; la couleur n'est jamais seule */
+ul.imp-tally{list-style:none;margin:6px 0 4px;padding:0;display:flex;flex-wrap:wrap;gap:6px 22px;font-size:var(--fs-2)}
+ul.imp-tally li{display:inline-flex;align-items:center;gap:6px}
+ul.imp-tally b{font-size:var(--fs-3);font-variant-numeric:tabular-nums}
+ul.imp-tally svg{width:15px;height:15px;flex:none}
+ul.imp-tally li[data-k="ok"] svg{color:var(--st-ok)}
+ul.imp-tally li[data-k="kept"] svg{color:var(--muted)}
+ul.imp-tally li[data-k="man"] svg{color:var(--st-warn)}
+ul.imp-tally li[data-k="man"] b{color:var(--st-warn-ink)}
+ul.imp-tally li[data-n="0"]{color:var(--muted)}ul.imp-tally li[data-n="0"] b{color:inherit}
+.imp-box.sk p.lead{margin:2px 0 0;color:var(--muted)}
+/* Sous-titres de l'aperçu */
+.imp-box.sk h5{display:flex;gap:6px;align-items:center;margin:14px 0 4px;font-size:var(--fs-2);font-weight:var(--w-bold)}
+.imp-box.sk h5 svg{width:14px;height:14px;flex:none;color:var(--st-warn)}
+/* Tableau « À saisir à la main » : ligne du fichier, joueur, raison (gras) puis façon de corriger, action */
+.imp-wrap{overflow-x:auto;max-width:100%}
+table.imp-prev.sk{width:100%;max-width:1100px}
+table.imp-prev.sk th{font-size:var(--fs-1);color:var(--muted);font-weight:var(--w-semi)}
+table.imp-prev.sk td{vertical-align:top;padding-top:6px;padding-bottom:6px}
+table.imp-prev.sk td.ln{color:var(--muted);font-variant-numeric:tabular-nums;text-align:right;padding-right:14px;white-space:nowrap}
+table.imp-prev.sk td.plf{white-space:nowrap;font-weight:var(--w-semi)}
+table.imp-prev.sk td.plf .as{display:block;font-weight:var(--w-reg);color:var(--muted);font-size:var(--fs-1)}
+table.imp-prev.sk td.why{min-width:280px;white-space:normal;line-height:1.4}
+table.imp-prev.sk td.why b{display:block;color:var(--fg)}
+table.imp-prev.sk td.why span{color:var(--fg)}
+table.imp-prev.sk td.go{white-space:nowrap;padding-right:0;text-align:right}
+/* Note « à vérifier » (importé, mais ne pouvait pas jouer tous les matchs) : discrète, icône d'information, sans couleur de statut */
+p.imp-chk{display:flex;gap:6px;align-items:flex-start;color:var(--muted)}
+p.imp-chk svg{flex:none;width:14px;height:14px;margin-top:2px}
+p.imp-chk b{color:var(--fg);font-weight:var(--w-semi)}
+/* Listes repliées : joueurs importés (valeurs), déjà saisis (gardés) */
+details.imp-more{margin:8px 0 0;font-size:var(--fs-2)}
+details.imp-more summary{cursor:pointer;color:var(--fg);font-weight:var(--w-semi);width:max-content;max-width:100%;padding:2px 0}
+details.imp-more summary .n{color:var(--muted);font-weight:var(--w-reg)}
+details.imp-more p{color:var(--muted)}
+details.imp-more ul.names{margin:6px 0 2px;padding:0;list-style:none;columns:3 200px;column-gap:24px}
+details.imp-more ul.names li{padding:2px 0;break-inside:avoid}
+table.imp-prev.vals td.num,table.imp-prev.vals th.num{text-align:right;font-variant-numeric:tabular-nums;padding-left:10px}
+table.imp-prev.vals td.d{background:var(--panel-2)}
+table.imp-prev.vals tr.chk td:first-child::after{content:" \2139";color:var(--muted)}
+/* Après « Importer » : confirmation, la liste à saisir reste jusqu'à « Fermer » */
+.imp-box.sk p.ok{display:flex;gap:6px;align-items:flex-start;font-weight:var(--w-semi)}
+.imp-box.sk p.ok svg{flex:none;width:15px;height:15px;margin-top:1px;color:var(--st-ok)}
+@media (max-width:900px){table.imp-prev.sk td.why{min-width:220px}details.imp-more ul.names{columns:2 160px}}

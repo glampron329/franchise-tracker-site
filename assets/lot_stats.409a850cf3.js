@@ -1088,6 +1088,158 @@
   if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTIMP = api;
 })(typeof window !== 'undefined' ? window : this);
 
+;/* Statistiques › Patineurs : importation d'un fichier relevé sur l'écran des statistiques du jeu (sans interface, testable avec Node).
+   Règles de Gabriel (2026-12-21) :
+   1. jamais d'écrasement : un joueur qui a déjà une valeur (enregistrée ou en attente) pour la saison est gardé tel quel ;
+   2. un joueur qui n'est plus avec l'équipe à la fin de la saison (échange, LAH, junior) : à saisir à la main ;
+   3. un joueur dont les matchs joués dépassent les matchs qu'il pouvait jouer avec l'équipe (calendrier à compter de son arrivée,
+      moins les matchs manqués sur blessure et les matchs passés dans la LAH ou la LCH) : à saisir à la main (le jeu compte aussi
+      ses matchs avec son ancienne équipe).
+   Rien n'est écrit ici : mapSkaters renvoie les lignes à appliquer et la liste des joueurs à saisir à la main. */
+(function (root) {
+  var E = root.FTE || (typeof require !== 'undefined' ? require('./entry_core.js') : null);
+  var IMP = root.FTIMP || (typeof require !== 'undefined' ? require('../season/import_tools.js') : null);
+  var FR = root.FTROSTER || (typeof require !== 'undefined' ? require('../analysis/roster_core.js') : null);
+
+  // en-têtes reconnus (abréviations du jeu en anglais, de l'outil en français et en anglais) → colonne de la saisie (E.SK)
+  // « +/- », « % » et « / » sont réécrits avant la normalisation (IMP.norm retire la ponctuation)
+  var ALIAS = {
+    name: ['player', 'joueur', 'nom', 'name', 'skater', 'patineur'],
+    pos: ['pos', 'position', 'poste'],
+    gp: ['gp', 'pj', 'mj', 'matchs joues', 'games played'],
+    g: ['g', 'b', 'buts', 'goals'],
+    a: ['a', 'passes', 'assists'],
+    pts: ['p', 'pts', 'points'],
+    pm: ['pm', 'plus minus', 'differentiel'],
+    pim: ['pim', 'pun', 'punitions', 'minutes de punition', 'penalty minutes'],
+    s: ['s', 't', 'tirs', 'shots', 'sog'],
+    shot_pct: ['s pct', 't pct', 'sh pct'],
+    gwg: ['gwg', 'bg', 'buts gagnants', 'game winning goals'],
+    ppg: ['ppg', 'ban', 'buts en avantage numerique', 'power play goals'],
+    ppp: ['ppp', 'pan', 'points en avantage numerique', 'power play points'],
+    shg: ['shg', 'bin', 'bdn', 'buts en desavantage numerique', 'short handed goals', 'shorthanded goals'],
+    shp: ['shp', 'pin', 'pdn', 'points en desavantage numerique', 'short handed points', 'shorthanded points'],
+    toi: ['min', 'toi', 'temps de glace', 'temps de glace total', 'time on ice'],
+    toi_pg: ['toi g', 'tg m', 'tg pm', 'toi gp', 'temps de glace par match'],
+    fow: ['fow', 'maf g', 'mg', 'mises en jeu gagnees', 'faceoffs won'],
+    fot: ['fot', 'maf', 'mj totales', 'mises en jeu', 'faceoffs taken', 'faceoffs'],
+    fo_pct: ['fo pct', 'maf pct', 'mg pct'],
+    hits: ['hits', 'mee', 'mises en echec', 'hit'],
+    bks: ['bks', 'blk', 'tb', 'tirs bloques', 'blocked shots', 'blocks'],
+    gv: ['gv', 'rev', 'revirements', 'giveaways'],
+    tk: ['tk', 'rec', 'recuperations', 'takeaways']
+  };
+  function hnorm(s) { return IMP.norm(String(s == null ? '' : s).replace(/\+\s*\/\s*-/g, ' pm ').replace(/%/g, ' pct ').replace(/\//g, ' ')); }
+  function headerMap(row) {
+    var h = row.map(hnorm), m = {};
+    Object.keys(ALIAS).forEach(function (k) { var j = h.findIndex(function (x) { return ALIAS[k].indexOf(x) >= 0; }); if (j >= 0) m[k] = j; });
+    return m;
+  }
+  var INT = ['gp', 'g', 'a', 'pm', 'pim', 's', 'gwg', 'ppg', 'ppp', 'shg', 'shp', 'fow', 'fot', 'hits', 'bks', 'gv', 'tk'];
+
+  // ---------- correspondance des noms : « T. Toffoli » (écran du jeu) ou « Tyler Toffoli » ----------
+  function nameKey(s) { return IMP.norm(s); }
+  function matchPlayers(raw, players) {
+    var n = nameKey(raw); if (!n) return [];
+    var full = players.filter(function (p) { return nameKey(p.name) === n; });
+    if (full.length) return full;
+    var m = /^([a-z])(?:[a-z]*)\s+(.+)$/.exec(n); if (!m) return players.filter(function (p) { return nameKey(p.last || '') === n; });
+    var ini = m[1], last = m[2];
+    return players.filter(function (p) {
+      var pl = nameKey(p.last || p.name.split(' ').slice(1).join(' ')), pf = nameKey(p.name).charAt(0);
+      return pl === last && pf === ini;
+    });
+  }
+
+  var FS = root.FTSTATS || (typeof require !== 'undefined' ? require('../connect/ft_stats.js') : null);
+  function seasonOfDay(d) { return FS.seasonOf(d); }   // saison d'une date (16 septembre au 15 septembre), seule définition
+
+  // ---------- matchs que le joueur pouvait jouer avec l'équipe pendant la saison ----------
+  // Pour chaque match du calendrier : avec l'équipe ce jour-là (séjour, jour d'arrivée et jour de départ compris), pas blessé
+  // (matchs manqués : strictement après la blessure et strictement avant le retour, comme events_core.missedGames), et dans la LNH
+  // (niveau de la règle unique, FTROSTER.levelMap, avant ou après les mouvements du jour : le doute profite au joueur). Le niveau ne
+  // sert que si l'alignement d'ouverture de la saison est saisi et que le joueur a un contrat pour la saison (sinon, inconnu : ignoré).
+  // Retour : { games, total, from, end: { with, nhl }, mid } (mid : arrivé après le premier match) ; games null si la saison n'a pas de calendrier.
+  function availability(S, pid, season) {
+    var dates = (S.schedule_game || []).filter(function (g) { return g.season === season && g.game_date; }).map(function (g) { return g.game_date; }).sort();
+    var stints = (S.player_stint || []).filter(function (s) { return s.player_id === pid; });
+    var inj = (S.roster_move || []).filter(function (m) { return m.player_id === pid && m.move === 'injury'; });
+    var lineup = (S.role_assignment || []).some(function (r) { return r.season === season && r.player_id != null; });
+    var CI = FR.contractIndex(S), hasC = !!CI.bySeason[pid + '|' + season], LV = availability.cache = availability.cache || { S: null, m: {} };
+    if (LV.S !== S) { LV.S = S; LV.m = {}; }
+    function lvl(d, before) { var k = d + (before ? 'b' : ''); if (!LV.m[k]) LV.m[k] = FR.levelMap(S, d, { CI: CI, before: before }); return LV.m[k][pid]; }
+    function withTeam(d) { return stints.some(function (s) { return (!s.acquired_on || s.acquired_on <= d) && (!s.departed_on || d <= s.departed_on); }); }
+    // blessure sans date de retour : limitée à la saison de la blessure (une blessure ouverte d'une saison passée ne retire rien)
+    function injured(d) { return inj.some(function (m) { return m.moved_on < d && (m.injury_return_on ? d < m.injury_return_on : seasonOfDay(m.moved_on) === season); }); }
+    function nhl(d) { if (!lineup || !hasC) return true; var a = lvl(d, false), b = lvl(d, true); return a === 'NHL' || b === 'NHL' || (a == null && b == null); }
+    var B = FR.seasonBounds(S, season), last = B.last;
+    // avec l'équipe au dernier match de la saison (un départ après la saison, libération du 30 juin ou échange au repêchage, ne compte pas)
+    var end = { with: withTeam(last), nhl: nhl(last) };
+    var mid = stints.some(function (s) { return s.acquired_on && s.acquired_on > B.first && s.acquired_on <= last; });
+    if (!dates.length) return { games: null, total: 0, from: null, end: end, mid: mid };
+    var n = 0, from = null;
+    dates.forEach(function (d) { if (withTeam(d) && !injured(d) && nhl(d)) { n++; if (!from) from = d; } });
+    return { games: n, total: dates.length, from: from, end: end, mid: mid };
+  }
+
+  // ---------- lecture du fichier ----------
+  // o : { players: DATA.skaters, S: tables de la franchise (FTROSTER.scope), season, mode (0 saison régulière, 1 séries), hasData(pid) → bool }
+  // Retour : { ok, rows: [{ pid, name, line, vals, note }], kept: [...], manual: [{ name, file (nom tel qu'écrit dans le fichier), line, why, p, pid }], count }
+  //   why : 'unknown' (aucun joueur de ce nom), 'ambiguous' (plusieurs), 'gone' (plus avec l'équipe), 'gp_over' (p: [MJ, matchs possibles]),
+  //         'no_schedule' (arrivé en cours de saison, calendrier absent), 'bad' (p: [colonne, valeur]), 'invalid' (p: [clé du message]), 'twice'
+  function mapSkaters(matrix, o) {
+    var rows = matrix.filter(function (r) { return r.some(function (c) { return String(c == null ? '' : c).trim() !== ''; }); });
+    var hdr = -1, H = null;
+    for (var i = 0; i < Math.min(rows.length, 6) && hdr < 0; i++) { var m = headerMap(rows[i]); if (m.name !== undefined && m.gp !== undefined && m.g !== undefined) { hdr = i; H = m; } }
+    if (hdr < 0) return { ok: false, rows: [], kept: [], manual: [], reason: 'columns' };
+    var out = [], kept = [], manual = [], seen = {}, season = o.season, po = o.mode === 1;
+    rows.slice(hdr + 1).forEach(function (r, k) {
+      var line = hdr + k + 2, cell = function (c) { return H[c] === undefined ? '' : String(r[H[c]] == null ? '' : r[H[c]]).trim(); }, name = cell('name'), raw = name;
+      if (!name) return;
+      function no(why, p, pid) { manual.push({ name: name, file: raw, line: line, why: why, p: p || [], pid: pid == null ? null : pid }); }
+      var cand = matchPlayers(name, o.players || []);
+      if (cand.length > 1 && o.S) { var act = cand.filter(function (p) { return (o.S.player_stint || []).some(function (s) { return s.player_id === p.id; }); }); if (act.length) cand = act; }
+      if (!cand.length) return no('unknown');
+      if (cand.length > 1) return no('ambiguous', [cand.length]);
+      var p = cand[0]; name = p.name;
+      if (seen[p.id]) return no('twice', [seen[p.id]], p.id);
+      seen[p.id] = line;
+      // jamais d'écrasement : la règle passe avant les autres (le joueur est déjà saisi, il n'y a rien à faire)
+      if (o.hasData && o.hasData(p.id)) { kept.push({ pid: p.id, name: name, line: line }); return; }
+      var v = {}, bad = null;
+      INT.forEach(function (c) { if (bad) return; var x = cell(c); if (x === '') { v[c] = null; return; } x = x.replace(/^\u2212/, '-'); if (!/^-?\d+$/.test(x) || (c !== 'pm' && x.charAt(0) === '-')) bad = [c, x]; else v[c] = +x; });
+      if (!bad) {
+        var tm = cell('toi'), tp = cell('toi_pg');
+        if (tm !== '') { var tv = +tm.replace(',', '.'); if (isNaN(tv) || tv < 0) bad = ['toi', tm]; else v.toi = Math.round(tv * 10) / 10; }
+        else if (tp !== '') { var mm = /^(\d{1,2}):([0-5]\d)$/.exec(tp); if (!mm || !v.gp) bad = ['toi', tp]; else v.toi = Math.round((+mm[1] + mm[2] / 60) * v.gp * 10) / 10; }
+        else v.toi = null;
+      }
+      if (bad) return no('bad', bad, p.id);
+      if (!v.gp) return no('bad', ['gp', cell('gp')], p.id);
+      var errs = E.validateSkater(v, po).filter(function (a) { return a.level === 'err'; });
+      if (errs.length) return no('invalid', [errs[0].k], p.id);
+      var note = null;
+      if (!po && o.S) {
+        var av = availability(o.S, p.id, season);
+        if (!av.end.with || !av.end.nhl) return no('gone', [], p.id);
+        if (av.games == null) { if (av.mid) return no('no_schedule', [], p.id); }
+        else {
+          // plafond des matchs : seulement pour un joueur arrivé en cours de saison (règle de Gabriel ; pour un joueur présent dès le premier
+          // match, aucun match avec une autre équipe n'est possible, et les dates de blessure ou de LAH incomplètes refuseraient à tort)
+          if (av.mid && v.gp > av.games) return no('gp_over', [v.gp, av.games], p.id);
+          if (av.games < av.total) note = { k: 'part', p: [av.games, av.total] };   // arrivé en cours de saison, blessé ou passé par la LAH : à vérifier
+        }
+      }
+      var vals = {}; Object.keys(v).forEach(function (c) { if (v[c] !== null && v[c] !== undefined) vals[c] = v[c]; });
+      out.push({ pid: p.id, name: name, line: line, vals: vals, note: note });
+    });
+    return { ok: true, rows: out, kept: kept, manual: manual, count: out.length + kept.length + manual.length, columns: H };
+  }
+
+  var api = { mapSkaters: mapSkaters, availability: availability, matchPlayers: matchPlayers, headerMap: headerMap };
+  if (typeof module !== 'undefined' && module.exports) module.exports = api; else root.FTSKIMP = api;
+})(typeof window !== 'undefined' ? window : this);
+
 ;/* Début de saison et saison morte : modèles de lignes et règles de validation (sans interface, testable avec Node). */
 (function (root) {
   var FSTAT = root.FTSTATS || (typeof require !== 'undefined' ? require('../connect/ft_stats.js') : null);   // isDate
@@ -2396,10 +2548,15 @@
   // Résultats des matchs (onglet gm, 2026-12-20) : validations et calculs de season/season_core.js (seule définition), lecture des fichiers de season/import_tools.js
   var S = root.FTS || (typeof require !== 'undefined' ? require('../season/season_core.js') : null);
   var IMP = root.FTIMP || (typeof require !== 'undefined' ? require('../season/import_tools.js') : null);
+  // Statistiques › Patineurs : importation d'un fichier du jeu (règles de Gabriel du 2026-12-21, maquette docs/maquettes/import_patineurs.html)
+  var SKI = root.FTSKIMP || (typeof require !== 'undefined' ? require('./skater_import.js') : null);
   var esc = TX.esc;
   var STORE_KEY = 'ft_entries_v1';
   // icônes des avis (même dessin que connect/grid_input.js) : information, avertissement
   var IC_INFO = '<svg viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.2v4M8 4.9v.1"/></g></svg>';
+  var IC_OK = '<svg viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.2"/><path d="m5.3 8.2 1.9 1.9 3.6-3.8"/></g></svg>';
+  var IC_KEEP = '<svg viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><rect x="3.5" y="7" width="9" height="6.5" rx="1.2"/><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7"/></g></svg>';
+  var IC_UP = '<svg viewBox="0 0 16 16" aria-hidden="true" width="15" height="15"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 10.5V2.8M4.8 5.8 8 2.6l3.2 3.2M2.8 10.5v2.7h10.4v-2.7"/></g></svg>';
   var IC_WARN = '<svg viewBox="0 0 16 16" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M8 2 14.5 13.5h-13z"/><path d="M8 6.5v3.2M8 11.4v.2" stroke-linecap="round"/></g></svg>';
 
   function makeEntryApp(DATA, store) {
@@ -2832,6 +2989,70 @@
         bad.map(function (x) { return '<tr class="ref"><td>' + esc(x.date ? gmDate(x.date) : String(x.line == null ? '' : '#' + x.line)) + '</td><td>' + esc(x.cal == null ? '' : String(x.cal)) + '</td><td class="diff">' + esc(x.file == null ? '' : String(x.file)) + '</td><td class="why"><span>' + IC_WARN + esc(fmt(WHY[x.why] || 'imp.gm_issue_date', [x.cal == null ? '' : String(x.cal)])) + '</span></td></tr>'; }).join('') + '</tbody></table>';
       return h + '<div class="acts left">' + (ok ? '<button class="btn" data-act="gm-imp-apply">' + esc(fmt('imp.apply', [seasonLabel(im.season)])) + '</button>' : '') + '<button class="btn ghost" data-act="gm-imp-cancel">' + esc(t('imp.cancel')) + '</button></div></section>';
     }
+    // ---- importation des patineurs (SKI.mapSkaters ; rien n'est enregistré avant « Importer dans … » ; un joueur déjà saisi n'est jamais remplacé) ----
+    var SK_EVENTS = 'roster.html#trades';   // joueur inconnu : à créer dans Effectif (décision de Gabriel du 2026-12-21)
+    var skS = null;
+    function skTables() { if (!skS && DATA.t && FR) skS = FR.scope(FR.expand(DATA.t), null); return skS; }
+    // déjà saisi pour la saison et le moment affichés : ligne enregistrée, ou une valeur en attente
+    function skHasData(pid) {
+      if (baseRow('sk', pid)) return true;
+      var e = entries.sk[key()] && entries.sk[key()][pid];
+      return !!(e && Object.keys(e).some(function (c) { return e[c] !== '' && e[c] != null; }));
+    }
+    function stageSkImport(matrix, file) {
+      var res = SKI.mapSkaters(matrix, { players: DATA.skaters, S: skTables(), season: state.season, mode: state.mode, hasData: skHasData });
+      state.skImp = { file: file, season: state.season, mode: state.mode, res: res, applied: false }; return res;
+    }
+    function stageSkImportError(file, msg) { state.skImp = { file: file, season: state.season, mode: state.mode, err: msg }; }
+    function applySkImport() {
+      var im = state.skImp; if (!im || !im.res || im.applied || im.season !== state.season || im.mode !== state.mode) return 0;
+      var k = key(), n = 0;
+      (im.res.rows || []).forEach(function (x) {
+        if (skHasData(x.pid)) return;   // saisi entre l'aperçu et l'application : gardé
+        entries.sk[k] = entries.sk[k] || {}; entries.sk[k][x.pid] = {};
+        Object.keys(x.vals).forEach(function (c) { entries.sk[k][x.pid][c] = x.vals[c]; });
+        var rl = (entries.removed.sk || {})[k]; if (rl) entries.removed.sk[k] = rl.filter(function (p) { return p !== x.pid; });
+        n++;
+      });
+      im.applied = true; im.done = n; persist(); return n;
+    }
+    function skRowOf(pid) { return pidsOf('sk').indexOf(pid); }
+    function skWhy(m) {
+      var p = m.why === 'invalid' ? [t(m.p[0])] : m.why === 'bad' ? [t(E.LBL[m.p[0]] || m.p[0], true), m.p[1]] : m.p;
+      return '<b>' + esc(fmt('imp.sk_why_' + m.why, p)) + '</b><span>' + esc(fmt('imp.sk_fix_' + m.why, p)) + '</span>';
+    }
+    function skManTable(man) {
+      return '<div class="imp-wrap"><table class="imp-prev sk"><thead><tr><th class="ln">' + esc(t('imp.sk_col_line')) + '</th><th>' + esc(t('imp.sk_col_who')) + '</th><th>' + esc(t('imp.sk_col_why')) + '</th><td aria-hidden="true"></td></tr></thead><tbody>' +
+        man.map(function (m) {
+          var known = m.pid != null, who = esc(known ? m.name : m.file) + (known && m.file !== m.name ? '<span class="as">' + esc(fmt('imp.sk_file_as', [m.file])) + '</span>' : '');
+          var act = m.why === 'unknown' ? '<a class="btn small" href="' + SK_EVENTS + '">' + esc(t('imp.sk_events')) + '</a>'
+            : known && skRowOf(m.pid) >= 0 ? '<button type="button" class="btn small" data-act="sk-imp-go" data-pid="' + m.pid + '" aria-label="' + esc(t('imp.sk_go') + ' : ' + m.name) + '">' + esc(t('imp.sk_go')) + '</button>' : '';
+          return '<tr data-why="' + m.why + '" data-line="' + m.line + '"><td class="ln">' + m.line + '</td><td class="plf">' + who + '</td><td class="why">' + skWhy(m) + '</td><td class="go">' + act + '</td></tr>';
+        }).join('') + '</tbody></table></div>';
+    }
+    function skImpHTML() {
+      var im = state.skImp; if (state.tab !== 'sk' || !im || im.season !== state.season || im.mode !== state.mode) return '';
+      var head = '<h4 id="sk-imp-h" tabindex="-1">' + esc(t('imp.sk_title')) + ' <span class="f">' + esc(im.file || '') + '</span></h4>', sl = esc(seasonLabel(im.season));
+      if (im.err || !im.res || im.res.ok === false) return '<section class="imp-box sk" data-state="bad" aria-labelledby="sk-imp-h">' + head + '<p class="bad">' + esc(t('imp.sk_no_columns')) + '</p><div class="acts left"><button type="button" class="btn ghost" data-act="sk-imp-cancel">' + esc(t('imp.cancel')) + '</button></div></section>';
+      var r = im.res, ok = r.rows.length, kept = r.kept.length, man = r.manual.length;
+      if (im.applied) return '<section class="imp-box sk" data-state="done" aria-labelledby="sk-imp-h">' + head + '<p class="ok">' + IC_OK + '<span>' + esc(fmt('imp.sk_done', [im.done])) + '</span></p>' +
+        (man ? '<h5>' + IC_WARN + esc(fmt('imp.sk_done_man', [man])) + '</h5>' + skManTable(r.manual) : '') +
+        '<div class="acts left"><button type="button" class="btn ghost" data-act="sk-imp-close">' + esc(t('imp.sk_close')) + '</button></div></section>';
+      var tally = '<ul class="imp-tally">' + [['ok', ok, IC_OK], ['kept', kept, IC_KEEP], ['man', man, IC_WARN]].map(function (x) {
+        return '<li data-k="' + x[0] + '" data-n="' + x[1] + '">' + x[2] + '<span><b>' + x[1] + '</b> ' + esc(t('imp.sk_t_' + x[0])) + '</span></li>'; }).join('') + '</ul>';
+      var h = '<section class="imp-box sk" data-state="preview" aria-labelledby="sk-imp-h">' + head + '<p class="lead">' + esc(fmt('imp.sk_read', [r.count, seasonLabel(im.season)])) + '</p>' + tally + '<p class="vn-note">' + esc(t('imp.sk_keep')) + '</p>';
+      if (man) h += '<h5>' + IC_WARN + esc(fmt('imp.sk_man_h', [man])) + '</h5>' + skManTable(r.manual);
+      h += r.rows.filter(function (x) { return x.note; }).map(function (x) { return '<p class="imp-chk" data-pid="' + x.pid + '">' + IC_INFO + '<span>' + esc(fmt('imp.sk_chk', [x.name, x.note.p[0], x.note.p[1]])) + '</span></p>'; }).join('');
+      var VC = ['gp', 'g', 'a', 'pts', 'pm', 'pim', 's'];
+      if (ok) h += '<details class="imp-more" data-imp="ok"><summary>' + esc(t('imp.sk_ok_h')) + ' <span class="n">(' + ok + ')</span></summary><div class="imp-wrap"><table class="imp-prev vals"><thead><tr><th>' + esc(t('ui.player')) + '</th>' +
+        VC.map(function (c) { var lk = c === 'pts' ? 'stat.pts' : E.LBL[c]; return '<th class="num" title="' + esc(t(lk)) + '">' + esc(t(lk, true)) + '</th>'; }).join('') + '</tr></thead><tbody>' +
+        r.rows.map(function (x) { var v = x.vals, z = function (c) { return v[c] == null ? '' : v[c]; }; return '<tr' + (x.note ? ' class="chk"' : '') + '><td>' + esc(x.name) + '</td><td class="num">' + z('gp') + '</td><td class="num">' + z('g') + '</td><td class="num">' + z('a') + '</td><td class="num d">' + ((v.g || 0) + (v.a || 0)) + '</td><td class="num">' + (v.pm > 0 ? '+' : '') + z('pm') + '</td><td class="num">' + z('pim') + '</td><td class="num">' + z('s') + '</td></tr>'; }).join('') + '</tbody></table></div></details>';
+      if (kept) h += '<details class="imp-more" data-imp="kept"><summary>' + esc(t('imp.sk_kept_h')) + ' <span class="n">(' + kept + ')</span></summary><p>' + esc(t('imp.sk_kept_p')) + '</p><ul class="names">' +
+        r.kept.map(function (x) { return '<li>' + esc(x.name) + '</li>'; }).join('') + '</ul></details>';
+      if (!ok) h += '<p class="vn-note">' + esc(t('imp.sk_none')) + '</p>';
+      return h + '<div class="acts left">' + (ok ? '<button type="button" class="btn" data-act="sk-imp-apply">' + esc(fmt('imp.apply', [seasonLabel(im.season)])) + '</button>' : '') +
+        '<button type="button" class="btn ghost" data-act="sk-imp-cancel">' + esc(t('imp.cancel')) + '</button></div></section>';
+    }
     // ---- Statistiques › Équipe : note de source, légende, avis des écarts (saison régulière) ----
     function srcNoteHTML() {
       if (state.tab !== 'tm' || state.mode !== 0) return '';
@@ -2931,9 +3152,9 @@
         (gm ? '' : '<div class="slicer"><span class="lbl">' + esc(t('entry.period')) + '</span><div class="seg page" role="radiogroup" aria-label="' + esc(t('entry.period')) + '">' + moments + '</div></div>') +   // Résultats des matchs : saison régulière seulement
         '<label>' + esc(t('ui.season')) + '<select id="sn">' + opts + '</select></label>' +
         (isPl() ? addHTML() : '') +
-        GI.actions(t, esc, gm ? { before: (hasCal ? '<button type="button" class="btn q-col-tg" data-act="gm-q" aria-pressed="' + gmQShown(state.season) + '" title="' + esc(t('pre.q_col_tip')) + '">' + esc(t('pre.q_col')) + '</button>' + (IMP.mapResults ? '<button type="button" class="btn" data-act="gm-import">' + esc(t('imp.gm_button')) + '</button><input type="file" id="gmfile" accept=".csv,.txt,.xlsx" hidden>' : '') : ''), csvSub: 'entry.export_csv_sub_tab' } : undefined) + '</section>' +
+        GI.actions(t, esc, state.tab === 'sk' && SKI ? { before: '<button type="button" class="btn" data-act="sk-import">' + IC_UP + '<span>' + esc(t('imp.sk_button')) + '</span></button><input type="file" id="skfile" accept=".csv,.txt,.xlsx" hidden>' } : gm ? { before: (hasCal ? '<button type="button" class="btn q-col-tg" data-act="gm-q" aria-pressed="' + gmQShown(state.season) + '" title="' + esc(t('pre.q_col_tip')) + '">' + esc(t('pre.q_col')) + '</button>' + (IMP.mapResults ? '<button type="button" class="btn" data-act="gm-import">' + esc(t('imp.gm_button')) + '</button><input type="file" id="gmfile" accept=".csv,.txt,.xlsx" hidden>' : '') : ''), csvSub: 'entry.export_csv_sub_tab' } : undefined) + '</section>' +
         '<section class="card wide">' + (prefilledFlag && isPl() ? '<p class="note">' + esc(t('entry.prefilled')) + '</p>' : '') + helpHTML() +
-        (gm ? (hasCal ? gmImpHTML() + '<div id="gmtop">' + gmTopHTML() + '</div>' + g.html : gmEmptyHTML()) : srcNoteHTML() + g.html + lockKeyHTML() + diffHTML()) +
+        (gm ? (hasCal ? gmImpHTML() + '<div id="gmtop">' + gmTopHTML() + '</div>' + g.html : gmEmptyHTML()) : skImpHTML() + srcNoteHTML() + g.html + lockKeyHTML() + diffHTML()) +
         '<div class="foot" id="totals">' + totalsHTML() + '</div>' +   // saisies en attente et alertes : barre d'état du moteur commun (connect/grid_input.js)
         '<p class="note muted">' + esc(t('entry.local_note')) + '</p></section></main>';
     }
@@ -3108,7 +3329,8 @@
              gmRows: function () { return gmRows(state.season); }, gmAlerts: function () { return gmAlerts(state.season); }, gmLayout: gmLayout, gmToggleQ: function () { state.gmQ = !gmQShown(state.season); }, teamDiffs: function () { return teamDiffs(state.season); }, lockCol: lockCol,
              gmChip: function (r) { var row = gmRows(state.season)[r]; return row && !row.nocal ? rsChip(gmGameRes(row)) : ''; }, gmTop: gmTopHTML,
              gmCell: function (r, c) { var row = gmRows(state.season)[r] || {}; return { ded: c === 'gt' && !row.gt && S.gameType(row) === 'REG', ph: c === 'gt' ? (row.gt ? '' : S.gameType(row) === 'REG' ? t('pre.gt_reg', true) : t('pre.gt_ph')) : c === 'qual' ? (row.qual ? '' : t('pre.q_ph')) : '', v: row[c] || '', shown: gmShown(c, row[c]) }; },
-             stageImport: stageImport, stageImportError: stageImportError, applyImport: applyImport, cancelImport: function () { state.gmImp = null; }, setLang: function (l) { state.lang = l; },
+             stageImport: stageImport, stageImportError: stageImportError, applyImport: applyImport, cancelImport: function () { state.gmImp = null; },
+             stageSkImport: stageSkImport, stageSkImportError: stageSkImportError, applySkImport: applySkImport, closeSkImport: function () { state.skImp = null; }, skRowOf: skRowOf, skImpHTML: skImpHTML, setLang: function (l) { state.lang = l; },
              pids: pids, startOa: startOa, alertCount: alertCount, removePlayer: removePlayer, restoreRemoved: restoreRemoved, needsConfirmRemove: needsConfirmRemove, removedCount: removedCount, pidName: pidName, gpCheck: gpCheck, helpHTML: helpHTML, fmt: fmt, csvRows: csvRows, csvName: csvName, countEntries: countEntries, storageOk: storageOk, refusal: refusal, snapshot: snapshot, restore: restore, value: value, cols: cols, alertsText: alertsText, cellTip: cellTip, cellClass: cellClass };
   }
 
@@ -3155,18 +3377,22 @@
       var el = e.target;
       if (el.id === 'sn') { app.state.season = +el.value; app.state.gmQ = null; draw(); }
       else if (el.id === 'gmfile' && el.files && el.files[0]) { readGmImport(el.files[0]).then(function () { el.value = ''; draw(); }); }
+      else if (el.id === 'skfile' && el.files && el.files[0]) { readImport(el.files[0], app.stageSkImport, app.stageSkImportError).then(function () { el.value = ''; draw(); skFocus('#sk-imp-h'); }); }
     });
-    // Résultats des matchs : fichier Excel (.xlsx) ou CSV lu par season/import_tools.js, aperçu avant « Importer dans … »
-    async function readGmImport(file) {
+    // Résultats des matchs et Patineurs : fichier Excel (.xlsx) ou CSV lu par season/import_tools.js, aperçu avant « Importer dans … »
+    async function readImport(file, stage, stageErr) {
       var name = file.name || '';
       try {
         var matrix;
         if (/\.xlsx$/i.test(name)) matrix = await FTIMP.readXlsx(await file.arrayBuffer());
-        else if (/\.xls$/i.test(name)) { app.stageImportError(name, 'xls'); return; }
+        else if (/\.xls$/i.test(name)) { stageErr(name, 'xls'); return; }
         else matrix = FTIMP.parseCSV(await file.text());
-        app.stageImport(matrix, name);
-      } catch (err) { app.stageImportError(name, String(err && err.message || err)); }
+        stage(matrix, name);
+      } catch (err) { stageErr(name, String(err && err.message || err)); }
     }
+    function readGmImport(file) { return readImport(file, app.stageImport, app.stageImportError); }
+    // focus après le dessin (aperçu ouvert : son titre ; fermé : le bouton Importer)
+    function skFocus(sel) { var el = rootEl.querySelector(sel); if (el && el.focus) el.focus(); }
     // cases Type et Qualification à une touche (comme le Calendrier, season/grid_engine.js) : Type R/T → Rég., P/O → Prol., F/S → Fus. ;
     // Qualification P → Possible, Q / C → Qualifiée ; Espace passe à la valeur suivante ; Suppr ou Retour arrière vide la case
     var ONE_KEY = { gty: { parse: function (k) { return FTIMP.parseResultType(k); }, next: { REG: 'OT', OT: 'SO' }, first: 'REG', keys: { t: 'REG', o: 'OT', s: 'SO' } }, qst: { parse: function (k) { return FTIMP.parseClinch(k); }, next: { POSSIBLE: 'CLINCHED' }, first: 'POSSIBLE', keys: {} } };
@@ -3230,6 +3456,10 @@
       else if (b.dataset.act === 'gm-import') { var fi = rootEl.querySelector('#gmfile'); if (fi) fi.click(); return; }
       else if (b.dataset.act === 'gm-imp-apply') { gi.edit(function () { app.applyImport(); }); }
       else if (b.dataset.act === 'gm-imp-cancel') { app.cancelImport(); }
+      else if (b.dataset.act === 'sk-import') { var sf = rootEl.querySelector('#skfile'); if (sf) sf.click(); return; }
+      else if (b.dataset.act === 'sk-imp-apply') { gi.edit(function () { app.applySkImport(); }); draw(); skFocus('#sk-imp-h'); return; }
+      else if (b.dataset.act === 'sk-imp-cancel' || b.dataset.act === 'sk-imp-close') { app.closeSkImport(); draw(); skFocus('[data-act="sk-import"]'); return; }
+      else if (b.dataset.act === 'sk-imp-go') { var rr2 = app.skRowOf(+b.dataset.pid); if (rr2 >= 0) draw([rr2, 'gp']); return; }
       else if (b.dataset.lang) app.state.lang = b.dataset.lang; else if (b.dataset.mode) app.state.mode = +b.dataset.mode; else if (b.dataset.tab) app.state.tab = b.dataset.tab;
       else if (b.dataset.act === 'csv') { FTP.download(app.csvName(), FTP.excelCsv(app.csvRows(activeFid()), app.state.lang), 'text/csv;charset=utf-8'); return; }
       else if (b.dataset.act === 'reset') { if (window.confirm(app.t('entry.confirm_reset'))) app.reset(); else return; }
