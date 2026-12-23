@@ -1,0 +1,1 @@
+.apercu{max-width:640px;padding:var(--e5);background:var(--panneau);border:1px solid var(--filet);border-radius:var(--r3);margin:15vh auto 0}.apercu h1{margin:0 0 var(--e3);font-size:var(--t5);line-height:1.1}.apercu-nom,.apercu-version{margin:0 0 var(--e2);color:var(--texte-2);font-size:var(--t2)}.apercu-version{margin:var(--e5) 0 0}
