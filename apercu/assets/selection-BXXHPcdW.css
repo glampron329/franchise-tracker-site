@@ -1,0 +1,1 @@
+.selection{gap:var(--e1);color:var(--texte-2);font-size:var(--t1);display:grid}.selection select{min-width:160px;max-width:100%;height:34px;padding:0 var(--e2);border:1px solid var(--contour);border-radius:var(--r2);background:var(--panneau);color:var(--texte);font:400 var(--t2) var(--police)}

@@ -1,1 +1,0 @@
-import{t as e}from"./a-venir-BLxSGrN_.js";import{n as t}from"./page-BpLRFS-1.js";t({dessiner:(t,n)=>e(t,n)});
