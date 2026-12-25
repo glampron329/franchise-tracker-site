@@ -1,0 +1,1 @@
+import{t as e}from"./a-venir-BG2bVA94.js";import{n as t}from"./page-ilsOyl6R.js";t({dessiner:(t,n)=>e(t,n)});
