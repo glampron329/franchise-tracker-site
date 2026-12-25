@@ -1,4 +1,4 @@
-import{C as e,h as t,x as n,y as r}from"./coquille-x8Jym579.js";var i=(i,a)=>r`<section class="carte a-venir">
+import{C as e,h as t,x as n,y as r}from"./coquille-DzcESuek.js";var i=(i,a)=>r`<section class="carte a-venir">
   ${t.horloge}
   <h3>${i(`avenir.message`)}</h3>
   <p>${i(`avenir.aide`)}</p>
