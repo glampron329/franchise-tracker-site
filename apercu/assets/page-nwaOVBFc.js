@@ -1,1 +1,0 @@
-import{t as e}from"./a-venir-CAbAvLb8.js";import{n as t}from"./page-setBAHiM.js";t({dessiner:(t,n)=>e(t,n)});
