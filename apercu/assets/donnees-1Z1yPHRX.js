@@ -1,0 +1,6 @@
+import{S as e,b as t}from"./coquille-Bo1GOVzl.js";function n(n){return e`<label class="selection" ${t({title:n.aide??!1})}>
+    <span>${n.nom}${n.marque&&e` <small>${n.marque}</small>`}</span>
+    <select id="${n.id}">
+      ${[...Map.groupBy(n.options,e=>e.groupe??``)].map(([r,i])=>{let a=i.map(r=>e`<option value="${r.valeur}" ${t({selected:r.valeur===n.choisie})}>${r.libelle}</option>`);return r?e`<optgroup label="${r}">${a}</optgroup>`:a})}
+    </select>
+  </label>`}function r(e,t){e.addEventListener(`change`,e=>{let n=e.target;n.closest(`.selection`)&&t(n.id,n.value)})}var i=(e,t)=>e[t]??null,a=(e,t)=>(e.first_season===null||t.season>=e.first_season)&&(e.last_season===null||t.season<=e.last_season)&&(e.origin===null||t.origin===e.origin),o=(e,t,n)=>e.minimums.find(e=>e.code===t)?.[n]??null,s=(e,t,n)=>o(e,t,n===`RS`?`season`:`playoffs`),c=(e,t)=>e[t],l=(e,t,n)=>(e.joueurs.get(t)?.nom??``).localeCompare(e.joueurs.get(n)?.nom??``);function u(e,t,n){return t?.drafted_by_team===1?n:e.draft_team===`Undrafted`?`UND`:e.draft_team===null?e.origin===`franchise`?`UND`:null:t?.draft_team_code&&t.draft_team_code!==n?t.draft_team_code:e.draft_team}function d(e,t){let n=0;return e.map((r,i)=>((i===0||t(r)!==t(e[i-1]))&&(n=i+1),{...r,rang:n}))}export{o as a,c,u as i,n as l,l as n,s as o,a as r,i as s,d as t,r as u};
