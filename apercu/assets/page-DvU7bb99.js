@@ -1,0 +1,1 @@
+import{t as e}from"./a-venir-BAnNgLdg.js";import{n as t}from"./page-DocNCPs_.js";t({dessiner:(t,n)=>e(t,n)});
