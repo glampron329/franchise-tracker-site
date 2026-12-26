@@ -1,4 +1,4 @@
-import{A as e,O as t}from"./coquille-DyEW3KOm.js";function n(n){return e`<label class="selection" ${t({title:n.aide??!1})}>
+import{A as e,O as t}from"./coquille-DJrHffk6.js";function n(n){return e`<label class="selection" ${t({title:n.aide??!1})}>
     <span>${n.nom}${n.marque&&e` <small>${n.marque}</small>`}</span>
     <select id="${n.id}">
       ${[...Map.groupBy(n.options,e=>e.groupe??``)].map(([r,i])=>{let a=i.map(r=>e`<option value="${r.valeur}" ${t({selected:r.valeur===n.choisie})}>${r.libelle}</option>`);return r?e`<optgroup label="${r}">${a}</optgroup>`:a})}
