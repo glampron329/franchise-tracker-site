@@ -1,4 +1,4 @@
-import{F as e,N as t}from"./coquille-_SyNc2iB.js";function n(n){return e`<label class="selection" ${t({title:n.aide??!1})}>
+import{I as e,P as t}from"./coquille-3LdF6YPn.js";function n(n){return e`<label class="selection" ${t({title:n.aide??!1})}>
     <span>${n.nom}${n.marque&&e` <small>${n.marque}</small>`}</span>
     <select id="${n.id}">
       ${[...Map.groupBy(n.options,e=>e.groupe??``)].map(([r,i])=>{let a=i.map(r=>e`<option value="${r.valeur}" ${t({selected:r.valeur===n.choisie})}>${r.libelle}</option>`);return r?e`<optgroup label="${r}">${a}</optgroup>`:a})}
