@@ -1,0 +1,1 @@
+function e(e,t,n=!1){return e===`en`?`${t}${t%100>=11&&t%100<=13?`th`:[`th`,`st`,`nd`,`rd`][t%10]??`th`}`:`${t}${t===1?n?`re`:`er`:`e`}`}export{e as t};

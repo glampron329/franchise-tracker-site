@@ -1,0 +1,1 @@
+import{H as e}from"./coquille-DyGLDVOY.js";var t=(t,n,r)=>[n,r].filter(e=>e!==null).map(n=>e(t,`fiche.poste.${n}`,n)).join(` / `),n=(e,t)=>new Intl.DateTimeFormat(e===`en`?`en-CA`:`fr-CA`,{day:`numeric`,month:`long`,year:`numeric`,timeZone:`UTC`}).format(new Date(`${t}T00:00:00Z`)).replace(/^1 (?=\p{L})/u,e===`en`?`1 `:`1er `);export{t as n,n as t};
