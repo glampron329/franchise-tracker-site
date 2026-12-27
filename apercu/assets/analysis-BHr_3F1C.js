@@ -1,1 +1,0 @@
-import"./coquille-Oxdl94ta.js";import{t as e}from"./a-venir-BLQckADm.js";import{n as t}from"./page-DLH3Ejn9.js";t({dessiner:(t,n)=>e(t,n)});
