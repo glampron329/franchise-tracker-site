@@ -1,0 +1,7 @@
+import{c as e}from"./calendrier-DG4naxlW.js";import{r as t,t as n}from"./match-DMc2w-Sx.js";import{I as r}from"./coquille-Oxdl94ta.js";function i(t,i,a){let o=n(i);if(!o.gp)return!1;let s=e(i),c=e=>`${e.w}-${e.l}-${e.otl}`,l=(e,t)=>r`<span><span class="resume-titre">${e}</span> <strong>${t}</strong></span>`;return r`<p class="resume-matchs">
+    ${l(t(`calendrier.fiche`),c(o))}${l(t(`stat.pts.court`),o.points)}${l(t(`stat.gp.court`),`${o.gp}/${a}`)}
+    ${l(t(`res.statistique.rw.court`),o.rw)}${l(t(`resultats.vrp`),o.row_)}
+    ${l(t(`calendrier.bp`),o.gf)}${l(t(`calendrier.bc`),o.ga)}${l(t(`calendrier.diff`),`${o.gf>o.ga?`+`:``}${o.gf-o.ga}`)}
+    ${i.some(e=>e.is_home!==null)&&r`${l(t(`calendrier.fiche_domicile`),c(o.domicile))}${l(t(`calendrier.fiche_etranger`),c(o.etranger))}`}
+    ${s&&l(t(`calendrier.qualification`),s.clinch_game_no===null?t(`calendrier.non_qualifiee`):t(`calendrier.match_no`,s.clinch_game_no))}
+  </p>`}function a(e,n){let r=n&&t(n);if(!r)return null;let i=r.fin===`REG`?``:` ${e(r.fin===`OT`?`res.fin.OT.court`:`res.fin.SO.court`)}`,a=e(r.issue===`W`?`stat.w.court`:r.issue===`L`?`stat.l.court`:`stat.otl.court`);return{issue:r.issue,lettre:a,score:`${n.goals_for}-${n.goals_against}${i}`}}export{i as n,a as t};
