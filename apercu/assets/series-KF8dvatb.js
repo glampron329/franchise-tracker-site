@@ -1,1 +1,0 @@
-import{t as e}from"./ligue-Bd4LLVaj.js";[...e.flatMap(e=>[1,2,3,4].map(t=>({round:1,conference:e,slot:t}))),...e.flatMap(e=>[1,2].map(t=>({round:2,conference:e,slot:t}))),...e.map(e=>({round:3,conference:e,slot:1})),{round:4,conference:`FINAL`,slot:1}].length-1;function t({wins_a:e,wins_b:t}){let n=e=>e!==null&&e>=0&&e<4;return e===4&&n(t)||t===4&&n(e)}export{t};
