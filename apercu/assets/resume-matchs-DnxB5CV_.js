@@ -1,4 +1,4 @@
-import{c as e}from"./calendrier-B7Slkp9Z.js";import{r as t,t as n}from"./match-WtmL1_4J.js";import{R as r}from"./coquille-5UAvjbpc.js";function i(t,i,a){let o=n(i);if(!o.gp)return!1;let s=e(i),c=e=>`${e.w}-${e.l}-${e.otl}`,l=(e,t)=>r`<span><span class="resume-titre">${e}</span> <strong>${t}</strong></span>`;return r`<p class="resume-matchs">
+import{c as e}from"./calendrier-v8NpCodV.js";import{r as t,t as n}from"./match-WtmL1_4J.js";import{R as r}from"./coquille-5UAvjbpc.js";function i(t,i,a){let o=n(i);if(!o.gp)return!1;let s=e(i),c=e=>`${e.w}-${e.l}-${e.otl}`,l=(e,t)=>r`<span><span class="resume-titre">${e}</span> <strong>${t}</strong></span>`;return r`<p class="resume-matchs">
     ${l(t(`calendrier.fiche`),c(o))}${l(t(`stat.pts.court`),o.points)}${l(t(`stat.gp.court`),`${o.gp}/${a}`)}
     ${l(t(`res.statistique.rw.court`),o.rw)}${l(t(`resultats.vrp`),o.row_)}
     ${l(t(`calendrier.bp`),o.gf)}${l(t(`calendrier.bc`),o.ga)}${l(t(`calendrier.diff`),`${o.gf>o.ga?`+`:``}${o.gf-o.ga}`)}
