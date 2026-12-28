@@ -1,1 +1,0 @@
-ft-survol{display:block}.bulle-survol{z-index:30;padding:var(--e2) var(--e3);background:var(--texte);color:var(--panneau);border-radius:var(--r2);font-size:var(--t1);pointer-events:none;position:fixed}.bulle-survol[hidden]{display:none}.bulle-survol b{display:block}.bulle-survol{white-space:pre-line}
