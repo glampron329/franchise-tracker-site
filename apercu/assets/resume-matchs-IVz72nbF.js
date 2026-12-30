@@ -1,0 +1,8 @@
+import{G as e,V as t,rt as n}from"./coquille-BtzrCXcf.js";import{r,t as i}from"./match-BAAmDC1F.js";/* empty css               */import{s as a}from"./calendrier-B0lHbwbr.js";function o(e,t,{equipe:r,saison:i,nombre:a,calendrier:o=[]}){let s=o.map(e=>`${e.game_date} ${e.opponent_code}`),c=[e(`video.${t}`,r,n(i),a),...s.length?[e(`video.voici`),...s]:[]].join(`
+`);return`https://claude.ai/new?q=${encodeURIComponent(c)}`}var s=(n,r,i)=>e`<a class="bouton petit" href="${o(n,r,i)}" target="_blank" rel="noopener" title="${n(`video.aide`)}">${t.video}${n(`video.bouton`)}</a>`;function c(t,n,r){let o=i(n);if(!o.gp)return!1;let s=a(n),c=e=>`${e.w}-${e.l}-${e.otl}`,l=(t,n)=>e`<span><span class="resume-titre">${t}</span> <strong>${n}</strong></span>`;return e`<p class="resume-matchs">
+    ${l(t(`calendrier.fiche`),c(o))}${l(t(`stat.pts.court`),o.points)}${l(t(`stat.gp.court`),`${o.gp}/${r}`)}
+    ${l(t(`res.statistique.rw.court`),o.rw)}${l(t(`resultats.vrp`),o.row_)}
+    ${l(t(`calendrier.bp`),o.gf)}${l(t(`calendrier.bc`),o.ga)}${l(t(`calendrier.diff`),`${o.gf>o.ga?`+`:``}${o.gf-o.ga}`)}
+    ${n.some(e=>e.is_home!==null)&&e`${l(t(`calendrier.fiche_domicile`),c(o.domicile))}${l(t(`calendrier.fiche_etranger`),c(o.etranger))}`}
+    ${s&&l(t(`calendrier.qualification`),s.clinch_game_no===null?t(`calendrier.non_qualifiee`):t(`calendrier.match_no`,s.clinch_game_no))}
+  </p>`}function l(e,t){let n=t&&r(t);if(!n)return null;let i=n.fin===`REG`?``:` ${e(n.fin===`OT`?`res.fin.OT.court`:`res.fin.SO.court`)}`,a=e(n.issue===`W`?`stat.w.court`:n.issue===`L`?`stat.l.court`:`stat.otl.court`);return{issue:n.issue,lettre:a,score:`${t.goals_for}-${t.goals_against}${i}`}}export{c as n,s as r,l as t};
