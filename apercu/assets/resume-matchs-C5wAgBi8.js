@@ -1,7 +1,0 @@
-/* empty css               */import{a as e,r as t,t as n}from"./qualification-CTbStc31.js";import{Y as r}from"./coquille-BStfhiFr.js";function i(e,i,a){let o=t(i);if(!o.gp)return!1;let s=n(i),c=e=>`${e.w}-${e.l}-${e.otl}`,l=(e,t)=>r`<span><span class="resume-titre">${e}</span> <strong>${t}</strong></span>`;return r`<p class="resume-matchs">
-    ${l(e(`calendrier.fiche`),c(o))}${l(e(`stat.pts.court`),o.points)}${l(e(`stat.gp.court`),`${o.gp}/${a}`)}
-    ${l(e(`res.statistique.rw.court`),o.rw)}${l(e(`resultats.vrp`),o.row_)}
-    ${l(e(`calendrier.bp`),o.gf)}${l(e(`calendrier.bc`),o.ga)}${l(e(`calendrier.diff`),`${o.gf>o.ga?`+`:``}${o.gf-o.ga}`)}
-    ${i.some(e=>e.is_home!==null)&&r`${l(e(`calendrier.fiche_domicile`),c(o.domicile))}${l(e(`calendrier.fiche_etranger`),c(o.etranger))}`}
-    ${s&&l(e(`calendrier.qualification`),s.clinch_game_no===null?e(`calendrier.non_qualifiee`):e(`calendrier.match_no`,s.clinch_game_no))}
-  </p>`}function a(t,n){let r=n&&e(n);if(!r)return null;let i=r.fin===`REG`?``:` ${t(r.fin===`OT`?`res.fin.OT.court`:`res.fin.SO.court`)}`,a=t(r.issue===`W`?`stat.w.court`:r.issue===`L`?`stat.l.court`:`stat.otl.court`);return{issue:r.issue,lettre:a,score:`${n.goals_for}-${n.goals_against}${i}`}}export{i as n,a as t};
