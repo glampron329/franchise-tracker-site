@@ -1,1 +1,0 @@
-function e(){let e=[],t=t=>(n,r,...i)=>{e.push({colonne:n,niveau:t,message:r,valeurs:i})};return{alertes:e,erreur:t(`erreur`),avertir:t(`avertissement`)}}export{e as t};
