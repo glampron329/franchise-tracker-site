@@ -1,0 +1,1 @@
+import{T as e}from"./lectures-Pjupdz1j.js";var t=e=>Math.min(1-1e-6,Math.max(1e-6,e));function n(n,r,i=!1,a=0){let o=t=>new Intl.NumberFormat(e(n),{style:`percent`,minimumFractionDigits:a,maximumFractionDigits:a}).format(t),s=i?t(r):r,c=.5/10**(2+a);return s>0&&s<c?`< ${o(2*c)}`:s<1&&s>=1-c?`> ${o(1-2*c)}`:o(s)}export{t as n,n as t};
