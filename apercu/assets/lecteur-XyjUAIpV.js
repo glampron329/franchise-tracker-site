@@ -1,1 +1,0 @@
-function e(e){let t=null,n=new Map;return{lire(r,i=0){if(t!==r.donnees&&([t,n]=[r.donnees,new Map]),!n.has(i)){let t=n;t.set(i,null),e(r,i).then(e=>t.set(i,e),()=>t.set(i,`echec`)).then(()=>t===n&&r.redessiner())}return n.get(i)},oublier:()=>void(n=new Map)}}export{e as t};
